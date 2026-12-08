@@ -29,10 +29,10 @@
 
 | Minecraft | Latest Soprano | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.3 | 1.1.6 | Fabric, Forge, NeoForge | [Soprano v1.1.6](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.6) |
+| 26.3 | 1.1.7 | Fabric, Forge, NeoForge | [Soprano v1.1.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7) |
 | 1.21.11 | 1.2.0 | Fabric, Forge, NeoForge | [Soprano v1.2.0](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.2.0) |
 | 1.21.4 (2b2t) | 1.0.3 | Fabric, Forge, NeoForge | [Soprano v1.0.3](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.0.3) |
-| Any Version (beta, 26.3 client joins any server) | 1.1.6 | Fabric | [Soprano v1.1.6 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.6-anyversion) |
+| Any Version (beta, 26.3 client joins any server) | 1.1.7 | Fabric | [Soprano v1.1.7 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7-anyversion) |
 
 **Nightly builds** get new features and fixes first. They can be buggy and aren't confirmed stable releases.
 
