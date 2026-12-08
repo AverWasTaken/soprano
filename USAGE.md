@@ -4,9 +4,9 @@ Assumes you already have Soprano [installed](README.md#install).
 
 Soprano's chat control prefix is `#` by default.
 
-By default, Soprano commands can also be typed straight into the chat box without a prefix. However, if you make a typo, like typing "gola 10000 10000" instead of "goal", it goes into public chat, which is bad, so using `#` is recommended.
+Commands need the `#` in front by default. Anything typed in chat without it is sent as normal chat, even if it starts with a command name like `get`.
 
-- To disable direct chat control (with no prefix), turn off the `chatControl` setting.
+- To also run commands typed without a prefix, turn on the `chatControl` setting (`#set chatControl true`). Careful: with it on, a typo like "gola 10000 10000" instead of "goal" goes into public chat, and normal chat that starts with a command name runs that command.
 - To disable chat control with the `#` prefix, turn off the `prefixControl` setting.
 
 Be careful that you don't leave yourself with all control methods disabled. If you do, reset your settings by deleting `minecraft/baritone/settings.txt` and relaunching.
@@ -71,7 +71,7 @@ Once it's placed you can also type `#build <file>` in chat and it builds at the 
 ## Control
 
 - `cancel` or `stop` to stop everything, `forcecancel` is also an option
-- `pause` and `resume` to pause Soprano and pick up where it left off, `paused` to check
+- `pause` and `resume` to pause Soprano and pick up where it left off, `paused` to check. There's also a "Pause/Resume Soprano" key under Soprano in Options > Controls > Key Binds, unbound until you pick one; it works with no menu open. While paused, Soprano leaves menus you open alone
 - `eta` to get the estimated time until the next segment and the goal. Be aware that the ETA to your goal is really imprecise
 - `proc` to view miscellaneous information about the process currently controlling Soprano
 - `version` to get the version of Soprano you're running
@@ -178,7 +178,7 @@ AltoClef is a task bot (survival, crafting, combat, beating the game) that's bui
 - `get <item> [count] ...` to get items or resources (`get iron_ingot 3 diamond 2`, `get [iron_pickaxe, stone_sword 1]`). `list` shows what it knows how to get
 - `branchmine <ore> [count] [y]` to strip mine for an ore (`branchmine diamond 8`): it digs down to the ore's usual y, then a trunk the way you are looking with a 32 block branch off both sides every 4 blocks, and only mines ore it can see from the tunnel. The count is the total held, same as `get`, and leaving it out (or 0) means until stopped. Ores are `diamond`, `redstone`, `raw_gold` (`gold`), `lapis_lazuli` (`lapis`), `raw_iron` (`iron`), `raw_copper` (`copper`), `coal` and `emerald`, which has no usual y and needs one (`branchmine emerald 0 100`). Overworld only
 - `give <player> <item> [count]` to collect something and hand it to a player
-- `equip <set | piece ...>` to equip armor, like `equip diamond`
+- `equip <set | piece ...>` to put on armor and a shield (the shield goes in the off hand), getting what's missing, like `equip diamond` or `equip iron_chestplate shield`. `equip <item>` puts one item you already have in your main hand instead, like `equip diamond_sword`
 - `deposit [item ...]` to store items in a container, `stash x1 y1 z1 x2 y2 z2 [item ...]` to put them in a chest stash
 - `food <amount>` and `meat <amount>` to collect that much food or meat
 - `punk <player>` to kill a player
@@ -251,8 +251,7 @@ First, make sure it's actually installed. An easy way to check is seeing if it c
 
 Second, make sure that you're using the prefix properly, and that chat control is enabled in the way you expect.
 
-For example, some clients turn off direct chat control (i.e. anything typed in chat without a prefix will be ignored and sent publicly). **This is a saved setting**, so if you run one of those once, `chatControl` will be off from then on, **even in other clients**.
-So you'll need to use the `#` prefix, or edit `baritone/settings.txt` in your Minecraft folder to undo that (specifically, remove the line `chatControl false`, then restart your client).
+Commands typed without a prefix are sent as normal chat unless `chatControl` is on (it is off by default), so use the `#` prefix, or turn it on with `#set chatControl true`.
 
 ## Why can I do `.goto x z` in some client but nowhere else?
 

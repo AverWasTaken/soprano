@@ -32,7 +32,7 @@ public final class GameChecks implements GraphValidator.Checks {
 
     @Override
     public String itemProblem(RoutineStep.Kind kind, String name) {
-        AltoItem as = kind == RoutineStep.Kind.EQUIP ? AltoItem.ARMOR : AltoItem.CATALOGUE;
+        AltoItem as = kind == RoutineStep.Kind.EQUIP ? AltoItem.EQUIP : AltoItem.CATALOGUE;
         try {
             if (as.accepts(name)) {
                 return null;
@@ -40,9 +40,18 @@ public final class GameChecks implements GraphValidator.Checks {
         } catch (Throwable t) {
             return null;
         }
-        return as == AltoItem.ARMOR
-                ? "\"" + name + "\" is not armor Soprano knows about"
+        return as == AltoItem.EQUIP
+                ? "\"" + name + "\" is not an item Soprano knows about"
                 : "\"" + name + "\" is not something Soprano can get, " + AltoClefCommands.prefix() + "list shows what there is";
+    }
+
+    @Override
+    public String equipProblem(List<String> names) {
+        try {
+            return EquipCommand.mixProblem(names);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     @Override

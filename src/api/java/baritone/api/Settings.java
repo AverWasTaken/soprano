@@ -956,10 +956,11 @@ public final class Settings {
     public final Setting<Boolean> chatDebug = new Setting<>(false);
 
     /**
-     * Allow chat based control of Baritone. Most likely should be disabled when Baritone is imported for use in
-     * something else
+     * Run commands typed in chat without the {@link #prefix}, so {@code goto 100 100} works as well as
+     * {@code #goto 100 100}. Off by default, because then plain chat that happens to start with a command name (like
+     * {@code get}) would run that command instead of reaching the server.
      */
-    public final Setting<Boolean> chatControl = new Setting<>(true);
+    public final Setting<Boolean> chatControl = new Setting<>(false);
 
     /**
      * Some clients like Impact try to force chatControl to off, so here's a second setting to do it anyway

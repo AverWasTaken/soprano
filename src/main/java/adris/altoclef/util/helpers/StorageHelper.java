@@ -1,5 +1,6 @@
 package adris.altoclef.util.helpers;
 
+import baritone.command.defaults.ExecutionControlCommands;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefSettings;
 import adris.altoclef.AltoSettings;
@@ -58,6 +59,10 @@ public class StorageHelper {
 
     public static void closeScreen() {
         if (Minecraft.getInstance().player == null)
+            return;
+        // paused means the player has the wheel, and a menu they opened is theirs. a task still ticking under the pause
+        // (they do) closed it on them every tick. #stop clears the pause before the task stops, so cleanup still gets here
+        if (ExecutionControlCommands.isPaused())
             return;
         Screen screen = Minecraft.getInstance().gui.screen();
         if (screen == null) {
