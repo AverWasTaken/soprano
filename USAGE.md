@@ -4,9 +4,9 @@ Assumes you already have Soprano [installed](README.md#install).
 
 Soprano's chat control prefix is `#` by default.
 
-By default, Soprano commands can also be typed straight into the chat box without a prefix. However, if you make a typo, like typing "gola 10000 10000" instead of "goal", it goes into public chat, which is bad, so using `#` is recommended.
+Commands need the `#` in front by default. Anything typed in chat without it is sent as normal chat, even if it starts with a command name like `get`.
 
-- To disable direct chat control (with no prefix), turn off the `chatControl` setting.
+- To also run commands typed without a prefix, turn on the `chatControl` setting (`#set chatControl true`). Careful: with it on, a typo like "gola 10000 10000" instead of "goal" goes into public chat, and normal chat that starts with a command name runs that command.
 - To disable chat control with the `#` prefix, turn off the `prefixControl` setting.
 
 Be careful that you don't leave yourself with all control methods disabled. If you do, reset your settings by deleting `minecraft/baritone/settings.txt` and relaunching.
@@ -251,8 +251,7 @@ First, make sure it's actually installed. An easy way to check is seeing if it c
 
 Second, make sure that you're using the prefix properly, and that chat control is enabled in the way you expect.
 
-For example, some clients turn off direct chat control (i.e. anything typed in chat without a prefix will be ignored and sent publicly). **This is a saved setting**, so if you run one of those once, `chatControl` will be off from then on, **even in other clients**.
-So you'll need to use the `#` prefix, or edit `baritone/settings.txt` in your Minecraft folder to undo that (specifically, remove the line `chatControl false`, then restart your client).
+Commands typed without a prefix are sent as normal chat unless `chatControl` is on (it is off by default), so use the `#` prefix, or turn it on with `#set chatControl true`.
 
 ## Why can I do `.goto x z` in some client but nowhere else?
 
