@@ -71,7 +71,7 @@ Once it's placed you can also type `#build <file>` in chat and it builds at the 
 ## Control
 
 - `cancel` or `stop` to stop everything, `forcecancel` is also an option
-- `pause` and `resume` to pause Soprano and pick up where it left off, `paused` to check. While paused, Soprano leaves menus you open alone
+- `pause` and `resume` to pause Soprano and pick up where it left off, `paused` to check. There's also a "Pause/Resume Soprano" key under Soprano in Options > Controls > Key Binds, unbound until you pick one; it works with no menu open. While paused, Soprano leaves menus you open alone
 - `eta` to get the estimated time until the next segment and the goal. Be aware that the ETA to your goal is really imprecise
 - `proc` to view miscellaneous information about the process currently controlling Soprano
 - `version` to get the version of Soprano you're running
