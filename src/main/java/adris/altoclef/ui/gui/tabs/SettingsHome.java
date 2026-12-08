@@ -61,7 +61,7 @@ public final class SettingsHome {
                     e("colorCurrentPath", Icon.EYE, "The colour of the line it's walking on right now."),
                     e("colorNextPath", Icon.EYE, "The colour of the line it will walk on next."))),
             new Section("Chat and HUD", List.of(
-                    e("chatControl", Icon.HELP, "Lets you type # commands in chat to control it."),
+                    e("chatControl", Icon.HELP, "Lets you type commands in chat without the # in front. Off means only # commands run."),
                     e("prefix", Icon.PUZZLE, "The symbol you type in front of a chat command, like #goto."),
                     e("altoShowTaskChains", Icon.STATS, "Shows what it is doing in the top left corner while a task runs."),
                     e("altoHudScale", Icon.ACCESSIBILITY, "How big the task list in the corner is. 1 is normal, 0.75 is small.")))

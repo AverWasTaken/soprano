@@ -102,7 +102,7 @@ public class TripToastHudTest {
     @Test
     public void rebindingIsRespected() {
         KeyMapping[] keys = SopranoKeys.all();
-        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 2);
+        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 3);
         KeyMapping yes = keys[0];
         KeyMapping no = keys[1];
         assertSame("built once", yes, SopranoKeys.all()[0]);
@@ -122,6 +122,23 @@ public class TripToastHudTest {
         }
         assertEquals("Soprano", SopranoKeys.name("key.category.soprano.soprano"));
         assertNull(SopranoKeys.name("key.jump"));
+    }
+
+    @Test
+    public void pauseKeyStartsUnbound() {
+        KeyMapping[] keys = SopranoKeys.all();
+        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 3);
+        KeyMapping pause = keys[2];
+        assertTrue("nobody gets a pause key they didn't ask for", pause.isUnbound());
+        assertFalse(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0)));
+        assertEquals("Pause/Resume Soprano", SopranoKeys.name(pause.getName()));
+        try {
+            pause.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_P));
+            assertTrue(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0)));
+            assertFalse("the trip keys are not the pause key", SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
+        } finally {
+            pause.setKey(pause.getDefaultKey());
+        }
     }
 
     @Test

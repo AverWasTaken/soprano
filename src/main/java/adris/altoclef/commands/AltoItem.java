@@ -39,8 +39,10 @@ public enum AltoItem implements IDatatypeFor<String> {
     CATALOGUE,
     // the catalogue plus any real item id, for the commands that just move stuff around (deposit, stash, give)
     ANY_ITEM,
-    // the armor in the catalogue plus the whole-set shortcuts, for equip
-    ARMOR;
+    // the armor in the catalogue plus the whole-set shortcuts. only for wearing, equip itself takes EQUIP
+    ARMOR,
+    // what equip takes: everything ANY_ITEM does plus the set shortcuts. armor and a shield get worn, the rest held
+    EQUIP;
 
     // equip knows these as a one word shortcut for all four pieces
     public static final List<String> ARMOR_SETS = List.of("leather", "iron", "gold", "diamond", "netherite");
@@ -59,13 +61,13 @@ public enum AltoItem implements IDatatypeFor<String> {
     @Override
     public Stream<String> tabComplete(IDatatypeContext ctx) throws CommandException {
         // rawRest instead of getString so a whole "iron_ingot 3 dia" list completes its last word
-        return ItemArgs.complete(ctx.getConsumer().rawRest(), names(), this == ARMOR ? ARMOR_SETS : List.of());
+        return ItemArgs.complete(ctx.getConsumer().rawRest(), names(), this == ARMOR || this == EQUIP ? ARMOR_SETS : List.of());
     }
 
     public boolean accepts(String name) {
         return switch (this) {
             case CATALOGUE -> TaskCatalogue.taskExists(name);
-            case ANY_ITEM -> TaskCatalogue.taskExists(name) || registryItem(name) != null;
+            case ANY_ITEM, EQUIP -> TaskCatalogue.taskExists(name) || registryItem(name) != null;
             case ARMOR -> isArmor(name);
         };
     }
@@ -94,7 +96,7 @@ public enum AltoItem implements IDatatypeFor<String> {
                 out.add(name);
             }
         }
-        if (this == ANY_ITEM) {
+        if (this == ANY_ITEM || this == EQUIP) {
             for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
                 String n = id.getNamespace().equals("minecraft") ? id.getPath() : id.toString();
                 if (registryItem(n) != null && !TaskCatalogue.taskExists(n)) {

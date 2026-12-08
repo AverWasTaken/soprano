@@ -12,6 +12,7 @@ import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.slots.Slot;
 import adris.altoclef.util.time.TimerGame;
 import baritone.api.utils.Rotation;
+import baritone.command.defaults.ExecutionControlCommands;
 import baritone.api.utils.input.Input;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -118,6 +119,19 @@ public class PlayerInteractionFixChain extends TaskChain {
                 _generalDuctTapeSwapTimeout.reset();
                 return Float.NEGATIVE_INFINITY;
             }
+        }
+
+        // paused, or nothing of ours running: an open screen is the player's, and so is whatever they hold on its cursor.
+        // without this an inventory opened during #pause got shut the moment mob defense turned our head, and an item
+        // held over a slot for 3 s got put away for them. with no screen there's no player holding anything, so a stack
+        // a task left on the cursor still gets tidied
+        if (Minecraft.getInstance().gui.screen() != null && (ExecutionControlCommands.isPaused() || !mod.getUserTaskChain().isActive())) {
+            _stackHeldTimeout.reset();
+            _keptStackWatch.reset();
+            _mouseMovingButScreenOpenTimeout.reset();
+            _lastHandStack = null;
+            _lastLookRotation = null;
+            return Float.NEGATIVE_INFINITY;
         }
 
         ItemStack currentStack = StorageHelper.getItemStackInCursorSlot();
