@@ -178,7 +178,7 @@ AltoClef is a task bot (survival, crafting, combat, beating the game) that's bui
 - `get <item> [count] ...` to get items or resources (`get iron_ingot 3 diamond 2`, `get [iron_pickaxe, stone_sword 1]`). `list` shows what it knows how to get
 - `branchmine <ore> [count] [y]` to strip mine for an ore (`branchmine diamond 8`): it digs down to the ore's usual y, then a trunk the way you are looking with a 32 block branch off both sides every 4 blocks, and only mines ore it can see from the tunnel. The count is the total held, same as `get`, and leaving it out (or 0) means until stopped. Ores are `diamond`, `redstone`, `raw_gold` (`gold`), `lapis_lazuli` (`lapis`), `raw_iron` (`iron`), `raw_copper` (`copper`), `coal` and `emerald`, which has no usual y and needs one (`branchmine emerald 0 100`). Overworld only
 - `give <player> <item> [count]` to collect something and hand it to a player
-- `equip <set | piece ...>` to equip armor, like `equip diamond`
+- `equip <set | piece ...>` to put on armor and a shield (the shield goes in the off hand), getting what's missing, like `equip diamond` or `equip iron_chestplate shield`. `equip <item>` puts one item you already have in your main hand instead, like `equip diamond_sword`
 - `deposit [item ...]` to store items in a container, `stash x1 y1 z1 x2 y2 z2 [item ...]` to put them in a chest stash
 - `food <amount>` and `meat <amount>` to collect that much food or meat
 - `punk <player>` to kill a player
