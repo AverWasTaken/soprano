@@ -167,7 +167,7 @@ public final class MenuMusic {
 
         private static WeighedSoundEvents events() {
             // no subtitle: "music plays" in the subtitles box on the title screen would be silly
-            WeighedSoundEvents events = new WeighedSoundEvents(ID, null);
+            WeighedSoundEvents events = new WeighedSoundEvents(null);
             events.addSound(SOUND);
             return events;
         }

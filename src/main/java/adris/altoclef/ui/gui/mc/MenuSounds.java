@@ -141,7 +141,7 @@ public final class MenuSounds {
             Identifier id = Identifier.fromNamespaceAndPath(NAMESPACE, "ui/" + name);
             Sound sound = new Sound(id, ConstantFloat.of(1f), ConstantFloat.of(1f), 1, Sound.Type.FILE, false, false, 16);
             // no subtitle: a menu blip in the subtitles box would be silly
-            WeighedSoundEvents events = new WeighedSoundEvents(id, null);
+            WeighedSoundEvents events = new WeighedSoundEvents(null);
             events.addSound(sound);
             return new Clip(id, sound, events);
         }

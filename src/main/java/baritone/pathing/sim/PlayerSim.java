@@ -246,7 +246,7 @@ public final class PlayerSim {
 
     // LivingEntity.computeModifiedFriction with the default modifier of 1
     private static float modifiedFriction(float friction) {
-        return Mth.clamp(1.0F - (1.0F - friction) * 1.0F, 0.0F, 1.0F);
+        return Math.clamp(1.0F - (1.0F - friction) * 1.0F, 0.0F, 1.0F);
     }
 
     // anything about where we are standing that the maths above does not cover
