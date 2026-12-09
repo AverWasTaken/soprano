@@ -109,16 +109,17 @@ final class KitSurface {
         return Math.max(0.75f, Math.min(2.0f, stepped));
     }
 
-    // the cursor in framebuffer pixels, from where the renderer reads it, same as GuiScreen
+    // the cursor in framebuffer pixels, from where the renderer reads it, same as GuiScreen. 26.4 only hands out the
+    // gui scaled position, scaling that back up lands on the same pixel
     static float pointerX() {
         Minecraft mc = Minecraft.getInstance();
         Window win = mc.getWindow();
-        return (float) (mc.mouseHandler.xpos() * win.getWidth() / Math.max(1, win.getScreenWidth()));
+        return (float) (mc.mouseHandler.getScaledXPos(win) * win.getWidth() / Math.max(1, win.getGuiScaledWidth()));
     }
 
     static float pointerY() {
         Minecraft mc = Minecraft.getInstance();
         Window win = mc.getWindow();
-        return (float) (mc.mouseHandler.ypos() * win.getHeight() / Math.max(1, win.getScreenHeight()));
+        return (float) (mc.mouseHandler.getScaledYPos(win) * win.getHeight() / Math.max(1, win.getGuiScaledHeight()));
     }
 }

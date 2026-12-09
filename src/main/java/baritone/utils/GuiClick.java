@@ -23,6 +23,7 @@ import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.utils.BetterBlockPos;
 import baritone.api.utils.Helper;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
@@ -65,9 +66,11 @@ public class GuiClick extends Screen implements Helper {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor grapics, int mouseX, int mouseY, float partialTicks) {
-        double mx = mc.mouseHandler.xpos();
-        double my = mc.mouseHandler.ypos();
+    public void extractRenderState(GuiGraphicsExtractor grapics) {
+        // 26.4 hides the raw window position, undo the gui scale to get it back
+        Window win = mc.getWindow();
+        double mx = mc.mouseHandler.getScaledXPos(win) * win.getScreenWidth() / Math.max(1, win.getGuiScaledWidth());
+        double my = mc.mouseHandler.getScaledYPos(win) * win.getScreenHeight() / Math.max(1, win.getGuiScaledHeight());
 
         my = mc.getWindow().getScreenHeight() - my;
         my *= mc.getWindow().getHeight() / (double) mc.getWindow().getScreenHeight();
@@ -88,7 +91,7 @@ public class GuiClick extends Screen implements Helper {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor grapics, int mouseX, int mouseY, float partialTicks) {
+    public void extractBackground(GuiGraphicsExtractor grapics) {
         // Prevent default background rendering
     }
 
