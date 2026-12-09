@@ -106,15 +106,15 @@ public class TripToastHudTest {
         KeyMapping yes = keys[0];
         KeyMapping no = keys[1];
         assertSame("built once", yes, SopranoKeys.all()[0]);
-        assertTrue(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
-        assertTrue(SopranoKeys.isNo(new KeyEvent(InputConstants.KEY_N, 0, 0)));
-        assertFalse(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_N, 0, 0)));
+        assertTrue(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0, false)));
+        assertTrue(SopranoKeys.isNo(new KeyEvent(InputConstants.KEY_N, 0, 0, false)));
+        assertFalse(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_N, 0, 0, false)));
         try {
             yes.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_B));
-            assertFalse("the old key is just a key now", SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
-            assertTrue(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_B, 0, 0)));
+            assertFalse("the old key is just a key now", SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0, false)));
+            assertTrue(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_B, 0, 0, false)));
             yes.setKey(InputConstants.UNKNOWN);
-            assertFalse("unbound answers nothing", SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
+            assertFalse("unbound answers nothing", SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0, false)));
             assertNull("and gets no chip", SopranoKeys.label(true));
         } finally {
             yes.setKey(yes.getDefaultKey());
@@ -130,12 +130,12 @@ public class TripToastHudTest {
         Assume.assumeTrue("key mappings need the game's input classes", keys.length == 3);
         KeyMapping pause = keys[2];
         assertTrue("nobody gets a pause key they didn't ask for", pause.isUnbound());
-        assertFalse(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0)));
+        assertFalse(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0, false)));
         assertEquals("Pause/Resume Soprano", SopranoKeys.name(pause.getName()));
         try {
             pause.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_P));
-            assertTrue(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0)));
-            assertFalse("the trip keys are not the pause key", SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
+            assertTrue(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0, false)));
+            assertFalse("the trip keys are not the pause key", SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_Y, 0, 0, false)));
         } finally {
             pause.setKey(pause.getDefaultKey());
         }

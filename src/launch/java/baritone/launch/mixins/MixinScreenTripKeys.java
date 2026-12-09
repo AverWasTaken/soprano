@@ -57,7 +57,7 @@ public class MixinScreenTripKeys {
             method = "extractRenderStateWithTooltipAndSubtitles",
             at = @At("TAIL")
     )
-    private void soprano$tripToastOver(final GuiGraphicsExtractor g, final int mouseX, final int mouseY, final float partialTick, final CallbackInfo ci) {
+    private void soprano$tripToastOver(final GuiGraphicsExtractor g, final CallbackInfo ci) {
         try {
             TripToastHud.overScreen((Screen) (Object) this, g);
         } catch (Throwable t) {
