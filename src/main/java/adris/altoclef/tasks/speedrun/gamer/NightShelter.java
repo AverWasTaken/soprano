@@ -198,8 +198,12 @@ public final class NightShelter {
     public static final double TICKS_PER_BLOCK = 5;
     // on top of the guess, for the hill or the river the guess did not see
     public static final long WALK_MARGIN_TICKS = 400;
-    // standing this close to the bed the night trip takes over (same as its own walk)
-    public static final double AT_BED = 2.5;
+    // the game takes a bed click from 3 blocks across and 2 up or down of either half's bottom centre
+    // (ServerPlayer.isReachableBedBlock). half a block inside that across, up and down is whole blocks anyway
+    public static final double CLICK_ACROSS = 2.5;
+    public static final double CLICK_UPDOWN = 2;
+    // past LATEST_ARRIVAL the walk goes on only this close to the bed, the last few steps beat digging a hole
+    public static final double NEAR_ENOUGH = 20;
     // this much health down from the best on the way and something is hitting us. a short drop is a heart, an arrow is more
     public static final float WALK_HURT = 2;
     // no closer by STUCK_BLOCKS in STUCK_TICKS and the path is not happening
@@ -247,17 +251,29 @@ public final class NightShelter {
         return ticksSinceDeath < 0 ? ticksSinceDeath : ticksSinceDeath + Math.max(0, BED_OPENS - tod);
     }
 
+    // standing at px py pz, can the bed half at bx by bz be clicked
+    public static boolean inBedReach(double px, double py, double pz, int bx, int by, int bz) {
+        return Math.abs(px - (bx + 0.5)) <= CLICK_ACROSS && Math.abs(py - by) <= CLICK_UPDOWN && Math.abs(pz - (bz + 0.5)) <= CLICK_ACROSS;
+    }
+
+    // the evening's own bed (NightPrep) goes first: a wool hunt that found sheep or a craft that is going can still end in a bed
+    // close by and no walk at all. only once it has nothing going (no sheep, no wood, gave up) is the far bed worth it
+    public static boolean prepAllowsWalk(NightSleep.Prep last, boolean prepRunning) {
+        return !prepRunning && last != NightSleep.Prep.WOOL && last != NightSleep.Prep.CRAFT;
+    }
+
     public enum WalkEnd {
         ON, ARRIVED, HURT, STUCK, SLOW, LATE
     }
 
-    // the walk, every tick. walked and sinceBest are ticks, startBlocks is how far the bed was when we set off. hurt first: a hit
-    // at the bed is still a hit
-    public static WalkEnd walkEnd(double blocks, float health, float bestHealth, long walked, long sinceBest, double startBlocks, long tod) {
+    // the walk, every tick. inReach = the bed can be clicked from here. walked and sinceBest are ticks, startBlocks is how far the
+    // bed was when we set off. hurt first: a hit at the bed is still a hit
+    public static WalkEnd walkEnd(boolean inReach, double blocks, float health, float bestHealth, long walked, long sinceBest, double startBlocks,
+                                  long tod) {
         if (bestHealth - health >= WALK_HURT) {
             return WalkEnd.HURT;
         }
-        if (blocks <= AT_BED) {
+        if (inReach) {
             return WalkEnd.ARRIVED;
         }
         if (sinceBest > STUCK_TICKS) {
@@ -266,7 +282,12 @@ public final class NightShelter {
         if (walked > 2 * walkTicks(startBlocks) + WALK_MARGIN_TICKS) {
             return WalkEnd.SLOW;
         }
-        return tod >= LATEST_ARRIVAL + WALK_MARGIN_TICKS ? WalkEnd.LATE : WalkEnd.ON;
+        return late(blocks, tod) ? WalkEnd.LATE : WalkEnd.ON;
+    }
+
+    // monsters are about from 13188: past LATEST_ARRIVAL only a bed in sight is worth going on for, and not for long
+    public static boolean late(double blocks, long tod) {
+        return tod >= LATEST_ARRIVAL + WALK_MARGIN_TICKS || (tod >= LATEST_ARRIVAL && blocks > NEAR_ENOUGH);
     }
 
     public enum AtBed {

@@ -533,18 +533,62 @@ public class NightShelterTest {
 
     @Test
     public void theWalkGivesUpOnAHitAPathThatGoesNowhereOrTheClock() {
-        // blocks, health, best health, walked, since best, start blocks, tod
-        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(60, 20, 20, 300, 20, 120, 12000));
-        assertEquals(NightShelter.WalkEnd.ARRIVED, NightShelter.walkEnd(2, 20, 20, 600, 20, 120, 12400));
+        // in reach, blocks, health, best health, walked, since best, start blocks, tod
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(false, 60, 20, 20, 300, 20, 120, 12000));
+        assertEquals(NightShelter.WalkEnd.ARRIVED, NightShelter.walkEnd(true, 3, 20, 20, 600, 20, 120, 12400));
         // a hit beats getting there: the bed trip would start with something on us
-        assertEquals(NightShelter.WalkEnd.HURT, NightShelter.walkEnd(2, 17, 20, 600, 20, 120, 12400));
+        assertEquals(NightShelter.WalkEnd.HURT, NightShelter.walkEnd(true, 2, 17, 20, 600, 20, 120, 12400));
         // a heart from a drop is not a reason
-        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(60, 19, 20, 300, 20, 120, 12000));
-        assertEquals(NightShelter.WalkEnd.STUCK, NightShelter.walkEnd(60, 20, 20, 500, 401, 120, 12000));
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(false, 60, 19, 20, 300, 20, 120, 12000));
+        assertEquals(NightShelter.WalkEnd.STUCK, NightShelter.walkEnd(false, 60, 20, 20, 500, 401, 120, 12000));
         // twice the guess and the slack: 2 * 600 + 400
-        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(30, 20, 20, 1600, 20, 120, 12300));
-        assertEquals(NightShelter.WalkEnd.SLOW, NightShelter.walkEnd(30, 20, 20, 1601, 20, 120, 12300));
-        assertEquals(NightShelter.WalkEnd.LATE, NightShelter.walkEnd(30, 20, 20, 900, 20, 120, 13400));
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(false, 30, 20, 20, 1600, 20, 120, 12300));
+        assertEquals(NightShelter.WalkEnd.SLOW, NightShelter.walkEnd(false, 30, 20, 20, 1601, 20, 120, 12300));
+    }
+
+    // close but not in reach is not there yet: the old 2.5 block rule is gone, reach decides
+    @Test
+    public void onlyClickReachCountsAsThere() {
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(false, 2, 20, 20, 600, 20, 120, 12400));
+        assertEquals(NightShelter.WalkEnd.ARRIVED, NightShelter.walkEnd(true, 4, 20, 20, 600, 20, 120, 12400));
+    }
+
+    // past 13000 it goes on only within 20 blocks of the bed, and not past 13400 at all
+    @Test
+    public void lateMeansCloseOrNothing() {
+        assertFalse(NightShelter.late(150, 12999));
+        assertTrue(NightShelter.late(21, 13000));
+        assertFalse(NightShelter.late(20, 13000));
+        assertFalse(NightShelter.late(5, 13399));
+        assertTrue(NightShelter.late(5, 13400));
+        assertEquals(NightShelter.WalkEnd.LATE, NightShelter.walkEnd(false, 30, 20, 20, 900, 20, 120, 13000));
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(false, 15, 20, 20, 900, 20, 120, 13000));
+    }
+
+    // the game's own box: 3 across and 2 up or down of a half's bottom centre, we stay half a block inside across
+    @Test
+    public void bedReachIsTheGamesBoxAroundEitherHalf() {
+        // a bed walled in on its sides, clicked from a ledge 2 up and a block and a half off
+        assertTrue(NightShelter.inBedReach(267.5, 71, -15.5, 266, 69, -14));
+        assertTrue(NightShelter.inBedReach(102.5, 64, 100.5, 100, 64, 100));
+        assertFalse(NightShelter.inBedReach(103.5, 64, 100.5, 100, 64, 100));
+        assertFalse(NightShelter.inBedReach(100.5, 67, 100.5, 100, 64, 100));
+        assertTrue(NightShelter.inBedReach(100.5, 62, 100.5, 100, 64, 100));
+        assertFalse(NightShelter.inBedReach(100.5, 61, 100.5, 100, 64, 100));
+    }
+
+    // the evening's wool hunt or craft goes first, the walk only once it has nothing going
+    @Test
+    public void theWalkNeverCutsOffTheEveningsBed() {
+        assertFalse(NightShelter.prepAllowsWalk(NightSleep.Prep.WOOL, true));
+        assertFalse(NightShelter.prepAllowsWalk(NightSleep.Prep.CRAFT, true));
+        // a hunt between two ticks of its task is still a hunt
+        assertFalse(NightShelter.prepAllowsWalk(NightSleep.Prep.WOOL, false));
+        assertFalse(NightShelter.prepAllowsWalk(NightSleep.Prep.CRAFT, false));
+        assertTrue(NightShelter.prepAllowsWalk(NightSleep.Prep.NO_SHEEP, false));
+        assertTrue(NightShelter.prepAllowsWalk(NightSleep.Prep.NO_WOOD, false));
+        assertTrue(NightShelter.prepAllowsWalk(NightSleep.Prep.GAVE_UP, false));
+        assertTrue(NightShelter.prepAllowsWalk(NightSleep.Prep.TOO_LATE, false));
     }
 
     @Test

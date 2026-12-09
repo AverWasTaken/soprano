@@ -10,7 +10,6 @@ import adris.altoclef.eventbus.events.BlockPlaceEvent;
 import adris.altoclef.tasks.construction.StationBox;
 import adris.altoclef.tasks.container.AsyncSmelting;
 import adris.altoclef.tasks.container.SmeltSplit;
-import adris.altoclef.tasks.movement.GetToBlockTask;
 import adris.altoclef.tasks.movement.IdleTask;
 import adris.altoclef.tasks.speedrun.gamer.config.GamerConfig;
 import adris.altoclef.tasks.speedrun.gamer.config.GamerConfigs;
@@ -1824,9 +1823,13 @@ public class GamerTask extends Task {
         if (!NightShelter.noBedTonight(state.phase, source, spawnBedHeld(mod))) {
             return null;
         }
+        // a wool hunt or a craft under way is not ours to cut off, it may still end in a bed right here
+        if (!NightShelter.prepAllowsWalk(nightPrep.last(), nightPrep.running())) {
+            return null;
+        }
         farBedNight = night;
         farBed = bed;
-        farBedTask = new GetToBlockTask(bed);
+        farBedTask = new NightBeds.ReachTask(bed);
         farBedSince = gameTime;
         farBedBestAt = gameTime;
         farBedFrom = blocks;
@@ -1857,12 +1860,13 @@ public class GamerTask extends Task {
             farBedBest = blocks;
             farBedBestAt = gameTime;
         }
-        NightShelter.WalkEnd end = NightShelter.walkEnd(blocks, health, farBedTopHealth, gameTime - farBedSince, gameTime - farBedBestAt, farBedFrom, tod);
+        NightShelter.WalkEnd end = NightShelter.walkEnd(NightBeds.inReach(mod, bed), blocks, health, farBedTopHealth, gameTime - farBedSince,
+                gameTime - farBedBestAt, farBedFrom, tod);
         switch (end) {
             case ON -> {
                 // (pushed off the bed while waiting: the old walk already called itself done)
                 if (farBedTask.isFinished(mod)) {
-                    farBedTask = new GetToBlockTask(bed);
+                    farBedTask = new NightBeds.ReachTask(bed);
                 }
                 return farBedTask;
             }
@@ -1897,7 +1901,8 @@ public class GamerTask extends Task {
         }
         dropFarBed();
         farTrip = true;
-        startNightTrip(mod, NightSleep.BedSource.FOUND, found);
+        // (click reach: the trip's own walk would try to stand on the bed, and a walled in one never lets it)
+        startNightTrip(mod, NightSleep.BedSource.FOUND, found, true);
         return nightTrip;
     }
 
@@ -1952,12 +1957,17 @@ public class GamerTask extends Task {
     }
 
     private void startNightTrip(AltoClef mod, NightSleep.BedSource source, BlockPos found) {
+        startNightTrip(mod, source, found, false);
+    }
+
+    private void startNightTrip(AltoClef mod, NightSleep.BedSource source, BlockPos found, boolean clickReach) {
         if (state.nightBed == null) {
             nightBudget.began();
         }
         nightPlayer = mod.getPlayer();
         nightPrep.drop();
-        nightTrip = new NightSleepTask(state, () -> cfg.overworld, nightBudget, this::nightBlocks, host::say, host::save, source, found, cfg.end.beds, true);
+        nightTrip = new NightSleepTask(state, () -> cfg.overworld, nightBudget, this::nightBlocks, host::say, host::save, source, found, cfg.end.beds, true,
+                clickReach);
     }
 
     // blocks the pillar may really spend: the cobble the stone kit still eats is spoken for (updateStoneFloor) and placing never
