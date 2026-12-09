@@ -7,12 +7,16 @@ import adris.altoclef.tasks.resources.CollectMeatTask;
 import adris.altoclef.tasks.speedrun.gamer.GamerTask;
 import adris.altoclef.tasks.stupid.TerminatorTask;
 import adris.altoclef.tasksystem.Task;
-import adris.altoclef.util.helpers.StorageHelper;
+import adris.altoclef.util.helpers.FoodHelper;
 import adris.altoclef.util.helpers.WorldHelper;
 import baritone.Baritone;
 import baritone.api.utils.Dimension;
+import baritone.api.utils.RottenFleshPolicy;
 import baritone.command.defaults.ExecutionControlCommands;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.Difficulty;
 
 // "you're hungry with no food, shall I get some?" while a user task runs (altoOfferFoodWhenHungry). looks once a second,
@@ -63,6 +67,38 @@ public final class FoodOffer {
         return latch.lastAskAt == NEVER || now - latch.lastAskAt >= GAP_MS;
     }
 
+    // the food points in the bag the bot would actually eat: pufferfish, spider eyes and friends never count (holding only
+    // those is holding no food), and rotten flesh stops counting once the player said no to it (altoRottenFleshPolicy).
+    // the same points the "get food" trip has to bring home, see FoodChain.requestTarget
+    public static int eatableScore(Iterable<ItemStack> stacks, boolean rottenIsFood) {
+        int result = 0;
+        for (ItemStack stack : stacks) {
+            FoodHelper.Kind kind = FoodHelper.kindOf(stack.getItem());
+            if (kind == FoodHelper.Kind.NOT_FOOD || kind == FoodHelper.Kind.NEVER) continue;
+            if (kind == FoodHelper.Kind.ROTTEN_FLESH && !rottenIsFood) continue;
+            result += nutrition(stack);
+        }
+        return result;
+    }
+
+    // every stack with a food component, the way StorageHelper.calculateInventoryFoodScore and CollectFoodTask count
+    public static int fullScore(Iterable<ItemStack> stacks) {
+        int result = 0;
+        for (ItemStack stack : stacks) {
+            result += nutrition(stack);
+        }
+        return result;
+    }
+
+    private static int nutrition(ItemStack stack) {
+        FoodProperties food = stack.getItem().components().get(DataComponents.FOOD);
+        return food == null ? 0 : food.nutrition() * stack.getCount();
+    }
+
+    public static boolean rottenIsFood() {
+        return Baritone.settings().altoRottenFleshPolicy.value != RottenFleshPolicy.NO;
+    }
+
     // the task tree already gets or makes food, or the chain is out getting it
     static boolean handlesFood(Task task) {
         return task != null && task.thisOrChildSatisfies(t -> t instanceof CollectFoodTask || t instanceof CollectMeatTask
@@ -75,13 +111,15 @@ public final class FoodOffer {
     private long _openId;
     private long _nextId = 1;
 
-    public void tick(AltoClef mod) {
+    // holdOff: the rotten flesh question went up on this same check (RottenFleshOffer ticks first on the same beat), only
+    // one question at a time
+    public void tick(AltoClef mod, boolean holdOff) {
         if (++_ticks < CHECK_EVERY_TICKS) return;
         _ticks = 0;
         if (!AltoClef.inGame()) return;
         LocalPlayer player = mod.getPlayer();
         if (player == null) return;
-        int score = StorageHelper.calculateInventoryFoodScore(mod);
+        int score = eatableScore(mod.getItemStorage().getItemStacksPlayerInventory(true), rottenIsFood());
         _latch.observe(score);
         if (score > 0) {
             // food showed up some other way, the question is moot
@@ -89,7 +127,7 @@ public final class FoodOffer {
         }
         Scene scene = scene(mod, player, score);
         long now = System.currentTimeMillis();
-        if (shouldAsk(scene, _latch, now)) {
+        if (!holdOff && shouldAsk(scene, _latch, now)) {
             FoodOfferPrompt.ask(open(now));
         }
     }

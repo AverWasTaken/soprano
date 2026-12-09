@@ -19,6 +19,7 @@ package baritone.api;
 
 import baritone.api.utils.BlockRange;
 import baritone.api.utils.ForceFieldStrategy;
+import baritone.api.utils.RottenFleshPolicy;
 import baritone.api.utils.Helper;
 import baritone.api.utils.NotificationHelper;
 import baritone.api.utils.OverworldToNetherBehaviour;
@@ -2264,6 +2265,14 @@ public final class Settings {
      * each time you run out, and never more than once in ten minutes.
      */
     public final Setting<Boolean> altoOfferFoodWhenHungry = new Setting<>(true);
+
+    /**
+     * What to do when rotten flesh is the only food in the inventory (#gamer is left alone, it decides for itself).
+     * ASK asks in chat the first time it comes up and saves the answer here. YES eats it whenever the bot would
+     * normally eat and there is nothing better. NO never eats it, not even when starving. Until it is answered, rotten
+     * flesh is only eaten when nearly starving.
+     */
+    public final Setting<RottenFleshPolicy> altoRottenFleshPolicy = new Setting<>(RottenFleshPolicy.ASK);
 
     /**
      * Chests are remembered along with what is in them. If the bot is collecting a resource and there is a chest with
