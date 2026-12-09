@@ -148,6 +148,7 @@ public final class FakeFacade implements BotFacade {
             bool("altoDodgeProjectiles", true, true, "Dodge incoming projectiles. Needs altoMobDefense.");
             bool("avoidance", false, false, "Avoid mobs while pathing.");
             num("altoMinimumFoodAllowed", Kind.INTEGER, "Integer", "0", "0", "Minimum amount of food to keep in the inventory.");
+            bool("altoOfferFoodWhenHungry", true, true, "Ask in chat whether to get food when you run out mid task.");
             num("mobAvoidanceRadius", Kind.INTEGER, "Integer", "8", "8", "Distance to keep from mobs when avoidance is on.");
             bool("chatControl", false, false, "Run commands typed in chat without the # prefix.");
             bool("altoShowTaskChains", true, true, "Show the task list in the top left corner.");
