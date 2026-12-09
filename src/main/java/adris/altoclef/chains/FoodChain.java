@@ -6,6 +6,7 @@ import adris.altoclef.AltoSettings;
 import adris.altoclef.Debug;
 import adris.altoclef.tasks.resources.CollectFoodTask;
 import adris.altoclef.tasks.speedrun.DragonBreathTracker;
+import adris.altoclef.tasks.speedrun.gamer.GamerTask;
 import adris.altoclef.tasksystem.TaskRunner;
 import adris.altoclef.util.helpers.*;
 import adris.altoclef.util.slots.PlayerSlot;
@@ -82,6 +83,16 @@ public class FoodChain extends SingleTaskChain {
     private boolean _stuckLogged = false;
 
     private final AltoClef _mod;
+
+    // the yes to FoodOffer's question: get this much food once, then hand the wheel back to the user's task. 0 = no request.
+    // only HungryCommand sets it, and it refuses during #gamer, so with nothing asked the chain is exactly what it was
+    private int _requestUnits = 0;
+    private long _requestAt;
+    // the collect branch (settings or request) had the wheel on the last priority call
+    private boolean _collecting = false;
+    public static final long REQUEST_TIMEOUT_MS = 10 * 60 * 1000L;
+
+    public enum RequestEnd { KEEP, DONE, TIMED_OUT, TASK_GONE }
 
     public FoodChain(TaskRunner runner) {
         super(runner);
@@ -443,13 +454,62 @@ public class FoodChain extends SingleTaskChain {
             // If the user inputs invalid settings, the bot would get stuck here.
             if (_cachedFoodScore < foodToCollect) {
                 setTask(new CollectFoodTask(foodToCollect));
+                _collecting = true;
                 return 55f;
             }
         }
 
+        if (_requestUnits > 0) {
+            UserTaskChain user = mod.getUserTaskChain();
+            boolean taskRunning = user.isActive() && !user.isRunningIdleTask();
+            boolean gamer = user.getCurrentTask() instanceof GamerTask;
+            RequestEnd end = requestEnd(StorageHelper.calculateInventoryFoodScore(mod), _requestUnits, taskRunning, gamer,
+                    System.currentTimeMillis() - _requestAt);
+            if (end == RequestEnd.KEEP) {
+                setTask(new CollectFoodTask(_requestUnits));
+                _collecting = true;
+                return 55f;
+            }
+            endRequest(end);
+        }
 
+        _collecting = false;
         // Food eating is handled asynchronously.
         return Float.NEGATIVE_INFINITY;
+    }
+
+    // the request's life, pure so it can be tested: done at the target, given up after ten minutes, dropped without a word
+    // when the task it was for is over or turned into #gamer (that one feeds itself)
+    static RequestEnd requestEnd(int foodScore, int units, boolean userTaskRunning, boolean gamer, long elapsedMs) {
+        if (!userTaskRunning || gamer) return RequestEnd.TASK_GONE;
+        if (foodScore >= units) return RequestEnd.DONE;
+        if (elapsedMs >= REQUEST_TIMEOUT_MS) return RequestEnd.TIMED_OUT;
+        return RequestEnd.KEEP;
+    }
+
+    // HungryCommand's yes while a user task runs. the task keeps its place, this chain outranks it until the food is in
+    public void requestCollect(int units) {
+        _requestUnits = units;
+        _requestAt = System.currentTimeMillis();
+    }
+
+    public boolean collectRequested() {
+        return _requestUnits > 0;
+    }
+
+    public boolean isCollecting() {
+        return _collecting;
+    }
+
+    private void endRequest(RequestEnd end) {
+        _requestUnits = 0;
+        // our collect task goes now, not whenever the next one replaces it
+        setTask(null);
+        if (end == RequestEnd.DONE) {
+            _mod.log("Got some food, going back to the task.");
+        } else if (end == RequestEnd.TIMED_OUT) {
+            _mod.log("I couldn't find enough food, going back to the task.");
+        }
     }
 
     @Override
@@ -473,6 +533,9 @@ public class FoodChain extends SingleTaskChain {
         super.onStop(mod);
         stopEat(mod);
         _useWatch.clear();
+        // the runner stopping (a #stop, the task over) ends a yes too
+        _requestUnits = 0;
+        _collecting = false;
     }
 
     // everything that makes the eat branch back off. cheap enough to read from getPriority, needsToEat() uses the cached answer
