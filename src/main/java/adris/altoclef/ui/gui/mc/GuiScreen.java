@@ -208,7 +208,7 @@ public class GuiScreen extends Screen {
     // everything in the strata before it (the world and the hud) and leaves the ones after it sharp, and it quietly does
     // nothing when the menu blur option is at 0
     @Override
-    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+    public void extractBackground(GuiGraphicsExtractor g) {
         extractBlurredBackground(g);
     }
 
@@ -239,7 +239,7 @@ public class GuiScreen extends Screen {
     // ----- drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         Window win = mc.getWindow();
         int winW = win.getWidth();
         int winH = win.getHeight();
@@ -334,16 +334,14 @@ public class GuiScreen extends Screen {
 
     // ----- input. the game hands us gui units, the kit lives in framebuffer pixels
 
-    // the cursor in framebuffer pixels, from the same place render reads it. the x and y the game passes in are gui
-    // units, and multiplying those back up lands a few pixels off at the far edge of the window
+    // the cursor in framebuffer pixels, from the same place render reads it. the x and y the game passes in are whole
+    // gui units, and multiplying those back up lands a few pixels off at the far edge of the window
     private float pointerX() {
-        Window win = mc.getWindow();
-        return (float) (mc.mouseHandler.xpos() * win.getWidth() / Math.max(1, win.getScreenWidth()));
+        return KitSurface.pointerX();
     }
 
     private float pointerY() {
-        Window win = mc.getWindow();
-        return (float) (mc.mouseHandler.ypos() * win.getHeight() / Math.max(1, win.getScreenHeight()));
+        return KitSurface.pointerY();
     }
 
     private double scale() {

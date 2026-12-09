@@ -16,9 +16,9 @@ import baritone.Baritone;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.WinScreen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -126,7 +126,7 @@ public class GamerHudOverlay {
     private record Sprite(Identifier id, int x, int y, int w, int h) implements Op {
         @Override
         public void draw(GuiGraphicsExtractor g, Font font) {
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, id, x, y, w, h);
+            g.blitSprite(GuiPipeline.TEXTURED, id, x, y, w, h);
         }
     }
 

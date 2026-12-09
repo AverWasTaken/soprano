@@ -185,10 +185,10 @@ public final class MenuMusic {
         // same swap as MenuSounds.Instance: vanilla would ask the sound registry, which has never heard of us. the
         // sound has to be set here too, getVolume reads it
         @Override
-        public WeighedSoundEvents getOrResolve(SoundManager manager) {
+        public boolean resolveAndSelectSound(SoundManager manager) {
             this.soundEvent = EVENTS;
             this.sound = SOUND;
-            return EVENTS;
+            return true;
         }
 
         @Override

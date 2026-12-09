@@ -158,11 +158,12 @@ public final class MenuSounds {
             this.clip = clip;
         }
 
+        // 26.4 renamed getOrResolve to this and wants a yes/no back instead of the events
         @Override
-        public WeighedSoundEvents getOrResolve(SoundManager manager) {
+        public boolean resolveAndSelectSound(SoundManager manager) {
             this.soundEvent = clip.events();
             this.sound = clip.sound();
-            return clip.events();
+            return true;
         }
     }
 }
