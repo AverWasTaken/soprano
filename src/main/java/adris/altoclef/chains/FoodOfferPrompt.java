@@ -27,7 +27,7 @@ public final class FoodOfferPrompt {
         Helper.HELPER.logDirect(false, msg);
     }
 
-    private static MutableComponent button(String text, ChatFormatting color, String command, String hover) {
+    static MutableComponent button(String text, ChatFormatting color, String command, String hover) {
         MutableComponent c = Component.literal(text);
         c.setStyle(c.getStyle()
             .withColor(color)

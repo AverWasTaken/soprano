@@ -88,6 +88,9 @@ public class FoodChain extends SingleTaskChain {
     // only HungryCommand sets it, and it refuses during #gamer, so with nothing asked the chain is exactly what it was
     private int _requestUnits = 0;
     private long _requestAt;
+    // what the CollectFoodTask of the request aims at: the units plus the food already in the bag we won't eat (see
+    // requestTarget). only ever goes up during one request, so dropping a spider eye doesn't restart the trip
+    private int _requestTarget = 0;
     // the collect branch (settings or request) had the wheel on the last priority call
     private boolean _collecting = false;
     public static final long REQUEST_TIMEOUT_MS = 10 * 60 * 1000L;
@@ -463,10 +466,14 @@ public class FoodChain extends SingleTaskChain {
             UserTaskChain user = mod.getUserTaskChain();
             boolean taskRunning = user.isActive() && !user.isRunningIdleTask();
             boolean gamer = user.getCurrentTask() instanceof GamerTask;
-            RequestEnd end = requestEnd(StorageHelper.calculateInventoryFoodScore(mod), _requestUnits, taskRunning, gamer,
-                    System.currentTimeMillis() - _requestAt);
+            // the trip ends on food we'd eat. CollectFoodTask counts every food item (rotten flesh after a no, spider eyes)
+            // and is the gamer's too, so it stays as it is and gets a target raised by the food it would count but we won't eat
+            Iterable<ItemStack> bag = mod.getItemStorage().getItemStacksPlayerInventory(true);
+            int eatable = FoodOffer.eatableScore(bag, FoodOffer.rottenIsFood());
+            RequestEnd end = requestEnd(eatable, _requestUnits, taskRunning, gamer, System.currentTimeMillis() - _requestAt);
             if (end == RequestEnd.KEEP) {
-                setTask(new CollectFoodTask(_requestUnits));
+                _requestTarget = Math.max(_requestTarget, requestTarget(_requestUnits, FoodOffer.fullScore(bag), eatable));
+                setTask(new CollectFoodTask(_requestTarget));
                 _collecting = true;
                 return 55f;
             }
@@ -487,9 +494,17 @@ public class FoodChain extends SingleTaskChain {
         return RequestEnd.KEEP;
     }
 
+    // what CollectFoodTask has to reach so the bag holds units of food we'd eat: it counts everything with a food component
+    // (fullScore), so the food we won't eat (full - eatable) goes on top. without this a stack of rotten flesh after a no
+    // made the trip "done" before it started
+    public static int requestTarget(int units, int fullScore, int eatableScore) {
+        return units + Math.max(0, fullScore - eatableScore);
+    }
+
     // HungryCommand's yes while a user task runs. the task keeps its place, this chain outranks it until the food is in
     public void requestCollect(int units) {
         _requestUnits = units;
+        _requestTarget = 0;
         _requestAt = System.currentTimeMillis();
     }
 
@@ -675,8 +690,10 @@ public class FoodChain extends SingleTaskChain {
         float health = player != null ? player.getHealth() : 20;
         float hunger = player != null ? player.getFoodData().getFoodLevel() : 20;
         float saturation = player != null ? player.getFoodData().getSaturationLevel() : 20;
+        // #gamer keeps the old rotten flesh rule whatever the player answered, the selector gets told which one this is
+        boolean gamer = mod.getUserTaskChain() != null && mod.getUserTaskChain().getCurrentTask() instanceof GamerTask;
         FoodSelector.Result result = FoodSelector.select(mod.getItemStorage().getItemStacksPlayerInventory(true),
-                FoodChain::mayEat, health, hunger, saturation, _config);
+                FoodChain::mayEat, health, hunger, saturation, _config, Baritone.settings().altoRottenFleshPolicy.value, gamer);
         return new Pair<>(result.foodTotal(), result.best());
     }
 
