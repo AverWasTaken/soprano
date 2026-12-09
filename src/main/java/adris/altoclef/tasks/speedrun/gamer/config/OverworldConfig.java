@@ -148,6 +148,10 @@ public class OverworldConfig {
     public int nightWoolRadius = 128;
     // a bed standing this close counts as one we can use (the old bed task's number)
     public int nightBedRadius = 40;
+    // a naked night after a death with our spawn bed further than nightBedRadius but no further than this: walk back to it a
+    // little before dusk and sleep instead of the hole (NightShelter.farBed). 200 blocks is about 50 s of walking, so it sets off
+    // around 11100 and gets there before the monsters do (13000); the hole is a ten minute wait
+    public int nightFarBedRadius = 200;
     // a full bag picking the night bed back up with no garbage in it throws a build stack (DropRoom.shedBlocks), and only while this
     // many build blocks stay behind. no stack to spare and the bed stays where it is. the End gate's own floor is bigger, this is
     // only the night's: the pillar and the box want about this

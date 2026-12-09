@@ -2,6 +2,7 @@ package adris.altoclef.tasks.speedrun.gamer;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import adris.altoclef.tasks.speedrun.gamer.NightShelter.Column;
@@ -453,5 +454,131 @@ public class NightShelterTest {
         assertFalse(NightShelter.dark(false, 100, lead));
         // night past the window with a bright sky is the morning
         assertFalse(NightShelter.dark(false, NightSleep.DAY_LENGTH - 10, lead));
+    }
+
+    // ---- the far bed (r206)
+
+    @Test
+    public void aFarBedSetsOffSoItGetsThereAsTheBedOpens() {
+        // 120 blocks: 600 ticks of walking and 400 of slack, so it goes at 11542 and not a tick before
+        assertEquals(1000, NightShelter.farBedLead(120));
+        assertEquals(NightShelter.FarBed.NOT_YET, NightShelter.farBed(120, 40, 200, 11541));
+        assertEquals(NightShelter.FarBed.GO, NightShelter.farBed(120, 40, 200, 11542));
+        // the last start that still beats the monsters, then the hole
+        assertEquals(NightShelter.FarBed.GO, NightShelter.farBed(120, 40, 200, 12400));
+        assertEquals(NightShelter.FarBed.LATE, NightShelter.farBed(120, 40, 200, 12401));
+        assertEquals(NightShelter.FarBed.LATE, NightShelter.farBed(120, 40, 200, 18000));
+    }
+
+    @Test
+    public void aFarBedOnlyCoversTheGapPastTheNormalRadiusUpToTheCap() {
+        // inside nightBedRadius the ordinary night trip has it, the walk never starts there
+        assertEquals(NightShelter.FarBed.NEAR, NightShelter.farBed(40, 40, 200, 12000));
+        assertEquals(NightShelter.FarBed.GO, NightShelter.farBed(41, 40, 200, 12542));
+        assertEquals(NightShelter.FarBed.FAR, NightShelter.farBed(201, 40, 200, 11000));
+        // the cap's own start is a minute before the normal window opens and still gets there before 13000
+        assertEquals(NightShelter.FarBed.GO, NightShelter.farBed(200, 40, 200, 11142));
+        assertEquals(NightShelter.FarBed.LATE, NightShelter.farBed(200, 40, 200, 12001));
+    }
+
+    @Test
+    public void onlyADeathSendsUsToTheFarBed() {
+        assertTrue(NightShelter.farBedWanted(base()));
+        // hurt with nothing to eat hides, but that is not a state to walk 200 blocks in
+        Trigger hurt = with(base(), b -> {
+            b.since = -1;
+            b.health = 8f;
+            b.hunger = 10;
+            return b;
+        });
+        assertTrue(NightShelter.wanted(hurt));
+        assertFalse(NightShelter.farBedWanted(hurt));
+        // a nether leg home hides with no death, the walk does not
+        Trigger trip = with(base(), b -> {
+            b.trip = true;
+            b.since = -1;
+            return b;
+        });
+        assertTrue(NightShelter.wanted(trip));
+        assertFalse(NightShelter.farBedWanted(trip));
+        // and everything the hole asks still has to say yes: armor, a bed of our own, underground, a fight
+        assertFalse(NightShelter.farBedWanted(with(base(), b -> {
+            b.armor = NightShelter.ARMOR_LINE;
+            return b;
+        })));
+        assertFalse(NightShelter.farBedWanted(with(base(), b -> {
+            b.noBed = false;
+            return b;
+        })));
+        assertFalse(NightShelter.farBedWanted(with(base(), b -> {
+            b.depth = 5;
+            return b;
+        })));
+        assertFalse(NightShelter.farBedWanted(with(base(), b -> {
+            b.fighting = true;
+            return b;
+        })));
+    }
+
+    @Test
+    public void theDeathIsAgedToWhenTheBedOpens() {
+        // asked 1000 ticks early, the hole would see the death 1000 ticks older
+        assertEquals(12000, NightShelter.deathAgeAtOpen(11000, 11542));
+        assertTrue(NightShelter.recentDeath(NightShelter.deathAgeAtOpen(11000, 11542)));
+        assertFalse(NightShelter.recentDeath(NightShelter.deathAgeAtOpen(11001, 11542)));
+        // past the open it is just the age, and no death stays no death
+        assertEquals(500, NightShelter.deathAgeAtOpen(500, 13000));
+        assertEquals(-1, NightShelter.deathAgeAtOpen(-1, 11542));
+    }
+
+    @Test
+    public void theWalkGivesUpOnAHitAPathThatGoesNowhereOrTheClock() {
+        // blocks, health, best health, walked, since best, start blocks, tod
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(60, 20, 20, 300, 20, 120, 12000));
+        assertEquals(NightShelter.WalkEnd.ARRIVED, NightShelter.walkEnd(2, 20, 20, 600, 20, 120, 12400));
+        // a hit beats getting there: the bed trip would start with something on us
+        assertEquals(NightShelter.WalkEnd.HURT, NightShelter.walkEnd(2, 17, 20, 600, 20, 120, 12400));
+        // a heart from a drop is not a reason
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(60, 19, 20, 300, 20, 120, 12000));
+        assertEquals(NightShelter.WalkEnd.STUCK, NightShelter.walkEnd(60, 20, 20, 500, 401, 120, 12000));
+        // twice the guess and the slack: 2 * 600 + 400
+        assertEquals(NightShelter.WalkEnd.ON, NightShelter.walkEnd(30, 20, 20, 1600, 20, 120, 12300));
+        assertEquals(NightShelter.WalkEnd.SLOW, NightShelter.walkEnd(30, 20, 20, 1601, 20, 120, 12300));
+        assertEquals(NightShelter.WalkEnd.LATE, NightShelter.walkEnd(30, 20, 20, 900, 20, 120, 13400));
+    }
+
+    @Test
+    public void atTheBedEarlyWeWaitForItToOpen() {
+        assertEquals(NightShelter.AtBed.WAIT, NightShelter.atBed(false, 12000));
+        assertEquals(NightShelter.AtBed.SLEEP, NightShelter.atBed(true, 12542));
+        // rain opens it early, that is fine too
+        assertEquals(NightShelter.AtBed.SLEEP, NightShelter.atBed(true, 12100));
+        assertEquals(NightShelter.AtBed.WAIT, NightShelter.atBed(false, 12941));
+        assertEquals(NightShelter.AtBed.GIVE_UP, NightShelter.atBed(false, 12942));
+    }
+
+    // the night trip may only sleep in the spawn bed itself (either half), never a stranger's next to it: that one would move
+    // the respawn off ours
+    @Test
+    public void theTripIsOnlyHandedTheSpawnBed() {
+        RunState.Pos spawn = new RunState.Pos(243, 73, -32);
+        assertTrue(NightShelter.sameBed(spawn, new RunState.Pos(243, 73, -32)));
+        assertTrue(NightShelter.sameBed(spawn, new RunState.Pos(244, 73, -32)));
+        assertFalse(NightShelter.sameBed(spawn, new RunState.Pos(246, 73, -32)));
+        assertFalse(NightShelter.sameBed(null, new RunState.Pos(243, 73, -32)));
+        assertFalse(NightShelter.sameBed(spawn, null));
+    }
+
+    // the spawn bed is never ours to take back: the morning pickup only goes for state.nightBed, which a trip to a standing
+    // bed never writes, and the stronghold leg's adoption has nothing to adopt
+    @Test
+    public void sleepingInTheSpawnBedLeavesNothingToPickUp() {
+        RunState state = new RunState();
+        state.phase = GamerPhase.IRON;
+        Respawn.set(state, new RunState.Pos(243, 73, -32), "OVERWORLD");
+        assertNull(state.nightBed);
+        assertFalse(Respawn.keepNightBed(state.phase, state));
+        assertFalse(Respawn.adoptNightBed(state, 0, 0));
+        assertEquals(243, Respawn.bed(state).x);
     }
 }
