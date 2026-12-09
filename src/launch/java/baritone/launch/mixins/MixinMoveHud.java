@@ -1,7 +1,6 @@
 package baritone.launch.mixins;
 
 import adris.altoclef.ui.gui.mc.move.MoveSession;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +17,7 @@ public class MixinMoveHud {
             at = @At("HEAD"),
             cancellable = true
     )
-    private void soprano$hideCrosshair(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker, final CallbackInfo ci) {
+    private void soprano$hideCrosshair(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
         if (MoveSession.cameraOn()) {
             ci.cancel();
         }
