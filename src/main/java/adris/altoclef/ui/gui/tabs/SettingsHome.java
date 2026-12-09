@@ -53,6 +53,8 @@ public final class SettingsHome {
                     e("altoDodgeProjectiles", Icon.MOVE, "Steps out of the way of arrows and fireballs. Needs Mob Defense."),
                     e("avoidance", Icon.PEOPLE, "Walks around mobs instead of past them. Can make the game stutter for a moment."),
                     e("altoMinimumFoodAllowed", Icon.BACKPACK, "Keeps at least this much food in the inventory and goes to get more when it runs low. 0 means it never goes looking on its own."),
+                    e("altoOfferFoodWhenHungry", Icon.BACKPACK, "When you run out of food in the middle of a task, it asks in chat if it should go get you some, then carries on."),
+                    e("altoRottenFleshPolicy", Icon.BACKPACK, "What to do when rotten flesh is the only food you have. Ask asks in chat once and saves your answer here. Yes eats it when you get hungry, No never eats it. #gamer keeps its own rule."),
                     e("altoCommitCombat", Icon.PIN, "Once it starts a fight it keeps going until the mob is dead. Once it runs away, it runs far enough to be safe."),
                     e("mobAvoidanceRadius", Icon.PEOPLE, "How many blocks it stays away from mobs when Avoidance is on."))),
             new Section("Rendering", List.of(
