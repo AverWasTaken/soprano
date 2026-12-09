@@ -63,7 +63,7 @@ public final class AltoClefCommands {
     // is who gets to whisper at all (a trusted player must not be able to trust anyone else), schem answers the owner's
     // own build questions (a whisper saying yes to the nether is not the owner saying yes). subtracted from everything
     // else, so a new alias of these has to be added here too
-    private static final Set<String> BUTLER_DENIED = Set.of("punk", "gamma", "setgamma", "set_gamma", "whitelist", "schem");
+    private static final Set<String> BUTLER_DENIED = Set.of("punk", "gamma", "setgamma", "set_gamma", "whitelist", "schem", "hungry");
 
     private static final Runnable NOOP = () -> {
     };
@@ -119,6 +119,7 @@ public final class AltoClefCommands {
                 new CustomCommand(baritone),
                 new GamerCommand(baritone),
                 new SchemCommand(baritone),
+                new HungryCommand(baritone),
                 new WaitCommand(baritone),
                 new TaskCommand(baritone, new String[]{"hero"}, "Kill all hostile mobs",
                         HeroTask::new,

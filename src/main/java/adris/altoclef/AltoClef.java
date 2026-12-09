@@ -94,6 +94,8 @@ public class AltoClef {
     private SlotHandler _slotHandler;
     // Butler
     private Butler _butler;
+    // asks the player whether to get food when they run out mid task (altoOfferFoodWhenHungry)
+    private final FoodOffer _foodOffer = new FoodOffer();
 
     // Are we in game (playing in a server/world)
     public static boolean inGame() {
@@ -229,6 +231,7 @@ public class AltoClef {
 
         _monitors.onTick(this);
         _butler.tick();
+        _foodOffer.tick(this);
         _messageSender.tick();
         // outside the runner block above: a gate going false (task over, runner idle) has to let go of the sneak too
         // (an idle command counts: that can be a whole #gamer game and its ledges are just as tall. a human on the keys still
@@ -553,6 +556,10 @@ public class AltoClef {
     /**
      * Takes control away to eat food
      */
+    public FoodOffer getFoodOffer() {
+        return _foodOffer;
+    }
+
     public FoodChain getFoodChain() {
         return _foodChain;
     }

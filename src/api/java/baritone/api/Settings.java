@@ -2259,6 +2259,13 @@ public final class Settings {
     public final Setting<Integer> altoFoodUnitsToCollect = new Setting<>(0);
 
     /**
+     * While a task runs (anything but #gamer) and you have no food left and are getting hungry, ask in chat whether to
+     * go and get food for you. Yes gets some food and then carries on with the task, no leaves you alone. It asks once
+     * each time you run out, and never more than once in ten minutes.
+     */
+    public final Setting<Boolean> altoOfferFoodWhenHungry = new Setting<>(true);
+
+    /**
      * Chests are remembered along with what is in them. If the bot is collecting a resource and there is a chest with
      * it within this many blocks, it takes it from the chest. 0 disables chest pickups. Don't set this too high, the
      * bot will go for a chest even when the resource is lying right there.
