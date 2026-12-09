@@ -491,7 +491,8 @@ public class CalculationContext {
         for (EquipmentSlot slot : slots) {
             ItemEnchantments itemEnchantments = player.getItemBySlot(slot).getEnchantments();
             for (Holder<Enchantment> enchant : itemEnchantments.keySet()) {
-                if (enchant.is(wanted)) {
+                // frost walker in your hand or on your chest does nothing, only the slot the enchant is for counts
+                if (enchant.is(wanted) && enchant.value().matchingSlot(slot)) {
                     level = itemEnchantments.getLevel(enchant);
                 }
             }

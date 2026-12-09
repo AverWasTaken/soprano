@@ -160,6 +160,7 @@ A few that are worth knowing about:
 - `avoidance` (avoidance of mobs / mob spawners)
 - `legitMine`
 - `mineScanDroppedItems`
+- `mineDropsConsiderSilkTouch` (on by default. `#mine` also counts and picks up the items the block drops when broken with Silk Touch, like the ore block itself, not just the normal drops. Off, it only goes for the normal drops)
 - `followRadius`
 - `backfill` (fill in tunnels behind you)
 - `buildInLayers`
