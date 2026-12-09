@@ -196,6 +196,11 @@ public final class Icons {
                 head(g, px, py, (float) -Math.sin(th), (float) -Math.cos(th), 3.5f, 2.75f);
             }
             case STOP -> g.fill(new RoundRectangle2D.Float(6, 6, 12, 12, 3, 3));
+            case PAUSE -> {
+                // same 6..18 box as STOP, split into two bars with a gap you can read at 12px
+                g.fill(new RoundRectangle2D.Float(6.5f, 6, 4, 12, 2, 2));
+                g.fill(new RoundRectangle2D.Float(13.5f, 6, 4, 12, 2, 2));
+            }
             case KEY -> {
                 g.draw(new RoundRectangle2D.Float(3, 5.5f, 18, 13, 5, 5));
                 line(g, 8, 14.5f, 16, 14.5f);

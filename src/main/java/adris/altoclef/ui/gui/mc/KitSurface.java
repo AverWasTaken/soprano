@@ -47,6 +47,11 @@ final class KitSurface {
         return canvas;
     }
 
+    // true once it is the plain canvas: no pictures, no icons, so a caller with a picture heavy look draws a simpler one
+    boolean plain() {
+        return atlasCanvas == null;
+    }
+
     void begin(GuiGraphicsExtractor g, int w, int h) {
         if (atlasCanvas != null) {
             atlasCanvas.begin(g, w, h);

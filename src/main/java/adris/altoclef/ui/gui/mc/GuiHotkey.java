@@ -41,6 +41,12 @@ public final class GuiHotkey {
                 togglePause();
                 return true;
             }
+            // the radial wheel: the press opens it and is ours, the release is left alone so the wheel screen's
+            // keyReleased gets it and picks whatever slice the mouse is on
+            if (action == InputConstants.PRESS && SopranoKeys.isRadialWheel(event) && canOpen(mc)) {
+                mc.gui.setScreen(new RadialWheelScreen());
+                return true;
+            }
             int key = McKeys.toKit(event.key());
             if (action != InputConstants.PRESS || key < 0) {
                 return false;

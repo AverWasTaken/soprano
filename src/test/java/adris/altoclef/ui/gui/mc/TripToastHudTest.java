@@ -102,13 +102,18 @@ public class TripToastHudTest {
     @Test
     public void rebindingIsRespected() {
         KeyMapping[] keys = SopranoKeys.all();
-        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 3);
+        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 4);
         KeyMapping yes = keys[0];
         KeyMapping no = keys[1];
         assertSame("built once", yes, SopranoKeys.all()[0]);
         assertTrue(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
         assertTrue(SopranoKeys.isNo(new KeyEvent(InputConstants.KEY_N, 0, 0)));
         assertFalse(SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_N, 0, 0)));
+        // the radial wheel rides along as the fourth row, held on V out of the box
+        assertTrue(SopranoKeys.isRadialWheel(new KeyEvent(InputConstants.KEY_V, 0, 0)));
+        assertFalse(SopranoKeys.isRadialWheel(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
+        assertEquals(InputConstants.KEY_V, SopranoKeys.radialWheelScancode());
+        assertEquals("Radial Wheel", SopranoKeys.name("key.soprano.radial_wheel"));
         try {
             yes.setKey(InputConstants.Type.KEYBOARD.getOrCreate(InputConstants.KEY_B));
             assertFalse("the old key is just a key now", SopranoKeys.isYes(new KeyEvent(InputConstants.KEY_Y, 0, 0)));
@@ -127,7 +132,7 @@ public class TripToastHudTest {
     @Test
     public void pauseKeyStartsUnbound() {
         KeyMapping[] keys = SopranoKeys.all();
-        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 3);
+        Assume.assumeTrue("key mappings need the game's input classes", keys.length == 4);
         KeyMapping pause = keys[2];
         assertTrue("nobody gets a pause key they didn't ask for", pause.isUnbound());
         assertFalse(SopranoKeys.isPause(new KeyEvent(InputConstants.KEY_P, 0, 0)));

@@ -65,6 +65,12 @@ public class GuiScreen extends Screen {
         build(mc.getWindow().getHeight());
     }
 
+    // opened on a given tab (the radial wheel's Get and Waypoints slices). out of range stays on the first one
+    public GuiScreen(int initialTab) {
+        this();
+        shell.switchTab(initialTab);
+    }
+
     // ----- building
 
     // the fields only change once the whole set exists, so a throw half way leaves the old screen as it was

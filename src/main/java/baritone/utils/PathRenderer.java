@@ -70,6 +70,12 @@ public final class PathRenderer implements IRenderer {
     private static final float BOX_FILL_ALPHA = 0.13F;
     private static final float GOAL_FILL_ALPHA = 0.32F;
     private static final float OUTLINE_ALPHA = 0.7F;
+    // renderPathDepthAware: what is behind blocks draws again this faint, in a pass that only lands where the normal
+    // depth tested one didn't. lines and outlines get this alpha, fills get scaled by GHOST_FILL
+    private static final float GHOST_ALPHA = 0.22F;
+    private static final float GHOST_FILL = 0.45F;
+    // the plain gl line path, in front of the terrain, once the hidden part has stopped competing with it
+    private static final float FRONT_LINE_ALPHA = 0.6F;
 
     // it has to remember last frame to be smooth about this one, and every bot has its own search going
     private static final Map<PathingBehavior, SearchGlow> SEARCH_GLOW = new WeakHashMap<>();
@@ -296,7 +302,26 @@ public final class PathRenderer implements IRenderer {
     }
 
     private static void drawPathLines(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, int fadeStart0, int fadeEnd0, double offset) {
-        BufferBuilder bufferBuilder = IRenderer.startLines(color);
+        boolean ignoreDepth = settings.renderPathIgnoreDepth.value;
+        if (!settings.renderPathDepthAware.value) {
+            BufferBuilder bufferBuilder = IRenderer.startLines(color);
+            emitPathLines(bufferBuilder, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, 0.4F);
+            IRenderer.endLines(bufferBuilder, ignoreDepth);
+            return;
+        }
+        // in front of the terrain at full strength, then the hidden part faint (only when it's meant to show through at all)
+        BufferBuilder front = IRenderer.startLines(color, FRONT_LINE_ALPHA);
+        emitPathLines(front, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, FRONT_LINE_ALPHA);
+        IRenderer.endLines(front, false);
+        if (ignoreDepth) {
+            BufferBuilder ghost = IRenderer.startLines(color, GHOST_ALPHA);
+            emitPathLines(ghost, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, GHOST_ALPHA);
+            IRenderer.endLinesGhost(ghost);
+        }
+    }
+
+    // base is the alpha a segment gets before the fade, 0.4 being the classic look
+    private static void emitPathLines(BufferBuilder bufferBuilder, PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, int fadeStart0, int fadeEnd0, double offset, float base) {
 
         int fadeStart = fadeStart0 + startIndex;
         int fadeEnd = fadeEnd0 + startIndex;
@@ -323,12 +348,12 @@ public final class PathRenderer implements IRenderer {
                 float alpha;
 
                 if (i <= fadeStart) {
-                    alpha = 0.4F;
+                    alpha = base;
                 } else {
                     if (i > fadeEnd) {
                         break;
                     }
-                    alpha = 0.4F * (1.0F - (float) (i - fadeStart) / (float) (fadeEnd - fadeStart));
+                    alpha = base * (1.0F - (float) (i - fadeStart) / (float) (fadeEnd - fadeStart));
                 }
                 IRenderer.glColor(color, alpha);
             }
@@ -342,8 +367,6 @@ public final class PathRenderer implements IRenderer {
                 emitPathLine(bufferBuilder, stack, start.x, start.y, start.z, end.x, end.y, end.z, offset);
             }
         }
-
-        IRenderer.endLines(bufferBuilder, settings.renderPathIgnoreDepth.value);
     }
 
     private static void emitPathLine(BufferBuilder bufferBuilder, PoseStack stack, double x1, double y1, double z1, double x2, double y2, double z2, double offset) {
@@ -395,18 +418,51 @@ public final class PathRenderer implements IRenderer {
             boxes.add(toDraw.move(pos).inflate(.002D));
         });
 
+        if (!settings.renderPathDepthAware.value) {
+            drawBoxes(stack, boxes, color, BOX_FILL_ALPHA, outlineAlpha(), ignoreDepth ? DEPTH_NONE : DEPTH_FRONT);
+            return;
+        }
+        // the part you can see as usual, and the part behind blocks as a ghost if these are meant to show through
+        drawBoxes(stack, boxes, color, BOX_FILL_ALPHA, outlineAlpha(), DEPTH_FRONT);
+        if (ignoreDepth) {
+            drawBoxes(stack, boxes, color, BOX_FILL_ALPHA * GHOST_FILL, GHOST_ALPHA, DEPTH_GHOST);
+        }
+    }
+
+    // which half of the depth test a draw lands in: everywhere, only in front of the terrain, or only behind it
+    private static final int DEPTH_NONE = 0;
+    private static final int DEPTH_FRONT = 1;
+    private static final int DEPTH_GHOST = 2;
+
+    private static void endQuads(BufferBuilder quads, int depth) {
+        if (depth == DEPTH_GHOST) {
+            IRenderer.endQuadsGhost(quads);
+        } else {
+            IRenderer.endQuads(quads, depth == DEPTH_NONE);
+        }
+    }
+
+    private static void endLines(BufferBuilder lines, int depth) {
+        if (depth == DEPTH_GHOST) {
+            IRenderer.endLinesGhost(lines);
+        } else {
+            IRenderer.endLines(lines, depth == DEPTH_NONE);
+        }
+    }
+
+    private static void drawBoxes(PoseStack stack, List<AABB> boxes, Color color, float fillAlpha, float lineAlpha, int depth) {
         // two passes because there's only the one draw open at a time, quads and lines can't be going at once
         if (settings.renderBoxFill.value) {
             BufferBuilder quads = IRenderer.startQuads();
-            IRenderer.glColor(color, BOX_FILL_ALPHA);
-            boxes.forEach(box -> IRenderer.emitFilledAABB(quads, stack, box, BOX_FILL_ALPHA));
-            IRenderer.endQuads(quads, ignoreDepth);
+            IRenderer.glColor(color, fillAlpha);
+            boxes.forEach(box -> IRenderer.emitFilledAABB(quads, stack, box, fillAlpha));
+            endQuads(quads, depth);
         }
 
-        BufferBuilder bufferBuilder = IRenderer.startLines(color, outlineAlpha());
+        BufferBuilder bufferBuilder = IRenderer.startLines(color, lineAlpha);
         float lineWidth = boxLineWidth();
         boxes.forEach(box -> IRenderer.emitAABB(bufferBuilder, stack, box, lineWidth));
-        IRenderer.endLines(bufferBuilder, ignoreDepth);
+        endLines(bufferBuilder, depth);
     }
 
     // fat wireframes are most of why this looked like 2014. once there's a fill to carry the box the outline can calm down
@@ -429,21 +485,32 @@ public final class PathRenderer implements IRenderer {
         boolean ignoreDepth = settings.renderGoalIgnoreDepth.value;
 
         if (!boxes.isEmpty()) {
-            if (settings.renderBoxFill.value) {
-                BufferBuilder quads = IRenderer.startQuads();
-                boxes.forEach(box -> box.fill(quads, stack));
-                IRenderer.endQuads(quads, ignoreDepth);
+            if (!settings.renderPathDepthAware.value) {
+                drawGoalBoxes(stack, boxes, color, 1, outlineAlpha(), ignoreDepth ? DEPTH_NONE : DEPTH_FRONT);
+            } else {
+                drawGoalBoxes(stack, boxes, color, 1, outlineAlpha(), DEPTH_FRONT);
+                if (ignoreDepth) {
+                    drawGoalBoxes(stack, boxes, color, GHOST_FILL, GHOST_ALPHA, DEPTH_GHOST);
+                }
             }
-
-            BufferBuilder bufferBuilder = IRenderer.startLines(color, outlineAlpha());
-            boxes.forEach(box -> box.outline(bufferBuilder, stack));
-            IRenderer.endLines(bufferBuilder, ignoreDepth);
         }
 
         // the beams have their own draws, so they wait until the boxes are done
         for (GoalBeacon beacon : beacons) {
             drawGoalXZBeacon(stack, ctx, beacon.goal, beacon.minY, beacon.maxY, partialTicks, beacon.color);
         }
+    }
+
+    private static void drawGoalBoxes(PoseStack stack, List<GoalBox> boxes, Color color, float fillScale, float lineAlpha, int depth) {
+        if (settings.renderBoxFill.value) {
+            BufferBuilder quads = IRenderer.startQuads();
+            boxes.forEach(box -> box.fill(quads, stack, fillScale));
+            endQuads(quads, depth);
+        }
+
+        BufferBuilder bufferBuilder = IRenderer.startLines(color, lineAlpha);
+        boxes.forEach(box -> box.outline(bufferBuilder, stack, lineAlpha));
+        endLines(bufferBuilder, depth);
     }
 
     // -1 to 1 and back every two seconds. the rings ride it, and the fill breathes along with it
@@ -607,22 +674,25 @@ public final class PathRenderer implements IRenderer {
     // y1 and y2 are the two rings, zero means no ring
     private record GoalBox(Color color, double minX, double maxX, double minZ, double maxZ, double minY, double maxY, double y1, double y2, float bottomAlpha, float topAlpha) {
 
-        private void fill(BufferBuilder quads, PoseStack stack) {
-            IRenderer.glColor(color, bottomAlpha);
-            IRenderer.emitWalls(quads, stack, minX, minY, minZ, maxX, maxY, maxZ, bottomAlpha, topAlpha);
+        // scale multiplies every alpha, 1 for the normal look and GHOST_FILL for the bit behind blocks
+        private void fill(BufferBuilder quads, PoseStack stack, float scale) {
+            float bottom = bottomAlpha * scale;
+            float top = topAlpha * scale;
+            IRenderer.glColor(color, bottom);
+            IRenderer.emitWalls(quads, stack, minX, minY, minZ, maxX, maxY, maxZ, bottom, top);
             if (y1 == 0 && y2 == 0) {
                 // the xz column. its floor is at bedrock, nobody is going to miss it
                 return;
             }
-            IRenderer.emitHorizontalQuad(quads, stack, minX, minZ, maxX, maxZ, minY, bottomAlpha);
+            IRenderer.emitHorizontalQuad(quads, stack, minX, minZ, maxX, maxZ, minY, bottom);
             // the rings get a faint pane each, so they look like they're scanning the box and not just floating in it
-            IRenderer.emitHorizontalQuad(quads, stack, minX, minZ, maxX, maxZ, y1, bottomAlpha / 2);
-            IRenderer.emitHorizontalQuad(quads, stack, minX, minZ, maxX, maxZ, y2, bottomAlpha / 2);
+            IRenderer.emitHorizontalQuad(quads, stack, minX, minZ, maxX, maxZ, y1, bottom / 2);
+            IRenderer.emitHorizontalQuad(quads, stack, minX, minZ, maxX, maxZ, y2, bottom / 2);
         }
 
-        private void outline(BufferBuilder bufferBuilder, PoseStack stack) {
+        private void outline(BufferBuilder bufferBuilder, PoseStack stack, float alpha) {
             float lineWidth = settings.goalRenderLineWidthPixels.value;
-            IRenderer.glColor(color, outlineAlpha());
+            IRenderer.glColor(color, alpha);
             renderHorizontalQuad(bufferBuilder, stack, minX, maxX, minZ, maxZ, y1, lineWidth);
             renderHorizontalQuad(bufferBuilder, stack, minX, maxX, minZ, maxZ, y2, lineWidth);
 

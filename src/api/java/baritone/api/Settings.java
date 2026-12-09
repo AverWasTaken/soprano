@@ -1111,6 +1111,19 @@ public final class Settings {
     public final Setting<Boolean> renderPathIgnoreDepth = new Setting<>(true);
 
     /**
+     * Draw the path, the goal and the block boxes clearly in open air, and the parts hidden behind blocks as a
+     * faint dashed ghost. The ghost only shows where the matching ignore depth setting is on. Turn this off for the
+     * classic look, where everything draws through walls at full strength.
+     */
+    public final Setting<Boolean> renderPathDepthAware = new Setting<>(true);
+
+    /**
+     * Draw small arrows that move along the path in the direction of travel. Only shows with the soft path line and
+     * depth aware path rendering both on.
+     */
+    public final Setting<Boolean> renderPathChevrons = new Setting<>(true);
+
+    /**
      * Line width of the path when rendered, in pixels
      */
     public final Setting<Float> pathRenderLineWidthPixels = new Setting<>(5F);

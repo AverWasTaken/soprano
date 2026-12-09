@@ -39,6 +39,21 @@ import java.util.List;
 final class PathRibbon implements IRenderer {
 
     private static final float ALPHA = 0.5F;
+    // renderPathDepthAware: the part you can see is stronger, since the hidden part no longer competes with it, and the
+    // part behind blocks is a thin faint dash
+    private static final float FRONT_ALPHA = 0.72F;
+    private static final float GHOST_ALPHA = 0.22F;
+    private static final float GHOST_WIDTH = 0.72F;
+    // the arrows. pixels, on top of the line's own half width, and a near white version of the path color
+    private static final float CHEVRON_ALPHA = 0.88F;
+    private static final float CHEVRON_WHITEN = 0.6F;
+    private static final float CHEVRON_REACH = 3.0F;
+    private static final float CHEVRON_POINT = 0.55F;
+    private static final float CHEVRON_STROKE = 3.2F;
+    // blocks from the camera. full strength up to the first, gone by the second, so far paths don't turn into hatching
+    private static final float CHEVRON_FADE_NEAR = 32F;
+    private static final float CHEVRON_FADE_FAR = 56F;
+    private static final int CHEVRON_MAX = 2048;
     // pixels. the fade to nothing starts this far inside the nominal edge of the line and ends this far outside it
     private static final float FEATHER_IN = 0.5F;
     private static final float FEATHER_OUT = 1.0F;
@@ -74,6 +89,9 @@ final class PathRibbon implements IRenderer {
     private static final float[] lastSide = new float[3];
     private static float lastAlpha;
     private static float lastPlateau;
+    private static float lastArc;
+    // the dash pieces of one stretch of ghost, start end pairs
+    private static final double[] dashScratch = new double[16];
     // unit length, unlike lastSide
     private static final float[] unitSide = new float[3];
 
@@ -114,11 +132,42 @@ final class PathRibbon implements IRenderer {
     // fadeTail is for when startIndex is the player. when it's a fork off some other line, fading in would leave a gap right where it's meant to be attached
     static void draw(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, float fadeStart0, float fadeEnd0, double offset, double arcOffset, float opacity, float width, boolean animated, boolean walked, boolean fadeTail) {
         boolean ignoreDepth = settings.renderPathIgnoreDepth.value;
-        BufferBuilder buffer = IRenderer.startQuads();
+        if (!settings.renderPathDepthAware.value) {
+            BufferBuilder buffer = IRenderer.startQuads();
+            try {
+                drawInto(buffer, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, arcOffset, opacity, width, animated, walked, fadeTail);
+            } finally {
+                IRenderer.endQuads(buffer, ignoreDepth);
+            }
+            return;
+        }
+        // depth aware: the visible part depth tested, then (if the path is meant to show through walls at all) the
+        // hidden part as a dashed ghost in a second pass that only lands where the first one didn't. the points stay
+        // loaded between the two, so the ghost is the same line, not a second trip through load
+        float fadeStart = fadeStart0 + startIndex;
+        float fadeEnd = fadeEnd0 + startIndex;
+        float[] rgb = color.getColorComponents(null);
+        boolean loaded = false;
+        BufferBuilder front = IRenderer.startQuads();
         try {
-            drawInto(buffer, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, arcOffset, opacity, width, animated, walked, fadeTail);
+            loaded = prepare(positions, movements, startIndex, fadeOut, fadeEnd, offset, arcOffset, walked);
+            if (loaded) {
+                emit(front, stack, rgb, startIndex, fadeOut, fadeStart, fadeEnd, fadeTail, opacity, width, FRONT_ALPHA, shimmerTime(animated), false);
+                if (settings.renderPathChevrons.value) {
+                    emitChevrons(front, stack, rgb, startIndex, fadeOut, fadeStart, fadeEnd, fadeTail, opacity, width, animated);
+                }
+            }
         } finally {
-            IRenderer.endQuads(buffer, ignoreDepth);
+            IRenderer.endQuads(front, false);
+        }
+        if (!loaded || !ignoreDepth) {
+            return;
+        }
+        BufferBuilder ghost = IRenderer.startQuads();
+        try {
+            emit(ghost, stack, rgb, startIndex, fadeOut, fadeStart, fadeEnd, fadeTail, opacity, width * GHOST_WIDTH, GHOST_ALPHA, Double.NaN, true);
+        } finally {
+            IRenderer.endQuadsGhost(ghost);
         }
     }
 
@@ -128,9 +177,18 @@ final class PathRibbon implements IRenderer {
         // floats, so that SearchGlow can slide the fade along smoothly. everybody else passes whole numbers
         float fadeStart = fadeStart0 + startIndex;
         float fadeEnd = fadeEnd0 + startIndex;
+        if (!prepare(positions, movements, startIndex, fadeOut, fadeEnd, offset, arcOffset, walked)) {
+            return;
+        }
+        float[] rgb = color.getColorComponents(null);
+        emit(buffer, stack, rgb, startIndex, fadeOut, fadeStart, fadeEnd, fadeTail, opacity, width, ALPHA, shimmerTime(animated), false);
+    }
+
+    // loads and rounds the points. false when there's nothing to draw
+    private static boolean prepare(List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, boolean fadeOut, float fadeEnd, double offset, double arcOffset, boolean walked) {
         int end = fadeOut ? Math.min(positions.size(), (int) Math.ceil(fadeEnd) + 2) : positions.size();
         if (end - startIndex < 2) {
-            return;
+            return false;
         }
 
         // measuring from the real start of the path and not from startIndex, otherwise the shimmer
@@ -138,16 +196,26 @@ final class PathRibbon implements IRenderer {
         load(positions, movements, startIndex, end, offset, arcOffset + length(positions, movements, 0, startIndex, walked), walked);
         roundCorners();
         roundCorners();
+        return true;
+    }
 
-        float[] rgb = color.getColorComponents(null);
+    private static double shimmerTime(boolean animated) {
         // wrapped to one cycle so that floats don't get crunchy after the game has been open for a week
         long cycleNanos = (long) (SHIMMER_SPACING / SHIMMER_SPEED * 1.0E9);
-        double time = animated && settings.renderPathAnimated.value ? (double) (System.nanoTime() % cycleNanos) / cycleNanos : Double.NaN;
+        return animated && settings.renderPathAnimated.value ? (double) (System.nanoTime() % cycleNanos) / cycleNanos : Double.NaN;
+    }
+
+    // how many blocks wide a pixel is, one block in front of the camera. m11 is 1 / tan(fov / 2), and it already knows about sprinting and speed potions
+    // the frame buffer and not the window, the line shader counts pixels of the former and they're not the same thing on a scaled display
+    private static float blocksPerPixel() {
+        return 2 / (Math.abs(PathRenderer.projectionM11()) * Math.max(Minecraft.getInstance().gameRenderer.mainRenderTarget().height, 1));
+    }
+
+    // the loaded points as one strip. baseAlpha is how strong the line is before fades, dashed cuts it into the ghost's dashes
+    private static void emit(BufferBuilder buffer, PoseStack stack, float[] rgb, int startIndex, boolean fadeOut, float fadeStart, float fadeEnd, boolean fadeTail, float opacity, float width, float baseAlpha, double time, boolean dashed) {
         float tailStart = points[ARC];
 
-        // how many blocks wide a pixel is, one block in front of the camera. m11 is 1 / tan(fov / 2), and it already knows about sprinting and speed potions
-        // the frame buffer and not the window, the line shader counts pixels of the former and they're not the same thing on a scaled display
-        float blocksPerPixel = 2 / (Math.abs(PathRenderer.projectionM11()) * Math.max(Minecraft.getInstance().gameRenderer.mainRenderTarget().height, 1));
+        float blocksPerPixel = blocksPerPixel();
         float pixels = Math.max(settings.pathRenderLineWidthPixels.value * width, 1) / 2;
         float height = settings.renderPathAsLine.value ? 0 : THINGY_HEIGHT * width;
         unitSide[0] = 1;
@@ -164,7 +232,122 @@ final class PathRibbon implements IRenderer {
                 // the bit we already walked
                 alpha = Math.min(alpha, (points[i * STRIDE + ARC] - tailStart) / TAIL_LENGTH);
             }
-            section(buffer, pose, i, rgb, blocksPerPixel, pixels, height, Math.max(0, Math.min(1, alpha)) * opacity, time);
+            section(buffer, pose, i, rgb, blocksPerPixel, pixels, height, Math.max(0, Math.min(1, alpha)) * opacity, time, baseAlpha, dashed);
+        }
+    }
+
+    // the same fade emit gives a point, for somewhere between two of them
+    private static float fadeAt(float index, float arc, float tailStart, int startIndex, boolean fadeOut, float fadeStart, float fadeEnd, boolean fadeTail, float opacity) {
+        float alpha = 1;
+        if (fadeOut) {
+            alpha = 1 - (index - fadeStart) / (fadeEnd - fadeStart);
+        }
+        if (fadeTail && startIndex > 0) {
+            alpha = Math.min(alpha, (arc - tailStart) / TAIL_LENGTH);
+        }
+        return Math.max(0, Math.min(1, alpha)) * opacity;
+    }
+
+    // little > marks riding the line toward the goal, so which way the path goes reads at a glance. each one is two
+    // parallelograms sharing the tip edge (no overlap, so no doubled alpha where the arms meet), flat to the screen and
+    // pointing along the path's on screen direction. sized in pixels like the line, and faded out with distance
+    private static void emitChevrons(BufferBuilder buffer, PoseStack stack, float[] rgb, int startIndex, boolean fadeOut, float fadeStart, float fadeEnd, boolean fadeTail, float opacity, float width, boolean animated) {
+        if (count < 2) {
+            return;
+        }
+        float tailStart = points[ARC];
+        float firstArc = points[ARC];
+        float lastArc = points[(count - 1) * STRIDE + ARC];
+        double spacing = PathMarks.CHEVRON_SPACING;
+        double phase = animated && settings.renderPathAnimated.value
+                ? PathMarks.chevronPhase(System.nanoTime(), spacing, PathMarks.CHEVRON_SPEED) : 0;
+        // keep clear of the very ends, a half arrow hanging off the tip looks like a mistake
+        double from = firstArc + 0.6;
+        double to = lastArc - 0.6;
+        double first = PathMarks.firstChevron(from, spacing, phase);
+        if (Double.isNaN(first) || first > to) {
+            return;
+        }
+        float blocksPerPixel = blocksPerPixel();
+        float pixels = Math.max(settings.pathRenderLineWidthPixels.value * width, 1) / 2;
+        float height = settings.renderPathAsLine.value ? 0 : THINGY_HEIGHT * width;
+        float reach = pixels + CHEVRON_REACH;
+        float point = reach * CHEVRON_POINT;
+        float stroke = Math.max(CHEVRON_STROKE, pixels * 1.2F + 0.8F);
+        float cr = rgb[0] + (1 - rgb[0]) * CHEVRON_WHITEN;
+        float cg = rgb[1] + (1 - rgb[1]) * CHEVRON_WHITEN;
+        float cb = rgb[2] + (1 - rgb[2]) * CHEVRON_WHITEN;
+        PoseStack.Pose pose = stack.last();
+        Matrix4f view = pose.pose();
+        int j = 0;
+        int made = 0;
+        for (double at = first; at <= to && made < CHEVRON_MAX; at += spacing, made++) {
+            while (j < count - 2 && points[(j + 1) * STRIDE + ARC] < at) {
+                j++;
+            }
+            int a = j * STRIDE;
+            int b = (j + 1) * STRIDE;
+            float span = points[b + ARC] - points[a + ARC];
+            float t = span > 1.0E-6F ? (float) ((at - points[a + ARC]) / span) : 0;
+            t = Math.max(0, Math.min(1, t));
+            float px = points[a + X] + (points[b + X] - points[a + X]) * t;
+            float py = points[a + Y] + (points[b + Y] - points[a + Y]) * t + height / 2;
+            float pz = points[a + Z] + (points[b + Z] - points[a + Z]) * t;
+            float index = points[a + INDEX] + (points[b + INDEX] - points[a + INDEX]) * t;
+            float alpha = fadeAt(index, (float) at, tailStart, startIndex, fadeOut, fadeStart, fadeEnd, fadeTail, opacity);
+            if (alpha <= 0.01F) {
+                continue;
+            }
+            float depth = -(view.m02() * px + view.m12() * py + view.m22() * pz + view.m32());
+            if (depth < 0.6F || depth >= CHEVRON_FADE_FAR) {
+                continue;
+            }
+            alpha *= Math.min(1, (CHEVRON_FADE_FAR - depth) / (CHEVRON_FADE_FAR - CHEVRON_FADE_NEAR));
+            // a wider window than one segment for the direction, so a chaikin corner doesn't make the arrow twitch
+            int before = Math.max(j - 1, 0) * STRIDE;
+            int after = Math.min(j + 2, count - 1) * STRIDE;
+            float tx = points[after + X] - points[before + X];
+            float ty = points[after + Y] - points[before + Y];
+            float tz = points[after + Z] - points[before + Z];
+            float vl = (float) Math.sqrt(px * px + py * py + pz * pz);
+            if (vl < 1.0E-4F) {
+                continue;
+            }
+            float vx = px / vl;
+            float vy = py / vl;
+            float vz = pz / vl;
+            // flatten the direction onto the screen: take out the part pointing at the camera
+            float along = tx * vx + ty * vy + tz * vz;
+            tx -= along * vx;
+            ty -= along * vy;
+            tz -= along * vz;
+            float tl = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
+            if (tl < 1.0E-4F) {
+                // heading straight at or away from the camera, there's no direction to point on screen
+                continue;
+            }
+            tx /= tl;
+            ty /= tl;
+            tz /= tl;
+            float sx = ty * vz - tz * vy;
+            float sy = tz * vx - tx * vz;
+            float sz = tx * vy - ty * vx;
+            float pixelSize = blocksPerPixel * Math.max(depth, 0.05F);
+            float h = point * pixelSize;
+            float w = reach * pixelSize;
+            float k = stroke * pixelSize;
+            float ox = px + tx * h, oy = py + ty * h, oz = pz + tz * h;
+            float lx = px - tx * h + sx * w, ly = py - ty * h + sy * w, lz = pz - tz * h + sz * w;
+            float rx = px - tx * h - sx * w, ry = py - ty * h - sy * w, rz = pz - tz * h - sz * w;
+            float ca = CHEVRON_ALPHA * alpha;
+            buffer.addVertex(pose, ox, oy, oz).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, lx, ly, lz).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, lx - tx * k, ly - ty * k, lz - tz * k).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, ox - tx * k, oy - ty * k, oz - tz * k).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, ox, oy, oz).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, ox - tx * k, oy - ty * k, oz - tz * k).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, rx - tx * k, ry - ty * k, rz - tz * k).setColor(cr, cg, cb, ca);
+            buffer.addVertex(pose, rx, ry, rz).setColor(cr, cg, cb, ca);
         }
     }
 
@@ -263,7 +446,7 @@ final class PathRibbon implements IRenderer {
         count = out;
     }
 
-    private static void section(BufferBuilder buffer, PoseStack.Pose pose, int i, float[] rgb, float blocksPerPixel, float pixels, float height, float fade, double time) {
+    private static void section(BufferBuilder buffer, PoseStack.Pose pose, int i, float[] rgb, float blocksPerPixel, float pixels, float height, float fade, double time, float baseAlpha, boolean dashed) {
         int cur = i * STRIDE;
         int before = Math.max(i - 1, 0) * STRIDE;
         int after = Math.min(i + 1, count - 1) * STRIDE;
@@ -300,12 +483,22 @@ final class PathRibbon implements IRenderer {
         sy = unitSide[1] * halfWidth;
         sz = unitSide[2] * halfWidth;
 
-        float a = fade * ALPHA * (1 + SHIMMER_STRENGTH * shimmer(points[cur + ARC], time));
+        float a = fade * baseAlpha * (1 + SHIMMER_STRENGTH * shimmer(points[cur + ARC], time));
+        float arc = points[cur + ARC];
 
-        if (i > 0) {
+        if (i > 0 && !dashed) {
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, -1, -1, 0, 0, -lastPlateau, -plateau, lastAlpha, a);
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, -lastPlateau, -plateau, lastAlpha, a, lastPlateau, plateau, lastAlpha, a);
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, lastPlateau, plateau, lastAlpha, a, 1, 1, 0, 0);
+        } else if (i > 0) {
+            // only the dashed bits of this stretch, each one cut exactly at its arc length so the ends are square
+            float span = arc - lastArc;
+            int pieces = PathMarks.dashes(lastArc, arc, PathMarks.DASH_ON, PathMarks.DASH_OFF, dashScratch);
+            for (int d = 0; d < pieces && span > 1.0E-6F; d++) {
+                float t0 = (float) ((dashScratch[d * 2] - lastArc) / span);
+                float t1 = (float) ((dashScratch[d * 2 + 1] - lastArc) / span);
+                dash(buffer, pose, px, py, pz, sx, sy, sz, rgb, plateau, a, t0, t1);
+            }
         }
 
         lastCenter[0] = px;
@@ -316,6 +509,33 @@ final class PathRibbon implements IRenderer {
         lastSide[2] = sz;
         lastAlpha = a;
         lastPlateau = plateau;
+        lastArc = arc;
+    }
+
+    // one dash: the previous cross section and this one, both slid to t0 and t1 of the way across, then the same three
+    // strips the solid line uses. t is 0 at the previous section and 1 at this one
+    private static void dash(BufferBuilder buffer, PoseStack.Pose pose, float px, float py, float pz, float sx, float sy, float sz, float[] rgb, float plateau, float a, float t0, float t1) {
+        float ax = mix(lastCenter[0], px, t0), ay = mix(lastCenter[1], py, t0), az = mix(lastCenter[2], pz, t0);
+        float asx = mix(lastSide[0], sx, t0), asy = mix(lastSide[1], sy, t0), asz = mix(lastSide[2], sz, t0);
+        float bx = mix(lastCenter[0], px, t1), by = mix(lastCenter[1], py, t1), bz = mix(lastCenter[2], pz, t1);
+        float bsx = mix(lastSide[0], sx, t1), bsy = mix(lastSide[1], sy, t1), bsz = mix(lastSide[2], sz, t1);
+        float ap = mix(lastPlateau, plateau, t0), bp = mix(lastPlateau, plateau, t1);
+        float aa = mix(lastAlpha, a, t0), ba = mix(lastAlpha, a, t1);
+        quad(buffer, pose, rgb, ax, ay, az, asx, asy, asz, bx, by, bz, bsx, bsy, bsz, -1, -1, 0, 0, -ap, -bp, aa, ba);
+        quad(buffer, pose, rgb, ax, ay, az, asx, asy, asz, bx, by, bz, bsx, bsy, bsz, -ap, -bp, aa, ba, ap, bp, aa, ba);
+        quad(buffer, pose, rgb, ax, ay, az, asx, asy, asz, bx, by, bz, bsx, bsy, bsz, ap, bp, aa, ba, 1, 1, 0, 0);
+    }
+
+    private static float mix(float a, float b, float t) {
+        return t <= 0 ? a : t >= 1 ? b : a + (b - a) * t;
+    }
+
+    // strip with both cross sections spelled out, for the dashes. a is the near end (m1 / a1 for it), b the far one
+    private static void quad(BufferBuilder buffer, PoseStack.Pose pose, float[] rgb, float ax, float ay, float az, float asx, float asy, float asz, float bx, float by, float bz, float bsx, float bsy, float bsz, float am1, float bm1, float aa1, float ba1, float am2, float bm2, float aa2, float ba2) {
+        buffer.addVertex(pose, ax + asx * am1, ay + asy * am1, az + asz * am1).setColor(rgb[0], rgb[1], rgb[2], aa1);
+        buffer.addVertex(pose, ax + asx * am2, ay + asy * am2, az + asz * am2).setColor(rgb[0], rgb[1], rgb[2], aa2);
+        buffer.addVertex(pose, bx + bsx * bm2, by + bsy * bm2, bz + bsz * bm2).setColor(rgb[0], rgb[1], rgb[2], ba2);
+        buffer.addVertex(pose, bx + bsx * bm1, by + bsy * bm1, bz + bsz * bm1).setColor(rgb[0], rgb[1], rgb[2], ba1);
     }
 
     // one quad between the previous cross section and this one, spanning from m1 to m2 half widths off center

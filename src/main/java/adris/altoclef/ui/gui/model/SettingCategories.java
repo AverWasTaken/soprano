@@ -63,6 +63,7 @@ public final class SettingCategories {
             "cachedChunksOpacity", "pathRenderLineWidthPixels", "goalRenderLineWidthPixels", "selectionOpacity",
             "selectionLineWidth", "renderSelectionCorners", "renderGoalXZBeacon", "renderSelectionBoxes",
             "renderPathIgnoreDepth", "renderGoalIgnoreDepth", "renderSelectionBoxesIgnoreDepth",
+            "renderPathDepthAware", "renderPathChevrons",
             "prefix", "prefixControl", "shortBaritonePrefix", "chatControl", "chatControlAnyway", "logAsToast",
             "censorCoordinates", "censorRanCommands", "echoCommands", "desktopNotifications", "notificationOnPathComplete",
             "guiKey", "guiKeyEnabled", "guiDarkMode", "guiAnimations", "guiMenus", "guiMenuMusic", "keepFpsWhileBotting", "doBedWaypoints", "doDeathWaypoints", "backfill", "autoTorch",

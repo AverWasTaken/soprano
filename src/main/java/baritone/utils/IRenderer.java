@@ -131,6 +131,25 @@ public interface IRenderer {
             .createRenderSetup()
     );
 
+    // the exact other half of the "with depth" types: only what is behind the terrain. with depth reversed that's
+    // less than, so a pixel passes one of the pair and never both, and the ghost never doubles up on the front pass
+    RenderType linesGhostRenderType = ((IRenderType) RenderTypes.lines()).createRenderType(
+        "renderType/baritone_lines_ghost",
+        RenderSetup.builder(RenderPipeline.builder(BARITONE_LINES_SNIPPET)
+                .withLocation("pipelines/baritone_lines_ghost")
+                .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN, false))
+                .build())
+            .createRenderSetup()
+    );
+    RenderType quadsGhostRenderType = ((IRenderType) RenderTypes.lines()).createRenderType(
+        "renderType/baritone_quads_ghost",
+        RenderSetup.builder(RenderPipeline.builder(BARITONE_QUADS_SNIPPET)
+                .withLocation("pipelines/baritone_quads_ghost")
+                .withDepthStencilState(new DepthStencilState(CompareOp.LESS_THAN, false))
+                .build())
+            .createRenderSetup()
+    );
+
     BiFunction<Identifier, Boolean, RenderType> BEACON_BEAM = Util.memoize(
             (identifier, boolean_) -> ((IRenderType) RenderTypes.beaconBeam(BeaconRenderer.BEAM_LOCATION, boolean_)).createRenderType(
                     boolean_ ? "renderType/baritone_beacon_beam_translucent" : "renderType/baritone_beacon_beam_opaque",
@@ -173,6 +192,15 @@ public interface IRenderer {
 
     static void endQuads(BufferBuilder bufferBuilder, boolean ignoredDepth) {
         endBuffer(bufferBuilder, ignoredDepth ? quadsNoDepthRenderType : quadsWithDepthRenderType);
+    }
+
+    // the behind-the-walls half for renderPathDepthAware. start them with startLines / startQuads like any other
+    static void endLinesGhost(BufferBuilder bufferBuilder) {
+        endBuffer(bufferBuilder, linesGhostRenderType);
+    }
+
+    static void endQuadsGhost(BufferBuilder bufferBuilder) {
+        endBuffer(bufferBuilder, quadsGhostRenderType);
     }
 
     // the sorting has to be picked when the draw is appended, upload() is where the staged buffer sorts, so the render type
