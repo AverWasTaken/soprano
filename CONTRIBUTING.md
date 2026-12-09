@@ -4,11 +4,11 @@ Bug reports, ideas and pull requests are all welcome.
 
 ## Branches
 
-Each branch is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`). The newest version lives on `26.3`, which is the default branch. Open your pull request against the branch for the version you're targeting. Don't target `26.3` for a fix to an older version.
+Each branch is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`, `26.4`). The newest version lives on `26.4`, and `26.3` is the default branch. Open your pull request against the branch for the version you're targeting. Don't target `26.3` for a fix to an older version.
 
 ## Building and testing
 
-You need the JDK in `java_version` in `gradle.properties` (21 on `1.21.4`, 25 on `26.3`), same as [the CI workflow](.github/workflows/gradle_build.yml).
+You need the JDK in `java_version` in `gradle.properties` (21 on `1.21.4`, 25 on `26.3` and `26.4`), same as [the CI workflow](.github/workflows/gradle_build.yml).
 
 ```
 ./gradlew build            # everything, jars end up in dist/
@@ -63,7 +63,7 @@ Say what it does, why it's safe, and what you actually ran. Numbers help for per
 For maintainers.
 
 1. Bump `mod_version` in `gradle.properties` and commit it on the version branch.
-2. Tag the commit as `soprano-v<version>`, for example `soprano-v1.1.0`. Like Baritone, every Minecraft version branch gets its own version line (1.0.x is Minecraft 1.21.4, 1.1.x is Minecraft 26.3, 1.2.x is Minecraft 1.21.11, the next port gets the next one), so a version number always means one Minecraft version. The `soprano-` prefix is there because the repo still has Baritone's history, and a plain `v1.0.0` would clash with Baritone's own tags for anyone who fetches from upstream.
+2. Tag the commit as `soprano-v<version>`, for example `soprano-v1.1.0`. Like Baritone, every Minecraft version branch gets its own version line (1.0.x is Minecraft 1.21.4, 1.1.x is Minecraft 26.3, 1.2.x is Minecraft 1.21.11, 1.3.x is Minecraft 26.4, the next port gets the next one), so a version number always means one Minecraft version. The `soprano-` prefix is there because the repo still has Baritone's history, and a plain `v1.0.0` would clash with Baritone's own tags for anyone who fetches from upstream.
 3. Push the tag: `git push origin soprano-v1.1.0`.
 
 The [release workflow](.github/workflows/release.yml) builds with the JDK from `java_version` in `gradle.properties`, passes the version from the tag to Gradle and creates a GitHub Release called "Soprano v1.1.0 (26.3)" with the api jar per loader plus the unoptimized Fabric jar, a one line note saying which Minecraft version and loaders it's for, and `release-notes/<version>.md` under it. Only 26.3 releases get marked Latest. A `-anyversion` tag (built from `version-agnostic`) becomes a Fabric only pre-release. The Minecraft version comes from `minecraft_version` in `gradle.properties`.
@@ -77,9 +77,9 @@ If a release goes wrong, delete the release and the tag on GitHub, fix it, and p
 A nightly is a build that's out early and allowed to be buggy. Players on a stable build only ever get stable updates, players on a nightly only get newer nightlies, and the title screen card offers a small "Switch to nightly" / "Switch to stable" button when they're up to date. Which track a player is on comes from the version of the jar they run, there is no setting.
 
 - Tag format: `soprano-v<next stable>-nightly.<N>`, for example `soprano-v1.1.7-nightly.1`, and `soprano-v1.1.7-nightly.1-anyversion` for the version-agnostic build. `-anyversion` always goes last, the workflow strips it off the end. N starts at 1 and counts up per stable version.
-- Nightlies come from `26.3` and `version-agnostic` only. The older lines don't get them. Merge `26.3` into `version-agnostic` before tagging an anyversion nightly, a build without the nightly support can't read its own version and its updater turns itself off.
+- Nightlies come from `26.3`, `26.4` and `version-agnostic` only. The older lines don't get them. Merge `26.3` into `version-agnostic` before tagging an anyversion nightly, a build without the nightly support can't read its own version and its updater turns itself off.
 - No `mod_version` bump needed, the jars get their version from the tag.
 - One nightly release per line on GitHub. When you release nightly N+1, delete nightly N's GitHub release but keep its tag.
 - The workflow makes them pre-releases, never Latest, puts a "Nightly build. Expect bugs." line at the top of the notes. Discord announcements are posted separately by the Soprano-Helper bot, the workflow doesn't post anything.
 - Players stay on their track until they press the switch button. Once the stable `1.1.7` is out, the `1.1.7` nightlies count as older than it: nightly players see "Switch to stable" (and no newer nightly), and stable players aren't offered a nightly again until `1.1.8-nightly.1`.
-- "Switch to stable" only goes to stables that carry their own version (1.1.7 and up on 26.3, see `OLDEST_SWITCHABLE_STABLE` in `ReleasePicker`). Older ones can't be installed by the updater.
+- "Switch to stable" only goes to stables that carry their own version (1.1.7 and up on 26.3, 1.3.0 and up on 26.4, see `OLDEST_SWITCHABLE_STABLE` in `ReleasePicker`). Older ones can't be installed by the updater.
