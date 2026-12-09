@@ -576,7 +576,8 @@ public class MovementFall extends Movement {
     }
 
     private boolean destIsSource() {
-        return ctx.world().getFluidState(dest).getType() == Fluids.WATER;
+        // WATER was only the still kind before 26.4, now it's every water cell
+        return ctx.world().getFluidState(dest).isSourceOfType(Fluids.WATER);
     }
 
     // there's water of ours at dest to take back. flowing water can't go in a bucket, and the click is eaten while paused

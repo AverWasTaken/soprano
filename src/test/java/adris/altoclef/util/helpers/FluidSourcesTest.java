@@ -28,15 +28,15 @@ public class FluidSourcesTest {
     }
 
     private static FluidState source() {
-        return Fluids.WATER.getSource(false);
+        return Fluids.WATER.getSource();
     }
 
     private static FluidState flowing(int amount) {
-        return Fluids.FLOWING_WATER.getFlowing(amount, false);
+        return Fluids.WATER.getFlowing(amount);
     }
 
     private static FluidState falling() {
-        return Fluids.FLOWING_WATER.getFlowing(8, true);
+        return Fluids.WATER.getFlowing(8);
     }
 
     private Optional<BlockPos> climb(BlockPos start, int moves) {
@@ -65,8 +65,8 @@ public class FluidSourcesTest {
     @Test
     public void otherFluidOnTopDoesNotBury() {
         // lava over water is somebody else's problem, the water is still right there
-        assertTrue(FluidSources.exposedSource(source(), Fluids.LAVA.getSource(false)));
-        assertTrue(FluidSources.exposedSource(Fluids.LAVA.getSource(false), source()));
+        assertTrue(FluidSources.exposedSource(source(), Fluids.LAVA.getSource()));
+        assertTrue(FluidSources.exposedSource(Fluids.LAVA.getSource(), source()));
     }
 
     @Test
@@ -129,14 +129,14 @@ public class FluidSourcesTest {
     @Test
     public void wrongFluidOnTheWayUpStopsTheClimb() {
         world.put(new BlockPos(0, 0, 0), falling());
-        world.put(new BlockPos(0, 1, 0), Fluids.LAVA.getSource(false));
+        world.put(new BlockPos(0, 1, 0), Fluids.LAVA.getSource());
         // lava above water is not water above water, so we are at the top of the water and it is a dead end
         assertTrue(climb(new BlockPos(0, 0, 0), 16).isEmpty());
     }
 
     // the pool is whatever water there is, flowing or not, the same thing the live caller asks
     private Set<BlockPos> flood(BlockPos start, int cap) {
-        return FluidSources.flood(p -> at(p).getType().isSame(Fluids.WATER), start, cap);
+        return FluidSources.flood(p -> at(p).getType() == Fluids.WATER, start, cap);
     }
 
     @Test
@@ -169,7 +169,7 @@ public class FluidSourcesTest {
     @Test
     public void floodStopsAtAirAndOtherFluids() {
         world.put(new BlockPos(0, 0, 0), source());
-        world.put(new BlockPos(1, 0, 0), Fluids.LAVA.getSource(false));
+        world.put(new BlockPos(1, 0, 0), Fluids.LAVA.getSource());
         world.put(new BlockPos(2, 0, 0), source());
         // (3, 0, 0) is air, (4, 0, 0) is water again
         world.put(new BlockPos(4, 0, 0), source());

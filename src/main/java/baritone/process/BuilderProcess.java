@@ -2882,7 +2882,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             return false;
         }
         Fluid fluid = state.getFluidState().getType();
-        return fluid == Fluids.WATER || fluid == Fluids.FLOWING_WATER;
+        return fluid == Fluids.WATER;
     }
 
     // one line per reason for the cells that just got left dry, same idea as logDropped

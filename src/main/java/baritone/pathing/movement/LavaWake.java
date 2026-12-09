@@ -18,7 +18,7 @@
 package baritone.pathing.movement;
 
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 
 // world gen lava doesn't move. a source with open air right beside it can sit there forever, nobody ever told it to flow.
@@ -35,12 +35,9 @@ public final class LavaWake {
     private LavaWake() {}
 
     public static Cell cell(BlockState state) {
-        Fluid fluid = state.getFluidState().getType();
-        if (fluid == Fluids.LAVA) {
-            return Cell.SOURCE;
-        }
-        if (fluid == Fluids.FLOWING_LAVA) {
-            return Cell.FLOW;
+        FluidState fluid = state.getFluidState();
+        if (fluid.getType() == Fluids.LAVA) {
+            return fluid.isSource() ? Cell.SOURCE : Cell.FLOW;
         }
         return state.isAir() ? Cell.AIR : Cell.OTHER;
     }

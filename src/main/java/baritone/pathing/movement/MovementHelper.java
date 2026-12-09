@@ -211,8 +211,8 @@ public interface MovementHelper extends ActionCosts, Helper {
 
     // isWater says yes to lava while altoclef's swim through lava is on, and a boat on lava is a burning boat
     static boolean isRealWater(BlockState state) {
-        Fluid f = state.getFluidState().getType();
-        return f == Fluids.WATER || f == Fluids.FLOWING_WATER;
+        // 26.4 folded flowing water into WATER, so this is every water cell, still or not, same as before
+        return state.getFluidState().getType() == Fluids.WATER;
     }
 
     static boolean canWalkThrough(BlockStateInterface bsi, int x, int y, int z) {
@@ -616,7 +616,7 @@ public interface MovementHelper extends ActionCosts, Helper {
             if (up == Blocks.LILY_PAD || up instanceof CarpetBlock) {
                 return true;
             }
-            if (MovementHelper.isFlowing(x, y, z, state, bsi) || upState.getFluidState().getType() == Fluids.FLOWING_WATER) {
+            if (MovementHelper.isFlowing(x, y, z, state, bsi) || isFlowingWater(upState.getFluidState())) {
                 // the only scenario in which we can walk on flowing water is if it's under still water with jesus off
                 return isWater(upState) && !Baritone.settings().assumeWalkOnWater.value;
             }
@@ -681,7 +681,7 @@ public interface MovementHelper extends ActionCosts, Helper {
 
     static boolean canUseFrostWalker(CalculationContext context, BlockState state) {
         return context.frostWalker != 0
-                && state == FrostedIceBlock.meltsInto()
+                && state == Blocks.WATER.defaultBlockState()
                 && state.getValue(LiquidBlock.LEVEL) == 0;
     }
 
@@ -689,7 +689,7 @@ public interface MovementHelper extends ActionCosts, Helper {
         boolean hasFrostWalker = hasFrostWalker(ctx);
         BlockState state = BlockStateInterface.get(ctx, pos);
         return hasFrostWalker
-                && state == FrostedIceBlock.meltsInto()
+                && state == Blocks.WATER.defaultBlockState()
                 && state.getValue(LiquidBlock.LEVEL) == 0;
     }
 
@@ -1028,11 +1028,11 @@ public interface MovementHelper extends ActionCosts, Helper {
      */
     static boolean isWater(BlockState state) {
         Fluid f = state.getFluidState().getType();
-        if (f == Fluids.WATER || f == Fluids.FLOWING_WATER) {
+        if (f == Fluids.WATER) {
             return true;
         }
         // altoclef's swim through lava pretends it's water. air and friends never make it past the first two compares
-        return (f == Fluids.LAVA || f == Fluids.FLOWING_LAVA) && AltoClefSettings.getInstance().canSwimThroughLava();
+        return f == Fluids.LAVA && AltoClefSettings.getInstance().canSwimThroughLava();
     }
 
     /**
@@ -1061,8 +1061,7 @@ public interface MovementHelper extends ActionCosts, Helper {
     }
 
     static boolean isLava(BlockState state) {
-        Fluid f = state.getFluidState().getType();
-        return f == Fluids.LAVA || f == Fluids.FLOWING_LAVA;
+        return state.getFluidState().getType() == Fluids.LAVA;
     }
 
     /**
@@ -1078,6 +1077,11 @@ public interface MovementHelper extends ActionCosts, Helper {
 
     static boolean isLiquid(BlockState blockState) {
         return !blockState.getFluidState().isEmpty();
+    }
+
+    // what Fluids.FLOWING_WATER used to be: water that isn't a source, falling water included
+    static boolean isFlowingWater(FluidState fluidState) {
+        return fluidState.getType() == Fluids.WATER && !fluidState.isSource();
     }
 
     static boolean possiblyFlowing(BlockState state) {

@@ -78,12 +78,12 @@ public final class BucketPour {
         if (state.isAir() || state.canBeReplaced(Fluids.WATER)) {
             return true;
         }
-        return state.getBlock() instanceof LiquidBlockContainer container && container.canPlaceLiquid(null, world, pos, state, Fluids.WATER);
+        return state.getBlock() instanceof LiquidBlockContainer container && container.canPlaceLiquid(null, world, pos, state, Fluids.WATER.getSource());
     }
 
     // still water, including the water inside a waterlogged block (getBlock() == WATER misses those)
     public static boolean isWaterSource(BlockGetter world, BlockPos pos) {
-        return world.getFluidState(pos).getType() == Fluids.WATER;
+        return world.getFluidState(pos).isSourceOfType(Fluids.WATER);
     }
 
     // the crosshair is on the block and the face we meant. anything else puts the liquid somewhere we didn't pick.
