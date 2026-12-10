@@ -145,6 +145,10 @@ public class NightSleepTask extends Task {
     // a full bag with no garbage may throw a spare build stack for the bed. off for schematic builds, the spare blocks there are
     // the build's own material
     private final boolean shedForBed;
+    // the far bed hand-over (GamerTask.farBedAtBed) only: the FOUND walk is over once the bed is in click reach
+    // (NightBeds.inReach) instead of 2.5 blocks from it, and walks to such a spot instead of onto the bed. everybody else
+    // keeps the old walk
+    private final boolean clickReach;
     private final BedCraft bedCraft = new BedCraft();
     private long shortSince = -1;
 
@@ -154,6 +158,13 @@ public class NightSleepTask extends Task {
 
     public NightSleepTask(RunState state, Supplier<OverworldConfig> cfg, NightSleep.Budget budget, IntSupplier buildBlocks,
                           Consumer<String> say, Runnable save, BedSource source, BlockPos found, int endBeds, boolean shedForBed) {
+        this(state, cfg, budget, buildBlocks, say, save, source, found, endBeds, shedForBed, false);
+    }
+
+    // the far bed's trip: same as above, plus clickReach
+    public NightSleepTask(RunState state, Supplier<OverworldConfig> cfg, NightSleep.Budget budget, IntSupplier buildBlocks,
+                          Consumer<String> say, Runnable save, BedSource source, BlockPos found, int endBeds, boolean shedForBed,
+                          boolean clickReach) {
         this.state = state;
         this.cfg = cfg;
         this.budget = budget;
@@ -165,6 +176,7 @@ public class NightSleepTask extends Task {
         this.cleanup = state.nightBed != null;
         this.endBeds = endBeds;
         this.shedForBed = shedForBed;
+        this.clickReach = clickReach;
     }
 
     // null once the trip is over. GamerTask hands this to mob defense every tick
@@ -415,12 +427,13 @@ public class NightSleepTask extends Task {
             fail("monsters by the bed", now);
             return null;
         }
-        if (bed.closerToCenterThan(mod.getPlayer().position(), 2.5)) {
+        boolean there = clickReach ? NightBeds.inReach(mod, bed) : bed.closerToCenterThan(mod.getPlayer().position(), 2.5);
+        if (there) {
             enter(Stage.SLEEP, now, "at the bed");
             return null;
         }
         setDebugState("Walking to the bed.");
-        return new GetToBlockTask(bed);
+        return clickReach ? new NightBeds.ReachTask(bed) : new GetToBlockTask(bed);
     }
 
     // a bed in hand: pillar first if something is in the way, otherwise put it down here

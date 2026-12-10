@@ -1,12 +1,19 @@
 package adris.altoclef.tasks.speedrun.gamer.tasks;
 
 import adris.altoclef.AltoClef;
+import adris.altoclef.tasks.movement.CustomBaritoneGoalTask;
 import adris.altoclef.tasks.resources.CollectBedTask;
+import adris.altoclef.tasks.speedrun.gamer.NightShelter;
 import adris.altoclef.tasks.speedrun.gamer.Respawn;
 import adris.altoclef.tasks.speedrun.gamer.RunState;
+import adris.altoclef.tasksystem.Task;
+import adris.altoclef.ui.HudText;
 import adris.altoclef.util.helpers.ItemHelper;
 import adris.altoclef.util.helpers.WorldHelper;
+import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalNear;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 
@@ -109,5 +116,75 @@ public final class NightBeds {
             }
         }
         return false;
+    }
+
+    // ---- the far bed's walk (GamerTask.farBedTick): somewhere the bed can be clicked from, not the bed itself. a bed with
+    // its sides walled in (one tucked in by the portal) has no spot next to it, and the old goal of standing on the bed
+    // never got closer than a couple of blocks while the click was in reach the whole time
+
+    // either half of the bed is in click reach of where we stand (NightShelter.inBedReach)
+    public static boolean inReach(AltoClef mod, BlockPos bed) {
+        Vec3 p = mod.getPlayer().position();
+        return reachFrom(mod, bed, p.x, p.y, p.z);
+    }
+
+    private static boolean reachFrom(AltoClef mod, BlockPos bed, double x, double y, double z) {
+        for (BlockPos half : halves(mod, bed)) {
+            if (half != null && NightShelter.inBedReach(x, y, z, half.getX(), half.getY(), half.getZ())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the block we know of and both halves the world says it has (null halves when the chunk is not loaded)
+    private static BlockPos[] halves(AltoClef mod, BlockPos bed) {
+        return new BlockPos[]{bed, WorldHelper.getBedHead(mod, bed), WorldHelper.getBedFoot(mod, bed)};
+    }
+
+    public static final class ReachTask extends CustomBaritoneGoalTask {
+        private final BlockPos bed;
+
+        public ReachTask(BlockPos bed) {
+            this.bed = bed;
+        }
+
+        @Override
+        protected Goal newGoal(AltoClef mod) {
+            BlockPos[] halves = halves(mod, bed);
+            // (heading for the bed is the right direction even when the last few blocks are walled off)
+            GoalNear toward = new GoalNear(bed, 2);
+            return new Goal() {
+                @Override
+                public boolean isInGoal(int x, int y, int z) {
+                    for (BlockPos half : halves) {
+                        if (half != null && NightShelter.inBedReach(x + 0.5, y, z + 0.5, half.getX(), half.getY(), half.getZ())) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+
+                @Override
+                public double heuristic(int x, int y, int z) {
+                    return toward.heuristic(x, y, z);
+                }
+            };
+        }
+
+        @Override
+        protected boolean isEqual(Task other) {
+            return other instanceof ReachTask r && r.bed.equals(bed);
+        }
+
+        @Override
+        protected String toDebugString() {
+            return "Getting in reach of the bed at " + bed.toShortString();
+        }
+
+        @Override
+        protected String toHudString() {
+            return "Walking to the bed at " + HudText.pos(bed);
+        }
     }
 }
