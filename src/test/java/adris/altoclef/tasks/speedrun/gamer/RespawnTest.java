@@ -269,4 +269,68 @@ public class RespawnTest {
         assertNull(s.spawnBed);
         assertTrue(Respawn.adoptNightBed(s, 5, 5));
     }
+    // r211 game 3: slept in a bag bed at 711,101,-496, took it back, died 50 blocks off and respawned at 6,75,0
+    @Test
+    public void aFarNightBedThatHoldsTheSpawnStaysUp() {
+        RunState.Pos night = pos(711, 101, -496);
+        RunState.Pos world = pos(6, 75, 0);
+        double blocks = Respawn.leaveNightBed(night, night, "OVERWORLD", world, 128);
+        assertEquals(Math.hypot(705, 496), blocks, 1e-9);
+        // the game wrote down the head half, same bed
+        assertTrue(Respawn.leaveNightBed(night, pos(712, 101, -496), "OVERWORLD", world, 128) > 0);
+        // height does not count, only blocks across
+        assertEquals(-1, Respawn.leaveNightBed(pos(100, 200, 0), pos(100, 200, 0), "OVERWORLD", pos(0, -40, 0), 128), 0);
+    }
+
+    @Test
+    public void theNightBedGoesBackInTheBagOtherwise() {
+        RunState.Pos night = pos(711, 101, -496);
+        RunState.Pos world = pos(6, 75, 0);
+        // close to the world spawn: a death lands next to it anyway
+        assertEquals(-1, Respawn.leaveNightBed(pos(90, 70, 60), pos(90, 70, 60), "OVERWORLD", world, 128), 0);
+        // right on the line is close
+        assertEquals(-1, Respawn.leaveNightBed(pos(134, 70, 0), pos(134, 70, 0), "OVERWORLD", world, 128), 0);
+        assertTrue(Respawn.leaveNightBed(pos(135, 70, 0), pos(135, 70, 0), "OVERWORLD", world, 128) > 0);
+        // the "Respawn point set" line never came
+        assertEquals(-1, Respawn.leaveNightBed(night, null, "OVERWORLD", world, 128), 0);
+        // the spawn is on another bed
+        assertEquals(-1, Respawn.leaveNightBed(night, pos(266, 69, -14), "OVERWORLD", world, 128), 0);
+        // a nether spot with the same numbers is not this bed
+        assertEquals(-1, Respawn.leaveNightBed(night, night, "NETHER", world, 128), 0);
+        // never told where the world spawn is: no guessing
+        assertEquals(-1, Respawn.leaveNightBed(night, night, "OVERWORLD", null, 128), 0);
+        assertEquals(-1, Respawn.leaveNightBed(null, night, "OVERWORLD", world, 128), 0);
+    }
+
+    @Test
+    public void keepingTheNightBedDropsTheClaimAndNothingElse() {
+        RunState s = new RunState();
+        s.phase = GamerPhase.IRON;
+        s.nightBed = pos(711, 101, -496);
+        s.respawnPos = pos(711, 101, -496);
+        s.respawnDim = "OVERWORLD";
+        assertTrue(Respawn.keepNightBedAsSpawn(s, pos(6, 75, 0), 128) > 0);
+        // no cleanup trip comes back for it, it is still the respawn, and the End's bed is not touched
+        assertNull(s.nightBed);
+        assertEquals(pos(711, 101, -496), s.respawnPos);
+        assertNull(s.spawnBed);
+        // and while it holds the respawn the collectors leave it alone
+        Respawn.bind(s);
+        assertTrue(Respawn.keepsBed(711, 101, -496));
+        assertTrue(Respawn.keepsBed(712, 101, -496));
+        assertEquals(pos(711, 101, -496), Respawn.overworldBed());
+        // the spawn moved on (the portal bed clicked again): just a bed now
+        Respawn.set(s, pos(266, 69, -14), "OVERWORLD");
+        assertFalse(Respawn.keepsBed(711, 101, -496));
+    }
+
+    @Test
+    public void aNightBedNearTheWorldSpawnKeepsItsClaim() {
+        RunState s = new RunState();
+        s.nightBed = pos(40, 70, 30);
+        s.respawnPos = pos(40, 70, 30);
+        s.respawnDim = "OVERWORLD";
+        assertEquals(-1, Respawn.keepNightBedAsSpawn(s, pos(6, 75, 0), 128), 0);
+        assertEquals(pos(40, 70, 30), s.nightBed);
+    }
 }

@@ -40,6 +40,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -349,6 +351,10 @@ public class NightSleepTask extends Task {
             if (Respawn.adoptNightBed(state, bedsInBag(mod), endBeds)) {
                 // the old bed is where we respawn and the stronghold is next: nothing to take back
                 save.run();
+                finish(now);
+                return;
+            }
+            if (leaveAsSpawn(mod)) {
                 finish(now);
                 return;
             }
@@ -1165,6 +1171,8 @@ public class NightSleepTask extends Task {
         if (Respawn.adoptNightBed(state, bedsInBag(mod), endBeds)) {
             save.run();
         }
+        // and anywhere else, the bed that holds our respawn far from the world spawn: a death tomorrow comes back here
+        leaveAsSpawn(mod);
         if (state.nightBed != null && stage != Stage.PICKUP) {
             enter(Stage.PICKUP, now, "taking the bed back");
             return;
@@ -1175,6 +1183,30 @@ public class NightSleepTask extends Task {
             return;
         }
         finish(now);
+    }
+
+    // the night bed stays up as the spawn bed (Respawn.leaveNightBed). true when it did, the claim is gone then
+    private boolean leaveAsSpawn(AltoClef mod) {
+        RunState.Pos bed = state.nightBed;
+        double blocks = Respawn.keepNightBedAsSpawn(state, worldSpawn(mod.getWorld()), cfg.get().nightBedKeepDistance);
+        if (blocks < 0) {
+            return false;
+        }
+        save.run();
+        Debug.logInternal("night bed: left standing as the spawn at " + bed.x + ", " + bed.y + ", " + bed.z + " (" + Math.round(blocks)
+                + " blocks from world spawn)");
+        return true;
+    }
+
+    // where a death with no bed lands, as the server told us (it sends the world's spawn on join, on every respawn and on every
+    // dimension change). null before that packet, or when the world spawn is not in the overworld
+    public static RunState.Pos worldSpawn(ClientLevel world) {
+        LevelData.RespawnData spawn = world == null ? null : world.getRespawnData();
+        if (spawn == null || !Level.OVERWORLD.equals(spawn.dimension())) {
+            return null;
+        }
+        BlockPos at = spawn.pos();
+        return new RunState.Pos(at.getX(), at.getY(), at.getZ());
     }
 
     private Task descend(AltoClef mod, long now) {
