@@ -195,6 +195,8 @@ public class GamerTask extends Task {
     private boolean nightPrepHolding;
     // the last leftover/bag/standing triple nightBedReady printed, -1 before the first
     private int nightReadyKey = -1;
+    // the give on nightBedRadius for the bed that already counted as near (NightBedBand), shared by the finder and the far walk
+    private final NightBedBand nightBand = new NightBedBand();
     private LocalPlayer nightPrepPlayer;
     // the tick a container screen came up, for how long it has held a night back (-1 when none is up)
     private long screenSince = -1;
@@ -728,6 +730,7 @@ public class GamerTask extends Task {
         if (respawnWatch != null) {
             respawnWatch.tick(mod.getWorld());
         }
+        nightBand.inDimension(facts.dimension().name());
         if (nightTrip == null && Respawn.adoptNightBed(state, facts.count(ItemHelper.BED), cfg.end.beds)) {
             host.save();
         }
@@ -1348,6 +1351,7 @@ public class GamerTask extends Task {
         state.deaths.add(death);
         state.deathsThisPhase++;
         WoolHunt.onDeath(state);
+        nightBand.reset();
         // dying on the way to a pile is the end of that trip: the second pile is not worth a third life
         boolean wasOnTrip = state.netherTrip != null;
         if (wasOnTrip) {
@@ -1807,7 +1811,9 @@ public class GamerTask extends Task {
         }
         BlockPos bed = new BlockPos(spawn.x, spawn.y, spawn.z);
         double blocks = Math.sqrt(bed.distToCenterSqr(mod.getPlayer().position()));
-        NightShelter.FarBed when = NightShelter.farBed(blocks, cfg.overworld.nightBedRadius, cfg.overworld.nightFarBedRadius, tod);
+        // (the same near the finder uses, so the spawn bed is never near to one and a walk to the other)
+        int near = nightBand.limit(spawn, cfg.overworld.nightBedRadius, cfg.overworld.nightBedRadiusSlack);
+        NightShelter.FarBed when = NightShelter.farBed(blocks, near, cfg.overworld.nightFarBedRadius, tod);
         if (when != NightShelter.FarBed.GO || gameTime - farBedLookAt < 20) {
             return null;
         }
@@ -1896,7 +1902,7 @@ public class GamerTask extends Task {
         BlockPos found = findNightBed(mod);
         boolean same = found != null && NightShelter.sameBed(Respawn.bed(state), new RunState.Pos(found.getX(), found.getY(), found.getZ()));
         if (!same) {
-            farBedFellBack(mod, "the bed will not have us (" + NightBeds.nearestWhy(mod, cfg.overworld.nightBedRadius) + ")");
+            farBedFellBack(mod, "the bed will not have us (" + NightBeds.nearestWhy(mod, cfg.overworld.nightBedRadius, cfg.overworld.nightBedRadiusSlack, nightBand) + ")");
             return null;
         }
         dropFarBed();
@@ -2039,7 +2045,7 @@ public class GamerTask extends Task {
     }
 
     private BlockPos findNightBed(AltoClef mod) {
-        return NightBeds.find(mod, cfg.overworld.nightBedRadius);
+        return NightBeds.find(mod, cfg.overworld.nightBedRadius, cfg.overworld.nightBedRadiusSlack, nightBand);
     }
 
     // the prep's "is a bed ready". all three get asked (no short circuit) so the line can say which one moved when the answer
@@ -2051,7 +2057,7 @@ public class GamerTask extends Task {
         if (key != nightReadyKey) {
             nightReadyKey = key;
             Debug.logInternal("night prep: bed ready? leftover " + leftover + ", bag " + facts.count(ItemHelper.BED) + ", standing "
-                    + found + " (" + NightBeds.nearestWhy(mod, cfg.overworld.nightBedRadius) + ")");
+                    + found + " (" + NightBeds.nearestWhy(mod, cfg.overworld.nightBedRadius, cfg.overworld.nightBedRadiusSlack, nightBand) + ")");
         }
         return leftover || bag || found;
     }
