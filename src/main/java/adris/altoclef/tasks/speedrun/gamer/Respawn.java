@@ -140,6 +140,30 @@ public final class Respawn {
         return true;
     }
 
+    // the night bed stays up as our spawn bed: it is the bed the game respawns us at (the "Respawn point set" line came, overworld),
+    // and it stands more than keepDistance blocks across from the world spawn, where a death with no bed lands. taking it back
+    // moved the next death hundreds of blocks away from everything we own. the answer is how far it is from the world spawn,
+    // -1 = take it back like always (no spawn line, a bed close to the world spawn, or a world spawn we were never told)
+    public static double leaveNightBed(RunState.Pos night, RunState.Pos respawn, String respawnDim, RunState.Pos worldSpawn,
+                                       double keepDistance) {
+        if (night == null || respawn == null || worldSpawn == null || !"OVERWORLD".equals(respawnDim) || !BedRules.touches(night, respawn)) {
+            return -1;
+        }
+        double blocks = Math.hypot(night.x - worldSpawn.x, night.z - worldSpawn.z);
+        return blocks > keepDistance ? blocks : -1;
+    }
+
+    // leaveNightBed on the run state: the claim goes, same as adoptNightBed, so no cleanup trip ever comes back for it. while it
+    // holds the respawn the bed collectors skip it (keepsBed) and the next night finds it as the spawn bed. spawnBed is not
+    // written: that one is the End's, and once the spawn moves on (the portal bed clicked again) this bed is nobody's business
+    public static double keepNightBedAsSpawn(RunState state, RunState.Pos worldSpawn, double keepDistance) {
+        double blocks = leaveNightBed(state.nightBed, state.respawnPos, state.respawnDim, worldSpawn, keepDistance);
+        if (blocks >= 0) {
+            state.nightBed = null;
+        }
+        return blocks;
+    }
+
     // is a respawn bed good enough that END_PREP does not need another one by the portal. no portal known yet = any is fine
     public static boolean coversPortal(RunState state) {
         RunState.Pos bed = bed(state);
