@@ -148,6 +148,9 @@ public class OverworldConfig {
     public int nightWoolRadius = 128;
     // a bed standing this close counts as one we can use (the old bed task's number)
     public int nightBedRadius = 40;
+    // a bed that counted as within nightBedRadius keeps counting until it is this much further (NightBedBand). a bed right on the
+    // line flipped the evening between "bed ready" and a wool hunt every few seconds
+    public int nightBedRadiusSlack = 6;
     // a naked night after a death with our spawn bed further than nightBedRadius but no further than this: walk back to it a
     // little before dusk and sleep instead of the hole (NightShelter.farBed). 200 blocks is about 50 s of walking, so it sets off
     // around 11100 and gets there before the monsters do (13000); the hole is a ten minute wait

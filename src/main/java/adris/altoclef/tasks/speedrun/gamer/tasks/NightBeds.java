@@ -3,6 +3,7 @@ package adris.altoclef.tasks.speedrun.gamer.tasks;
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasks.movement.CustomBaritoneGoalTask;
 import adris.altoclef.tasks.resources.CollectBedTask;
+import adris.altoclef.tasks.speedrun.gamer.NightBedBand;
 import adris.altoclef.tasks.speedrun.gamer.NightBedOrder;
 import adris.altoclef.tasks.speedrun.gamer.NightShelter;
 import adris.altoclef.tasks.speedrun.gamer.Respawn;
@@ -49,11 +50,33 @@ public final class NightBeds {
     // a bed that is already standing close by and that we can sleep in right now: not on copper (a trial chamber's), nothing
     // nasty within the game's box around it. our own night bed never gets here, a trip that left one is a cleanup trip first
     public static BlockPos find(AltoClef mod, int bedRadius) {
+        return find(mod, bedRadius, 0, null);
+    }
+
+    // same, with the gamer's give on the radius (NightBedBand): the bed that counted last time counts out to bedRadius + slack.
+    // band null = the plain radius
+    public static BlockPos find(AltoClef mod, int bedRadius, int slack, NightBedBand band) {
+        BlockPos got = firstUsable(mod, limit(bedRadius, slack, band));
+        if (band != null) {
+            RunState.Pos held = band.held();
+            BlockPos heldPos = held == null ? null : new BlockPos(held.x, held.y, held.z);
+            boolean stands = heldPos != null && mod.getWorld().hasChunkAt(heldPos) && mod.getWorld().getBlockState(heldPos).getBlock() instanceof BedBlock;
+            double blocks = heldPos == null ? 0 : Math.sqrt(heldPos.distToCenterSqr(mod.getPlayer().position()));
+            band.settle(got == null ? null : new RunState.Pos(got.getX(), got.getY(), got.getZ()), stands, blocks, bedRadius, slack);
+        }
+        return got;
+    }
+
+    private static NightBedOrder.Limit limit(int bedRadius, int slack, NightBedBand band) {
+        return band == null ? bed -> bedRadius : bed -> band.limit(bed, bedRadius, slack);
+    }
+
+    private static BlockPos firstUsable(AltoClef mod, NightBedOrder.Limit limit) {
         var tracker = mod.getBlockTracker();
         Vec3 at = mod.getPlayer().position();
         // sleeping anywhere else moves our respawn off the bed we already have, so the spawn bed (or the portal bed) beats a nearer one
         for (RunState.Pos bed : NightBedOrder.order(posList(tracker.getKnownLocations(CollectBedTask.BEDS)), keptStanding(mod),
-                at.x, at.y, at.z, bedRadius, NightBeds::rank)) {
+                at.x, at.y, at.z, limit, NightBeds::rank)) {
             BlockPos pos = new BlockPos(bed.x, bed.y, bed.z);
             if (!(mod.getWorld().getBlockState(pos).getBlock() instanceof BedBlock) || tracker.unreachable(pos)) {
                 continue;
@@ -70,6 +93,10 @@ public final class NightBeds {
     // what find thinks of the closest bed it knows (the tracker's and the ones we keep), closest by plain distance before any
     // of its checks. for the log line when the prep's "is a bed ready" flaps, so it says which check is the one going back and forth
     public static String nearestWhy(AltoClef mod, int bedRadius) {
+        return nearestWhy(mod, bedRadius, 0, null);
+    }
+
+    public static String nearestWhy(AltoClef mod, int bedRadius, int slack, NightBedBand band) {
         var tracker = mod.getBlockTracker();
         BlockPos nearest = null;
         double best = Double.POSITIVE_INFINITY;
@@ -88,8 +115,9 @@ public final class NightBeds {
             return "no bed known";
         }
         String where = "nearest " + nearest.toShortString() + " at " + Math.round(Math.sqrt(best) * 10) / 10.0;
-        if (best > (double) bedRadius * bedRadius) {
-            return where + ", past the " + bedRadius + " radius";
+        int radius = limit(bedRadius, slack, band).of(new RunState.Pos(nearest.getX(), nearest.getY(), nearest.getZ()));
+        if (best > (double) radius * radius) {
+            return where + ", past the " + radius + " radius";
         }
         if (!(mod.getWorld().getBlockState(nearest).getBlock() instanceof BedBlock)) {
             return where + ", not a bed any more";
