@@ -73,7 +73,7 @@ def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=Fal
             if checksum(embedded) != models["Distilled"][1]:
                 raise ValueError("Bundled weights do not match Distilled")
         helpers = {}
-        for role, spec in (("Flight",(42,64,256)), ("Line",(43,36,2)), ("Corner",(44,25,128))):
+        for role, spec in (("Flight",(42,64,256)), ("Line",(43,36,2)), ("Corner",(44,25,128)), ("Neo",(45,32,512))):
             member = LOCATION.replace(".bin", f"-{role}.bin")
             if member not in mod.namelist():
                 raise ValueError(f"Missing {role} model")
@@ -98,7 +98,8 @@ prediction as it steers and jumps. It changes with each decision.
 while #renderPath is on.
 
 The mod contains a jump model with {helpers["Flight"]:,} weights, a route
-timer with {helpers["Line"]:,} and a corner model with {helpers["Corner"]:,}.
+timer with {helpers["Line"]:,}, a corner model with {helpers["Corner"]:,} and
+a wall-jump model with {helpers["Neo"]:,}.
 They work with every model below.
 
 #cadenceModel bundled       {models["Distilled"][0]:,} parameters. Built into the mod.
@@ -121,8 +122,10 @@ If a large model affects frame rate, switch to bundled. On a lower-power
 computer the mod jar alone is enough to run the bundled model.
 
 Cadence can choose a faster way up to 15 blocks off the original path.
-For jumps across gaps or onto fence posts, enable #allowParkour true
-or Fast Mode. Keep a landing space beyond each jump. Soprano still
+For gaps and fence jumps, use #allowParkour true. For jumps around
+walls, also use #allowNeos true with diagonal sprint jumps enabled.
+Fast Mode enables parkour and can accept falls that cost health.
+Use the separate settings above to keep Fast Mode off. Soprano still
 plans the trip and handles placing, breaking, interactions, and movements
 Cadence cannot check safely. Try a disposable single-player world first.
 """

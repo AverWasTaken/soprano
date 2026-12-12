@@ -101,7 +101,10 @@ enum Course {
     // Transfer from a climb to a descent, often across an outside corner.
     SAWRAIL(0,1,20), GLASSDROP(3,0,20), WALLBACK(-3,0,20), SLABRIDGE(0,0,20),
     MIXEDDROP(2,0,20), QUARTERTURN(6,0,16), CRESCENT(-6,0,15), LOOPRAIL(7,0,16),
-    HIGHRAIL(1,0,20), HIGHGLASS(-2,0,20);
+    HIGHRAIL(1,0,20), HIGHGLASS(-2,0,20),
+    NEOLEFT(0,0,8), NEORIGHT(0,0,9), NEODOUBLE(0,0,10), NEEDLE(0,0,2), NEEDLEPAIR(0,0,3),
+    CROSSNEO(9,0,0), REVERSED(-9,0,0), NEOSPEED(0,0,9), NEOSLOW(0,0,8),
+    NEOSNAKE(0,0,14), BACKTOBACK(0,0,8), RAILNEO(0,0,18);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -200,7 +203,11 @@ enum Course {
     }
 
     boolean parkour() {
-        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline() || switches();
+        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline() || switches() || neo();
+    }
+
+    boolean neo() {
+        return ordinal()>=NEOLEFT.ordinal() && ordinal()<=RAILNEO.ordinal();
     }
 
     boolean skyline() {
@@ -588,7 +595,46 @@ enum Course {
         private Path afterLoad;
         private int setupWait;
 
+        /** The safe side alternates. Landing heights and gap widths are
+         * implicit in the blocks, never sent to the controller as instructions. */
+        private void neoMap() {
+            if (Course.this==NEOSPEED) commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            if (Course.this==NEOSLOW) commands.append("effect give Dev minecraft:slowness 120 0 true\n");
+            int dx=goal.getX()-START.getX(), dz=goal.getZ()-START.getZ();
+            int end=Math.max(Math.abs(dx),dz);
+            int[] walls=switch (Course.this) {
+                // Each tuple gives the first wall column, last column and open side.
+                case NEEDLE -> new int[]{1,1,1};
+                case NEEDLEPAIR -> new int[]{1,2,-1};
+                case BACKTOBACK -> new int[]{1,1,-1, 3,4,1, 6,7,-1};
+                case NEOSNAKE -> new int[]{3,3,1, 6,7,-1, 10,10,1};
+                case RAILNEO -> new int[]{7,8,-1};
+                case NEODOUBLE,REVERSED,NEOSPEED -> new int[]{4,5,-1};
+                case NEOLEFT,NEOSLOW -> new int[]{4,4,1};
+                default -> new int[]{4,4,-1};
+            };
+            for (int i=0;i<=end;i++) {
+                int x=i*Integer.signum(dx), z=i*Integer.signum(dz);
+                int dir=0;
+                for (int j=0;j<walls.length;j+=3) if (i>=walls[j] && i<=walls[j+1]) dir=walls[j+2];
+                if (dir!=0) {
+                    int ex=x-2*dir*Integer.signum(dz), ez=z+2*dir*Integer.signum(dx);
+                    fill(Math.min(x,ex),-1,Math.min(z,ez),Math.max(x,ex),3,Math.max(z,ez),Blocks.CONCRETE.orange());
+                    continue;
+                }
+                if (Course.this==RAILNEO && (i==3 || i==5 || i==10 || i==12)) continue;
+                Block floor=i==end ? Blocks.CONCRETE.lime():Blocks.SMOOTH_QUARTZ;
+                if (Course.this==RAILNEO && i==4) floor=Blocks.OAK_FENCE;
+                if (Course.this==RAILNEO && i==11) floor=Blocks.GLASS_PANE;
+                fill(x,-1,z,x,-1,z,floor);
+            }
+        }
+
         private void parkourMap() {
+            if (neo()) {
+                neoMap();
+                return;
+            }
             if (boostedPosts()) {
                 commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             }
@@ -746,8 +792,8 @@ enum Course {
             }
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
-                    || Course.this == STEPSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
-                    || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
+                    || Course.this == STEPSPEED || Course.this == NEOSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+                    || (Course.this == SLOWNESS || Course.this == NEOSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST
                             || boostedPosts() || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)

@@ -19,6 +19,7 @@ from neural.test_environment import JAVA, PREFIX
 ASSETS = Path(__file__).resolve().parents[1] / "src/main/resources/assets/soprano/cadence"
 JUMP = ASSETS/"Cadence-1-Flight.bin"
 LINE = ASSETS/"Cadence-1-Line.bin"
+NEO = ASSETS/"Cadence-1-Neo.bin"
 CORNER = ASSETS/"Cadence-1-Corner.bin"
 
 
@@ -82,6 +83,14 @@ class SpecialistTest(unittest.TestCase):
         maps = [json.loads(f.read_bytes()) for f in files]
         self.assertEqual({r["lane"] for r in maps}, set(range(22,44)))
         self.assertEqual(len({r["course"] for r in maps}), 22)
+        walls = [json.loads(f.read_bytes()) for f in demo.neos(self.tmp)]
+        self.assertEqual(len(walls), 6)
+        for wall in walls:
+            self.assertEqual(wall["policy"], "Neo")
+            self.assertEqual(wall["outcome"], "success")
+            self.assertEqual(len(wall["route"]), 2)
+            self.assertEqual(sum("Jump" in tick["action"] for tick in wall["ticks"]), 1)
+        maps.extend(walls)
         for data in maps:
             self.assertEqual(data["comparison"]["policy"], "Fixed order")
             self.assertEqual(data["alternatives"][0]["policy"], "Simulated expert")
@@ -123,6 +132,26 @@ class SpecialistTest(unittest.TestCase):
             rows.append(dict(zip(columns.split(),row.split())))
         self.assertEqual(rows[0]["completed"],rows[1]["completed"])
         self.assertLess(int(rows[0]["ticks"]),int(rows[1]["ticks"]))
+
+    def test_neo_export_safety_and_ranking(self):
+        run("NeoLab", "check", NEO)
+        folder=self.tmp/"neos"
+        folder.mkdir()
+        run("NeoLab", "sample", 9623419, 160, folder/"part-0.f32")
+        with contextlib.redirect_stdout(io.StringIO()):
+            x,y=flight.data(folder,"cpu",flight.NEO)
+        self.assertGreaterEqual(len(y), 128)
+        self.assertEqual(set(x[:,4].tolist()),{0.,1.})
+        self.check_actor("NeoLab", NEO, x, flight.NEO)
+        scores=[]
+        for model in (NEO, "fixed"):
+            header,*rows=run("NeoLab", "eval", model, 9623419, 256).splitlines()
+            self.assertEqual(len(rows),2)
+            scores.append([dict(zip(header.split(),r.split())) for r in rows])
+        for trained,fixed in zip(*scores):
+            self.assertEqual(trained["completed"],fixed["completed"])
+            self.assertLess(int(trained["checks"]),int(fixed["checks"]))
+            self.assertEqual(int(trained["contacts"])+int(trained["falls"]),0)
 
     def test_corner_ice_traction_and_ordering(self):
         folder=self.tmp/"ice"

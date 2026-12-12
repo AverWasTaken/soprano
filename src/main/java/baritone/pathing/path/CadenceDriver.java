@@ -58,7 +58,7 @@ final class CadenceDriver {
         private static final String OVERRIDE = System.getProperty("soprano.cadence.model");
         private static CadenceModelChoice selected;
         private static CompletableFuture<CadenceModel> current;
-        private static volatile CadenceModel jumpModel, lineModel, cornerModel;
+        private static volatile CadenceModel jumpModel, lineModel, cornerModel, neoModel;
 
         static synchronized boolean loading() {
             return current!=null && !current.isDone();
@@ -94,6 +94,17 @@ final class CadenceDriver {
                 for (int i=0;i<4;i++) session.logits(sample);
                 if (TRACE) System.out.println("CADENCE cornerModel parameters="+corners.parameters());
                 return corners;
+            }
+        }
+
+        private static CadenceModel loadNeos() throws IOException {
+            try (InputStream input=CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1-Neo.bin")) {
+                CadenceModel neos=CadenceModel.readNeo(input);
+                var session=neos.new Session();
+                float[] sample=new float[Neo.INPUTS];
+                for (int i=0;i<4;i++) session.logits(sample);
+                if (TRACE) System.out.println("CADENCE neoModel parameters="+neos.parameters());
+                return neos;
             }
         }
 
@@ -139,6 +150,7 @@ final class CadenceDriver {
                 if (jumpModel==null) jumpModel=loadJumps();
                 if (lineModel==null) lineModel=loadLines();
                 if (cornerModel==null) cornerModel=loadCorners();
+                if (neoModel==null) neoModel=loadNeos();
                 // The first invocation can cost more than a client tick while
                 // HotSpot compiles the inner loops and starts the helper.
                 // Exercise both the matrix products and action selection here,
@@ -190,6 +202,9 @@ final class CadenceDriver {
     private final Corner corner;
     private final CadenceModel.Session cornerActor;
     private Corner.Turn turn;
+    private final Neo neo;
+    private final CadenceModel.Session neoActor;
+    private Neo.Edge wrap;
     private int jumpTick=-1, adviceIndex, launchFrom;
     private double takeoffFloor;
     private boolean committed;
@@ -228,6 +243,8 @@ final class CadenceDriver {
         this.jumpActor = Weights.jumpModel.new Session();
         this.corner = new Corner(terrain,advice);
         this.cornerActor = Weights.cornerModel.new Session();
+        this.neo = new Neo(terrain,advice);
+        this.neoActor = Weights.neoModel.new Session();
         this.lastFloor = route.y(0);
         Passages passages=new Passages(terrain,advice);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2,advice,
@@ -291,7 +308,14 @@ final class CadenceDriver {
             if (t.onLavaShore()) return false;
         } else if (m instanceof MovementDiagonal d) {
             if (d.onLavaShore(bsi)) return false;
-        } else if (m instanceof MovementParkour || m instanceof MovementCadenceJump) {
+        } else if (m instanceof MovementParkour || m instanceof MovementCadenceJump
+                || m instanceof MovementMomentum || m instanceof MovementNeo) {
+            // The stock table may have offered the same wall jump first.
+            if (m instanceof MovementNeo && (!ExperimentalMovement.allowNeos()
+                    || !Baritone.settings().sprintJumpingDiagonals.value
+                    || Math.abs(m.getSrc().x-m.getDest().x)+Math.abs(m.getSrc().z-m.getDest().z)>3)) return false;
+            if (m instanceof MovementMomentum momentum && (!ExperimentalMovement.allowMomentumJumps()
+                    || !momentum.cadenceFlight())) return false;
             int dx = Math.abs(m.getSrc().x-m.getDest().x), dz = Math.abs(m.getSrc().z-m.getDest().z);
             if (!ExperimentalMovement.allowParkour() || !jumpsAllowed(behavior) || !Baritone.settings().allowSprint.value
                     || behavior.ctx.player().getFoodData().getFoodLevel() <= 6
@@ -433,6 +457,7 @@ final class CadenceDriver {
                     b.ground,jumpTick,plan.length);
             jumpTick=-1;
             turn=null;
+            wrap=null;
             committed=false;
         }
         route.update(b,terrain,frame,!rolling);
@@ -490,7 +515,7 @@ final class CadenceDriver {
 
         boolean predicted=false;
         if (!stopping && settled==0) {
-            if (turnAhead(b) || jumpAhead(b)) return Result.ACTIVE;
+            if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
             if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
@@ -572,6 +597,48 @@ final class CadenceDriver {
         return false;
     }
 
+    private Neo.Aim copyAim() {
+        var processor=behavior.baritone.getLookBehavior().getAimProcessor().fork();
+        return new Neo.Aim() {
+            private Rotation prev=behavior.ctx.playerRotations();
+
+            public float turn(float yaw) {
+                prev=processor.nextRotation(turnTarget(prev,yaw));
+                return prev.getYaw();
+            }
+        };
+    }
+
+    private static Rotation turnTarget(Rotation current,float yaw) {
+        return new Rotation(current.getYaw()+Rotation.normalizeYaw(yaw-current.getYaw()),current.getPitch());
+    }
+
+    private boolean neoAhead(Body b) {
+        if (!ExperimentalMovement.allowNeos() || !ExperimentalMovement.allowParkour()
+                || !Baritone.settings().sprintJumpingDiagonals.value || !jumpsAllowed(behavior)) return false;
+        for (int side=0;side<2;side++) {
+            wrap=neo.next(b,route,side!=0);
+            if (wrap==null) continue;
+            long start=PROFILE ? System.nanoTime():0;
+            float[] scores=neoActor.logits(neo.observe(b,wrap));
+            if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
+            for (int i=0;i<3 && neo.choose(b,wrap,scores,plan,this::copyAim);i++) {
+                jumpTick=0;
+                launchFrom=adviceIndex;
+                takeoffFloor=b.y;
+                if (continueJump(b)) {
+                    if (TRACE) System.out.println("CADENCE neo span="+wrap.span()+" id="+plan.id+
+                            " rank="+(plan.rank+i)+" lead="+Neo.lead(plan.id)+" ticks="+plan.length);
+                    return true;
+                }
+                scores[plan.id]=Float.NEGATIVE_INFINITY;
+            }
+            wrap=null;
+            jumpTick=-1;
+        }
+        return false;
+    }
+
     private boolean jumpAhead(Body b) {
         return jumpsAllowed(behavior) && jump.targets(b,route,ExperimentalMovement.allowParkour(),target -> launch(b,target));
     }
@@ -603,11 +670,11 @@ final class CadenceDriver {
 
     private boolean continueJump(Body b) {
         if (jumpTick<0 || jumpTick>=plan.length) return false;
-        Keys k=plan.inputs[jumpTick];
+        Keys k=wrap==null ? plan.inputs[jumpTick] : neo.requested(jumpTick);
         if (k.sprint() && !b.canSprint()) k=new Keys(k.forward(),k.left(),k.jump(),false,k.sneak(),k.yaw(),0);
         if (k.jump() && (!jumpsAllowed(behavior) || !eligible(behavior))) return false;
-        if (apply(b,k,turn==null?"FLIGHT":"CORNER")) {
-            committed=turn!=null || jumpTick>=plan.approach();
+        if (apply(b,k,turn!=null ? "CORNER" : wrap!=null ? "NEO" : "FLIGHT")) {
+            committed=turn!=null || wrap!=null || jumpTick>=plan.approach();
             jumpTick++;
             if (PROFILE && decisionNs<0) decisionNs=0;
             return true;
@@ -639,14 +706,20 @@ final class CadenceDriver {
         var look = behavior.baritone.getLookBehavior();
         Rotation current = behavior.ctx.playerRotations();
         float yaw = keys.forward()==0 ? current.getYaw() : keys.yaw();
-        Rotation desired = new Rotation(current.getYaw()+Rotation.normalizeYaw(yaw-current.getYaw()),current.getPitch());
+        Rotation desired = turnTarget(current,yaw);
         Rotation actual = look.getAimProcessor().peekRotation(desired);
         Keys effective = new Keys(keys.forward(),keys.left(),keys.jump(),keys.sprint(),keys.sneak(),actual.getYaw(),actual.getPitch());
-        if (jumpTick>=0 && (action.equals("FLIGHT") || action.equals("CORNER"))) {
+        if (jumpTick>=0 && (action.equals("FLIGHT") || action.equals("CORNER") || action.equals("NEO"))) {
             float camera=behavior.ctx.player().getYRot();
             boolean clear=turn!=null ? corner.safe(b,turn,plan,jumpTick,effective,camera)
+                    : wrap!=null ? neo.safe(b,wrap,plan,jumpTick,effective,camera)
                     : jump.safe(b,plan,jumpTick,effective,camera,takeoffFloor);
-            if (!clear) return false;
+            if (!clear) {
+                if (TRACE && wrap!=null) System.out.printf(Locale.ROOT,
+                        "CADENCE wallChange at=%d error=%.6f predicted=%.4f yaw=%.4f%n",
+                        jumpTick,plan.difference(jumpTick,b),this.plan.inputs[jumpTick].yaw(),effective.yaw());
+                return false;
+            }
             safe=false;
             settlingGoal=plan.target.terminal() && end==path.movements().size();
             exit=MotionGuard.Exit.RELEASE;

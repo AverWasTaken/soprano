@@ -433,7 +433,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         // keys or aim yet. Keep the normal feasibility tests above.
         if (Baritone.settings().cadenceMovement.value && ctx.player().onGround()
                 && (canCancel || movement.status() == MovementStatus.PREPPING)
-                && cadenceReturnedAt != ctx.player().tickCount && cadenceBlockedAt != pathPosition && !carefulSprint()) {
+                && cadenceReturnedAt != ctx.player().tickCount && cadenceBlockedAt != pathPosition) {
+            // Cadence checks the swept body and the full stopping path for
+            // lava. A pool beside a later node doesn't require a handoff.
+            // begin() still rejects interactions, low health and the Nether.
             cadence = CadenceDriver.begin(behavior,path,pathPosition,bsi);
             if (cadence != null) return tickCadence();
             if (CadenceDriver.loading() && ticksOnCurrent==0 && !movement.isTargetingBlock()

@@ -58,6 +58,10 @@ public final class CadenceModel {
         return read(in,LineTime.SCHEMA,LineTime.INPUTS,LineTime.OUTPUTS);
     }
 
+    public static CadenceModel readNeo(InputStream in) throws IOException {
+        return read(in,Neo.SCHEMA,Neo.INPUTS,Neo.ACTIONS);
+    }
+
     public static CadenceModel readCorner(InputStream in) throws IOException {
         return read(in,Corner.SCHEMA,Corner.INPUTS,Corner.ACTIONS);
     }

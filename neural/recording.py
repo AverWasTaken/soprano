@@ -53,6 +53,10 @@ TITLES = {
     "sawrail": "Sawtooth rails", "glassdrop": "Descending panes", "wallback": "Wall switchback",
     "slabridge": "Slab ridge", "mixeddrop": "Mixed landings", "quarterturn": "Quarter turn", "looprail": "Fence loop",
     "highrail": "Boosted fence run", "highglass": "Boosted panes",
+    "neoleft": "Left around a wall", "neoright": "Right around a wall", "neodouble": "Double neo",
+    "needle": "Standing neo", "needlepair": "Standing double neo", "crossneo": "East wall",
+    "reversed": "West wall", "neospeed": "Speed II neo", "neoslow": "Slowness neo",
+    "neosnake": "Alternating wall jumps", "backtoback": "Back-to-back neos", "railneo": "Fence to wall to pane",
 }
 
 

@@ -20,6 +20,7 @@ changes, new terrain and server corrections can change the arrow.
 | `#cadencePreview false` | Hide the arrow and leave the A* line alone. |
 | `#cadencePreview true` | Show the arrow when `#renderPath` is on. |
 | `#allowParkour true` | Allow the planner to consider gaps and post jumps. Fast Mode also allows these. |
+| `#allowNeos true` | Also allow jumps around walls with parkour and diagonal sprint jumps enabled. |
 | `#cadenceMovement false` | Use the regular Soprano executor. |
 | `#cadenceMovement true` | Give movement back to Cadence. |
 
@@ -42,7 +43,10 @@ and steering to a landing. It can ease off sprint or brake before a rise.
 The route model has 17,026 parameters and compares the original route,
 a direct pass, paths around hills, and jumps between crests. A
 [corner model](results/corners/README.md) with 302,720 parameters
-steers from solid ground or ice around a wall beside a drop. The totals
+steers from solid ground or ice around a wall beside a drop. A
+[wall jump model](results/neos/README.md) with 801,152 parameters
+chooses when to launch, turn and brake around a one- or two-block wall.
+It can start on a single block without a runway. The totals
 in the table cover the walking network alone.
 
 | Command | Parameters | File in the game's `baritone/cadence/` folder |
@@ -78,7 +82,9 @@ simulated time. It handles player inputs, sprint and jump timing, drag, support
 and swept collision boxes, automatic steps, low ceilings, crouching and edge
 backoff, sliding, bouncing, sticky blocks, climbing, fluid currents and bubble
 columns. The lab also covers [fences, walls and panes](reference/THIN.md)
-including joined arms, posts and landing heights. It reads
+including joined arms, posts and landing heights, and
+[shorter surfaces](reference/GROUND.md) such as dirt paths, farmland,
+carpets and all eight snow depths. It reads
 attributes for speed, step height, gravity, jump strength, sneaking, movement
 efficiency, water movement, friction, drag and bounce. Player state includes
 food, held item use, pose, relevant effects and leather boots. The training
@@ -101,6 +107,13 @@ Existing sprint and parkour permissions apply. The Cadence switch
 independently enables its ordinary sprint jumps, low-ceiling jumps and corner
 cuts on eligible ground.
 
+A jump can start higher than the edge it clears. Cadence limits an ordinary
+momentum jump to one whole block of net descent and checks actual fall
+distance during movement. Fast Mode can still choose a deliberately
+damaging fall under Soprano's health and cost settings. Keep Fast Mode
+off to avoid opting into these falls. The separate parkour and wall jump
+settings work without Fast Mode.
+
 ## Reproduce the checks
 
 From the worktree root, use a JDK with Java 17 support. The standalone commands
@@ -109,6 +122,7 @@ do not require Minecraft, Gradle, a browser or a network connection.
 ```sh
 neural/run verify
 neural/run safety
+neural/run neos check src/main/resources/assets/soprano/cadence/Cadence-1-Neo.bin
 neural/run lines check src/main/resources/assets/soprano/cadence/Cadence-1-Line.bin
 neural/run corners check src/main/resources/assets/soprano/cadence/Cadence-1-Corner.bin
 neural/run flight check src/main/resources/assets/soprano/cadence/Cadence-1.bin \

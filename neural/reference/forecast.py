@@ -78,7 +78,7 @@ def preview_summary(path, actions):
     result = []
     for group in ("all", "flight", "ground"):
         subset = {k: curve for k, curve in curves.items()
-                  if group == "all" or (expected[k] == "FLIGHT") == (group == "flight")}
+                  if group == "all" or (expected[k] in ("FLIGHT","NEO")) == (group == "flight")}
         if not subset:
             continue
         for horizon in (1, 4, 8, 12, 16, 20, 24):

@@ -21,6 +21,7 @@ case "${1:-verify}" in
     safety) class=SafetyCheck ;;
     flight) class=FlightLab ;;
     corners) class=CornerLab ;;
+    neos) class=NeoLab ;;
     lines) class=LineLab ;;
     guard) class=GuardRate ;;
     locate) class=CaveSet ;;
@@ -29,7 +30,7 @@ case "${1:-verify}" in
     pace) class=Pace ;;
     inference) class=InferenceCheck ;;
     eval|replay|bench) class=Lab ;;
-    *) echo "Usage: neural/run {compile|verify|safety|flight|corners|lines|guard|locate|latency|profiles|pace|inference|eval|replay|bench}" >&2; exit 2 ;;
+    *) echo "Usage: neural/run {compile|verify|safety|flight|corners|neos|lines|guard|locate|latency|profiles|pace|inference|eval|replay|bench}" >&2; exit 2 ;;
 esac
 if [ "$class" != Lab ] && [ "$#" -gt 0 ]; then shift; fi
 compile

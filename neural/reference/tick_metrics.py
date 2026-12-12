@@ -30,7 +30,7 @@ def ownership(samples, controls):
         action = controls.get(int(row["player_tick"]))
         if action is None:
             counts["unowned"] += 1
-        elif action == "FLIGHT":
+        elif action in ("FLIGHT","NEO"):
             counts["flight"] += 1
         elif action.isupper():
             counts["direct"] += 1

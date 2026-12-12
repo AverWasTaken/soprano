@@ -97,9 +97,11 @@ def save_clip(src, folder, index, name, pair):
         # Start three frames before the goal request. Hold the last measured
         # view while the other player finishes. Never show the next teleport.
         count = max(1,round(10*p.seconds)+3)
-        args.extend(["-threads","1","-ss",f"{p.start-.3:.3f}","-t",f"{p.seconds+.4:.3f}","-i",str(src)])
+        # Keep input durations open. FFmpeg can apply an input -t again
+        # after the freeze, cutting the results and the end of the race.
+        args.extend(["-threads","1","-ss",f"{p.start-.3:.3f}","-i",str(src)])
         filters.append(f"[{i}:v]trim=end_frame={count},setpts=N/(10*TB),scale=640:360,setsar=1,"
-                       f"tpad=stop_mode=clone:stop={frames},trim=end_frame={frames}[v{i}]")
+                       f"tpad=stop_mode=clone:stop={frames},trim=end_frame={frames},setpts=N/(10*TB)[v{i}]")
     filters.append("[v0][v1]hstack=inputs=2,pad=1280:480:0:56:color=0x102C3E,"
                    "drawbox=x=639:y=56:w=2:h=360:color=0x102C3E:t=fill,ass=titles.ass[v]")
     target = f"clip{index}.mp4"

@@ -1264,8 +1264,8 @@ function loadRecord(name,data,live=null,compressed=null) {
         !data.some(row=>Object.keys(trainingMeasures).some(k=>finite(row[k]))))
       throw Error("Choose a training log with a step and a numeric measure such as loss or sps.");
     data.sort((a,b)=>a.step-b.step);
-    // Flight and Corner validate one solvable maneuver at a time.
-    for (const row of data) if (["parkour","corner"].includes(row.phase) && finite(row.success)) {
+    // Flight, Neo and Corner validate one solvable maneuver at a time.
+    for (const row of data) if (["parkour","corner","neo"].includes(row.phase) && finite(row.success)) {
       row.firstSafe=row.success;
       delete row.success;
     }

@@ -1,4 +1,4 @@
-"""Train Cadence-1 to rank simulated jumps or tight turns."""
+"""Train Cadence-1 to rank jumps, tight turns and wall jumps."""
 
 import argparse
 import hashlib
@@ -18,6 +18,7 @@ else:
 
 SPEC = (42, 64, 256)
 CORNER = (44, 25, 128)
+NEO = (45, 32, 512)
 SEEDS = {"train": 7344013, "val": 8113027, "test": 9957089}
 
 
@@ -74,7 +75,7 @@ def train(args):
     journal = args.out / "progress.jsonl"
     if not args.resume and (checkpoint.exists() or journal.exists() or (args.out/"best.bin").exists()):
         raise FileExistsError("Use a fresh output directory or --resume")
-    spec = CORNER if getattr(args,"corner",False) else SPEC
+    spec = NEO if getattr(args,"neo",False) else CORNER if getattr(args,"corner",False) else SPEC
     x, costs = data(args.train, device, spec)
     validation = data(args.val, device, spec)
     net = Network(spec, args.width, args.blocks).to(device)
@@ -89,7 +90,7 @@ def train(args):
         if first>=args.epochs:
             raise ValueError("Resume needs additional epochs")
         del state
-    print("Corner" if spec==CORNER else "Flight", "parameters", net.actor_size(), "examples", len(x), flush=True)
+    print({NEO:"Neo", CORNER:"Corner", SPEC:"Flight"}[spec], "parameters", net.actor_size(), "examples", len(x), flush=True)
     # Spread probability among close alternatives. An unsafe arc never gets a label.
     valid = torch.isfinite(costs)
     target = torch.softmax(-(costs-costs.amin(1,keepdim=True))/args.temperature, dim=1)
@@ -127,7 +128,7 @@ def train(args):
             temp.replace(args.out/"best.bin")
             (args.out/"selected.json").write_text(json.dumps(dict(epoch=epoch+1,step=step,**result))+"\n")
         elapsed = time.monotonic()-start
-        entry = dict(epoch=epoch+1, step=step, phase="corner" if spec==CORNER else "parkour",
+        entry = dict(epoch=epoch+1, step=step, phase={NEO:"neo", CORNER:"corner", SPEC:"parkour"}[spec],
                      split="validation", loss=mean, lr=lr,
                      sps=len(x)/seconds, elapsed=elapsed+past, **result)
         text = json.dumps(entry, allow_nan=False)
@@ -147,7 +148,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode",required=True)
     fit = commands.add_parser("train")
-    fit.add_argument("--corner",action="store_true",help="Use the CornerLab observation and turn controls")
+    family = fit.add_mutually_exclusive_group()
+    family.add_argument("--neo",action="store_true",help="Use NeoLab to learn launches around a wall")
+    family.add_argument("--corner",action="store_true",help="Use the CornerLab observation and turn controls")
     fit.add_argument("--train",type=Path,required=True)
     fit.add_argument("--val",type=Path,required=True)
     fit.add_argument("--out",type=Path,required=True)
@@ -174,8 +177,8 @@ def main():
     else:
         torch.set_num_threads(1)
         net=load_actor(args.model)
-        if net.spec not in (SPEC,CORNER):
-            raise ValueError("Expected Flight or Corner actor")
+        if net.spec not in (SPEC,CORNER,NEO):
+            raise ValueError("Expected a Flight, Corner or Neo actor")
         x,y = data(args.val, "cpu", net.spec)
         print(json.dumps(evaluate(net,(x,y),1024)))
         with torch.no_grad():

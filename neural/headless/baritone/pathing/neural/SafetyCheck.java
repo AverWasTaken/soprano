@@ -558,6 +558,25 @@ public final class SafetyCheck {
         world.put(0,-1,2,LAVA);
         check("jump over lava",jump,false);
         reset(0,STONE);
+        world.put(1,-1,1,LAVA);
+        check("clear lane beside lava",run,true);
+        body.x=.63;
+        check("too close to lava while crossing",run,false);
+        reset(0,STONE);
+        Body rise=body.copy();
+        MotionSim proof=new MotionSim(world);
+        proof.reset(rise);
+        double apex=0;
+        for(int i=0;i<12;i++) {
+            proof.step(i==0?jump:run,0);
+            apex=Math.max(apex,rise.y);
+        }
+        if (Math.abs(apex-1.2522)>.0001) throw new AssertionError("jump apex "+apex);
+        for(int drop=-1;drop<=3;drop++) {
+            if(Body.safeJumpDrop(drop)!=rise.safeFall(apex+drop,18)) throw new AssertionError("drop "+drop);
+            checks++;
+        }
+        reset(0,STONE);
         world.put(0,0,2,UNKNOWN);
         check("unloaded or avoided cell",jump,false);
         reset(0,STONE);

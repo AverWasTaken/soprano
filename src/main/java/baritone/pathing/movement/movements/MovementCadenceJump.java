@@ -63,6 +63,72 @@ public final class MovementCadenceJump extends Movement {
                 && MovementHelper.fullyPassable(c,x,y+2,z);
     }
 
+    // A diagonal can pass a center-cell test and still scrape a wall
+    // between samples. Sweep the player's 0.6-wide footprint between
+    // block centers, including both sides of a shallow diagonal.
+    private static boolean diagonalRoom(CalculationContext c,int x,int y,int z,int dx,int dz) {
+        int a=Math.abs(dx), b=Math.abs(dz);
+        for (int u=0;u<=a;u++) for (int v=0;v<=b;v++) {
+            // Center-line separation along the normal of the segment.
+            // The half extents of a block and a player add up to 0.8.
+            if (Math.abs(u*b-v*a)>=0.8*(a+b)) continue;
+            int px=x+u*Integer.signum(dx), pz=z+v*Integer.signum(dz);
+            if (!c.worldBorder.entirelyContains(px,pz) || !c.bsi.worldContainsLoadedChunk(px,pz)
+                    || !overhead(c,px,y,pz)) return false;
+        }
+        return true;
+    }
+
+    // A single standing block can be enough for a neo. Only offer
+    // one- and two-column walls with a dry landing and an open side.
+    // The network still has to prove the whole arc from live velocity.
+    private static boolean wallBlock(CalculationContext c,int x,int y,int z) {
+        BlockState s=c.get(x,y,z);
+        return s.getFluidState().isEmpty() && !MovementHelper.avoidWalkingInto(s)
+                && !Baritone.settings().blocksToAvoid.value.contains(s.getBlock())
+                && s.isCollisionShapeFullBlock(c.bsi.access,new BlockPos(x,y,z));
+    }
+
+    private static boolean neoEnd(CalculationContext c,int x,int y,int z) {
+        return wallBlock(c,x,y-1,z) && support(c,c.get(x,y-1,z),x,y-1,z,null)
+                && overhead(c,x,y,z) && MovementHelper.fullyPassable(c,x,y+3,z);
+    }
+
+    private static boolean openSide(CalculationContext c,int x,int y,int z,int dx,int dz,int span,int sign) {
+        for (int i=0;i<=span;i++) {
+            int a=x+i*dx+sign*dz, b=z+i*dz-sign*dx;
+            if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)
+                    || !overhead(c,a,y,b) || !MovementHelper.fullyPassable(c,a,y+3,b)) return false;
+            if (i>0 && i<span && !c.get(a,y-1,b).isAir()) return false;
+            for (int h=y-2;h<y;h++) {
+                BlockState s=c.get(a,h,b);
+                if (!s.isAir() && !wallBlock(c,a,h,b)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static void neo(CalculationContext c,int x,int y,int z,int dx,int dz,MutableMoveResult out) {
+        int span=0;
+        for (int i=1;i<=3;i++) {
+            int a=x+i*dx,b=z+i*dz;
+            if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)) return;
+            if (c.get(a,y,b).isAir()) {
+                span=i;
+                break;
+            }
+            if (!wallBlock(c,a,y,b) || !wallBlock(c,a,y+1,b)) return;
+        }
+        if (span<2) return;
+        int tx=x+span*dx,tz=z+span*dz;
+        if (!neoEnd(c,x,y,z) || !neoEnd(c,tx,y,tz)
+                || !openSide(c,x,y,z,dx,dz,span,1) && !openSide(c,x,y,z,dx,dz,span,-1)) return;
+        out.x=tx;
+        out.y=y;
+        out.z=tz;
+        out.cost=c.biasJump(19+span+c.jumpPenalty);
+    }
+
     public static void price(CalculationContext c, int x, int y, int z, int dx, int dz, MutableMoveResult out) {
         int distance=Math.abs(dx)+Math.abs(dz);
         if (!c.cadenceParkour || distance==0 || distance>4 || !c.allowJumpAtBuildLimit && y>=c.maxY) return;
@@ -73,6 +139,11 @@ public final class MovementCadenceJump extends Movement {
         int count=cardinal ? 4 : Math.max(Math.abs(dx),Math.abs(dz));
         int stepX=cardinal ? dx : Math.round((float)dx/count);
         int stepZ=cardinal ? dz : Math.round((float)dz/count);
+        if (cardinal && c.cadenceDiagonal && c.allowNeos && !c.get(x+dx,y,z+dz).isAir()
+                && !c.get(x+dx,y+1,z+dz).isAir()) {
+            neo(c,x,y,z,dx,dz,out);
+            return;
+        }
         BlockState first=c.get(x+stepX,y-1,z+stepZ);
         if (!first.isAir() && (!cardinal || post(first.getBlock())==null && post(c.getBlock(x,y-1,z))==null)) return;
         int tx=x, tz=z, ty=y;
@@ -110,6 +181,8 @@ public final class MovementCadenceJump extends Movement {
         if (cardinal && a==null && b==null && !MovementHelper.isBottomSlab(start)
                 && !MovementHelper.isBottomSlab(finish)) return;
         if (!support(c,start,x,y-1,z,a) || !support(c,finish,tx,ty-1,tz,b) || !overhead(c,x,y,z)) return;
+        if (!cardinal && a==null && b==null && ty==y && !MovementHelper.isBottomSlab(start)
+                && !MovementHelper.isBottomSlab(finish) && !diagonalRoom(c,x,y,z,dx,dz)) return;
         double rise=ty-y+offset(finish,b)-offset(start,a);
         if (rise>1 || rise < -1 || rise>0 && !c.allowParkourAscend || rise<0 && c.maxFallHeightNoWater<1) return;
         double span=Math.hypot(tx-x,tz-z);

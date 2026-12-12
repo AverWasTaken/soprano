@@ -213,8 +213,17 @@ public final class MotionGuard {
         // seam, web, avoided cell, or unknown chunk even if the jump clears it.
         int bottom = block(Math.min(floor,Math.min(y,b.y))-1e-5);
         int top = block(Math.max(y,b.y)+1.8f-1e-5);
-        for (int i=block(Math.min(x,b.x)-HALF); i<=block(Math.max(x,b.x)+HALF); i++) {
-            for (int j=block(Math.min(z,b.z)-HALF); j<=block(Math.max(z,b.z)+HALF); j++) {
+        int x0=block(Math.min(x,b.x)-HALF), x1=block(Math.max(x,b.x)+HALF);
+        int z0=block(Math.min(z,b.z)-HALF), z1=block(Math.max(z,b.z)+HALF);
+        // Leave an extra eighth of a block between the swept body and
+        // lava. Apply the same margin at every simulated braking tick.
+        double margin=HALF+.125;
+        for (int i=block(Math.min(x,b.x)-margin); i<=block(Math.max(x,b.x)+margin); i++) {
+            for (int j=block(Math.min(z,b.z)-margin); j<=block(Math.max(z,b.z)+margin); j++) {
+                if (i<x0 || i>x1 || j<z0 || j>z1) {
+                    for (int h=bottom;h<=top;h++) if (world.at(i,h,j)==LAVA) return false;
+                    continue;
+                }
                 for (int h=bottom; h<=top; h++) {
                     if (!allowed(i,h,j)) return false;
                     // Falling onto tilled soil can turn it into dirt on

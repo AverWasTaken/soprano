@@ -63,6 +63,12 @@ public final class Body implements Cloneable {
         return distance<=limit+0.0001;
     }
 
+    /** The ordinary jump rises 1.2522 blocks before descending. A* uses
+     * whole blocks and cannot rely on a temporary effect at landing. */
+    public static boolean safeJumpDrop(int drop) {
+        return drop<=1;
+    }
+
     public float speed(boolean sprinting) {
         return (float)(sprinting ? walkSpeed * (1 + (double)0.3f) : walkSpeed);
     }

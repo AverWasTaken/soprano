@@ -34,6 +34,7 @@ FIELD_GROUPS = {
     "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
     "skyline": "pillars steprail glassclimb pinwheel skyzig archtops slabhops crown crossbars leftwing stagger hairpin",
     "village": "dirtroad pavers farmrow carpets loft flurry drifts footpath curb",
+    "neos": "neoleft neoright neodouble needle needlepair crossneo reversed neospeed neoslow neosnake backtoback railneo",
     "switches": "sawrail glassdrop wallback slabridge mixeddrop quarterturn crescent looprail highrail highglass",
 }
 FIELD = {name: group for group, names in FIELD_GROUPS.items() for name in names.split()}

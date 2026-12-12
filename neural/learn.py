@@ -116,7 +116,7 @@ def load_actor(path):
         elif magic != MODEL_MAGIC:
             raise ValueError("Invalid actor magic")
         width = h * (obs + 1) + (2 * blocks or 1) * h * (h + 1) + actions * (h + 1)
-        if (min(obs, h, actions) <= 0 or actions > 256 or obs > 4096 or h > (4096 if blocks else 2048)
+        if (min(obs, h, actions) <= 0 or actions > 512 or obs > 4096 or h > (4096 if blocks else 2048)
                 or path.stat().st_size != len(header) + 32 + 4 * width):
             raise ValueError("Invalid actor header or length")
         model = Network((schema, obs, actions), h, blocks)

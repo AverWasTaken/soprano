@@ -223,7 +223,7 @@ public final class FlightLab {
         Body b=build(kind,seed,lane);
         sim.reset(b);
         stats[0]++;
-        if (replay!=null) begin(replay,kind,lane,seed,b,
+        if (replay!=null) begin(replay,grid,guide,kind.name(),lane,seed,b,
                 oracle ? "Simulated expert" : model==null ? "Fixed order" : "Cadence-1 Flight");
         for (int i=1;i<=guide.last();i++) {
             Flight.Target target=Flight.Target.of(guide,i,!climb(kind),grid);
@@ -289,7 +289,7 @@ public final class FlightLab {
         return true;
     }
 
-    private void begin(StringBuilder out, Kind kind,int lane,long seed,Body b,String policy) {
+    static void begin(StringBuilder out,GridWorld grid,Guide guide,String kind,int lane,long seed,Body b,String policy) {
         out.append("{\"version\":1,\"course\":\"").append(kind)
                 .append("\",\"policy\":\"").append(policy).append("\",\"source\":\"simulator\",\"split\":\"parkour\"")
                 .append(",\"lane\":").append(lane).append(",\"seed\":\"").append(seed).append("\",\"tps\":20,\"boxes\":[");
@@ -313,7 +313,7 @@ public final class FlightLab {
         tick(out,b,Keys.NONE,1,null,0);
     }
 
-    private static void tick(StringBuilder out,Body b,Keys k,int i,Flight.Plan p,int at) {
+    static void tick(StringBuilder out,Body b,Keys k,int i,Flight.Plan p,int at) {
         if (p!=null) out.append(',');
         String key=k.forward()==0 ? "Coast" : k.forward()<0 ? "Brake" : k.sprint()?"Sprint":"Walk";
         out.append("{\"x\":").append(b.x).append(",\"y\":").append(b.y).append(",\"z\":").append(b.z)

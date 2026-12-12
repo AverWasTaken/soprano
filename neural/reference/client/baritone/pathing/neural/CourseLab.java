@@ -114,7 +114,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
             case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
             case "outside" -> Arrays.stream(Course.values()).filter(Course::outside).toList();
-            case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline() && !c.switches()).toList();
+            case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline() && !c.switches() && !c.neo()).toList();
+            case "neos" -> Arrays.stream(Course.values()).filter(Course::neo).toList();
             case "switches" -> Arrays.stream(Course.values()).filter(Course::switches).toList();
             case "skyline" -> Arrays.stream(Course.values()).filter(Course::skyline).toList();
             case "village" -> Arrays.stream(Course.values()).filter(Course::village).toList();
@@ -215,6 +216,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
                 || course == Course.SLIMEGAPS || course.gapControl() || course.parkour();
+        settings.allowNeos.value = course.neo();
         settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;
@@ -282,8 +284,20 @@ public final class CourseLab implements AbstractGameEventListener {
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
         if (layout != null) {
-            if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode());
-            if (!atStart(p,course.start) || p.getHealth() < p.getMaxHealth() || !layout.ready(mc.level, p)) {
+            if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode()
+                    + " at " + p.position() + " health=" + p.getHealth());
+            // A timed-out attempt can still have edge-settling inputs in
+            // flight when the staging teleport arrives. Restore the start
+            // after those expire, only between attempts. Keep both the
+            // recorded failure and the original setup deadline.
+            boolean staged=atStart(p,course.start) && p.getHealth()>=p.getMaxHealth();
+            if (!staged && (waiting==50 || waiting==150)) {
+                System.out.println("SOPRANO_STAGE_RESET course="+course.id+" mode="+mode()+" at="+p.position()
+                        +" health="+p.getHealth()+" waiting="+waiting);
+                bot.getInputOverrideHandler().clearAllKeys();
+                layout=course.prepare(dir.resolve("server/cmd.txt"),enabled);
+            }
+            if (!staged || !layout.ready(mc.level, p)) {
                 ready = 0;
             } else if (++ready >= 8 && (trial > 0 || waiting >= 60)) {
                 begin(mc, p);

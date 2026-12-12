@@ -212,6 +212,71 @@ public class PathPerfTest {
     }
 
     @Test
+    public void diagonalTakeoffChecksBothShoulders() {
+        flags(true,false,false,false);
+        settings.cadenceMovement.value=true;
+        settings.sprintJumpingDiagonals.value=true;
+        for (int dx : new int[]{-3,3}) for (int dz : new int[]{-1,1}) {
+            VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+            w.set(0,FLOOR,0,Blocks.STONE.defaultBlockState());
+            w.set(dx,FLOOR,dz,Blocks.STONE.defaultBlockState());
+            MutableMoveResult free=new MutableMoveResult();
+            MovementCadenceJump.price(new Ctx(w,true),0,FLOOR+1,0,dx,dz,free);
+            assertTrue("open diagonal",free.cost<1e6);
+            for (int x : new int[]{0,dx}) {
+                int z=x==0 ? dz:0;
+                w.set(x,FLOOR+1,z,Blocks.STONE.defaultBlockState());
+                MutableMoveResult blocked=new MutableMoveResult();
+                MovementCadenceJump.price(new Ctx(w,true),0,FLOOR+1,0,dx,dz,blocked);
+                assertTrue("body would hit wall",blocked.cost>=1e6);
+                w.set(x,FLOOR+1,z,Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    @Test
+    public void cadenceWallJumpsNeedPermissionHeadroomAndADrySide() {
+        flags(true,true,false,false);
+        settings.cadenceMovement.value=true;
+        settings.sprintJumpingDiagonals.value=true;
+        for (int d=2;d<=3;d++) {
+            VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+            for (int z=-8;z<=-8+d;z++) {
+                int height=z==-8 || z==-8+d ? 0:4;
+                for (int y=0;y<=height;y++) w.set(0,FLOOR+y,z,Blocks.STONE.defaultBlockState());
+            }
+            // A bare start has no extra runway. One side is closed.
+            w.set(1,FLOOR+1,-7,Blocks.STONE.defaultBlockState());
+            IPath path=search(new Ctx(w,true),new GoalBlock(0,FLOOR+1,-8+d),null,true)
+                    .path.orElseThrow().postProcess();
+            assertEquals(new BetterBlockPos(0,FLOOR+1,-8+d),path.positions().getLast());
+            assertEquals(1,path.movements().size());
+            assertTrue(path.movements().getFirst() instanceof MovementCadenceJump);
+            settings.allowNeos.value=false;
+            Ctx noNeos=new Ctx(w,true);
+            settings.allowNeos.value=true;
+            settings.sprintJumpingDiagonals.value=false;
+            Ctx noTurns=new Ctx(w,true);
+            settings.sprintJumpingDiagonals.value=true;
+            settings.cadenceMovement.value=false;
+            Ctx noActor=new Ctx(w,true);
+            settings.cadenceMovement.value=true;
+            for (CalculationContext c:List.of(noNeos,noTurns,noActor,new Ctx(w,false))) {
+                MutableMoveResult denied=new MutableMoveResult();
+                Moves.CADENCE_S1.apply(c,0,FLOOR+1,-8,denied);
+                assertTrue(denied.cost>=1e6);
+            }
+            for (int h:new int[]{-1,0,1,2,3,4}) {
+                w.set(-1,FLOOR+h,-7,(h<1?Blocks.LAVA:Blocks.STONE).defaultBlockState());
+                MutableMoveResult blocked=new MutableMoveResult();
+                Moves.CADENCE_S1.apply(new Ctx(w,true),0,FLOOR+1,-8,blocked);
+                assertTrue("side layer "+h,blocked.cost>=1e6);
+                w.set(-1,FLOOR+h,-7,Blocks.AIR.defaultBlockState());
+            }
+        }
+    }
+
+    @Test
     public void cadenceMeasuresTheActualRiseBetweenSmallLandings() {
         flags(true,false,false,false);
         boolean ascend=settings.allowParkourAscend.value;

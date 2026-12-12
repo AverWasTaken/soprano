@@ -41,6 +41,23 @@ def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False):
     players.append(("Simulated expert", "oracle"))
     for i, (_, actor) in enumerate(players):
         subprocess.run([*lab, actor, str(seed), str(start), folder / f"jumps-{i}"], cwd=ROOT, check=True)
+    return races(folder, players)
+
+
+def neos(folder):
+    """Same single and double wall jumps for the learned, fixed and exhaustive policies."""
+    lab = ["java", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-cp", ROOT / "neural/build/classes",
+           "baritone.pathing.neural.NeoLab", "gallery"]
+    folder = folder / "neos"
+    folder.mkdir()
+    players = [("Neo", BUNDLED.with_name("Cadence-1-Neo.bin")), ("Fixed order", "fixed"),
+               ("Simulated expert", "oracle")]
+    for i, (_, actor) in enumerate(players):
+        subprocess.run([*lab, actor, "9623419", folder / f"jumps-{i}"], cwd=ROOT, check=True)
+    return races(folder, players)
+
+
+def races(folder, players):
     files = []
     for case in sorted((folder / "jumps-0").glob("*.json"), key=lambda f: int(f.stem.split("-")[1])):
         data = json.loads(case.read_bytes())
@@ -150,6 +167,7 @@ def main():
             replays = parkour(Path(folder), args.flight_compact, args.first_jump) + replays
             downhill = parkour(Path(folder), args.flight_compact, args.first_jump, seed=4380571, descents=True)
             replays.extend(downhill)
+            replays.extend(neos(Path(folder)))
         bundle(replays, logs, args.out, lazy=True)
     print(args.out.resolve())
 

@@ -173,7 +173,7 @@ client samples for timing. The renderer needs FFmpeg with libass and x264.
 
 ### Check outdoor runs, hills and parkour
 
-The field suite has 83 paired courses in eight groups. Pass one group at a
+The field suite has 93 paired courses in nine groups. Pass one group at a
 time. The same player, start and goal run twice, once with Cadence off and
 once with it on. Record the entire attempt, including a missing route or
 an aborted launch. None of these groups is part of the simulator training set.
@@ -193,8 +193,13 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 | `skyline` | 12 | Mix rising posts, slabs, bars, diagonal turns and changes of surface. |
 | `village` | 9 | Compare full blocks with paths, tilled soil, carpet and shallow snow. A changed farmland block fails `farmrow`. |
 | `switches` | 10 | Come down from a high point, including a quarter turn on panes, a loop on fences and two tracks with Jump Boost II. |
+| `neos` | 12 | Jump around a wall one or two columns long and turn back onto the landing. |
 
-The parkour groups enable gap jumps on both attempts. A lower post has to
+The parkour groups enable gap jumps on both attempts. The wall courses
+also enable `allowNeos` on both sides. They include turns in all four
+directions, a standing start, alternating walls, speed effects and a
+sequence with a fence, wall and glass pane. See [Neo](../results/neos/README.md)
+for the simulator setup. A lower post has to
 be within one block of the actual takeoff height. An oak fence has half a
 block more height than a pane, even with their bases at the same elevation.
 A candidate still has to pass the in-game simulation before launch. The
