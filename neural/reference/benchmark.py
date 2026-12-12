@@ -30,6 +30,7 @@ FIELD_GROUPS = {
     "detours": "hillpass hillleft hillcrest ripple weave knolls widelane slalom",
     "flanks": "eastbank westbank earlybank latebank causeway longturn treegap tornfield",
     "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
+    "skyline": "pillars steprail glassclimb pinwheel skyzig archtops slabhops crown crossbars leftwing stagger hairpin",
 }
 FIELD = {name: group for group, names in FIELD_GROUPS.items() for name in names.split()}
 

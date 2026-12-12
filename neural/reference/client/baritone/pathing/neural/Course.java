@@ -89,7 +89,12 @@ enum Course {
     // Alternate sides, approach lengths and sight lines. Include a
     // missing strip of floor to catch overly optimistic hill shortcuts.
     EASTBANK(0,0,49), WESTBANK(0,0,46), EARLYBANK(0,0,43), LATEBANK(0,0,47),
-    CAUSEWAY(0,0,51), LONGTURN(8,0,45), TREEGAP(-6,0,43), TORNFIELD(0,0,49);
+    CAUSEWAY(0,0,51), LONGTURN(8,0,45), TREEGAP(-6,0,43), TORNFIELD(0,0,49),
+    // A second parkour set combines vertical changes with narrow and
+    // off-axis jumps. None of these layouts are supplied to the learner.
+    PILLARS(0,3,20), STEPRAIL(0,3,20), GLASSCLIMB(4,3,20), PINWHEEL(2,4,16),
+    SKYZIG(0,0,21), ARCHTOPS(0,0,20), SLABHOPS(0,0,20), CROWN(4,2,19),
+    CROSSBARS(0,0,22), LEFTWING(-6,0,17), STAGGER(0,0,21), HAIRPIN(5,0,18);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -188,7 +193,11 @@ enum Course {
     }
 
     boolean parkour() {
-        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal();
+        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline();
+    }
+
+    boolean skyline() {
+        return ordinal()>=PILLARS.ordinal() && ordinal()<=HAIRPIN.ordinal();
     }
 
     boolean detour() {
@@ -530,6 +539,11 @@ enum Course {
 
         private void parkourMap() {
             fill(-1,-1,-2,1,-1,3,Blocks.SMOOTH_QUARTZ);
+            if (skyline()) {
+                skylineMap();
+                finishPlatform();
+                return;
+            }
             // A failure is recorded before the player reaches the catch floor.
             int[][] chain=switch (Course.this) {
                 case LONGPOST -> new int[][]{{0,6},{0,9},{0,12},{0,15}};
@@ -553,10 +567,50 @@ enum Course {
                 int x=chain[j][0], z=chain[j][1];
                 fill(x,-1,z,x,-1,z,b);
             }
-            if (Course.this!=POSTFINISH) {
-                int x=goal.getX()-start.getX(),z=goal.getZ()-start.getZ();
-                fill(x-1,-1,z-3,x+1,-1,z+2,Blocks.SMOOTH_QUARTZ);
-                fill(x,-1,z,x,-1,z,Blocks.CONCRETE.lime());
+            if (Course.this!=POSTFINISH) finishPlatform();
+        }
+
+        private void finishPlatform() {
+            int x=goal.getX()-start.getX(),z=goal.getZ()-start.getZ(),y=goal.getY()-start.getY()-1;
+            fill(x-1,y,z-3,x+1,y,z+2,Blocks.SMOOTH_QUARTZ);
+            fill(x,y,z,x,y,z,Blocks.CONCRETE.lime());
+        }
+
+        private void skylineMap() {
+            // Entries are x, nominal standing height and z. Fence and
+            // wall tops add half a block. Bottom slabs subtract half.
+            int[][] landings=switch (Course.this) {
+                case PILLARS -> new int[][]{{0,1,5},{0,1,7},{0,2,9},{0,2,11},{0,3,13},{0,3,15}};
+                case STEPRAIL -> new int[][]{{0,0,5},{0,1,7},{0,1,9},{0,2,11},{0,2,13},{0,3,15}};
+                case GLASSCLIMB -> new int[][]{{0,0,5},{1,1,7},{2,1,9},{3,2,11},{4,2,13},{4,3,15}};
+                case PINWHEEL -> new int[][]{{0,1,5},{2,1,5},{4,2,5},{4,2,7},{4,3,9},{2,3,9},{2,4,11}};
+                case SKYZIG -> new int[][]{{0,0,5},{2,0,7},{0,0,9},{-2,0,11},{0,0,13},{2,0,15}};
+                case ARCHTOPS, SLABHOPS -> new int[][]{{0,0,5},{0,0,7},{0,0,9},{0,0,11},{0,0,13},{0,0,15}};
+                case CROWN -> new int[][]{{0,0,5},{2,0,6},{3,1,8},{5,1,9},{6,1,11},{4,2,12},{4,2,14}};
+                case CROSSBARS -> new int[][]{{0,0,5},{1,0,8},{-1,0,10},{0,0,13},{1,0,16}};
+                case LEFTWING -> new int[][]{{0,0,5},{-2,0,6},{-4,0,7},{-6,0,8},{-6,0,10},{-6,0,12}};
+                case STAGGER -> new int[][]{{1,0,5},{-1,0,7},{0,0,10},{-2,0,12},{0,0,14},{-1,0,16}};
+                case HAIRPIN -> new int[][]{{0,0,6},{0,0,9},{0,0,12},{2,0,12},{3,0,10},{5,0,9},{5,0,12}};
+                default -> throw new IllegalStateException(id);
+            };
+            for (int i=0;i<landings.length;i++) {
+                int x=landings[i][0],y=landings[i][1]-1,z=landings[i][2];
+                Block material=switch (Course.this) {
+                    case STEPRAIL -> i%2==0 ? Blocks.OAK_FENCE : Blocks.SMOOTH_QUARTZ;
+                    case GLASSCLIMB,LEFTWING -> Blocks.GLASS_PANE;
+                    case SKYZIG,HAIRPIN,CROSSBARS -> Blocks.OAK_FENCE;
+                    case CROWN -> Blocks.COBBLESTONE_WALL;
+                    case SLABHOPS -> i%2==0 ? Blocks.STONE_SLAB : Blocks.SMOOTH_QUARTZ;
+                    case STAGGER -> switch (i%3) {
+                        case 0 -> Blocks.GLASS_PANE;
+                        case 1 -> Blocks.OAK_FENCE;
+                        default -> Blocks.COBBLESTONE_WALL;
+                    };
+                    default -> i%2==0 ? Blocks.CONCRETE.cyan() : Blocks.CONCRETE.orange();
+                };
+                int width=Course.this==CROSSBARS ? 1 : 0;
+                fill(x-width,y,z,x+width,y,z,material);
+                if (Course.this==ARCHTOPS && i%2==0) fill(-1,3,z,1,3,z+1,Blocks.SMOOTH_QUARTZ);
             }
         }
 

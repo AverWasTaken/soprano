@@ -14,6 +14,7 @@ leave the line by up to 15 blocks while keeping the original destination.
 | `detours` | 8 | Can it keep momentum through bends and jump between nearby crests? |
 | `flanks` | 8 | Can it choose between a smooth pass and a climb, including a tree canopy and an opening in the ground? |
 | `parkour` | 12 | Can Soprano find and execute jumps onto narrow walls, fences, panes and islands? |
+| `skyline` | 12 | Can it combine rising posts, turns, narrow beams, half slabs and low ceilings on new layouts? |
 
 ```sh
 CADENCE_JAR="$PWD/dist/soprano-api-fabric-1.3.0.jar" CADENCE_RECORD=1 \
