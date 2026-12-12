@@ -63,7 +63,7 @@ def course_command(cmd_path, cmd):
                 '-vf', 'crop=854:480:exact=1', '-c:v', 'libx264',
                 '-threads', '1', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast',
                 '-crf', '21', '-g', '20', '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-                '-t', '480', str(run_dir / 'courses.mp4')
+                '-t', '700', str(run_dir / 'courses.mp4')
             ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
                 start_new_session=True)
     send_cmd(cmd_path, cmd)

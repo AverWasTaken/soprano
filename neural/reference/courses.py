@@ -66,6 +66,7 @@ def summarize(rows, trace):
         replans=max(0, events['CALC_STARTED'] - 1), calc_failures=events['CALC_FAILED'],
         jumps=sum(r['jump'] == 'true' for r in rows),
         sprint_ticks=sum(r['sprint'] == 'true' for r in rows),
+        water_ticks=sum(r.get('in_water') == 'true' for r in rows),
         mean_deviation=round(sum(deviations) / len(deviations), 3) if deviations else None,
         max_deviation=round(max(deviations), 3) if deviations else None,
         cadence_starts=trace['start'], cadence_actions=trace['tick'],
@@ -104,6 +105,11 @@ def analyze(run):
         raise ValueError('Cadence acted during a baseline run')
     if not any(pair['on']['cadence_actions'] for pair in pairs.values()):
         raise ValueError('No Cadence actions observed. Check the model and trace in gradle.log.')
+    if any(row['course'] == 'nosprint' and row['sprint_ticks'] for row in results):
+        raise ValueError('Sprinting while the setting was disabled')
+    if any(row['course'] in ('water', 'depth') and row['result'] == 'success' and not row['water_ticks']
+           for row in results):
+        raise ValueError('The player bypassed the water test')
     return int(any(row['result'] != 'success' for row in results))
 
 

@@ -4,7 +4,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -28,7 +30,9 @@ enum Course {
     KARST(261,10,292,279,-2,273,-4), VEIN(279,-2,273,309,14,288,-3),
     DEEPSLATE(334,-46,322,329,-49,296,-50), BASIN(329,-49,296,344,-48,266,-52),
     CRAWL(344,-48,266,326,-45,279,-49), GALLERY(290,-38,309,275,-40,337,-44),
-    SWITCHBACK(275,-40,337,270,-33,358,-41), SHAFT(340,-8,292,361,-21,313,-22);
+    SWITCHBACK(275,-40,337,270,-33,358,-41), SHAFT(340,-8,292,361,-21,313,-22),
+    SPEED(0,0,32), SLOWNESS(0,0,25), BOOST(0,0,24), FLOAT(0,0,24), NOSPRINT(0,0,25),
+    SOULSAND(0,0,25), SLIME(0,0,25), HONEY(0,0,25), WATER(0,0,25), DEPTH(0,0,25);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -60,8 +64,13 @@ enum Course {
         return goal.getY() - (this == SLAB ? 0.5 : 0);
     }
 
+    boolean modifier() {
+        return ordinal() >= SPEED.ordinal();
+    }
+
     Layout prepare(Path console, boolean enabled) throws IOException {
         Layout l = new Layout();
+        l.commands.append("effect clear Dev\n");
         if (natural) {
             // The only acknowledgment block is high in the sky, well outside the cave.
             int yaw = (int)Math.round(Math.toDegrees(Math.atan2(start.getX()-goal.getX(), goal.getZ()-start.getZ())));
@@ -95,7 +104,25 @@ enum Course {
                 l.fill(0, 0, 15, 2, 2, 16, Blocks.STONE);
                 l.fill(-2, 2, 18, 2, 2, 22, Blocks.STONE);
             }
-            case STEPS -> l.fill(-3, 0, 6, 3, 0, 13, Blocks.STONE);
+            case STEPS, BOOST, FLOAT -> {
+                l.fill(-3, 0, 6, 3, 0, 13, Blocks.STONE);
+                if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+                if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
+            }
+            case SPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SLOWNESS -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
+            case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
+            // The route planner excludes honey as support. Give it a dry bypass.
+            case HONEY -> l.fill(-2, -1, 4, 2, -1, 19, Blocks.HONEY_BLOCK);
+            case SLIME -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SLIME_BLOCK);
+            case WATER, DEPTH -> {
+                // Keep the water contained so the current cannot change between trials.
+                l.fill(-4, -2, 6, 4, -2, 15, Blocks.STONE);
+                l.fill(-4, -1, 6, -4, 2, 15, Blocks.STONE);
+                l.fill(4, -1, 6, 4, 2, 15, Blocks.STONE);
+                l.fill(-3, -1, 7, 3, -1, 14, Blocks.WATER);
+                if (this == DEPTH) l.boots("depth_strider");
+            }
             case STAIRS -> {
                 for (int i = 0; i < 4; i++) {
                     l.fill(-3, i, 6 + i, 3, i, 6 + i, Blocks.STONE_STAIRS);
@@ -108,10 +135,7 @@ enum Course {
             }
             case BOOTS -> {
                 l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SOIL);
-                l.commands.append("item replace entity Dev weapon.mainhand with minecraft:diamond_boots\n")
-                        .append("enchant Dev minecraft:soul_speed 3\n")
-                        .append("item replace entity Dev armor.feet from entity Dev weapon.mainhand\n")
-                        .append("item replace entity Dev weapon.mainhand with minecraft:air\n");
+                l.boots("soul_speed");
             }
             case SLAB -> l.fill(-3, -1, 15, 3, -1, 19, Blocks.STONE_SLAB);
             case LAVA -> {
@@ -147,6 +171,13 @@ enum Course {
         private final StringBuilder commands = new StringBuilder();
         private final Map<BlockPos, Block> expected = new HashMap<>();
 
+        private void boots(String enchantment) {
+            commands.append("item replace entity Dev weapon.mainhand with minecraft:diamond_boots\n")
+                    .append("enchant Dev minecraft:").append(enchantment).append(" 3\n")
+                    .append("item replace entity Dev armor.feet from entity Dev weapon.mainhand\n")
+                    .append("item replace entity Dev weapon.mainhand with minecraft:air\n");
+        }
+
         private static String coords(int x, int y, int z) {
             return (START.getX() + x) + " " + (START.getY() + y) + " " + (START.getZ() + z);
         }
@@ -168,7 +199,15 @@ enum Course {
         boolean ready(ClientLevel level, LocalPlayer p) {
             if (!level.hasChunkAt(goal) || !level.hasChunkAt(start)) return false;
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
-            if (Course.this == BOOTS ? !boots.is(Items.DIAMOND_BOOTS) || !boots.isEnchanted() : !boots.isEmpty()) {
+            if (Course.this == BOOTS || Course.this == DEPTH
+                    ? !boots.is(Items.DIAMOND_BOOTS) || !boots.isEnchanted() : !boots.isEmpty()) {
+                return false;
+            }
+            double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
+            if ((Course.this == SPEED) != (speed > 0.13) || (Course.this == SLOWNESS) != (speed < 0.095)
+                    || (Course.this == BOOST) != p.hasEffect(MobEffects.JUMP_BOOST)
+                    || (Course.this == FLOAT) != p.hasEffect(MobEffects.SLOW_FALLING)
+                    || (Course.this == DEPTH) != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {
                 return false;
             }
             for (var e : expected.entrySet()) {

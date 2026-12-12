@@ -11,6 +11,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.Vec3;
@@ -86,15 +87,16 @@ public final class CourseLab implements AbstractGameEventListener {
     private CourseLab() throws IOException {
         courses = switch (SELECTION) {
             case "all" -> List.of(Course.values());
-            case "caves", "tracks" -> Arrays.stream(Course.values())
-                    .filter(c -> c.natural == SELECTION.equals("caves")).toList();
+            case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural).toList();
+            case "tracks" -> Arrays.stream(Course.values()).filter(c -> !c.natural && !c.modifier()).toList();
+            case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
-                + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\n");
+                + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency\n");
         bot.getGameEventHandler().registerEventListener(this);
     }
 
@@ -113,7 +115,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.fastMode.value = false;
         settings.allowBreak.value = false;
         settings.allowPlace.value = false;
-        settings.allowSprint.value = true;
+        settings.allowSprint.value = course != Course.NOSPRINT;
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP;
         settings.sprintJumping.value = course == Course.SPRINT;
@@ -223,7 +225,9 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.onGround() + "\t" + p.isSprinting() + "\t" + jump + "\t" + inGoal
                 + "\t" + gateOpened + "\t" + deviation(p.position()) + "\t" + events.stream().map(PathEvent::name)
                 .collect(Collectors.joining(",")) + "\t" + result + "\t" + dx + "\t" + dz
-                + "\t" + p.getHealth() + "\t" + BaritoneAPI.getSettings().cadenceMovement.value + "\n");
+                + "\t" + p.getHealth() + "\t" + BaritoneAPI.getSettings().cadenceMovement.value
+                + "\t" + p.isInWater() + "\t" + p.getAttributeValue(Attributes.MOVEMENT_SPEED)
+                + "\t" + p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) + "\n");
         events.clear();
     }
 
