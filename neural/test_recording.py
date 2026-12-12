@@ -1,0 +1,93 @@
+"""Offline regression checks for turning game tick logs into paired replays."""
+
+import csv
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from neural.recording import replays
+from neural.reference.courses import measure_latency
+from neural.view import bundle
+
+
+class RecordingTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.run_dir = Path(folder.name)
+        scenes = self.run_dir / "scenes"
+        scenes.mkdir()
+        common = "P 0 1 0\nP 0 1 1\nB 0 0 0 1 1 1 STONE\n"
+        (scenes / "flat-off.txt").write_text(common + "B 2 0 0 3 1 1 ICE\n")
+        (scenes / "flat-on.txt").write_text(common)
+        (self.run_dir / "gradle.log").write_text(
+            "[STDOUT] CADENCE tick=1 action=BOUND index=0 jump=true playerTick=53\n")
+        self.samples = self.run_dir / "course-ticks.tsv"
+        with self.samples.open("w", newline="") as stream:
+            writer = csv.writer(stream, delimiter="\t")
+            writer.writerow("course mode tick player_tick x y z vx vy vz yaw pitch height ground sprint keys result".split())
+            for mode, start in [("off", 20), ("on", 53)]:
+                for i in range(2):
+                    jump = mode == "on" and i == 1
+                    writer.writerow(["flat", mode, i, start+i, 0, 1+i*0.42 if jump else 1, i, 0, 0, 0,
+                                     0, 0, 1.8, str(not jump).lower(), "true", "W Jump" if jump else "W",
+                                     "success" if i else ""])
+
+    def test_key_tick_alignment_and_paired_geometry(self):
+        [(name, data)] = list(replays(self.run_dir, []))
+        self.assertEqual(name, "flat")
+        self.assertEqual(len(data["boxes"]), 2)
+        self.assertEqual(data["ticks"][0]["controller"], "Soprano")
+        self.assertEqual(data["ticks"][1]["controller"], "Cadence · BOUND")
+        self.assertFalse(data["ticks"][1]["ground"])
+        self.assertEqual(data["comparison"]["ticks"][1]["action"], "W")
+        self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
+        self.assertEqual(data["route"], data["comparison"]["route"])
+
+    def test_incomplete_or_duplicate_attempts_rejected(self):
+        lines = self.samples.read_text().splitlines(keepends=True)
+        for records in [lines[:-2], lines[:-1], lines + lines[1:3]]:
+            self.samples.write_text("".join(records))
+            with self.assertRaises(ValueError):
+                list(replays(self.run_dir, []))
+
+    def test_real_tick_latency(self):
+        log = self.run_dir / "gradle.log"
+        marker = "SOPRANO_COURSE_BEGIN course=flat mode=on tick=0 playerTick=53 model=FULL fastMode=false"
+        sample = "CADENCE profile actorNs=1550000 controlNs=2100000 playerTick=53"
+        log.write_text(f"{marker}\n{sample}\nSOPRANO_COURSE_END course=flat mode=on\n{sample}\n")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            measure_latency(self.run_dir)
+        self.assertIn("p95 1.550", output.getvalue())
+        with (self.run_dir / "latency.tsv").open() as stream:
+            [row] = list(csv.DictReader(stream, delimiter="\t"))
+        self.assertEqual(row["model"], "FULL")
+        self.assertEqual(row["control_ns"], "2100000")
+        log.write_text(f"{marker.replace('mode=on', 'mode=off')}\n{sample}\n")
+        with self.assertRaises(ValueError):
+            measure_latency(self.run_dir)
+
+    def test_portable_file_contains_both_runs_and_metrics(self):
+        _, data = next(replays(self.run_dir, ["flat"]))
+        path = self.run_dir / "flat.json"
+        data["course"] = "flat</script><script>bad()"
+        path.write_text(json.dumps(data))
+        metrics = self.run_dir / "progress.jsonl"
+        metrics.write_text('{"step": 120, "loss": 0.08}\n')
+        output = self.run_dir / "viewer.html"
+        bundle([path], metrics, output)
+        html = output.read_text()
+        self.assertNotIn(data["course"], html)
+        packed = json.loads(html.split('id="bundle">')[1].split('</script>')[0])
+        self.assertEqual(packed[0]["data"], data)
+        self.assertEqual(packed[1]["data"], [{"step": 120, "loss": 0.08}])
+        with self.assertRaises(ValueError):
+            bundle([path], metrics, path)
+
+
+if __name__ == "__main__":
+    unittest.main()

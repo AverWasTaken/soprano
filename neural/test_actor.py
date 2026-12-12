@@ -1,5 +1,6 @@
 """Cross-check Java actor decisions against PyTorch on reachable simulator states."""
 
+import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -18,26 +19,31 @@ class ActorTest(unittest.TestCase):
     @torch.no_grad()
     def test_game_actor_on_simulated_movement(self):
         torch.set_num_threads(1)
-        model = learn.load_actor(BUNDLED)
+        actor = Path(os.getenv("CADENCE_TEST_ACTOR", BUNDLED))
+        model = learn.load_actor(actor)
         self.assertEqual(model.spec, (3, 448, 15))
-        self.assertEqual(model.hidden, 2048)
-        self.assertEqual(learn.export(model), BUNDLED.read_bytes())
+        self.assertGreater(model.actor_size(), 1_000_000)
         samples = []
-        # Sample all 64 course types through the approach, takeoff, landing
+        # Sample all 96 course types through the approach, takeoff, landing
         # and stop. The policy drives its own input stream without an expert.
-        with learn.simulator(learn.CLASSES, 64, learn.EVAL_SEEDS["validation"],
-                             "validation", False, model.spec) as batch:
-            for tick in range(105):
-                logits, _ = model(torch.from_numpy(batch.obs))
-                if tick % 7 == 0:
-                    samples.append(np.column_stack((batch.obs, logits.numpy())))
-                batch.step(logits.argmax(-1).numpy())
+        for size, split in [(64, "validation"), (32, "challenge_validation")]:
+            with learn.simulator(learn.CLASSES, size, learn.EVAL_SEEDS[split],
+                                 split, False, model.spec) as batch:
+                for tick in range(105):
+                    logits, _ = model(torch.from_numpy(batch.obs))
+                    if tick % 7 == 0:
+                        samples.append(np.column_stack((batch.obs, logits.numpy())))
+                    batch.step(logits.argmax(-1).numpy())
         with TemporaryDirectory() as folder:
+            copy = Path(folder) / "export.bin"
+            with copy.open("wb") as stream:
+                learn.write_actor(model, stream)
+            self.assertEqual(learn.sha256_file(copy), learn.sha256_file(actor))
             path = Path(folder) / "observed.txt"
             np.savetxt(path, np.concatenate(samples), fmt="%.9g")
-            subprocess.run(["java", "-XX:ActiveProcessorCount=2", "-Xmx256m",
+            subprocess.run(["java", "-XX:ActiveProcessorCount=2", "-Xmx1g",
                             "-cp", str(learn.CLASSES), "baritone.pathing.neural.InferenceCheck",
-                            str(BUNDLED), str(path)], check=True, timeout=60)
+                            str(actor), str(path)], check=True, timeout=240)
 
 
 if __name__ == "__main__":

@@ -7,13 +7,14 @@ from pathlib import Path
 
 def bundle(replay, metrics, output):
     template = Path(__file__).with_name("viewer.html")
-    for source in (replay, metrics, template, Path(__file__)):
+    replays = ([replay] if isinstance(replay, Path) else replay) or []
+    for source in (*replays, metrics, template, Path(__file__)):
         if source and (output.resolve() == source.resolve() or
                        (output.exists() and output.samefile(source))):
             raise ValueError("Choose an output path separate from the viewer and input files.")
 
     records = []
-    if replay:
+    for replay in replays:
         data = json.loads(replay.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict) or data.get("version") != 1 or not data.get("ticks"):
             raise ValueError(f"{replay} needs a version 1 replay with recorded ticks.")
@@ -47,7 +48,7 @@ def bundle(replay, metrics, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("replay", type=Path, nargs="?", help="Replay JSON")
+    parser.add_argument("replay", type=Path, nargs="*", help="One or more replay JSON files")
     parser.add_argument("--metrics", type=Path, help="Training progress JSONL")
     parser.add_argument("--out", type=Path, required=True, help="HTML file to write")
     args = parser.parse_args()

@@ -53,7 +53,7 @@ do not require Minecraft, Gradle, a browser or a network connection.
 ```sh
 neural/run verify
 neural/run safety
-python3 -B -m unittest -v neural.test_environment
+python3 -B -m unittest -v neural.test_environment neural.test_recording
 neural/run bench 250000
 neural/run eval teacher 100 validation
 ```
@@ -61,7 +61,7 @@ neural/run eval teacher 100 validation
 `verify` reads the versioned client trace twice. The first pass restores the
 observed player after each tick. The second never corrects drift. Both compare
 position, velocity, collision flags, sprint, pose, fluid contact, jump delay and
-relevant attributes. The 77 scripts include 18 fixed randomized input sequences
+relevant attributes. The 201 scripts include 126 fixed randomized input sequences
 on mixed block geometry. Passing this corpus is evidence for the measured
 cases. It cannot certify every arrangement of blocks or every server.
 
@@ -75,9 +75,16 @@ mod source sets.
 
 ## Train and watch
 
+Run `python3 neural/demo.py` from the worktree root with a JDK and Python.
+Open `neural/build/Cadence-1.html` to switch between 18 simulator
+courses and inspect the training history of the bundled model. The file works
+offline. To view another training run, add
+`--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
+
 See [training](LEARNING.md) for Python dependencies, checkpoints, a CPU smoke
 run and GPU options. The learner and mod share the Java observation and action
-code. The mod only reads the exported actor. A replay needs no running server.
+code. The mod only reads the exported actor. To record a particular route,
+choose a course, lane ID and split as follows.
 
 ```sh
 model=neural/runs/smoke/best.bin
@@ -85,11 +92,15 @@ neural/run replay "$model" CAVE_SLALOM neural/build/cave.json 120 validation
 python3 neural/view.py neural/build/cave.json --metrics neural/runs/smoke/progress.jsonl --out neural/build/cave.html
 ```
 
-Open the generated HTML in a browser, or open `viewer.html` and drop in a replay
-JSON or training JSONL. Drag to orbit, scroll to zoom, press Space to play,
-and step with the arrow keys. The dashed line is the suggested route. The
+Open the generated HTML in a browser, or open `viewer.html` and drop in one or
+more replay JSON files or a training JSONL. Drag to orbit, scroll to zoom,
+press Space to play, and step with the arrow keys. The dashed line is the suggested route. The
 orange track is the actual movement. Cutaway hides roofs and upper walls.
 
+`neural/run profiles "$model"` runs the same straightaway with eight different
+player profiles so jump choices can be compared with the same starting speed.
+`neural/run latency "$model"` measures loading and the time for a single player's
+decision after warmup. It excludes observation and collision checks.
 `neural/run eval "$model" 100 validation` prints per-course counts, timings
 and the first failing lane to replay. `neural/run guard "$model" 20` counts
 which raw actions would be rejected on dry courses without correcting them.

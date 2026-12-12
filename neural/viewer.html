@@ -51,6 +51,13 @@
   #notice { color:#853015; background:#fff3e8; border:1px solid #efc09a; border-radius:10px;
     overflow-wrap:anywhere; margin-bottom:12px; padding:8px 12px; white-space:pre-line }
   .heading { padding:14px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 14px }
+  #library { max-width:min(390px,68vw); font-size:17px; letter-spacing:-.015em }
+  #pairBar { padding:8px 16px; background:#f7f9fc; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 12px }
+  #pairBar button { min-height:32px; font-size:13px }
+  #peer[aria-pressed=false] { opacity:.65; text-decoration:line-through }
+  #peer .swatch { border-top:3px dashed #6945bd }
+  #watched { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:600 }
+  #driver { margin:0 0 8px; color:var(--teal); font-size:13px; font-weight:600 }
   h2 { font-size:22px; line-height:1.24; overflow-wrap:anywhere }
   .sub { font-size:13px; color:var(--muted); overflow-wrap:anywhere }
   .tag { font-size:13px; font-weight:600; color:var(--teal); background:#def3ee; border-radius:5px; padding:3px 8px }
@@ -194,9 +201,18 @@
   <section id="replay" hidden>
     <div class="panel">
       <div class="row heading">
-        <h2 id="course"></h2><span class="tag" id="outcome"></span>
+        <h2 id="course"></h2>
+        <select id="library" hidden aria-label="Choose a course"></select>
+        <span class="tag" id="outcome"></span>
         <span class="sub" id="meta"></span>
         <button class="plain icon push" id="closeReplay" title="Close replay" aria-label="Close replay">✕</button>
+      </div>
+      <div class="row" id="pairBar" hidden>
+        <span id="watched"><span class="swatch"></span><span id="watchLabel"></span></span>
+        <button id="peer" aria-pressed="true" title="Toggle the other run at the same tick">
+          <span class="swatch"></span><span id="peerLabel"></span>
+        </button>
+        <button id="swap" class="push">Swap runs</button>
       </div>
       <div class="workspace">
         <div class="viewport">
@@ -238,6 +254,7 @@
           <div>
             <div class="row"><strong id="tick"></strong><span class="sub" id="last"></span></div>
             <span id="action"></span>
+            <p id="driver" hidden></p>
             <div class="status"><span id="ground"></span><span id="sprint"></span></div>
           </div>
           <table>
@@ -250,8 +267,8 @@
           </table>
           <dl>
             <dt>Yaw / pitch</dt><dd id="look"></dd>
-            <dt>Target index</dt><dd id="target"></dd>
-            <dt>To target</dt><dd id="distance"></dd>
+            <dt id="indexLabel">Target index</dt><dd id="target"></dd>
+            <dt id="distanceLabel">To target</dt><dd id="distance"></dd>
             <dt>Ground speed</dt><dd id="pace"></dd>
             <dt>Traveled</dt><dd id="travel"></dd>
           </dl>
@@ -324,7 +341,10 @@ function dot(ctx, [x,y], radius, fill, stroke = "#fff") {
 const materials = {
   STONE:"#a8becf", SLAB:"#9cc0c6", STAIRS:"#c3b4a2", ICE:"#86d8ee", PACKED_ICE:"#73b4e0",
   BLUE_ICE:"#5187e7", SLIME:"#8ad684", HONEY:"#ffb23b", SOUL_SAND:"#a08070", WATER:"#459dec",
-  LAVA:"#ff793a", LADDER:"#c59456", COBWEB:"#d2cfeb"
+  LAVA:"#ff793a", LADDER:"#c59456", COBWEB:"#d2cfeb", DEEPSLATE:"#8699b1",
+  TUFF:"#92b0a9", GRAVEL:"#b8b0a7", DIRT:"#bb9772", GRANITE:"#c69988",
+  SOUL_SOIL:"#997b66", SLIME_BLOCK:"#8ad684", HONEY_BLOCK:"#ffb23b",
+  STONE_SLAB:"#9cc0c6", STONE_STAIRS:"#c3b4a2"
 };
 const colorFor = name => materials[name] ?? "#b3acbd";
 function boxGeometry([x,y,z,X,Y,Z,name]) {
@@ -360,10 +380,11 @@ function rebuild() {
     top=Math.min(top,y); bottom=Math.max(bottom,y);
   }
   const cut=$("cut").getAttribute("aria-pressed")==="true";
-  const visibleBoxes=cut ? run.terrain.filter(box=>box.corners[0][1]<run.cutY) : run.terrain;
+  const visibleBoxes=cut ? run.terrain.filter(box=>!box.overhead) : run.terrain;
   for (const box of visibleBoxes) box.corners.forEach(include);
   run.route.forEach(include);
   run.positions.forEach(include);
+  run.other?.forEach(include);
   const scale = camera.zoom * Math.min((w-68)/Math.max(1,right-left),(h-115)/Math.max(1,bottom-top));
   const midX=(left+right)/2, midY=(top+bottom)/2;
   function screen(p) {
@@ -429,7 +450,8 @@ function rebuild() {
     ctx.fillStyle=ink;
     ctx.fillText(label,43+dx*36,h-42+dy*36);
   }
-  view={ctx:surface(scene),w,h,project,screen,faces,scale,points,route,actual,planned,surfaces};
+  const peer=$("peer").getAttribute("aria-pressed")==="true" && run.other?.map(screen);
+  view={ctx:surface(scene),w,h,project,screen,faces,scale,points,route,actual,planned,surfaces,peer};
   drawTick();
 }
 function drawTick() {
@@ -438,6 +460,14 @@ function drawTick() {
   ctx.drawImage(backdrop,0,0,w,h);
   if (view.selected) path(ctx,view.selected,ink,2,"#ffffff38");
   const state=run.ticks[tick];
+  if (view.peer) {
+    const i=Math.min(tick,view.peer.length-1);
+    ctx.save();
+    ctx.setLineDash([5,4]);
+    path(ctx,view.peer,"#6945bd",2.6,null,i+1);
+    ctx.restore();
+    dot(ctx,view.peer[i],7,"#6945bd");
+  }
   if (actual) path(ctx,points,orange,3.2,null,tick+1);
   if (view.planned && route[state.target]) {
     const [x,y]=route[state.target];
@@ -487,7 +517,7 @@ function inspectBox(x,y) {
   $("bounds").textContent=[selected.box.name,...ranges].join("  ·  ");
 }
 for (const key of ["iso","side","top"]) $(key).onclick=()=>preset(key);
-for (const key of ["route","actual","cut"]) $(key).onclick=()=>{
+for (const key of ["route","actual","cut","peer"]) $(key).onclick=()=>{
   $(key).setAttribute("aria-pressed",$(key).getAttribute("aria-pressed")!=="true");
   rebuild();
 };
@@ -543,8 +573,10 @@ const movementMeasures = {
   vertical:["Vertical speed"," blocks/s",t=>t.verticalSpeed]
 };
 const trainingMeasures = {
-  success:["Success","%"], sps:["Steps per second"," steps/s"], loss:["Loss",""],
-  return_mean:["Mean return",""], falls:["Falls",""]
+  length_mean:["Mean route time"," ticks"], success:["Success","%"],
+  challenge_success:["Challenge success","%"], base_success:["Base success","%"],
+  sps:["Steps per second"," steps/s"], loss:["Loss",""], return_mean:["Mean return",""],
+  falls:["Falls",""], timeouts:["Timeouts",""], off_course:["Off course",""]
 };
 const number = n => Number(n.toPrecision(5)).toLocaleString("en-US",{maximumSignificantDigits:5});
 const integer = n => n.toLocaleString("en-US");
@@ -576,7 +608,7 @@ function chart(id, measures, color) {
     series=[];
     rows.forEach((row,i)=>{
       const value=replay ? read(row) : row[key];
-      if (finite(value)) series.push({x:replay ? i : row.step,y:key==="success" ? value*100 : value,phase:row.phase});
+      if (finite(value)) series.push({x:replay ? i : row.step,y:unit==="%" ? value*100 : value,phase:row.phase});
     });
     index=replay ? tick : series.length-1;
     canvas.setAttribute("aria-valuemin",series[0].x);
@@ -670,6 +702,8 @@ function showTick(i) {
   $("prev").disabled=i===0;
   $("next").disabled=i===last;
   $("action").textContent=t.action || "No input";
+  $("driver").hidden=!t.controller;
+  $("driver").textContent=t.controller || "";
   $("ground").textContent=t.ground ? "Grounded" : "Airborne";
   $("ground").classList.toggle("active",t.ground);
   $("sprint").textContent=t.sprint ? "Sprinting" : "Sprint off";
@@ -743,6 +777,10 @@ function validateReplay(data) {
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
     (t.target!=null && !Number.isInteger(t.target)));
   if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
+  if (data.comparison) {
+    const {route,ticks}=data.comparison;
+    validateReplay({version:1,tps:data.tps,route,ticks,boxes:[]});
+  }
 }
 function setReplay(data,name) {
   play(false);
@@ -762,17 +800,46 @@ function setReplay(data,name) {
   movement.load(run?.ticks);
   if (!run) return;
   run.positions=run.ticks.map(xyz);
+  const other=run.comparison;
+  run.other=other?.ticks.map(xyz);
+  $("pairBar").hidden=!other;
+  $("indexLabel").textContent=other ? "Goal index" : "Target index";
+  $("distanceLabel").textContent=other ? "To goal" : "To target";
+  if (other) {
+    const title=r=>r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
+    $("watchLabel").textContent=title(run);
+    $("peerLabel").textContent=title(other);
+    $("swap").onclick=()=>{
+      const current=tick, wasPlaying=playing, oldCamera=camera;
+      const {policy,ticks,route,outcome}=run;
+      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,...other,
+        comparison:{policy,ticks,route,outcome}},name);
+      camera=oldCamera;
+      rebuild();
+      seek(Math.min(current,run.ticks.length-1));
+      if (wasPlaying && tick<run.ticks.length-1) play(true);
+    };
+  } else $("swap").onclick=null;
   run.terrain=run.boxes.map(boxGeometry);
-  const highest=run.route.reduce((y,p)=>Math.max(y,p[1]),run.positions[0][1]);
-  run.cutY=highest+.9;
-  $("cut").hidden=!run.boxes.some(b=>b[1]>=run.cutY);
+  // Follow the local floor through changes in elevation. A global cut
+  // would leave the roof over the lower end of a steep cave.
+  const guide=run.route.length ? run.route : run.positions;
+  for (const box of run.terrain) {
+    let closest=Infinity, floor=guide[0][1];
+    for (const p of guide) {
+      const d=(p[0]-box.center[0])**2+(p[2]-box.center[2])**2;
+      if (d<closest) { closest=d; floor=p[1]; }
+    }
+    box.overhead=box.corners[0][1]>=floor+.9;
+  }
+  $("cut").hidden=!run.terrain.some(b=>b.overhead);
   $("cut").setAttribute("aria-pressed",!$("cut").hidden);
   run.floor=run.boxes.reduce((y,b)=>Math.min(y,b[1]),run.positions[0][1]);
   $("course").textContent=run.course || name;
   $("outcome").hidden=!run.outcome;
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
-  $("meta").textContent=[run.policy,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
+  $("meta").textContent=[other?"Minecraft 26.4":run.policy,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
   $("materials").replaceChildren();
   for (const name of new Set(run.terrain.map(b=>b.name))) {
     const tag=document.createElement("span"), chip=document.createElement("i");
@@ -791,6 +858,17 @@ function present() {
   $("open").hidden=empty;
   $("empty").hidden=!empty;
 }
+const library=[];
+function chooseCourse(index) {
+  const picker=$("library");
+  picker.hidden=library.length<2;
+  $("course").hidden=!picker.hidden;
+  picker.selectedIndex=index;
+  const item=library[index];
+  setReplay(item?.data,item?.name);
+  present();
+}
+$("library").onchange=e=>chooseCourse(e.target.selectedIndex);
 function loadRecord(name,data) {
   if (Array.isArray(data)) {
     if (!data.length || data.some(row=>!finite(row?.step)) ||
@@ -801,7 +879,11 @@ function loadRecord(name,data) {
     training.load(data);
   } else {
     validateReplay(data);
-    setReplay(data,name);
+    library.push({name,data});
+    const label=String(data.course||name).replaceAll("_"," ").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
+    const option=new Option(label+"  ·  "+(data.ticks.length-1)+" ticks",String(library.length-1));
+    option.title=name;
+    $("library").add(option);
   }
   present();
 }
@@ -824,12 +906,14 @@ function parseFile(name,text) {
 }
 async function openFiles(files) {
   const errors=[];
+  const firstNew=library.length;
   for (const file of files) {
     try {
       const data=file.text ? parseFile(file.name,await file.text()) : file.data;
       loadRecord(file.name,data);
     } catch (e) { errors.push(file.name+" — "+e.message); }
   }
+  if (library.length>firstNew) chooseCourse(firstNew);
   $("notice").hidden=!errors.length;
   $("error").textContent=errors.join("\n");
 }
@@ -838,7 +922,12 @@ $("files").onchange=e=>{
   openFiles([...e.target.files]);
   e.target.value="";
 };
-$("closeReplay").onclick=()=>{ setReplay(null); present(); };
+$("closeReplay").onclick=()=>{
+  const index=$("library").selectedIndex;
+  library.splice(index,1);
+  $("library").remove(index);
+  chooseCourse(Math.min(index,library.length-1));
+};
 $("closeMetrics").onclick=()=>{ training.load(null); present(); };
 $("dismiss").onclick=()=>{ $("notice").hidden=true; };
 document.addEventListener("dragover",e=>{
