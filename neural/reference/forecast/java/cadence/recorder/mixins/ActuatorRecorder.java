@@ -1,5 +1,6 @@
 package cadence.recorder.mixins;
 
+import baritone.api.utils.Rotation;
 import baritone.pathing.neural.Body;
 import baritone.pathing.neural.Keys;
 import baritone.pathing.neural.MotionGuard;
@@ -13,16 +14,17 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** Predict the result of the final guarded keys before the connected player moves.
- * Inspect the outer overload so a competing goal brake cannot be counted twice.
+ * Inspect the common key writer so every applied decision is counted once.
  * The injected code and its timing overhead are absent from all speed trials. */
 @Mixin(targets = "baritone.pathing.path.CadenceDriver", remap = false)
 public abstract class ActuatorRecorder {
     @Shadow @Final private MotionGuard guard;
     @Shadow private Keys sent;
 
-    @Inject(method = "apply(Lbaritone/pathing/neural/Body;Lbaritone/pathing/neural/Keys;Ljava/lang/String;)Z",
+    @Inject(method = "send",
             at = @At("RETURN"), remap = false)
-    private void predictCadence(Body before, Keys original, String action, CallbackInfoReturnable<Boolean> result) {
+    private void predictCadence(Body before, Keys original, Keys effective, Rotation desired,
+                                String action, CallbackInfoReturnable<Boolean> result) {
         if (!result.getReturnValueZ()) return;
         var player = Minecraft.getInstance().player;
         Body b = before.copy();

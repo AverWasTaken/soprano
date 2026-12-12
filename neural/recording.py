@@ -31,6 +31,15 @@ TITLES = {
     "barrier": "New wall", "sinkhole": "Collapsing floor", "surge": "Speed boost before ice",
     "slowzone": "Slowness in a tunnel", "sprintlock": "Sprint disabled mid-jump",
     "pausegap": "Pause over gap", "cancelgap": "Cancel over gap",
+    "stepnear": "Step from rest", "stepodd": "Short run up", "stepfar": "Long run up",
+    "fourup": "Four steep steps", "eightup": "Eight steep steps", "doubledeep": "Two-block treads",
+    "tripledeep": "Three-block treads", "stephook": "Climb around a corner", "stepdiag": "Diagonal climb",
+    "stepspeed": "Climbing with Speed II", "stepwalk": "Climbing without sprint", "steproof": "Low stairwell",
+    "hillpass": "Pass on the right", "hillleft": "Pass on the left", "hillcrest": "Over the hill",
+    "widelane": "Wide ridges", "postrun": "Fence tops", "longpost": "Long fence jumps",
+    "wallrun": "Wall tops", "panerun": "Glass panes", "postsnake": "Fence zigzag",
+    "panehook": "Glass corner", "postmix": "Mixed posts", "postfinish": "Finish on a fence",
+    "skyhook": "High turn", "crosshill": "Across the hillside", "riverbank": "River bank",
 }
 
 

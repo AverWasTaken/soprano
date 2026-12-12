@@ -11,12 +11,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 
 /** Capture only the collision geometry near a trial, after the measured ticks have ended. */
 final class CourseScene {
-    static void write(ClientLevel world, List<BetterBlockPos> route, Path file) throws IOException {
+    static void write(ClientLevel world, List<BetterBlockPos> route, List<BetterBlockPos> travelled, Path file) throws IOException {
         if (route.size() < 2) return;
         StringBuilder data = new StringBuilder();
         var seen = new HashSet<Long>();
@@ -25,6 +26,12 @@ final class CourseScene {
             var support = world.getBlockState(below).getCollisionShape(world, below);
             double y = support.isEmpty() ? foot.y : below.getY() + support.max(Direction.Axis.Y);
             data.append("P ").append(foot.x + 0.5).append(' ').append(y).append(' ').append(foot.z + 0.5).append('\n');
+        }
+        // A planned line may be up to fifteen blocks from the actual feet.
+        // Include geometry on both without fabricating extra planner nodes.
+        var centers = new LinkedHashSet<>(route);
+        centers.addAll(travelled);
+        for (BetterBlockPos foot : centers) {
             for (BlockPos p : BlockPos.betweenClosed(foot.offset(-3,-2,-3), foot.offset(3,3,3))) {
                 if (!seen.add(p.asLong()) || !world.hasChunkAt(p)) continue;
                 var state = world.getBlockState(p);

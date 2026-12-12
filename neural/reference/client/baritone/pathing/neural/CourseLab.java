@@ -83,6 +83,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private final List<Course> courses;
     private final BufferedWriter ticks;
     private final List<PathEvent> events = new ArrayList<>();
+    private final List<BetterBlockPos> travelled = new ArrayList<>();
     private List<BetterBlockPos> path = List.of();
     private List<BetterBlockPos> firstPath = List.of();
     private Course course;
@@ -218,6 +219,7 @@ public final class CourseLab implements AbstractGameEventListener {
         wasGrounded = true;
         calcFailed = wasInGoal = gateOpened = false;
         events.clear();
+        travelled.clear();
         path = firstPath = List.of();
         mark("BEGIN", player, " model=" + MODEL + " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value);
@@ -325,7 +327,7 @@ public final class CourseLab implements AbstractGameEventListener {
             if (course==Course.PAUSEGAP && requested>0 && resumed==0) bot.getCommandManager().execute("resume");
             ticks.flush();
             mark("END", p, " result=" + result);
-            CourseScene.write(mc.level, firstPath, dir.resolve("scenes").resolve(course.id + "-" + mode() + ".txt"));
+            CourseScene.write(mc.level, firstPath, travelled, dir.resolve("scenes").resolve(course.id + "-" + mode() + ".txt"));
             if (++trial == courses.size() * 2) {
                 done = true;
                 ticks.close();
@@ -370,6 +372,9 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         Vec3 v = p.getDeltaMovement();
         var input = p.input.keyPresses;
+        if (travelled.isEmpty() || !travelled.getLast().equals(p.blockPosition())) {
+            travelled.add(new BetterBlockPos(p.blockPosition()));
+        }
         String keys = (input.forward() ? "W " : "") + (input.left() ? "A " : "")
                 + (input.backward() ? "S " : "") + (input.right() ? "D " : "")
                 + (input.jump() ? "Jump " : "") + (input.shift() ? "Sneak" : "");
