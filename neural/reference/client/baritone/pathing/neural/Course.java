@@ -20,7 +20,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/** Built tracks on a sky platform and unedited caves in the fixed 26.4 lab seed. */
+/** Built tracks on a sky platform and unedited terrain in fixed 26.4 lab worlds. */
 enum Course {
     FLAT(0, 0, 32), SPRINT(0, 0, 32), BEND(9, 0, 20), CAVE(0, 0, 26), STEPS(0, 0, 22),
     STAIRS(0, 4, 20), ICE(0, 0, 24), BOOTS(0, 0, 25), SLAB(0, 0, 16),
@@ -68,7 +68,18 @@ enum Course {
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
-    SPRINTLOCK(0,0,31), PAUSEGAP(0,0,30), CANCELGAP(0,0,30);
+    SPRINTLOCK(0,0,31), PAUSEGAP(0,0,30), CANCELGAP(0,0,30),
+    // Full stone faces. Every finish stays at the height of the final step.
+    STEPNEAR(0,1,9), STEPODD(0,1,13), STEPFAR(0,1,27),
+    FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27),
+    STEPHOOK(8,4,19), STEPDIAG(11,4,21), STEPSPEED(0,5,23), STEPWALK(0,5,23), STEPROOF(0,4,24),
+    // Surface of the live-only expedition world. outside.py selects these
+    // by geometry. The dry paths themselves never enter the game.
+    HILLTOP(348,70,376,419,84,384,70), DOWNHILL(424,86,403,356,71,392,71),
+    CONTOUR(363,72,408,411,89,436,72), MEADOW(286,69,386,348,70,372,69),
+    RIDGELINE(415,87,307,420,85,368,78), WOODLINE(348,71,359,288,69,363,69),
+    GROVE(278,70,337,320,69,298,69), HOLLOW(278,74,264,345,72,281,66),
+    RIVERBANK(268,72,288,265,69,358,66), CROSSHILL(344,70,400,396,77,361,70);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -98,7 +109,7 @@ enum Course {
         bottom = start.getY();
         id = name().toLowerCase(Locale.ROOT);
         kit = "";
-        allowSprint = !id.equals("nosprint");
+        allowSprint = !id.equals("nosprint") && !id.equals("stepwalk");
     }
 
     Course(int x, int y, int z, int gx, int gy, int gz, int low) {
@@ -125,7 +136,8 @@ enum Course {
 
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
-                && !task() && !expedition() && !runway() && !landing() && !iceTurn();
+                && !task() && !expedition() && !runway() && !landing() && !iceTurn()
+                && !ascent() && !outside();
     }
 
     boolean landing() {
@@ -162,7 +174,15 @@ enum Course {
     }
 
     boolean changing() {
-        return ordinal() >= BARRIER.ordinal();
+        return ordinal() >= BARRIER.ordinal() && ordinal() <= CANCELGAP.ordinal();
+    }
+
+    boolean ascent() {
+        return ordinal() >= STEPNEAR.ordinal() && ordinal() <= STEPROOF.ordinal();
+    }
+
+    boolean outside() {
+        return ordinal() >= HILLTOP.ordinal() && ordinal() <= CROSSHILL.ordinal();
     }
 
     boolean gapControl() {
@@ -207,7 +227,8 @@ enum Course {
         Layout l = new Layout();
         l.commands.append("effect clear Dev\n");
         if (natural) {
-            // The only acknowledgment block is high in the sky, well outside the cave.
+            // Surface routes acknowledge setup on the existing staging pad.
+            // No server commands change the natural ground or vegetation.
             int yaw = (int)Math.round(Math.toDegrees(Math.atan2(start.getX()-goal.getX(), goal.getZ()-start.getZ())));
             l.commands.append("clear Dev\neffect give Dev minecraft:instant_health 1 5 true\n")
                     .append("effect give Dev minecraft:night_vision 120 0 true\n");
@@ -222,7 +243,10 @@ enum Course {
                     .append(start.getZ()+0.5).append(' ').append(yaw).append(" 10\n");
             Block marker = enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
             boolean waitForChunk = riser() || this==REVISIT || expedition();
-            if (!waitForChunk) l.fill(-4,-1,-3,-4,-1,-3,marker);
+            if (!waitForChunk) {
+                int z = outside() ? 0 : -3;
+                l.fill(-4,-1,z,-4,-1,z,marker);
+            }
             Files.writeString(console, l.commands, StandardOpenOption.APPEND);
             if (waitForChunk) {
                 // This cave is outside the preloaded area. The teleport
@@ -237,7 +261,35 @@ enum Course {
         // Clear the previous course. Catch a missed jump well below the walking surface.
         l.commands.append("fill 307 274 302 326 289 369 minecraft:air\n")
                 .append("fill 307 274 302 326 274 369 minecraft:stone\n");
-        if (this == SLIMEGAPS) {
+        if (ascent()) {
+            switch (this) {
+                case STEPNEAR -> l.rises(1, 1);
+                case STEPODD -> l.rises(5, 1);
+                case STEPFAR -> l.rises(19, 1);
+                case FOURUP -> l.rises(3, 1);
+                case EIGHTUP -> l.rises(8, 1);
+                case DOUBLEDEEP, STEPSPEED, STEPWALK -> l.rises(7, 2);
+                case TRIPLEDEEP, STEPROOF -> l.rises(7, 3);
+                case STEPHOOK -> {
+                    // Climb south, turn east just past the second rise, then south again.
+                    l.fill(-1,-1,-3,1,-1,5,Blocks.STONE);
+                    l.fill(-1,-1,6,1,0,7,Blocks.STONE);
+                    l.fill(-1,-1,8,6,1,10,Blocks.STONE);
+                    l.fill(7,-1,8,9,2,11,Blocks.STONE);
+                    l.fill(7,-1,12,9,3,22,Blocks.STONE);
+                }
+                case STEPDIAG -> {
+                    // Three cells per row, two overlapping. Each rise also has
+                    // an ordinary cardinal approach with diagonal ascent off.
+                    for (int z = -3; z <= 24; z++) {
+                        int x = Math.clamp(z - 3, 0, 11);
+                        int height = Math.clamp((z - 2) / 3, 0, 4);
+                        l.fill(x-1,-1,z,x+1,height-1,z,Blocks.STONE);
+                    }
+                }
+                default -> throw new IllegalStateException(id);
+            }
+        } else if (this == SLIMEGAPS) {
             // Lane 2393. First jump lands on slime just before a second gap.
             l.fill(-2,-1,-3,2,-1,6,Blocks.STONE);
             l.fill(-2,-1,9,2,-1,11,Blocks.SLIME_BLOCK);
@@ -328,7 +380,7 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED, BLUEBOOST, TURNSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
             case SLIMEGAPS, TURNBOOST -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             case SLOWNESS -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
@@ -394,6 +446,19 @@ enum Course {
         private final Map<BlockPos, Block> expected = new HashMap<>();
         private Path afterLoad;
 
+        private void rises(int first, int depth) {
+            int end = goal.getZ() - start.getZ() + 3;
+            fill(-2,-1,-3,2,-1,end,Blocks.STONE);
+            for (int i = 0; i < goal.getY() - start.getY(); i++) {
+                int face = first + i * depth;
+                fill(-2,i,face,2,i,end,Blocks.STONE);
+                if (Course.this == STEPROOF) {
+                    // Three clear blocks at takeoff, two over the new tread.
+                    fill(-2,i+3,face-depth+1,2,i+3,face,Blocks.STONE);
+                }
+            }
+        }
+
         private void boots(String enchantment) {
             commands.append("item replace entity Dev weapon.mainhand with minecraft:diamond_boots\n")
                     .append("enchant Dev minecraft:").append(enchantment).append(" 3\n")
@@ -435,7 +500,8 @@ enum Course {
                 return false;
             }
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
-            if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+            if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
+                    || Course.this == STEPSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)

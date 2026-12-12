@@ -112,6 +112,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && c.standard()).toList();
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
             case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
+            case "outside" -> Arrays.stream(Course.values()).filter(Course::outside).toList();
+            case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
@@ -133,11 +135,15 @@ public final class CourseLab implements AbstractGameEventListener {
         if (!SELECTION.equals("expedition") && courses.stream().anyMatch(Course::expedition)) {
             throw new IllegalArgumentException("Use courses expedition for the long trips");
         }
+        if (!SELECTION.equals("outside") && courses.stream().anyMatch(Course::outside)) {
+            throw new IllegalArgumentException("Use courses outside for the surface world seed");
+        }
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
-                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns\n");
+                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns"
+                + "\thorizontal\tminor\n");
         if (Boolean.getBoolean("soprano.lab.checkCommands")) checkCommands();
         bot.getGameEventHandler().registerEventListener(this);
         // Start the asynchronous load during course setup. No movement goal is active.
@@ -183,8 +189,8 @@ public final class CourseLab implements AbstractGameEventListener {
         course = courses.get(trial / 2);
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
-            boolean open = !course.natural && course != Course.CAVE && course != Course.TUNNEL
-                    && course != Course.BLUEROOF && course != Course.TURNLOW;
+            boolean open = (!course.natural || course.outside()) && course != Course.CAVE && course != Course.TUNNEL
+                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF;
             Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
         }
         enabled = trial % 2 == (FIRST ? 0 : 1);
@@ -306,7 +312,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (course.task() && !course.taskComplete(mc.level)) result = "work_bypass";
             else result = "success";
         }
-        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() ? 600
                 : course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
@@ -376,7 +382,8 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY)
                 + "\t" + v.x + "\t" + v.y + "\t" + v.z + "\t" + p.getYRot() + "\t" + p.getXRot()
                 + "\t" + p.getBbHeight() + "\t" + keys.trim()
-                + "\t" + requested + "\t" + applied + "\t" + resumed + "\t" + (stamp - started) + "\n");
+                + "\t" + requested + "\t" + applied + "\t" + resumed + "\t" + (stamp - started)
+                + "\t" + p.horizontalCollision + "\t" + p.minorHorizontalCollision + "\n");
         events.clear();
     }
 
