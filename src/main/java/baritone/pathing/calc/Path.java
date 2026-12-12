@@ -25,6 +25,7 @@ import baritone.api.utils.Helper;
 import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.Moves;
+import baritone.pathing.movement.movements.MovementCadenceJump;
 import baritone.pathing.path.CutoffPath;
 import baritone.utils.pathing.PathBase;
 import com.google.common.collect.Lists;
@@ -127,7 +128,23 @@ class Path extends PathBase {
     }
 
     private Movement runBackwards(BetterBlockPos src, BetterBlockPos dest, double cost) {
+        // Keep the precise landing when an ordinary move with the same
+        // coordinates would treat the fence as something to break or bridge.
+        if (context.cadenceParkour && src.y==dest.y) {
+            int dx=Math.abs(dest.x-src.x), dz=Math.abs(dest.z-src.z);
+            if (dx+dz>0 && dx+dz<=4 && (dx*dz>0 && dx+dz>=3
+                    || MovementCadenceJump.post(context.getBlock(src.x,src.y-1,src.z))!=null
+                    || MovementCadenceJump.post(context.getBlock(dest.x,dest.y-1,dest.z))!=null)) {
+                Movement move=new MovementCadenceJump(context,src,dest);
+                double estimate=move.calculateCost(context);
+                if (estimate<Movement.COST_INF) {
+                    move.override(Math.min(estimate,cost));
+                    return move;
+                }
+            }
+        }
         for (Moves moves : Moves.values()) {
+            if (moves.cadence) continue;
             Movement move = moves.apply0(context, src);
             if (move.getDest().equals(dest)) {
                 // have to calculate the cost at calculation time so we can accurately judge whether a cost increase happened between cached calculation and real execution

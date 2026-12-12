@@ -537,11 +537,11 @@ public final class Settings {
     public final Setting<Boolean> sprintJumping = new Setting<>(false);
 
     /**
-     * Let Cadence-1 steer walking segments, including simulated sprint jumps, low tunnels and corner cuts.
-     * Leaves route planning, block interaction and unsupported movements with the normal executor. Independent
-     * of fastMode. Respects allowSprint, planned parkour permissions and the Nether and combat restrictions.
+     * Use Cadence-1 for movement, including full-block climbs, sprint jumps and shortcuts up to 15 blocks
+     * from the route. Soprano still plans goals and handles interactions, unsupported terrain and safety
+     * stops. Parkour needs allowParkour or fastMode.
      */
-    public final Setting<Boolean> cadenceMovement = new Setting<>(false);
+    public final Setting<Boolean> cadenceMovement = new Setting<>(true);
 
     public enum CadenceModelChoice {
         BUNDLED, FULL, DISTILLED, BASELINE, MEDIUM, TAKEOFF, TAKEOFF_FULL

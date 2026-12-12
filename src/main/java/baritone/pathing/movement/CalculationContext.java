@@ -93,6 +93,8 @@ public class CalculationContext {
     public final boolean allowBreak;
     public final List<Block> allowBreakAnyway;
     public final boolean allowParkour;
+    public final boolean cadenceParkour;
+    public final boolean cadenceDiagonal;
     public final boolean allowParkourPlace;
     // back place bridging at walk speed instead of the sneak crawl, see GodBridge
     public final boolean allowGodBridge;
@@ -305,6 +307,9 @@ public class CalculationContext {
         long jumpsOffUntil = alto.jumpsOffUntilTick();
         long now = world == null ? 0 : world.getGameTime();
         this.allowParkour = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkour.value, jumpsOffUntil, now);
+        this.cadenceParkour = this.allowParkour && canSprint && health>6 && Baritone.settings().cadenceMovement.value
+                && !Baritone.settings().pathThroughCachedOnly.value;
+        this.cadenceDiagonal = cadenceParkour && Baritone.settings().sprintJumpingDiagonals.value;
         this.allowParkourPlace = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkourPlace.value, jumpsOffUntil, now);
         this.allowGodBridge = ExperimentalMovement.allowGodBridge();
         this.allowJumpAtBuildLimit = Baritone.settings().allowJumpAtBuildLimit.value;

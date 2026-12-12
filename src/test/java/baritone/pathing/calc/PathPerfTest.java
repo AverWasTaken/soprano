@@ -37,7 +37,7 @@ public class PathPerfTest {
     private static final int FLOOR = 63;
 
     private Settings settings;
-    private boolean parkour, climb, neos, momentum, potions, chat;
+    private boolean parkour, climb, neos, momentum, potions, chat, cadence, diagonal;
 
     @Before
     public void setUp() {
@@ -48,6 +48,9 @@ public class PathPerfTest {
             Assume.assumeNoException("needs the shadow BaritoneAPI from the bench harness", t);
         }
         parkour = settings.allowParkour.value;
+        cadence = settings.cadenceMovement.value;
+        diagonal = settings.sprintJumpingDiagonals.value;
+        settings.cadenceMovement.value = false;
         climb = settings.allowClimbJumps.value;
         neos = settings.allowNeos.value;
         momentum = settings.allowMomentumJumps.value;
@@ -63,6 +66,8 @@ public class PathPerfTest {
             return;
         }
         settings.allowParkour.value = parkour;
+        settings.cadenceMovement.value = cadence;
+        settings.sprintJumpingDiagonals.value = diagonal;
         settings.allowClimbJumps.value = climb;
         settings.allowNeos.value = neos;
         settings.allowMomentumJumps.value = momentum;
@@ -168,6 +173,44 @@ public class PathPerfTest {
     }
 
     @Test
+    public void cadencePostEdgesRespectTheSameParkourPermissions() {
+        flags(true, false, false, false);
+        VineLogPathTest.MapWorld w = new VineLogPathTest.MapWorld();
+        w.set(0,FLOOR,-8,Blocks.STONE.defaultBlockState());
+        w.set(0,FLOOR,-6,Blocks.OAK_FENCE.defaultBlockState());
+        w.set(1,FLOOR,-4,Blocks.GLASS_PANE.defaultBlockState());
+        w.set(1,FLOOR,-1,Blocks.COBBLESTONE_WALL.defaultBlockState());
+        w.set(1,FLOOR,1,Blocks.STONE.defaultBlockState());
+        settings.sprintJumpingDiagonals.value = true;
+        Ctx disabled = new Ctx(w,true);
+        settings.cadenceMovement.value = true;
+        Ctx active = new Ctx(w,true);
+        Ctx hungry = new Ctx(w,false);
+        settings.sprintJumpingDiagonals.value = false;
+        Ctx axial = new Ctx(w,true);
+        settings.allowParkour.value = false;
+        Ctx walking = new Ctx(w,true);
+        for (CalculationContext c : List.of(disabled,hungry,walking)) {
+            assertTrue(java.util.Arrays.stream(Moves.live(c)).noneMatch(m -> m.cadence));
+            MutableMoveResult out = new MutableMoveResult();
+            Moves.CADENCE_S1.apply(c,0,FLOOR+1,-8,out);
+            assertTrue(out.cost >= 1e6);
+        }
+        assertEquals(4, java.util.Arrays.stream(Moves.live(axial)).filter(m -> m.cadence).count());
+        assertEquals(24, java.util.Arrays.stream(Moves.live(active)).filter(m -> m.cadence).count());
+        Run r=search(active,new GoalBlock(1,FLOOR+1,1),null,true);
+        assertTrue(r.positions().contains(new BetterBlockPos(0,FLOOR+1,-6)));
+        assertTrue(r.positions().contains(new BetterBlockPos(1,FLOOR+1,-4)));
+        assertEquals(new BetterBlockPos(1,FLOOR+1,1), r.positions().getLast());
+        for (var hazard:List.of(Blocks.LAVA,Blocks.COBWEB,Blocks.WATER)) {
+            w.set(0,FLOOR,-7,hazard.defaultBlockState());
+            MutableMoveResult out = new MutableMoveResult();
+            Moves.CADENCE_S1.apply(active,0,FLOOR+1,-8,out);
+            assertTrue(out.cost>=1e6);
+        }
+    }
+
+    @Test
     public void everythingOnSkipsNothing() {
         sameSearch(true, true, true, true, true, 42);
     }
@@ -223,7 +266,7 @@ public class PathPerfTest {
                 }
             }
         }
-        assertEquals(24, dropped);
+        assertEquals(24 + 24, dropped); // All 24 Cadence directions are also inactive.
     }
 
     // a rule that doesn't change gets the same path with or without the memo, and the memo is what makes it cheap

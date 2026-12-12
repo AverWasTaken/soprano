@@ -567,8 +567,18 @@ public enum Moves {
         public void apply(CalculationContext context, int x, int y, int z, MutableMoveResult result) {
             MovementClimb.leap(context, x, y, z, Direction.WEST, result);
         }
-    };
+    },
 
+    // Additional dry parkour edges. The short constructor marks a Cadence
+    // direction. Axial directions scan for a post, others use a fixed span.
+    CADENCE_E1(1,0), CADENCE_W1(-1,0), CADENCE_S1(0,1), CADENCE_N1(0,-1),
+    CADENCE_E1S2(1,2), CADENCE_E1N2(1,-2), CADENCE_W1S2(-1,2), CADENCE_W1N2(-1,-2),
+    CADENCE_E2S1(2,1), CADENCE_E2N1(2,-1), CADENCE_W2S1(-2,1), CADENCE_W2N1(-2,-1),
+    CADENCE_E2S2(2,2), CADENCE_E2N2(2,-2), CADENCE_W2S2(-2,2), CADENCE_W2N2(-2,-2),
+    CADENCE_E1S3(1,3), CADENCE_E1N3(1,-3), CADENCE_W1S3(-1,3), CADENCE_W1N3(-1,-3),
+    CADENCE_E3S1(3,1), CADENCE_E3N1(3,-1), CADENCE_W3S1(-3,1), CADENCE_W3N1(-3,-1);
+
+    public final boolean cadence;
     public final boolean dynamicXZ;
     public final boolean dynamicY;
 
@@ -577,6 +587,15 @@ public enum Moves {
     public final int zOffset;
 
     Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY) {
+        this(x,y,z,dynamicXZ,dynamicY,false);
+    }
+
+    Moves(int dx, int dz) {
+        this(dx,0,dz,true,false,true);
+    }
+
+    Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence) {
+        this.cadence = cadence;
         this.xOffset = x;
         this.yOffset = y;
         this.zOffset = z;
@@ -588,9 +607,19 @@ public enum Moves {
         this(x, y, z, false, false);
     }
 
-    public abstract Movement apply0(CalculationContext context, BetterBlockPos src);
+    public Movement apply0(CalculationContext context, BetterBlockPos src) {
+        if (!cadence) throw new UnsupportedOperationException(name());
+        MutableMoveResult result = new MutableMoveResult();
+        apply(context,src.x,src.y,src.z,result);
+        BetterBlockPos dest = result.cost>=Movement.COST_INF ? src : new BetterBlockPos(result.x,result.y,result.z);
+        return new MovementCadenceJump(context,src,dest);
+    }
 
     public void apply(CalculationContext context, int x, int y, int z, MutableMoveResult result) {
+        if (cadence) {
+            MovementCadenceJump.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
         if (dynamicXZ || dynamicY) {
             throw new UnsupportedOperationException("Movements with dynamic offset must override `apply`");
         }
@@ -607,15 +636,15 @@ public enum Moves {
     // the moves a search can skip outright: ones whose apply provably hands back COST_INF for this context's flags, checked
     // against the same fields the movements check (not the settings, those can move mid search). all of them are dynamicXZ,
     // so numEmptyChunk and exhausted can't tell the difference, only numMovementsConsidered drops. allowJumpAtBuildLimit is
-    // y dependent so it stays out of this. with parkour off (the default, and forced off under #gamer) that is 24 of the 42
-    // moves per node that used to pay a chunk check, a reset and a virtual call to say no
+    // y dependent so it stays out of this. With parkour off this also excludes all Cadence landing probes.
     public static Moves[] live(CalculationContext context) {
         boolean jumps = context.allowParkour;
         boolean sprintJumps = jumps && context.canSprint;
         java.util.ArrayList<Moves> out = new java.util.ArrayList<>();
         for (Moves m : values()) {
             String n = m.name();
-            boolean dead = n.startsWith("PARKOUR_") && !jumps
+            boolean dead = m.cadence && (!context.cadenceParkour || m.xOffset*m.zOffset != 0 && !context.cadenceDiagonal)
+                    || n.startsWith("PARKOUR_") && !jumps
                     || n.startsWith("NEO_") && !(sprintJumps && context.allowNeos)
                     || n.startsWith("MOMENTUM_") && !(sprintJumps && context.allowMomentumJumps)
                     || n.startsWith("CLIMB_") && !(jumps && context.allowClimbJumps);

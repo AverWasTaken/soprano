@@ -127,6 +127,9 @@ public class PathExecutor implements IPathExecutor, Helper {
     private SprintJump flight;
     private GroundShortcut groundShortcut;
     private CadenceDriver cadence;
+    private int cadenceReturnedAt = -1;
+    private int cadenceLastRefusal = -1;
+    private int cadenceBlockedAt = -1;
     private int ticksOnShortcut;
     // a shortcut that was let go of mid way keeps the next one off until the path is at the node it was heading for
     private int shortcutCooldownEnd = -1;
@@ -425,6 +428,20 @@ public class PathExecutor implements IPathExecutor, Helper {
             pauseKeys("best path is a backtrack");
             return true;
         }
+        // Give the policy the very first tick, including a single edge,
+        // an uphill start or a jump from rest. No ordinary movement has set
+        // keys or aim yet. Keep the normal feasibility tests above.
+        if (Baritone.settings().cadenceMovement.value && ctx.player().onGround()
+                && (canCancel || movement.status() == MovementStatus.PREPPING)
+                && cadenceReturnedAt != ctx.player().tickCount && cadenceBlockedAt != pathPosition && !carefulSprint()) {
+            cadence = CadenceDriver.begin(behavior,path,pathPosition,bsi);
+            if (cadence != null) return tickCadence();
+            if (CadenceDriver.loading() && ticksOnCurrent==0 && !movement.isTargetingBlock()
+                    && !behavior.baritone.getLookBehavior().hasBlockTarget()) {
+                pauseKeys("loading Cadence");
+                return true;
+            }
+        }
         if (ticksOnCurrent == 0) {
             timer.begin(behavior, movement, bsi, currentMovementOriginalCostEstimate, currentCost);
         }
@@ -450,13 +467,6 @@ public class PathExecutor implements IPathExecutor, Helper {
             return true;
         } else {
             if (movementStatus == RUNNING) {
-                if (Baritone.settings().cadenceMovement.value && pathPosition >= shortcutCooldownEnd
-                        && canSteerOnGround(movement) && movement.safeToCancel() && !carefulSprint()) {
-                    cadence = CadenceDriver.begin(behavior,path,pathPosition,bsi);
-                    if (cadence != null) {
-                        return tickCadence();
-                    }
-                }
                 if (startGroundShortcut(movement, bsi)) {
                     return tickGroundShortcut();
                 }
@@ -554,7 +564,16 @@ public class PathExecutor implements IPathExecutor, Helper {
                 cancel();
                 return ctx.player().onGround();
             }
-            if (result == CadenceDriver.Result.RESUME) shortcutCooldownEnd = Math.min(end,resume+3);
+            // Don't recurse into the same refusal. A changed surface or
+            // interaction only owns the ticks for which it's actually needed.
+            if (result == CadenceDriver.Result.RESUME) {
+                cadenceReturnedAt = ctx.player().tickCount;
+                // A second refusal on the same edge must not reset the
+                // ordinary movement timeout over and over. Let this one
+                // unsupported edge complete or fail, then retry at the next.
+                if (cadenceLastRefusal == resume) cadenceBlockedAt = resume;
+                cadenceLastRefusal = resume;
+            }
         }
         for (int i=start; i<=resume && i<moves.size(); i++) moves.get(i).reset();
         recalcBP = true;

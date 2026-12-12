@@ -6,6 +6,8 @@ package baritone.pathing.path;
 import baritone.Baritone;
 import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.MovementHelper;
+import baritone.pathing.movement.movements.MovementCadenceJump;
+import baritone.utils.ExperimentalMovement;
 import baritone.pathing.neural.Material;
 import baritone.pathing.neural.MotionGuard;
 import baritone.pathing.neural.MotionWorld;
@@ -61,6 +63,8 @@ final class CadenceTerrain implements MotionWorld {
         if (s.isAir() || s.getCollisionShape(bsi.access,pos.set(x,y,z)).isEmpty()) {
             return MovementHelper.canWalkThrough(bsi,x,y,z,s) ? AIR : UNKNOWN;
         }
+        Material post=MovementCadenceJump.post(block);
+        if (post!=null) return ExperimentalMovement.allowParkour() ? post : UNKNOWN;
         if (!MovementHelper.canWalkOn(bsi,x,y,z,s)) return UNKNOWN;
         if (block instanceof SlabBlock) return MovementHelper.isBottomSlab(s) ? SLAB : STONE;
         if (block instanceof StairBlock) return STAIRS;
@@ -89,6 +93,9 @@ final class CadenceTerrain implements MotionWorld {
                 || at(node.x,node.y+1,node.z) != AIR) return Double.NaN;
         BetterBlockPos floor = node.below();
         VoxelShape shape = bsi.get0(floor).getCollisionShape(bsi.access,floor);
-        return shape.isEmpty() ? Double.NaN : node.y-1+shape.max(Direction.Axis.Y);
+        if (shape.isEmpty()) return Double.NaN;
+        double top=node.y-1+shape.max(Direction.Axis.Y);
+        if (top>node.y+0.2 && at(node.x,node.y+2,node.z)!=AIR) return Double.NaN;
+        return top;
     }
 }
