@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .reference.benchmark import category, geometry, quantiles, summarize
+from .reference.benchmark import category, geometry, quantiles, summarize, wall_time
 
 
 class BenchmarkTest(unittest.TestCase):
@@ -36,11 +36,27 @@ class BenchmarkTest(unittest.TestCase):
             self.assertEqual(groups[model, "on"]["before_motion_ticks"], 6)
             self.assertEqual(groups[model, "on"]["travel_ticks"], 150)
             self.assertEqual(groups[model, "on"]["settle_ticks"], 24)
+            self.assertEqual(groups[model, "on"]["faster"], 2)
+            self.assertEqual(groups[model, "on"]["median_saved_pct"], 10)
             self.assertEqual(groups[model, "off"]["common_ticks"], 200)
             self.assertEqual(groups[model, "on"]["decisions"], 3)
             self.assertEqual(groups[model, "off"]["decisions"], 0)
         self.assertEqual(category("grotto"), "caves")
         self.assertEqual(category("slope"), "unseen")
+        self.assertEqual(category("outcrop"), "expedition")
+
+    def test_elapsed_time_is_separate_from_ticks(self):
+        self.assertIsNone(wall_time([{}])["elapsed_ms"])
+        with self.assertRaisesRegex(ValueError, "client clock"):
+            wall_time([{"elapsed_ns": n} for n in [0, 80, 50]])
+        for r in self.rows:
+            r.update(wall_time([dict(elapsed_ns=t*1_000_000) for t in (0, 50, 100, 180)]))
+            self.assertEqual(r["max_tick_ms"], 80)
+        self.rows[0]["elapsed_ms"] = None
+        for r in summarize(self.rows, self.times):
+            if r["group"] == "all":
+                self.assertEqual(r["common"], 3)
+                self.assertEqual((r["clocked"], r["elapsed_ms"], r["ticks_over_75ms"]), (2, 360, 2))
 
     def test_cancel_does_not_inflate_average_speed(self):
         self.rows[0]["travel_ticks"] = ""

@@ -47,6 +47,12 @@ enum Course {
     REVISIT,
     ENDURANCE(12,0,0),
     MINE(0,0,31), BRIDGE(0,0,31), LADDER(0,4,31),
+    // Long walks in a separate world, picked by geometry before playing.
+    // Only the two endpoints are supplied to Soprano. See expedition.py.
+    OUTCROP(329,-52,345,359,-31,300,-52), FAULT(408,4,403,361,-19,390,-25),
+    SQUEEZE(330,-37,337,334,-44,390,-44), HORSESHOE(377,32,365,404,30,392,23),
+    TRAVERSE(306,-4,405,292,5,302,-7), CROSSCUT(335,-24,336,387,-21,347,-33),
+    UNDULATION(324,-35,342,340,-40,281,-53), NARROWS(420,-34,401,367,-41,368,-44),
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
@@ -106,7 +112,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE && !task();
+        return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE && !task() && !expedition();
     }
 
     boolean task() {
@@ -140,6 +146,10 @@ enum Course {
 
     boolean unseen() {
         return ordinal() >= RIFT.ordinal() && ordinal() <= ARCH.ordinal();
+    }
+
+    boolean expedition() {
+        return ordinal() >= OUTCROP.ordinal() && ordinal() <= NARROWS.ordinal();
     }
 
     boolean riser() {
@@ -186,7 +196,7 @@ enum Course {
             l.commands.append("tp Dev ").append(start.getX()+0.5).append(' ').append(start.getY()).append(' ')
                     .append(start.getZ()+0.5).append(' ').append(yaw).append(" 10\n");
             Block marker = enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
-            boolean waitForChunk = riser() || this==REVISIT;
+            boolean waitForChunk = riser() || this==REVISIT || expedition();
             if (!waitForChunk) l.fill(-4,-1,-3,-4,-1,-3,marker);
             Files.writeString(console, l.commands, StandardOpenOption.APPEND);
             if (waitForChunk) {

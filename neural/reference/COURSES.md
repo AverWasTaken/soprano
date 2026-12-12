@@ -9,6 +9,7 @@ neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
 neural/reference/hp.sh courses modifiers
 neural/reference/hp.sh courses unseen
+neural/reference/hp.sh courses expedition
 neural/reference/hp.sh courses changes
 neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
@@ -30,6 +31,20 @@ warmup and path caching. Each start marker records the active preset.
 The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
 
 The separate `unseen` group uses 16 cave routes across 12 connected areas of world seed `2641202612`. Choose that entire group so the launcher uses the correct seed. These routes are reserved for checking the selected model. They are excluded from `all`.
+
+The `expedition` group gives Soprano eight longer cave trips in a third
+world, seed `26040601`. Each trip is one goal with up to 1,200 ticks.
+The selection program seeks climbs, descents, low ceilings, winding paths,
+open ground, turns and repeated steps. It uses only static terrain and
+allows at most 10% of each dry route's cells to overlap earlier choices.
+The resulting routes have 76 to 117 points. Soprano receives just the
+endpoints and can take a different path. No model trains on this world.
+To reconstruct the endpoint list on HP with NumPy installed, run
+
+```sh
+neural/reference/hp.sh terrain expedition
+python3 -B neural/reference/expedition.py
+```
 
 The `risers` group returns to the natural staircase in seed `26040302`
 that caused two of the original cave test routes to time out. It uses
@@ -127,6 +142,12 @@ To test the model selector, place the external actor under
 The runner checks the actor file's SHA-256 and the choice logged by Soprano.
 The default is `BUNDLED`. The model starts loading on the staging pad.
 
+The lab also accepts `CADENCE_CHOICE=DIRECT` for a same-size actor trained
+from scripted actions. This uses `Cadence-1-Direct.bin` in the same folder
+and passes a copy through the JVM override. The analyzer verifies the copy's
+digest and requires a matching selection in the client trace. Direct stays
+out of the in-game selector.
+
 The test client enables `-Dsoprano.cadence.profile=true`. On builds with
 profiling support, `latency.tsv` gives the raw nanoseconds per decision and
 the time inside Cadence control including live observations and the safety
@@ -153,6 +174,15 @@ that model and its control. `common_ticks` uses only courses completed by
 all models and their controls in that preset. All attempts count toward
 reliability. Timing percentiles use the nearest rank across individual calls,
 in milliseconds. An empty timing means no neural decision was made.
+
+The `faster`, `ties`, `slower` and `median_saved_pct` columns compare each
+side with its own partner on the common courses. Positive savings mean
+fewer client ticks. The recorder also measures wall time with the client's
+monotonic clock. `clocked` counts common courses with a clock on every side,
+`elapsed_ms` totals their durations and `ticks_over_75ms` counts intervals
+longer than one and a half nominal ticks. This includes rendering and server
+delays. It is separate from the inference profiler. Older recordings without
+a client clock still contribute their tick counts.
 
 For courses with an arrival on every side, `timed` gives the common count.
 The time splits into waiting for the first movement (`before_motion_ticks`),
@@ -205,6 +235,9 @@ clock and camera stay fixed when switching, up to the last available tick.
 Each course keeps the stock attempt from the first directory that contains
 it. The remaining choices use the measured Cadence attempt from each run.
 Use matching starts, goals, world seeds and Fast Mode settings.
+With `--compare --both-presets`, each Fast Mode race gets a separate
+entry prefixed with **Fast**. Its ghost is Soprano with Fast Mode enabled.
+Filter the course table by name to see both versions of a route together.
 
 ## Results
 

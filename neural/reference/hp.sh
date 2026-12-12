@@ -6,12 +6,13 @@ seed=()
 case "$mode:$#" in
     reference:0|reference:1) minutes=3; seed=(--seed 2641202612) ;;
     terrain:1|terrain:2)
-        case "${2:-all}" in train|validation|test|audit|reserve|all) ;; *) exit 2 ;; esac
+        case "${2:-all}" in train|validation|test|audit|reserve|all|expedition) ;; *) exit 2 ;; esac
         ;;
     courses:1|courses:2)
         minutes=16
         export SOPRANO_COURSES="${2:-all}"
         if test "$SOPRANO_COURSES" = unseen; then seed=(--seed 2641202612); fi
+        if test "$SOPRANO_COURSES" = expedition; then seed=(--seed 26040601); minutes=20; fi
         if test "$SOPRANO_COURSES" = risers; then seed=(--seed 26040302); fi
         if test -n "${CADENCE_MODEL:-}"; then
             CADENCE_MODEL=$(realpath -e -- "$CADENCE_MODEL")
@@ -22,7 +23,7 @@ case "$mode:$#" in
             export CADENCE_JAR
         fi
         ;;
-    *) echo "Usage: $0 [reference | courses [flat,slab,...] | terrain [train|validation|test|audit|reserve|all]]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [reference | courses [flat,slab,...] | terrain [train|validation|test|audit|reserve|all|expedition]]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 test "$(git branch --show-current)" = experiment/neural-movement-26.4 || exit 2
@@ -55,7 +56,12 @@ run=$(cat neural/build/game/latest)
 grep -q 'scenario passed' "$run/summary.md"
 if test "$mode" = courses; then
     if test -f "$run/model.sha256"; then
-        grep -q "CADENCE loaded parameters=.* choice=${CADENCE_CHOICE^^} " "$run/gradle.log"
+        expected=${CADENCE_CHOICE^^}
+        if [ "$expected" = DIRECT ]; then
+            expected=override
+            cmp "$run/cadence.bin" fabric/run/client/baritone/cadence/Cadence-1-Direct.bin
+        fi
+        grep -q "CADENCE loaded parameters=.* choice=$expected " "$run/gradle.log"
         (cd fabric/run/client/baritone/cadence && sha256sum -c "$run/model.sha256")
     fi
     if test -n "${CADENCE_JAR:-}"; then

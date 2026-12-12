@@ -15,6 +15,8 @@ RAW = ROOT / "neural/build/terrain/raw"
 SEEDS = {"train": range(26040101, 26040109), "validation": range(26040201, 26040203),
          "test": range(26040301, 26040303), "audit": range(26040401, 26040405),
          "reserve": range(26040501, 26040509)}
+# The long live trips never go into a simulator or training bundle.
+EXPEDITION_SEED = 26040601
 
 
 def lab():
@@ -109,14 +111,15 @@ def generate(pt, parent, seed):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("split", choices=(*SEEDS, "all"))
+    parser.add_argument("split", choices=(*SEEDS, "all", "expedition"))
     parser.add_argument("--count", type=int, help="Limit seeds per split for a quick check")
     args = parser.parse_args()
     pt = lab()
     pt.take_lock()
     try:
         for split in SEEDS if args.split == "all" else [args.split]:
-            for seed in SEEDS[split][:args.count]:
+            worlds = [EXPEDITION_SEED] if split == "expedition" else SEEDS[split]
+            for seed in worlds[:args.count]:
                 if any((Path.home() / "bt" / name).exists() for name in ("NO_BUILDS", "RELEASE_PRIORITY")):
                     raise SystemExit("Paused at a world boundary for release priority")
                 mem = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())

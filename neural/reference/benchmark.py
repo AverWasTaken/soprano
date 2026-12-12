@@ -9,15 +9,19 @@ from itertools import groupby
 import math
 from pathlib import Path
 import re
+import statistics
 import zipfile
 
 
 DEVELOPMENT = set("grotto ravine karst vein deepslate basin crawl gallery switchback shaft".split())
 MODIFIERS = set("speed slowness boost float nosprint soulsand slime honey water depth".split())
 UNSEEN = set("rift spine shelf fold limestone rise passage slope chute vault chimney room cleft descent scree arch".split())
+EXPEDITION = set("outcrop fault squeeze horseshoe traverse crosscut undulation narrows".split())
 
 
 def category(name):
+    if name in EXPEDITION:
+        return "expedition"
     if name in UNSEEN:
         return "unseen"
     if name in DEVELOPMENT:
@@ -30,6 +34,21 @@ def category(name):
 def read(path):
     with path.open(newline="") as stream:
         return list(csv.DictReader(stream, delimiter="\t"))
+
+
+def wall_time(samples):
+    """Measure elapsed play independent of tick count and time spent in inference."""
+    result = dict(elapsed_ms=None, p95_tick_ms=None, max_tick_ms=None, ticks_over_75ms=None)
+    if "elapsed_ns" not in samples[0]:
+        return result
+    times = [int(r["elapsed_ns"]) for r in samples]
+    intervals = sorted(b-a for a, b in zip(times, times[1:]))
+    if times[0] != 0 or not intervals or intervals[0] < 0:
+        raise ValueError("Invalid client clock in trial")
+    return dict(elapsed_ms=round(times[-1]/1e6, 3),
+                p95_tick_ms=round(intervals[math.ceil(.95*len(intervals))-1]/1e6, 3),
+                max_tick_ms=round(intervals[-1]/1e6, 3),
+                ticks_over_75ms=sum(d > 75_000_000 for d in intervals))
 
 
 def geometry(scene, samples):
@@ -89,7 +108,14 @@ def run_data(path):
         with zipfile.ZipFile(mod) as jar:
             model = hashlib.sha256(jar.read("assets/soprano/cadence/Cadence-1.bin")).hexdigest()
     else:
-        model = (path / "model.sha256").read_text().split()[0]
+        model, filename = (path / "model.sha256").read_text().split()
+        if choice == "override":
+            with (path / "cadence.bin").open("rb") as stream:
+                if filename != "Cadence-1-Direct.bin" or hashlib.file_digest(stream, "sha256").hexdigest() != model:
+                    raise ValueError("Unverified direct-training control")
+            choice = "DIRECT"
+        elif filename != f"Cadence-1-{choice.title()}.bin":
+            raise ValueError("Wrong model file")
     latency = read(path / "latency.tsv")
     if not latency:
         raise ValueError(f"Missing latency in {path}")
@@ -107,7 +133,8 @@ def run_data(path):
     paths = {}
     with (path / "course-ticks.tsv").open(newline="") as ticks:
         for key, group in groupby(csv.DictReader(ticks, delimiter="\t"), lambda t: (t["course"], t["mode"])):
-            paths[key] = geometry(path / "scenes" / f"{key[0]}-{key[1]}.txt", list(group))
+            samples = list(group)
+            paths[key] = geometry(path / "scenes" / f"{key[0]}-{key[1]}.txt", samples) | wall_time(samples)
     attempts = [dict(**meta, group=category(r["course"]), **r, **paths[r["course"], r["mode"]]) for r in rows]
     timings = [dict(**meta, course=t["course"], player_tick=t["player_tick"],
                     actor_ns=t["actor_ns"], control_ns=t["control_ns"]) for t in latency]
@@ -144,7 +171,7 @@ def summarize(rows, timings):
         for model in models:
             if {c for p, m, c in pairs if p == preset and m == model} != names:
                 raise ValueError(f"Different routes for {preset} {model}")
-        for group in ("all", "tracks", "modifiers", "caves", "unseen"):
+        for group in ("all", "tracks", "modifiers", "caves", "unseen", "expedition"):
             courses = sorted(c for c in names if group == "all" or category(c) == group)
             if not courses:
                 continue
@@ -152,6 +179,8 @@ def summarize(rows, timings):
                       for row in pairs[preset, m, c].values())]
             travel = [c for c in common if all(row.get("travel_ticks") not in (None, "") for m in models
                       for row in pairs[preset, m, c].values())]
+            clocked = [c for c in common if all(row.get("elapsed_ms") is not None for m in models
+                       for row in pairs[preset, m, c].values())]
             for model in models:
                 def attempt(course, mode):
                     return pairs[preset, model, course][mode]
@@ -163,13 +192,22 @@ def summarize(rows, timings):
                 for mode in ("on", "off"):
                     selected = [attempt(c, mode) for c in courses]
                     measures = lat if mode == "on" else []
+                    other = "on" if mode == "off" else "off"
+                    times = [(int(attempt(c, mode)["ticks"]), int(attempt(c, other)["ticks"])) for c in common]
                     counts = {k: sum(int(r[k]) for r in selected) for k in (
                         "stalls", "falls", "timeouts", "replans", "overshoots", "goal_exits",
                         "jumps", "sprint_ticks", "cadence_actions", "cadence_resumes", "cadence_yields")}
                     yield dict(preset=preset, group=group, model=model, mode=mode, attempts=len(courses),
                                success=sum(r["result"] == "success" for r in selected),
                                paired=len(matched), paired_ticks=total(matched, mode), common=len(common),
-                               common_ticks=total(common, mode), timed=len(travel),
+                               common_ticks=total(common, mode),
+                               faster=sum(a < b for a,b in times), ties=sum(a == b for a,b in times),
+                               slower=sum(a > b for a,b in times),
+                               median_saved_pct=round(statistics.median(100*(b-a)/b for a,b in times), 3) if times else "",
+                               clocked=len(clocked),
+                               elapsed_ms=round(sum(attempt(c, mode)["elapsed_ms"] for c in clocked), 3) if clocked else "",
+                               ticks_over_75ms=total(clocked, mode, "ticks_over_75ms") if clocked else "",
+                               timed=len(travel),
                                before_motion_ticks=total(travel, mode, "motion_tick")-len(travel),
                                travel_ticks=total(travel, mode, "travel_ticks"),
                                settle_ticks=total(travel, mode, "settle_ticks"),

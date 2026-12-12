@@ -33,8 +33,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final String SELECTION = System.getProperty("soprano.lab.courses");
     private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
-    private static final Settings.CadenceModelChoice MODEL = Settings.CadenceModelChoice.valueOf(
-            System.getProperty("soprano.lab.choice","BUNDLED"));
+    private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
     private static boolean done;
 
@@ -88,6 +87,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private GoalBlock goal;
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
     private int trial, waiting, ready, tick, settled;
+    private long started;
     private int requested, applied, held, resumed;
 
     private CourseLab() throws IOException {
@@ -107,6 +107,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "all" -> Arrays.stream(Course.values()).filter(Course::standard).toList();
             case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && c.standard()).toList();
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
+            case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
@@ -121,14 +122,19 @@ public final class CourseLab implements AbstractGameEventListener {
         if (!SELECTION.equals("risers") && courses.stream().anyMatch(Course::riser)) {
             throw new IllegalArgumentException("Use courses risers for the cave stair regression seed");
         }
+        if (!SELECTION.equals("expedition") && courses.stream().anyMatch(Course::expedition)) {
+            throw new IllegalArgumentException("Use courses expedition for the long trips");
+        }
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
-                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\n");
+                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns\n");
         bot.getGameEventHandler().registerEventListener(this);
         // Start the asynchronous load during course setup. No movement goal is active.
-        BaritoneAPI.getSettings().cadenceModel.value = MODEL;
+        // Direct is supplied through the JVM model override, never a game setting.
+        BaritoneAPI.getSettings().cadenceModel.value = Settings.CadenceModelChoice.valueOf(
+                MODEL.equals("DIRECT") ? "BUNDLED" : MODEL);
         BaritoneAPI.getSettings().cadenceMovement.value = true;
     }
 
@@ -254,7 +260,8 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (course.task() && !course.taskComplete(mc.level)) result = "work_bypass";
             else result = "success";
         }
-        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.natural || course.task() ? 460 : 260)) result = "timeout";
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200
+                : course.natural || course.task() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
@@ -289,6 +296,8 @@ public final class CourseLab implements AbstractGameEventListener {
     }
 
     private void sample(Minecraft mc, LocalPlayer p, boolean inGoal, String result) throws IOException {
+        long stamp = System.nanoTime();
+        if (tick == 0) started = stamp;
         if (tick % 10 == 0 || !result.isEmpty()) {
             String control = enabled ? "Cadence-1" : "Soprano";
             mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
@@ -318,7 +327,7 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY)
                 + "\t" + v.x + "\t" + v.y + "\t" + v.z + "\t" + p.getYRot() + "\t" + p.getXRot()
                 + "\t" + p.getBbHeight() + "\t" + keys.trim()
-                + "\t" + requested + "\t" + applied + "\t" + resumed + "\n");
+                + "\t" + requested + "\t" + applied + "\t" + resumed + "\t" + (stamp - started) + "\n");
         events.clear();
     }
 

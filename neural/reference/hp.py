@@ -51,8 +51,8 @@ if courses:
         raise SystemExit('Expected comma-separated course names')
     model = os.getenv('CADENCE_MODEL')
     choice = os.getenv('CADENCE_CHOICE', 'BUNDLED').upper()
-    if choice not in ('BUNDLED', 'FULL', 'DISTILLED', 'BASELINE'):
-        raise SystemExit('Expected BUNDLED, FULL, DISTILLED or BASELINE for CADENCE_CHOICE')
+    if choice not in ('BUNDLED', 'FULL', 'DISTILLED', 'BASELINE', 'DIRECT'):
+        raise SystemExit('Expected BUNDLED, FULL, DISTILLED, BASELINE or DIRECT for CADENCE_CHOICE')
     if choice != 'BUNDLED' and model:
         raise SystemExit('Use CADENCE_CHOICE or a development CADENCE_MODEL override')
     installed = Path(pt.CLIENT_RUN) / 'baritone/cadence' / f'Cadence-1-{choice.title()}.bin'
@@ -150,10 +150,11 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.fast=true'
                 if revisit:
                     item += ' -Dsoprano.lab.revisit=' + revisit
-                if model:
+                if model or choice == 'DIRECT':
                     # Snapshot the tested weights. pt.jvmExtra also splits paths on spaces.
+                    # Direct is a research control outside the production model menu.
                     weights = run_dir / 'cadence.bin'
-                    shutil.copyfile(model, weights)
+                    shutil.copyfile(installed if choice == 'DIRECT' else model, weights)
                     item += ' -Dsoprano.cadence.model=' + str(weights)
             else:
                 item += ' -Dsoprano.lab.reference=' + str(out / 'client.tsv')
