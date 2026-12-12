@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from .compare import compare
+from .compare import checked_comparison, compare
 from .selection import rank, SPLITS
 
 
@@ -44,6 +44,24 @@ class ComparisonTest(unittest.TestCase):
                 write(b, bad)
                 with self.assertRaises(ValueError):
                     list(compare({"a": a, "b": b}))
+
+    def test_checked_comparison_matches_the_experiment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            a, b = (Path(directory) / name for name in ("a.tsv", "b.tsv.gz"))
+            meta = dict(split="cave_test", seed=42, episodes=2, simulator_sha256="sim",
+                        success=0.5, length_mean=24.0, falls=1, timeouts=0, off_course=0)
+            for name, path in [("a", a), ("b", b)]:
+                write(path, [{}, {"outcome": "fall"}])
+                report = path.parent / (name + ".json")
+                report.write_text(json.dumps(meta | dict(actor_sha256=name)))
+            models = dict(a=a, b=b)
+            rows = list(checked_comparison(models))
+            self.assertEqual([r["actor_sha256"] for r in rows[:2]], ["a", "b"])
+            for bad in [dict(seed=69), dict(split="test"), dict(simulator_sha256="other"),
+                        dict(falls=0), dict(length_mean=12.0), dict(success=1.0)]:
+                report.write_text(json.dumps(meta | dict(actor_sha256="b") | bad))
+                with self.assertRaises(ValueError):
+                    list(checked_comparison(models))
 
     def test_selection_uses_validation_and_prioritizes_finishing(self):
         with tempfile.TemporaryDirectory() as directory:

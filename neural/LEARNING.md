@@ -105,6 +105,12 @@ python3 neural/compare.py --model Full full.tsv --model Distilled distilled.tsv 
   --model Baseline baseline.tsv --out comparison.tsv
 ```
 
+To compare published runs, save each evaluation's JSON output alongside
+its lane report, for example `full.json` next to `full.tsv` or `full.tsv.gz`.
+Add `--check-reports` to check the split, seed, simulator digest, attempt
+count and outcome totals. The output preserves both the simulator digest
+and each actor's digest.
+
 ### Checkpoint selection
 
 To choose a deployment candidate, evaluate the frozen exports on the same

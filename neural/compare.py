@@ -5,6 +5,7 @@ from collections import Counter
 import csv
 import gzip
 import itertools
+import json
 from pathlib import Path
 
 
@@ -70,15 +71,43 @@ def compare(paths):
                        collision_ticks=t["collision_ticks"], all_ticks=t["ticks"])
 
 
+def checked_comparison(paths):
+    """Match learner summaries before timing models. Equal route lengths alone can hide different seeds."""
+    reference = None
+    summaries = {}
+    for name, path in paths.items():
+        report = path.with_suffix("") if path.suffix == ".gz" else path
+        summary = json.loads(report.with_suffix(".json").read_text())
+        condition = tuple(summary[k] for k in ("split", "seed", "simulator_sha256", "episodes"))
+        if not summary["simulator_sha256"] or not summary["actor_sha256"]:
+            raise ValueError(f"Need a packaged simulator and actor digest for {name}")
+        if reference is not None and condition != reference:
+            raise ValueError(f"Different split, seed, simulator or attempt count for {name}")
+        reference = condition
+        summaries[name] = summary
+    for row in compare(paths):
+        name = row["model"]
+        summary = summaries[name]
+        if row["course"] == "ALL":
+            n = summary["episodes"]
+            if (row["attempts"] != n or row["success"] != round(n * summary["success"])
+                    or row["all_ticks"] != round(n * summary["length_mean"])
+                    or any(row[k] != summary[k] for k in ("falls", "timeouts", "off_course"))):
+                raise ValueError(f"Lane totals differ from the summary for {name}")
+        yield row | {k: summary[k] for k in ("split", "seed", "simulator_sha256", "actor_sha256")}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", nargs=2, action="append", metavar=("LABEL", "LANES.tsv"), required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--check-reports", action="store_true",
+                        help="Check matching learner .json summaries and include digests in the output")
     args = parser.parse_args()
     paths = {label: Path(file) for label, file in args.model}
     if len(paths) != len(args.model):
         parser.error("Use distinct labels")
-    rows = list(compare(paths))
+    rows = list(checked_comparison(paths) if args.check_reports else compare(paths))
     with args.out.open("x", newline="") as out:
         writer = csv.DictWriter(out, fieldnames=rows[0], delimiter="\t", lineterminator="\n")
         writer.writeheader()
