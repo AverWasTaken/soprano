@@ -32,6 +32,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * One bounded commitment to a sequence of ordinary, already planned movements.
@@ -45,7 +46,8 @@ final class CadenceDriver {
     private static final int WINDOW = 32;
 
     private static final class Weights {
-        static final CadenceModel MODEL = load();
+        static final CompletableFuture<CadenceModel> MODEL =
+                CompletableFuture.supplyAsync(Weights::load, Baritone.getExecutor());
         static CadenceModel load() {
             String override = System.getProperty("soprano.cadence.model");
             try (InputStream in = override == null
@@ -59,6 +61,11 @@ final class CadenceDriver {
                 return null;
             }
         }
+    }
+
+    /** Starts the single load on first use. The client never waits for disk or decompression. */
+    static CadenceModel readyModel() {
+        return Weights.MODEL.getNow(null);
     }
 
     final int from;
@@ -77,7 +84,8 @@ final class CadenceDriver {
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
     private Keys sent = Keys.NONE;
 
-    private CadenceDriver(PathingBehavior behavior, IPath path, int from, CadenceTerrain terrain, Guide route) {
+    private CadenceDriver(PathingBehavior behavior, IPath path, int from, CadenceTerrain terrain, Guide route,
+                          CadenceModel model) {
         this.behavior = behavior;
         this.path = path;
         this.from = from;
@@ -87,15 +95,16 @@ final class CadenceDriver {
         this.route = route;
         this.lastFloor = route.y(0);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2);
-        this.actor = Weights.MODEL.new Session();
+        this.actor = model.new Session();
         if (TRACE) System.out.println("CADENCE start from=" + from + " end=" + end);
     }
 
     static CadenceDriver begin(PathingBehavior behavior, IPath path, int from, BlockStateInterface bsi) {
         LocalPlayer player = behavior.ctx.player();
-        if (!player.onGround() || !eligible(behavior) || busy(behavior)
+        CadenceModel model = readyModel();
+        if (model == null || !player.onGround() || !eligible(behavior) || busy(behavior)
                 || player.isCrouching() || player.horizontalCollision || behavior.wantsMovementHandoff()
-                || !path.positions().get(from).equals(behavior.ctx.playerFeet()) || Weights.MODEL == null) return null;
+                || !path.positions().get(from).equals(behavior.ctx.playerFeet())) return null;
         CadenceTerrain terrain = new CadenceTerrain();
         terrain.refresh(bsi);
         Guide route = new Guide(WINDOW+1);
@@ -114,7 +123,7 @@ final class CadenceDriver {
             base = feet;
         }
         if (route.last() < 2) return null;
-        return new CadenceDriver(behavior,path,from,terrain,route);
+        return new CadenceDriver(behavior,path,from,terrain,route,model);
     }
 
     private static boolean clear(Movement m, BlockStateInterface bsi, PathingBehavior behavior) {

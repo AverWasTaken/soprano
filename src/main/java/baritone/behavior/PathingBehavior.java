@@ -159,6 +159,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             return;
         }
 
+        if (Baritone.settings().cadenceMovement.value) {
+            PathExecutor.prepareCadence();
+        }
         expectedSegmentStart = pathStart();
         boolean telemetry = ExperimentalMovement.sprintTelemetry();
         if (telemetry) {

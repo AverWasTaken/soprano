@@ -153,6 +153,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         this.pathPosition = 0;
     }
 
+    public static void prepareCadence() {
+        CadenceDriver.readyModel();
+    }
+
     /**
      * Tick this executor
      *

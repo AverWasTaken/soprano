@@ -56,12 +56,13 @@ public final class CadenceModel {
     public final class Session {
         private final float[] a = new float[first.outputs], b = new float[second.outputs];
         private final float[] scores = new float[actor.outputs];
+        private final float[] partial = new float[4 * Layer.BLOCK];
 
         /** Output buffer belongs to this session and is reused on each call. */
         public float[] logits(float[] observation) {
-            first.run(observation,a,true);
-            second.run(a,b,true);
-            actor.run(b,scores,false);
+            first.run(observation,a,true,partial);
+            second.run(a,b,true,partial);
+            actor.run(b,scores,false,partial);
             return scores;
         }
 
@@ -77,26 +78,68 @@ public final class CadenceModel {
     }
 
     private static final class Layer {
+        // Independent outputs in a block are consecutive, so HotSpot can
+        // vectorize across them. Each dot product still accumulates its
+        // four partial sums in exactly the same order as the scalar path.
+        static final int BLOCK = 64;
         final int inputs, outputs;
+        final boolean blocked;
         final float[] weights, bias;
 
         Layer(ByteBuffer in, int inputs, int outputs) throws IOException {
             this.inputs=inputs;
             this.outputs=outputs;
-            weights=read(in,inputs*outputs);
+            blocked = outputs % BLOCK == 0 && inputs % 4 == 0;
+            if (blocked) {
+                weights = new float[inputs*outputs];
+                for (int j=0; j<outputs; j+=BLOCK) {
+                    for (int k=0; k<BLOCK; k++) {
+                        for (int i=0; i<inputs; i++) {
+                            weights[j*inputs + i*BLOCK + k] = readFloat(in);
+                        }
+                    }
+                }
+            } else {
+                weights=read(in,inputs*outputs);
+            }
             bias=read(in,outputs);
         }
 
         static float[] read(ByteBuffer in, int n) throws IOException {
             float[] values = new float[n];
             for (int i=0; i<n; i++) {
-                values[i] = in.getFloat();
-                if (!Float.isFinite(values[i])) throw new IOException("Non-finite model parameter");
+                values[i] = readFloat(in);
             }
             return values;
         }
 
-        void run(float[] x, float[] y, boolean tanh) {
+        static float readFloat(ByteBuffer in) throws IOException {
+            float v = in.getFloat();
+            if (!Float.isFinite(v)) throw new IOException("Non-finite model parameter");
+            return v;
+        }
+
+        void run(float[] x, float[] y, boolean tanh, float[] partial) {
+            if (blocked) {
+                for (int j=0; j<outputs; j+=BLOCK) {
+                    Arrays.fill(partial, 0);
+                    int row = j*inputs;
+                    for (int i=0; i<inputs; i++) {
+                        int offset = (i & 3)*BLOCK;
+                        float factor = x[i];
+                        for (int k=0; k<BLOCK; k++) {
+                            partial[offset+k] += weights[row+k]*factor;
+                        }
+                        row += BLOCK;
+                    }
+                    for (int k=0; k<BLOCK; k++) {
+                        float sum = (partial[k]+partial[BLOCK+k]) + (partial[2*BLOCK+k]+partial[3*BLOCK+k])
+                                + bias[j+k];
+                        y[j+k] = tanh ? (float)Math.tanh(sum) : sum;
+                    }
+                }
+                return;
+            }
             for (int j=0; j<outputs; j++) {
                 int row = j*inputs;
                 float a=0,b=0,c=0,d=0;
