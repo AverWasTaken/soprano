@@ -252,7 +252,53 @@ public final class SafetyCheck {
         checks+=5;
     }
 
+    // LocalPlayer at tick 264 of the 26.4 horseshoe trip, translated to
+    // the origin. The jump clears a step but then sinks into a pocket one
+    // block below takeoff, two below its rim. The fourth side is a ravine.
+    private void raisedCorner(int sign) {
+        world.clear();
+        for (int x=-3; x<0; x++) world.put(x,-1,0,STONE);
+        for (int x=0; x<=2; x++) {
+            for (int h=-2; h<=0; h++) {
+                if (x!=1 || h==-2) world.put(x,h,0,STONE);
+                world.put(x,h,sign,STONE);
+            }
+        }
+        route.start(-1.5,0,0.5);
+        route.add(-0.5,0,0.5);
+        route.add(0.5,1,0.5);
+        route.add(1.5,1,0.5+sign);
+        route.add(2.5,1,0.5);
+        route.add(3.5,1,0.5-sign);
+        Body b = new Body();
+        b.x=-1.08276134976455;
+        b.z=0.5+sign*0.01852195759676;
+        b.vx=0.1360236386168566;
+        b.vy=-0.0784000015258789;
+        b.vz=sign*0.00164503450839027;
+        b.ground=b.vertical=b.previousForward=true;
+        Keys leap = new Keys(1,0,true,true,false,-90f-sign*1.46f,0);
+        if (guard.assess(b,leap,-45,0,route)!=REJECT) throw new AssertionError("Landing in a pocket below the bend");
+        world.put(1,-2,-sign,STONE);
+        if (guard.assess(b,leap,-45,0,route)==REJECT) throw new AssertionError("Blocked a shortcut with a flat exit");
+        world.put(1,-1,-sign,STONE);
+        if (guard.assess(b,leap,-45,0,route)==REJECT) throw new AssertionError("Blocked an ordinary step out");
+        Body pocket = new Body();
+        pocket.x=1.5;
+        pocket.y=-1;
+        pocket.z=0.5;
+        pocket.ground=true;
+        world.put(1,1,0,STONE);
+        if (guard.assess(pocket,Keys.NONE,0,-1,route)!=REJECT) throw new AssertionError("Jump out through a low roof");
+        world.put(1,1,0,AIR);
+        world.put(1,-1,-sign,LAVA);
+        if (guard.assess(b,leap,-45,0,route)!=REJECT) throw new AssertionError("Lava as the only exit");
+        checks+=5;
+    }
+
     private void runAll() {
+        raisedCorner(1);
+        raisedCorner(-1);
         slowIceDrift();
         for (Trials.IceStart start : Trials.ICE_STOPS) iceTurn(start);
         iceDrift(1);

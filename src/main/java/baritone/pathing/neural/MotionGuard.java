@@ -140,6 +140,7 @@ public final class MotionGuard {
             if (t >= 1 && b.vx*b.vx + b.vz*b.vz < 9e-6) {
                 if (!stable(b.x-0.1,b.y,b.z-0.1) || !stable(b.x-0.1,b.y,b.z+0.1)
                         || !stable(b.x+0.1,b.y,b.z-0.1) || !stable(b.x+0.1,b.y,b.z+0.1)) return false;
+                if (!recoverable(b,guide)) return false;
                 stopX=b.x;
                 stopY=b.y;
                 stopZ=b.z;
@@ -176,6 +177,30 @@ public final class MotionGuard {
             Material m=world.at(block(x),h,block(z));
             if (!dry(m)) return false;
             if (m != AIR && surface(x,z,h,y-MAX_DROP,y+1.001)) return true;
+        }
+        return false;
+    }
+
+    // A safe drop from the takeoff height can still strand us below an
+    // intervening rise. Keep planned landings (including isolated parkour
+    // blocks). For an off-route stop require a dry way out of the cell.
+    private boolean recoverable(Body b, Guide guide) {
+        int x=block(b.x), z=block(b.z);
+        for (int i=Math.max(guide.index()-1,0); i<=Math.min(guide.index()+Frame.LOOK,guide.last()); i++) {
+            if (block(guide.x(i))==x && block(guide.z(i))==z && Math.abs(b.y-guide.y(i))<=0.51) return true;
+        }
+        return stepOut(b,x-1,z) || stepOut(b,x+1,z) || stepOut(b,x,z-1) || stepOut(b,x,z+1);
+    }
+
+    private boolean stepOut(Body b, int x, int z) {
+        // Check the first surface from above. Looking below an intervening
+        // wall would mistake the block inside it for a walkable step.
+        for (int h=block(b.y+1.001); h>=block(b.y-MAX_DROP-1e-5); h--) {
+            Material m=world.at(x,h,z);
+            if (m==AIR) continue;
+            if (!dry(m) || world.at(x,h+1,z)!=AIR || world.at(x,h+2,z)!=AIR) return false;
+            if (h+1>b.y+b.step && world.at(block(b.x),h+2,block(b.z))!=AIR) return false;
+            return surface(x+0.5,z+0.5,h,b.y-MAX_DROP,b.y+1.001);
         }
         return false;
     }
