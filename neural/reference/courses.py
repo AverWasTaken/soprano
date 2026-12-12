@@ -91,7 +91,7 @@ def analyze(run):
     results = [row for pair in pairs.values() for row in pair.values()]
     dest = run / 'courses.tsv'
     with dest.open('w', newline='') as output:
-        writer = csv.DictWriter(output, fieldnames=results[0].keys(), delimiter='\t')
+        writer = csv.DictWriter(output, fieldnames=results[0].keys(), delimiter='\t', lineterminator='\n')
         writer.writeheader()
         writer.writerows(results)
     print('Course      off / ticks     on / ticks      on-off   actions')
@@ -107,6 +107,10 @@ def analyze(run):
         raise ValueError('No Cadence actions observed. Check the model and trace in gradle.log.')
     if any(row['course'] == 'nosprint' and row['sprint_ticks'] for row in results):
         raise ValueError('Sprinting while the setting was disabled')
+    if 'handoff' in pairs:
+        handoff = pairs['handoff']['on']
+        if not handoff['disable_tick'] or not handoff['cadence_actions'] or not handoff['jumps']:
+            raise ValueError('The airborne switch back to Soprano did not happen')
     if any(row['course'] in ('water', 'depth') and row['result'] == 'success' and not row['water_ticks']
            for row in results):
         raise ValueError('The player bypassed the water test')

@@ -5,6 +5,35 @@ gradle.projectsEvaluated {
     if (!lab.isDirectory()) return // Gradle also evaluates init scripts for buildSrc.
     root.sourceSets.main.java.srcDir(new File(lab, 'cases'))
     root.sourceSets.main.java.srcDir(new File(lab, 'client'))
+    if (root.hasProperty('cadence.jar')) {
+        // Use only the published API in a separate Fabric test mod. Keep the
+        // production artifact untouched and exclude all development outputs.
+        def artifact = root.file(root.property('cadence.jar'))
+        def fabric = root.project(':fabric')
+        root.sourceSets.launch.java.srcDir(new File(lab, 'packaged/java'))
+        def recorder = root.tasks.register('cadenceRecorder', Jar) {
+            dependsOn root.tasks.named('classes'), root.tasks.named('launchClasses')
+            archiveFileName.set('cadence-recorder.jar')
+            destinationDirectory.set(new File(lab.parentFile, 'build/game'))
+            from(root.sourceSets.main.output.classesDirs) { include 'baritone/pathing/neural/Course*.class' }
+            from(root.sourceSets.launch.output.classesDirs) { include 'cadence/recorder/mixins/*.class' }
+            from(new File(lab, 'packaged/resources'))
+        }
+        fabric.tasks.named('runClient').configure { task ->
+            dependsOn recorder
+            doFirst {
+                def development = [root, fabric].collectMany { project ->
+                    project.sourceSets.collectMany { source -> source.output.files as List }
+                } as Set
+                def deps = task.classpath.files.findAll { !development.contains(it) }
+                def probe = recorder.get().archiveFile.get().asFile
+                if (!artifact.isFile() || !probe.isFile()) throw new GradleException('Missing packaged trial inputs')
+                task.classpath = root.files(artifact, probe, deps)
+                task.jvmArgs("-Dsoprano.lab.jar=" + artifact.absolutePath)
+            }
+        }
+        return
+    }
     root.sourceSets.launch.java.srcDir(new File(lab, 'mixin'))
     root.tasks.named('processLaunchResources') {
         inputs.property('neuralProbe', '1')

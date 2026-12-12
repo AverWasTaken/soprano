@@ -2,14 +2,20 @@
 # Run inside HP's existing lab slot protocol. Only use a disposable dev checkout.
 set -eu
 mode=${1:-reference}
+seed=()
 case "$mode:$#" in
-    reference:0|reference:1) minutes=3 ;;
+    reference:0|reference:1) minutes=3; seed=(--seed 2641202612) ;;
     courses:1|courses:2)
         minutes=12
         export SOPRANO_COURSES="${2:-all}"
+        if test "$SOPRANO_COURSES" = unseen; then seed=(--seed 2641202612); fi
         if test -n "${CADENCE_MODEL:-}"; then
             CADENCE_MODEL=$(realpath -e -- "$CADENCE_MODEL")
             export CADENCE_MODEL
+        fi
+        if test -n "${CADENCE_JAR:-}"; then
+            CADENCE_JAR=$(realpath -e -- "$CADENCE_JAR")
+            export CADENCE_JAR
         fi
         ;;
     *) echo "Usage: $0 [reference | courses [flat,slab,...]]" >&2; exit 2 ;;
@@ -32,10 +38,17 @@ mkdir -p neural/build/game
 free -h
 systemd-run --user --scope --quiet --unit="pt-run-neural-$$" --slice=pt.slice \
     -p MemoryMax=6G -p CPUWeight=50 python3 -I neural/reference/hp.py \
+    "${seed[@]}" \
     --commit "$(git rev-parse HEAD)" --scenario "$mode" --max-minutes "$minutes" \
     --rdir-out "$PWD/neural/build/game/latest"
 run=$(cat neural/build/game/latest)
 grep -q 'scenario passed' "$run/summary.md"
 if test "$mode" = courses; then
+    if test -n "${CADENCE_JAR:-}"; then
+        # A successful dev run would say nothing about the distributed mod.
+        grep -q 'SOPRANO_COURSE_JAR verified ' "$run/gradle.log"
+        (cd "$run" && sha256sum -c jar.sha256)
+        cmp "$CADENCE_JAR" "$run/soprano-under-test.jar"
+    fi
     python3 -I neural/reference/courses.py "$run"
 fi

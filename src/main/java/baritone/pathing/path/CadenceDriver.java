@@ -330,8 +330,9 @@ final class CadenceDriver {
         if (!sprint) behavior.ctx.player().setSprinting(false);
         look.updateTarget(desired,false);
         if (TRACE) System.out.printf(Locale.ROOT,
-                "CADENCE tick=%d action=%s index=%d offset=%.3f yaw=%.2f jump=%b sprint=%b exit=%s%n",
-                ticks,action,from+route.index(),route.deviation(),actual.getYaw(),keys.jump(),sprint,exit);
+                "CADENCE tick=%d action=%s index=%d offset=%.3f yaw=%.2f jump=%b sprint=%b exit=%s playerTick=%d%n",
+                ticks,action,from+route.index(),route.deviation(),actual.getYaw(),keys.jump(),sprint,exit,
+                behavior.ctx.player().tickCount);
         return true;
     }
 

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "cadence_course_recorder",
+  "version": "1.0.0",
+  "environment": "client",
+  "name": "Cadence test course recorder",
+  "mixins": ["cadence.recorder.mixins.json"],
+  "depends": {"baritone": "*", "minecraft": "~26.4"}
+}

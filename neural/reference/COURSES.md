@@ -8,12 +8,16 @@ neural/reference/hp.sh courses flat,slab,edge,lava,gap
 neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
 neural/reference/hp.sh courses modifiers
+neural/reference/hp.sh courses unseen
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
+CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
 ```
 
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides disable fast mode and forbid breaking or placing blocks. Both can sprint except on `nosprint`.
 
 The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
+
+The separate `unseen` group uses 16 cave routes across 12 connected areas of world seed `2641202612`. Choose that entire group so the launcher uses the correct seed. These routes are reserved for checking the selected model. They are excluded from `all`.
 
 | Name | Course |
 | --- | --- |
@@ -42,6 +46,36 @@ The tracks are rebuilt above the world at Y 280. The caves use unedited undergro
 | `water`, `depth` | The same shallow pool with bare feet and Depth Strider III boots. Soprano handles the water crossing |
 
 Without `CADENCE_MODEL` the client uses its bundled model. An override is copied into the run as `cadence.bin`. Recording is off by default. With `CADENCE_RECORD=1`, ffmpeg captures only the Xvfb display created for this run, starting after join. It writes `courses.mp4` at 10 fps on one CPU and stops before Xvfb closes.
+
+### Testing the distributed API mod
+
+Set `CADENCE_JAR` to launch the built Fabric API mod and its embedded model.
+Use a normal `:fabric:build` first. The runner copies the file into the
+run, hashes it, replaces the development class directories with that copy
+and loads the recorder as a separate test mod. The client checks the code
+source of `BaritoneAPI`. The launcher checks that the file matches the original
+after the run. `CADENCE_JAR` and `CADENCE_MODEL` are mutually exclusive.
+
+### Replay a game run
+
+The harness always logs inputs and motion, even with video switched off.
+After each trial it snapshots the collision boxes within three blocks
+laterally of the initial planner route. Dynamic blocks such as the gate
+appear in their final state. Turn the camera and scrub the player samples
+in a standalone file with the same controls as the simulator.
+
+```sh
+run=$(cat neural/build/game/latest)
+python3 neural/recording.py "$run" --out neural/build/Minecraft-26.4.html
+```
+
+To focus on a few pairs, add `--courses speed,slab,grotto`. To combine two
+disjoint suites, pass both directories. Orange shows the selected attempt.
+The purple dot shows the other controller at the same elapsed client tick.
+Use **Swap runs** to inspect its inputs. If one attempt has already ended,
+its marker stays at its last measured position. Both clocks start at the
+goal request. The teal line shows the first planned route. The goal marker
+is fixed even when the planner recalculates.
 
 ## Results
 

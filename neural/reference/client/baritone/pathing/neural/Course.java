@@ -32,7 +32,16 @@ enum Course {
     CRAWL(344,-48,266,326,-45,279,-49), GALLERY(290,-38,309,275,-40,337,-44),
     SWITCHBACK(275,-40,337,270,-33,358,-41), SHAFT(340,-8,292,361,-21,313,-22),
     SPEED(0,0,32), SLOWNESS(0,0,25), BOOST(0,0,24), FLOAT(0,0,24), NOSPRINT(0,0,25),
-    SOULSAND(0,0,25), SLIME(0,0,25), HONEY(0,0,25), WATER(0,0,25), DEPTH(0,0,25);
+    SOULSAND(0,0,25), SLIME(0,0,25), HONEY(0,0,25), WATER(0,0,25), DEPTH(0,0,25),
+    // A separate seed, kept out of the development suite and training.
+    RIFT(303,-24,271,292,-20,303,-24), SPINE(292,-20,303,284,-10,340,-22),
+    SHELF(284,-10,340,279,-7,350,-11), FOLD(345,-21,336,349,-25,331,-26),
+    LIMESTONE(349,-25,331,362,-28,309,-28), RISE(291,1,349,311,6,347,1),
+    PASSAGE(311,6,347,329,6,335,6), SLOPE(335,-17,360,359,-23,362,-23),
+    CHUTE(339,-3,334,362,-14,347,-14), VAULT(331,-33,293,344,-32,317,-34),
+    CHIMNEY(280,23,311,286,30,299,23), ROOM(299,-5,338,306,-5,328,-5),
+    CLEFT(347,-31,316,362,-29,315,-32), DESCENT(303,-30,338,311,-35,357,-35),
+    SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -65,7 +74,11 @@ enum Course {
     }
 
     boolean modifier() {
-        return ordinal() >= SPEED.ordinal();
+        return !natural && ordinal() >= SPEED.ordinal();
+    }
+
+    boolean unseen() {
+        return ordinal() >= RIFT.ordinal();
     }
 
     Layout prepare(Path console, boolean enabled) throws IOException {

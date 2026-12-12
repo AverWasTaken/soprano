@@ -1,5 +1,6 @@
 """Use HP's existing capped, localhost-only game runner, on this worktree only."""
 from pathlib import Path
+import hashlib
 import importlib.util
 import os
 import re
@@ -34,6 +35,9 @@ if courses:
     model = os.getenv('CADENCE_MODEL')
     if model and (not Path(model).is_absolute() or not Path(model).is_file()):
         raise SystemExit('CADENCE_MODEL must point to a model file')
+    artifact = os.getenv('CADENCE_JAR')
+    if artifact and (model or not Path(artifact).is_absolute() or not Path(artifact).is_file()):
+        raise SystemExit('CADENCE_JAR requires a built API jar and no model override')
     record = os.getenv('CADENCE_RECORD', '0') == '1'
     if record and not all(shutil.which(t) for t in ('ffmpeg', 'ffprobe')):
         raise SystemExit('CADENCE_RECORD=1 needs ffmpeg and ffprobe')
@@ -44,6 +48,11 @@ if courses:
 def course_display(rdir):
     global run_dir, xvfb, display
     run_dir = Path(rdir)
+    if artifact:
+        target = run_dir / 'soprano-under-test.jar'
+        shutil.copyfile(artifact, target)
+        digest = hashlib.sha256(target.read_bytes()).hexdigest()
+        (run_dir / 'jar.sha256').write_text(digest + '  ' + target.name + '\n')
     xvfb, display = start_xvfb(rdir)
     return xvfb, display
 
@@ -92,6 +101,8 @@ def course_shutdown(run, *args):
 
 def gradle(extra, heap):
     options = ['--offline', '--max-workers=2', '-I', str(lab / 'init.gradle')]
+    if courses and artifact:
+        options.append(f'-Pcadence.jar={run_dir / "soprano-under-test.jar"}')
     for item in extra:
         if item.startswith('-Ppt.jvmExtra='):
             if courses:

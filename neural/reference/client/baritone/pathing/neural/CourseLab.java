@@ -78,6 +78,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private final BufferedWriter ticks;
     private final List<PathEvent> events = new ArrayList<>();
     private List<BetterBlockPos> path = List.of();
+    private List<BetterBlockPos> firstPath = List.of();
     private Course course;
     private Course.Layout layout;
     private GoalBlock goal;
@@ -85,18 +86,35 @@ public final class CourseLab implements AbstractGameEventListener {
     private int trial, waiting, ready, tick, settled;
 
     private CourseLab() throws IOException {
+        String expected = System.getProperty("soprano.lab.jar");
+        if (expected != null) {
+            var source = BaritoneAPI.class.getProtectionDomain().getCodeSource().getLocation();
+            try {
+                if (!Files.isSameFile(Path.of(source.toURI()), Path.of(expected))) {
+                    throw new IOException("Wrong runtime artifact " + source);
+                }
+            } catch (java.net.URISyntaxException error) {
+                throw new IOException(error);
+            }
+            System.out.println("SOPRANO_COURSE_JAR verified " + source);
+        }
         courses = switch (SELECTION) {
-            case "all" -> List.of(Course.values());
-            case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural).toList();
+            case "all" -> Arrays.stream(Course.values()).filter(c -> !c.unseen()).toList();
+            case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && !c.unseen()).toList();
+            case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
+        if (!SELECTION.equals("unseen") && courses.stream().anyMatch(Course::unseen)) {
+            throw new IllegalArgumentException("Use courses unseen for the second world seed");
+        }
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
-                + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency\n");
+                + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
+                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\n");
         bot.getGameEventHandler().registerEventListener(this);
     }
 
@@ -125,7 +143,7 @@ public final class CourseLab implements AbstractGameEventListener {
         wasGrounded = true;
         calcFailed = wasInGoal = gateOpened = false;
         events.clear();
-        path = List.of();
+        path = firstPath = List.of();
         mark("BEGIN", player, " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value);
         sample(mc, player, false, "");
@@ -152,6 +170,7 @@ public final class CourseLab implements AbstractGameEventListener {
         tick++;
         var behavior = bot.getPathingBehavior();
         behavior.getPath().ifPresent(current -> path = current.positions());
+        if (firstPath.isEmpty() && path.size() >= 2) firstPath = List.copyOf(path);
         calcFailed |= events.contains(PathEvent.CALC_FAILED);
         boolean inGoal = goal.isInGoal(bot.getPlayerContext().playerFeet()) && p.onGround()
                 && Math.abs(p.getY() - course.standingY()) < 0.01;
@@ -182,6 +201,7 @@ public final class CourseLab implements AbstractGameEventListener {
         if (!result.isEmpty()) {
             ticks.flush();
             mark("END", p, " result=" + result);
+            CourseScene.write(mc.level, firstPath, dir.resolve("scenes").resolve(course.id + "-" + mode() + ".txt"));
             if (++trial == courses.size() * 2) {
                 done = true;
                 ticks.close();
@@ -219,6 +239,11 @@ public final class CourseLab implements AbstractGameEventListener {
             dx = Integer.signum(goal.x-previous.x);
             dz = Integer.signum(goal.z-previous.z);
         }
+        Vec3 v = p.getDeltaMovement();
+        var input = p.input.keyPresses;
+        String keys = (input.forward() ? "W " : "") + (input.left() ? "A " : "")
+                + (input.backward() ? "S " : "") + (input.right() ? "D " : "")
+                + (input.jump() ? "Jump " : "") + (input.shift() ? "Sneak" : "");
         ticks.write(course.id + "\t" + mode() + "\t" + tick + "\t" + p.tickCount + "\t" + mc.level.getGameTime()
                 + "\t" + p.getX() + "\t" + p.getY() + "\t" + p.getZ()
                 + "\t" + (goal.x + 0.5) + "\t" + course.standingY() + "\t" + (goal.z + 0.5)
@@ -227,7 +252,9 @@ public final class CourseLab implements AbstractGameEventListener {
                 .collect(Collectors.joining(",")) + "\t" + result + "\t" + dx + "\t" + dz
                 + "\t" + p.getHealth() + "\t" + BaritoneAPI.getSettings().cadenceMovement.value
                 + "\t" + p.isInWater() + "\t" + p.getAttributeValue(Attributes.MOVEMENT_SPEED)
-                + "\t" + p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) + "\n");
+                + "\t" + p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY)
+                + "\t" + v.x + "\t" + v.y + "\t" + v.z + "\t" + p.getYRot() + "\t" + p.getXRot()
+                + "\t" + p.getBbHeight() + "\t" + keys.trim() + "\n");
         events.clear();
     }
 
