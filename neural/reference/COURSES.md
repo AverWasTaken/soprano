@@ -76,6 +76,26 @@ check. The latter includes diagnostic logging. The runner reports median,
 p95 and p99 and counts calls exceeding a 50 ms tick. Neither timing includes
 the asynchronous initial model load, the route planner or game rendering.
 
+### Compare packaged builds and controls
+
+Use the same packaged mod for every run in a comparison. For example, with
+three models tested on identical courses, run
+
+```sh
+python3 neural/reference/benchmark.py "$baseline" "$full" "$distilled" \
+  --out neural/build/comparison
+```
+
+The command expects a new output folder. Include additional run directories
+for the unseen group or Fast Mode. It checks the artifact, model selections,
+world seeds and matching course sets, then writes the run metadata, course
+measurements, individual decision times and summaries. Each model has its
+own measured stock control. `paired_ticks` covers the courses completed by
+that model and its control. `common_ticks` uses only courses completed by
+all models and their controls in that preset. All attempts count toward
+reliability. Timing percentiles use the nearest rank across individual calls,
+in milliseconds. An empty timing means no neural decision was made.
+
 ### Replay a game run
 
 The harness always logs inputs and motion, even with video switched off.

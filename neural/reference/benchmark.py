@@ -1,0 +1,179 @@
+"""Consolidate real 26.4 trials. Compare timings on courses completed by every controller."""
+
+import argparse
+from collections import defaultdict
+import csv
+import gzip
+import hashlib
+import math
+from pathlib import Path
+import re
+import zipfile
+
+
+DEVELOPMENT = set("grotto ravine karst vein deepslate basin crawl gallery switchback shaft".split())
+MODIFIERS = set("speed slowness boost float nosprint soulsand slime honey water depth".split())
+UNSEEN = set("rift spine shelf fold limestone rise passage slope chute vault chimney room cleft descent scree arch".split())
+
+
+def category(name):
+    if name in UNSEEN:
+        return "unseen"
+    if name in DEVELOPMENT:
+        return "caves"
+    if name in MODIFIERS:
+        return "modifiers"
+    return "tracks"
+
+
+def read(path):
+    with path.open(newline="") as stream:
+        return list(csv.DictReader(stream, delimiter="\t"))
+
+
+def write(path, rows):
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "xt", newline="") as stream:
+        out = csv.DictWriter(stream, fieldnames=rows[0].keys(), delimiter="\t", lineterminator="\n")
+        out.writeheader()
+        out.writerows(rows)
+
+
+def run_data(path):
+    report = (path / "summary.md").read_text()
+    if "scenario passed" not in report:
+        raise ValueError(f"Run failed or incomplete in {path}")
+    seed = re.search(r"- seed: `(-?\d+)`", report)[1]
+    mod = path / "soprano-under-test.jar"
+    digest = (path / "jar.sha256").read_text().split()[0]
+    with mod.open("rb") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+            raise ValueError(f"Artifact checksum mismatch in {path}")
+    loaded = []
+    checked = False
+    with (path / "gradle.log").open(errors="replace") as log:
+        for line in log:
+            if "SOPRANO_COURSE_JAR verified " in line:
+                checked = True
+            match = re.search(r"CADENCE loaded parameters=(\d+) choice=(\w+) loadMs=(\d+)", line)
+            if match:
+                loaded.append(match.groups())
+    if not checked or len(loaded) != 1:
+        raise ValueError(f"Expected one model and a verified mod in {path}")
+    params, choice, load_ms = loaded[0]
+    if choice == "BUNDLED":
+        with zipfile.ZipFile(mod) as jar:
+            model = hashlib.sha256(jar.read("assets/soprano/cadence/Cadence-1.bin")).hexdigest()
+    else:
+        model = (path / "model.sha256").read_text().split()[0]
+    latency = read(path / "latency.tsv")
+    if not latency:
+        raise ValueError(f"Missing latency in {path}")
+    fast = latency[0]["fast_mode"]
+    if fast not in ("true", "false") or any(
+        (t["mode"], t["model"], t["fast_mode"]) != ("on", choice, fast) for t in latency
+    ):
+        raise ValueError(f"Inconsistent models, presets or stock contamination in {path}")
+    rows = read(path / "courses.tsv")
+    if not any(int(r["cadence_actions"]) for r in rows):
+        raise ValueError(f"No Cadence actions in {path}")
+    meta = dict(run=path.name, model=choice, preset="fast" if fast == "true" else "normal")
+    info = dict(**meta, seed=seed, first=rows[0]["mode"], parameters=params, load_ms=load_ms,
+                jar_sha256=digest, model_sha256=model)
+    attempts = [dict(**meta, group=category(r["course"]), **r) for r in rows]
+    timings = [dict(**meta, course=t["course"], player_tick=t["player_tick"],
+                    actor_ns=t["actor_ns"], control_ns=t["control_ns"]) for t in latency]
+    return info, attempts, timings
+
+
+def quantiles(samples, key):
+    times = sorted(int(t[key+"_ns"]) for t in samples)
+    def pct(p):
+        return round(times[math.ceil(len(times)*p/100)-1]/1e6, 4) if times else ""
+    return {key+"_p50": pct(50), key+"_p95": pct(95), key+"_p99": pct(99),
+            key+"_over50": sum(t > 50_000_000 for t in times)}
+
+
+def summarize(rows, timings):
+    pairs, samples = defaultdict(dict), defaultdict(list)
+    for t in timings:
+        samples[t["preset"], t["model"], t["course"]].append(t)
+    for r in rows:
+        key = r["preset"], r["model"], r["course"]
+        if r["mode"] in pairs[key]:
+            raise ValueError(f"Repeated attempt {key}")
+        if r["mode"] == "off" and int(r["cadence_actions"]):
+            raise ValueError(f"Cadence acted in a stock trial {key}")
+        pairs[key][r["mode"]] = r
+    for key, pair in pairs.items():
+        if pair.keys() != {"on", "off"}:
+            raise ValueError(f"Missing paired attempt {key}")
+    if samples.keys() - pairs.keys():
+        raise ValueError("Unmatched decision timings")
+    for preset in sorted({k[0] for k in pairs}):
+        models = sorted({m for p, m, _ in pairs if p == preset})
+        names = {c for p, _, c in pairs if p == preset}
+        for model in models:
+            if {c for p, m, c in pairs if p == preset and m == model} != names:
+                raise ValueError(f"Different routes for {preset} {model}")
+        for group in ("all", "tracks", "modifiers", "caves", "unseen"):
+            courses = sorted(c for c in names if group == "all" or category(c) == group)
+            if not courses:
+                continue
+            common = [c for c in courses if all(row["result"] == "success" for m in models
+                      for row in pairs[preset, m, c].values())]
+            for model in models:
+                def attempt(course, mode):
+                    return pairs[preset, model, course][mode]
+                def total(chosen, mode):
+                    return sum(int(attempt(c, mode)["ticks"]) for c in chosen)
+                matched = [c for c in courses if all(attempt(c, mode)["result"] == "success"
+                                                     for mode in ("on", "off"))]
+                lat = [s for c in courses for s in samples[preset, model, c]]
+                for mode in ("on", "off"):
+                    selected = [attempt(c, mode) for c in courses]
+                    measures = lat if mode == "on" else []
+                    counts = {k: sum(int(r[k]) for r in selected) for k in (
+                        "stalls", "falls", "timeouts", "replans", "overshoots", "goal_exits",
+                        "jumps", "sprint_ticks", "cadence_actions", "cadence_resumes", "cadence_yields")}
+                    yield dict(preset=preset, group=group, model=model, mode=mode, attempts=len(courses),
+                               success=sum(r["result"] == "success" for r in selected),
+                               paired=len(matched), paired_ticks=total(matched, mode), common=len(common),
+                               common_ticks=total(common, mode), **counts, decisions=len(measures),
+                               **quantiles(measures, "actor"), **quantiles(measures, "control"))
+
+
+def assemble(paths):
+    runs, rows, timings, actors, seeds = [], [], [], {}, {}
+    for directory in paths:
+        info, attempts, latency = run_data(directory)
+        model, digest = info["model"], info["model_sha256"]
+        if actors.setdefault(model, digest) != digest:
+            raise ValueError(f"Different weights for {model}")
+        if runs and info["jar_sha256"] != runs[0]["jar_sha256"]:
+            raise ValueError("Use the same mod build in all runs")
+        for row in attempts:
+            if seeds.setdefault(row["course"], info["seed"]) != info["seed"]:
+                raise ValueError(f"Different world seeds for {row['course']}")
+        runs.append(info)
+        rows.extend(attempts)
+        timings.extend(latency)
+    return runs, rows, timings, list(summarize(rows, timings))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", nargs="+", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    info, attempts, timings, results = assemble(args.run)
+    args.out.mkdir(parents=True)
+    write(args.out / "runs.tsv", info)
+    write(args.out / "courses.tsv", attempts)
+    write(args.out / "latency.tsv.gz", timings)
+    write(args.out / "summary.tsv", results)
+    print(f"{len(info)} runs, {len(attempts)} attempts and {len(timings)} neural decisions")
+
+
+if __name__ == "__main__":
+    main()
