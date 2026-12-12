@@ -12,6 +12,7 @@ final class Teacher {
             if (target < -0.3) return DIVE;
         }
         if (b.horizontal && (b.water || b.lava)) return SURFACE;
+        if (!b.ground && f.floor==Material.SLIME && b.vy< -0.25 && b.y-f.y[1]<0.42) return CREEP;
 
         if (f.finalEdge() && target < 0.55) {
             // A full block supports the body until its back edge passes the rim.
@@ -36,7 +37,10 @@ final class Teacher {
         }
 
         if (b.ground && b.jumpDelay == 0) {
-            if (f.gapIn <= 0.42 && f.gapIn >= -0.75) return LEAP;
+            // Three empty cells need a running takeoff near the front
+            // half of the launch block. Short gaps need less runway.
+            double launch = Math.hypot(f.x[1]-f.x[0],f.z[1]-f.z[0]) > 3.5 ? 0.06 : 0.32;
+            if (f.gapIn <= launch && f.gapIn >= -0.75) return LEAP;
             if (f.riseIn <= 2.1 || b.horizontal && target > b.step) {
                 return b.canSprint() && f.remaining > 3 ? LEAP : HOP;
             }
@@ -49,10 +53,13 @@ final class Teacher {
         if (f.dropIn < 1.5 && f.remaining < 2.1) return WALK;
         boolean line = f.line >= 2 && f.lineDistance > 0.9;
         if (line) {
-            double runway = f.lowLine ? 1.75 : 4.35;
+            if (f.floor==Material.SLIME && b.ground && !b.crouch && b.canSprint() && b.jumpDelay==0
+                    && f.lineDistance>3.7) return BOUND;
+            boolean icy = f.floor.friction() > 0.9;
+            double runway = icy ? 7.5 : f.lowLine ? 1.75 : 4.35;
             if (b.ground && b.canSprint() && b.jumpDelay == 0 && b.jumpBoost == 0 && !b.slowFall
                     && f.lineDistance > runway && Math.abs(f.lineCross) < 0.095 && f.lineSpeed >= 0.05
-                    && f.floor.friction() < 0.7 && b.useSpeed == 1 && b.gravity >= 0.075
+                    && (f.floor.friction() < 0.7 || icy && f.speed < 0.27) && b.useSpeed == 1 && b.gravity >= 0.075
                     && f.riseIn > 5.9 && f.gapIn > 5.4 && f.dropIn > 5.4) return BOUND;
             return LINE;
         }

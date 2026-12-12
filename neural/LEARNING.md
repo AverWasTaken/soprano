@@ -1,11 +1,13 @@
 # Training Cadence-1
 
 Run from the repository root with Python 3.11 or newer, NumPy, PyTorch and the
-compiled Java 17 Batch server. The tested CPU package versions are in
+compiled Java 17 or newer Batch server. The tested CPU package versions are in
 `neural/requirements.txt`. For GPU runs use a CUDA build of PyTorch and pass
 `--device cuda` to train, resume and eval. The default uses one CPU thread.
 The Java classpath defaults to `neural/build/classes` relative to this script.
-Override it with `--classpath`.
+Override it with `--classpath`. Use `neural/run compile` before training locally.
+Set `CADENCE_SIM_THREADS` to parallelize the Java lanes for large GPU batches.
+The default is one. The same seed generates the same frames at any thread count.
 
 The fixture test requires no Java classes. The remaining commands use Batch.
 Choose a fresh output directory for each experiment.
@@ -26,10 +28,13 @@ python neural/learn.py verify --model neural/runs/smoke/best.bin --out neural/ru
 * Expert pretraining executes the teacher action and fits its class with cross-entropy.
 * DAgger uses greedy student actions, substituting the teacher independently in each
   lane with probability `--teacher-mix`. Set it to zero for fully student-driven
-  states. Each update trains on the teacher labels of the current rollout.
+  states. Optional `--explore` replaces that fraction of controls with random
+  actions to expose mistakes. Each update still trains on the expert labels.
 * Optional PPO starts at `--ppo-start` total transitions. It samples the policy
   without a teacher and trains a shared value head. Every terminal code cuts off
-  both bootstrapping and advantage accumulation across the reset.
+  both bootstrapping and advantage accumulation across the reset. Set `--ppo-lr`
+  for a lower learning rate and `--ppo-anchor` for a KL penalty relative to a
+  frozen copy of the actor at the start of PPO. The copy is checkpointed.
 * `--steps` is the cumulative target, rounded down to a whole batch. Phase boundaries
   and `--eval-every` round up to whole batches. Each update uses at most
   `--rollout` ticks per lane. See `train --help` for all options.
@@ -40,6 +45,17 @@ without a teacher, and score the first episode of every lane. Results belong to 
 course before the auto-reset. The best snapshot wins on validation success, then
 fewer falls, then higher mean return. Use `eval --min-success 0.9` for an example
 gate that exits with status 1 below 90%. Keep the test split for final comparisons.
+Evaluations above 2,000 episodes use consecutive groups of lane IDs with the
+same seed. Multiples of 40 give each course equal representation.
+
+## Portable training
+
+`python3 neural/pack.py` creates `neural/build/cadence.tar` from a clean Java
+compilation and an explicit list of sources. It includes only `cadence.jar`,
+`learn.py` and `SHA256SUMS`. In the unpacked directory, run `sha256sum -c SHA256SUMS`
+and `java -cp cadence.jar baritone.pathing.neural.SafetyCheck`. Use
+`python learn.py train --classpath cadence.jar` with the training arguments.
+The default package excludes the game, recordings, client mod and credentials.
 
 ## Logs and recovery
 

@@ -19,7 +19,7 @@ public final class Lab {
         }
     }
 
-    private static Function<Episode,Action> load(String path) throws IOException {
+    static Function<Episode,Action> load(String path) throws IOException {
         if (path.equals("teacher")) return Episode::expert;
         try (InputStream in=Files.newInputStream(Path.of(path))) {
             CadenceModel.Session policy=CadenceModel.read(in).new Session();

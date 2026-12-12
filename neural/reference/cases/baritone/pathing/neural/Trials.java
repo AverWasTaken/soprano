@@ -6,6 +6,7 @@ package baritone.pathing.neural;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.SplittableRandom;
 import java.util.function.IntFunction;
 import static baritone.pathing.neural.Material.*;
 
@@ -129,6 +130,59 @@ public final class Trials {
                 t -> new Keys(1,0,t < 22,false,false,0,0)));
         list.add(ground("powder", p -> { FLOOR.build(p); p.fill(-1,0,2,1,0,4,POWDER_SNOW); }, NORMAL, RUN));
         list.add(ground("leather-boots", p -> { FLOOR.build(p); p.fill(-1,-1,2,1,-1,14,POWDER_SNOW); }, Loadout.LEATHER, RUN));
+        list.add(ground("tunnel-jumps",p -> {
+            FLOOR.build(p);
+            p.fill(-1,2,3,1,2,7,STONE);
+            p.fill(-1,3,8,1,3,18,STONE);
+        }, NORMAL, t -> run(t%3==1)));
+        list.add(ground("slime-run-jump",lane(SLIME),NORMAL,
+                t -> t%15==11 ? sneak() : run(t%15==0)));
+        list.add(ground("ice-brake",lane(BLUE_ICE),NORMAL,
+                t -> t<23 ? run(t==6) : t<30 ? new Keys(-1,0,false,false,false,0,0) : Keys.NONE));
+        list.add(ground("three-gap",p -> {
+            FLOOR.build(p);
+            p.fill(-1,-1,6,1,-1,8,AIR);
+        }, NORMAL, t -> run(t==20)));
+        // Broader motion scripts are generated independently of the simulator
+        // and policy. Keep these seeds fixed to make client captures comparable.
+        for (int i=0; i<18; i++) list.add(mixed(i));
         return List.copyOf(list);
+    }
+
+    private static Trial mixed(int n) {
+        var rng = new SplittableRandom(2604000+n);
+        Loadout[] kits={NORMAL,Loadout.SPEED_II,Loadout.JUMP_II,Loadout.SWIFT_SNEAK_III,Loadout.LOW_DRAG,
+                Loadout.SLOW_FALL,Loadout.HIGH_STEP,Loadout.SLOWNESS,Loadout.HUNGRY};
+        Terrain arena = p -> {
+            Material[] cells={STONE,STONE,STONE,ICE,BLUE_ICE,SLAB,SLIME,SOUL_SAND,PACKED_ICE,HONEY};
+            var terrain = new SplittableRandom(372004+n);
+            for (int x=-8;x<=8;x++) for (int z=-7;z<=14;z++) {
+                if (x==-8 || x==8 || z==-7 || z==14) p.fill(x,-1,z,x,6,z,STONE);
+                else if (Math.abs(x)+Math.abs(z)<3) p.put(x,-1,z,STONE);
+                else {
+                    p.put(x,-1,z,cells[terrain.nextInt(cells.length)]);
+                    switch (terrain.nextInt(16)) {
+                        case 0 -> p.put(x,0,z,SLAB);
+                        case 1 -> p.put(x,0,z,STONE);
+                        case 2 -> p.put(x,0,z,STAIRS);
+                        case 3 -> p.put(x,2,z,STONE);
+                        case 4 -> p.put(x,3,z,STONE);
+                    }
+                }
+            }
+        };
+        Keys[] keys=new Keys[160];
+        double yaw=rng.nextDouble(-15,15);
+        for (int t=0;t<keys.length;) {
+            int duration = rng.nextInt(3,13);
+            int forward=rng.nextInt(9)==0 ? -1 : 1, left=rng.nextInt(3)==0 ? rng.nextBoolean() ? 1 : -1 : 0;
+            boolean crouch=rng.nextInt(8)==0, jump=rng.nextInt(3)==0, sprint=!crouch && rng.nextInt(6)!=0;
+            yaw+=rng.nextDouble(-55,55);
+            double change=rng.nextDouble(-6,6);
+            for (int i=0;i<duration && t<keys.length;i++) {
+                keys[t++]=new Keys(forward,left,jump && i<3,sprint,crouch,(float)(yaw+=change),0);
+            }
+        }
+        return new Trial("mixed-"+n,arena,kits[n%kits.length],0.5,0,0.5,keys.length,i->keys[i]);
     }
 }

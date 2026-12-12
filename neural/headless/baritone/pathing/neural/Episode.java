@@ -49,6 +49,7 @@ final class Episode {
         boolean grounded = body.ground;
         if (!k.sprint()) body.sprint = false; // PathExecutor clears the latched sprint on these ticks.
         sim.step(k);
+        course.updateEquipment(body);
         guide.update(body,course.world,frame,true);
         double dx=body.x-px, dz=body.z-pz;
         double moved = Math.sqrt(dx*dx + dz*dz);

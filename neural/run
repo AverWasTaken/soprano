@@ -15,9 +15,10 @@ case "${1:-verify}" in
     compile) compile; exit ;;
     verify) class=Verify ;;
     safety) class=SafetyCheck ;;
+    guard) class=GuardRate ;;
     inference) class=InferenceCheck ;;
     eval|replay|bench) class=Lab ;;
-    *) echo "Usage: neural/run {compile|verify|safety|inference|eval|replay|bench}" >&2; exit 2 ;;
+    *) echo "Usage: neural/run {compile|verify|safety|guard|inference|eval|replay|bench}" >&2; exit 2 ;;
 esac
 if [ "$class" != Lab ] && [ "$#" -gt 0 ]; then shift; fi
 compile

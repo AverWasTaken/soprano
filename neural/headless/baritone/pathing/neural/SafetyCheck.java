@@ -57,7 +57,12 @@ public final class SafetyCheck {
         check("unplanned pit",jump,false);
         reset(2,STONE);
         check("approved gap and runway",jump,true);
+        if (guard.assess(body,run,0,0,route)!=MotionGuard.Exit.BRAKE) {
+            throw new AssertionError("Last safe approach tick requires a brake");
+        }
+        body.z=0.78;
         check("walking over approved gap",run,false);
+        body.z=0.5;
         world.put(0,-1,2,LAVA);
         check("jump over lava",jump,false);
         reset(0,STONE);
@@ -66,6 +71,11 @@ public final class SafetyCheck {
         reset(0,STONE);
         world.put(0,0,1,COBWEB);
         check("contact with a web",run,false);
+        reset(0,SLIME);
+        check("cushioned slime landing",jump,true);
+        if (guard.assess(body,jump,0,0,route)!=MotionGuard.Exit.CUSHION) {
+            throw new AssertionError("Jump needs to suppress the rebound");
+        }
         reset(0,ICE);
         body.vz=0.27;
         check("ice with room to stop",run,true);

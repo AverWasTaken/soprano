@@ -1,0 +1,69 @@
+"""Build a small offline training bundle from a clean Java compilation."""
+
+import argparse
+import hashlib
+import io
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+MAIN = ROOT / "src/main/java/baritone/pathing"
+SIM = ("BoxList", "CollisionProvider", "SweptCollision")
+MOTION = ("Action", "Body", "CadenceModel", "Frame", "Guide", "Keys", "Material",
+          "MotionGuard", "MotionSim", "MotionWorld")
+SERVER = ("Batch", "Course", "Episode", "GridWorld", "GuardRate", "InferenceCheck",
+          "Lab", "Loadouts", "SafetyCheck", "Teacher")
+
+
+def jar_bytes():
+    sources = [
+        *(MAIN / "sim" / f"{name}.java" for name in SIM),
+        *(MAIN / "neural" / f"{name}.java" for name in MOTION),
+        *(HERE / "headless/baritone/pathing/neural" / f"{name}.java" for name in SERVER),
+        HERE / "reference/cases/baritone/pathing/neural/Trials.java",
+    ]
+    with tempfile.TemporaryDirectory() as build:
+        subprocess.run(["javac", "-J-Xmx256m", "-J-XX:ActiveProcessorCount=2",
+                        "--release", "17", "-encoding", "UTF-8", "-d", build, *sources], check=True)
+        jar = io.BytesIO()
+        with zipfile.ZipFile(jar, "w") as z:
+            for path in sorted(Path(build).rglob("*.class")):
+                name = path.relative_to(build).as_posix()
+                if not name.startswith(("baritone/pathing/neural/", "baritone/pathing/sim/")):
+                    raise ValueError(f"Unexpected package in training bundle: {name}")
+                content = path.read_bytes()
+                if b"net/minecraft/" in content:
+                    raise ValueError(f"Game dependency in headless class: {name}")
+                z.writestr(zipfile.ZipInfo(name), content)
+    return jar.getvalue()
+
+
+def build_bundle(output):
+    # Keep the transfer allowlist short. In particular it contains no checkout,
+    # client, world, game artifacts, reference recordings or credentials.
+    contents = {"cadence.jar": jar_bytes(), "learn.py": (HERE / "learn.py").read_bytes()}
+    checksum = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in contents.items())
+    contents["SHA256SUMS"] = checksum.encode()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(output, "w") as bundle:
+        for name, data in contents.items():
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            member.mode = 0o644
+            bundle.addfile(member, io.BytesIO(data))
+    print(checksum, end="")
+    print(f"{hashlib.sha256(output.read_bytes()).hexdigest()}  {output}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=HERE / "build/cadence.tar")
+    args = parser.parse_args()
+    if args.out.suffix != ".tar":
+        parser.error("Use a .tar output file")
+    build_bundle(args.out)

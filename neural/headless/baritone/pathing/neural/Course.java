@@ -12,22 +12,29 @@ final class Course {
     enum Kind {
         FLAT, DIAGONAL, OPEN_BEND, CAVE_BEND, LOW_TUNNEL, LOWER_SLAB, RAISED_SLAB, ASCEND, DESCEND,
         STAIRS, GAP, ICE_RUN, BLUE_ICE_RUN, SLIME_RUN, HONEY_RUN, SOUL_SAND_RUN, SOUL_SPEED_RUN,
-        ATTRIBUTES, ICE_PATCH, FOOTBRIDGE, CAVE_SLALOM, CAVE_STEPS, LADDER_EXIT, SHALLOW_WATER, WEB_RUN
+        ATTRIBUTES, ICE_PATCH, FOOTBRIDGE, CAVE_SLALOM, CAVE_STEPS, LADDER_EXIT, SHALLOW_WATER, WEB_RUN,
+        SPRINT_CHAIN, MIXED_CEILING, CAVE_CHICANE, CAVERN, RIDGES, TWIN_GAP, LONG_GAP, NARROW_BEND,
+        SOUL_TRANSITION, ICE_TRANSITION, BRAKING, TERRACES, LEDGE_STOP, OFFSET_ROUTE, LOW_STAIRS
     }
     enum Split { train, validation, test }
     static final Kind[] KINDS = Kind.values();
     private static final Trials.Loadout[] EFFECTS = {NORMAL,SPEED_II,SLOWNESS,JUMP_II,SLOW_FALL,HUNGRY,BLIND,
             USE_ITEM,SWIFT_SNEAK_III,LOW_GRAVITY,LOW_DRAG,HIGH_STEP};
-    final GridWorld world = new GridWorld(-18,-5,-5,40,16,34);
+    final GridWorld world = new GridWorld(-18,-5,-5,40,16,45);
     final Guide guide = new Guide(48);
     Kind kind;
     Trials.Loadout kit;
     double low;
     int limit;
+    private int soulLevel;
+    private boolean soulActive;
+    private double plainSpeed;
 
     Body build(Kind type, SplittableRandom rnd, Split split) {
         kind = type;
         kit = NORMAL;
+        soulLevel = 0;
+        soulActive = false;
         world.clear();
         low = 0;
         // Disjoint lengths on the straight courses. Also randomize where changes happen,
@@ -43,6 +50,67 @@ final class Course {
         double startY = 0;
         guide.start(0.5,0,0.5);
         switch (kind) {
+            case CAVE_CHICANE, CAVERN -> {
+                // Stagger the gates independently of the turn points. Some
+                // chambers have low sections and some have a full sprint lane.
+                int gates=rnd.nextInt(2,5);
+                int spacing=rnd.nextInt(5,8);
+                int end=gates*spacing+rnd.nextInt(4,8);
+                int roof=type == Kind.CAVERN ? 5 : 3;
+                fill(-4,-1,-3,4,-1,end+3,STONE);
+                fill(-4,roof,-3,4,roof,end+3,STONE);
+                for (int wall : new int[]{-4,4}) fill(wall,0,-3,wall,roof-1,end+3,STONE);
+                int x=0, z=0;
+                for (int gate=1; gate<=gates; gate++) {
+                    int lane=gate%2==1 ? sign : -sign;
+                    int target=lane*rnd.nextInt(1,3);
+                    int thick=rnd.nextInt(1,3);
+                    int at=gate*spacing;
+                    if (type==Kind.CAVE_CHICANE) {
+                        fill(lane>0 ? -3 : 0,0,at,lane>0 ? 0 : 3,roof-1,at+thick-1,STONE);
+                        if (rnd.nextBoolean()) fill(-3,2,at-3,3,2,at-1,STONE);
+                    } else {
+                        int reach=rnd.nextInt(0,2);
+                        fill(-reach,0,at,reach,roof-1,at+thick-1,STONE);
+                        target=lane*(reach+1);
+                    }
+                    // Leave one clear cell on both sides of a gate before
+                    // turning. Add sideways steps where a diagonal cannot fit.
+                    point(x,0,++z);
+                    while (z<at-1) {
+                        x+=Integer.signum(target-x);
+                        point(x,0,++z);
+                    }
+                    while (x!=target) {
+                        x+=Integer.signum(target-x);
+                        point(x,0,z);
+                    }
+                    while (z<at+thick-1) point(x,0,++z);
+                }
+                point(x,0,++z);
+                while (z<end) {
+                    x-=Integer.signum(x);
+                    point(x,0,++z);
+                }
+            }
+            case OFFSET_ROUTE -> {
+                // A rough planner route around an open chamber, sometimes
+                // partially obstructed, with a shorter safe chord available.
+                int n=rnd.nextInt(4,9), width=rnd.nextInt(3,7);
+                fill(-9,-1,-3,9,-1,2*n+6,STONE);
+                for (int z=1;z<=n;z++) point(0,0,z);
+                for (int i=1;i<=width;i++) point(sign*i,0,n);
+                for (int z=n+1; z<=2*n+2; z++) point(sign*width,0,z);
+                if (rnd.nextBoolean()) fill(sign*2,0,n-3,sign*2,3,n-2,STONE);
+            }
+            case NARROW_BEND -> {
+                int n=rnd.nextInt(5,12), w=rnd.nextInt(5,11);
+                int half=rnd.nextInt(2);
+                fill(-half,-1,-3,half,-1,n+half,STONE);
+                fill(Math.min(0,sign*(w+2)),-1,n-half,Math.max(0,sign*(w+2)),-1,n+half,STONE);
+                for (int i=1;i<=n;i++) point(0,0,i);
+                for (int i=1;i<=w;i++) point(sign*i,0,n);
+            }
             case OPEN_BEND, CAVE_BEND -> {
                 int end = Math.min(11,Math.max(4, length/2 + rnd.nextInt(-1,2)));
                 int bend = length-end;
@@ -101,7 +169,25 @@ final class Course {
                 if (type == Kind.SOUL_SPEED_RUN) kit = SOUL_SPEED_III;
                 if (type == Kind.WEB_RUN && rnd.nextBoolean()) kit = WEAVING;
                 if (type == Kind.SHALLOW_WATER && rnd.nextBoolean()) kit = DEPTH_STRIDER_III;
+                if (type == Kind.SOUL_TRANSITION) soulLevel = rnd.nextInt(1,4);
+                if (type == Kind.BRAKING) length = rnd.nextInt(1,4);
+                if (type == Kind.SPRINT_CHAIN || type == Kind.MIXED_CEILING || type == Kind.RIDGES
+                        || type == Kind.TWIN_GAP || type == Kind.SOUL_TRANSITION || type == Kind.ICE_TRANSITION
+                        || type == Kind.TERRACES) length=20+rnd.nextInt(13);
                 int gapLength = rnd.nextInt(1,3);
+                if (type == Kind.LONG_GAP) {
+                    length=Math.max(13,length);
+                    change=rnd.nextInt(5,length-5);
+                    gapLength=3;
+                }
+                if (type == Kind.TWIN_GAP) change=rnd.nextInt(4,7);
+                int second=change+gapLength+rnd.nextInt(6,10);
+                if (type == Kind.MIXED_CEILING) {
+                    fill(-2,4,-3,2,4,length+3,STONE);
+                    for (int z=rnd.nextInt(1,6); z<length; z+=rnd.nextInt(5,9)) {
+                        fill(-2,rnd.nextInt(2,4),z,2,3,z+rnd.nextInt(2,5),STONE);
+                    }
+                }
                 if (type == Kind.LOWER_SLAB && (rnd.nextBoolean() || split != Split.train)) change = length;
                 if (type == Kind.GAP) change = Math.min(change,length-gapLength-1);
                 if (type == Kind.RAISED_SLAB && rnd.nextBoolean()) change = length;
@@ -117,12 +203,41 @@ final class Course {
                 }
                 int half = type == Kind.FOOTBRIDGE ? 0 : 2;
                 Material ice = rnd.nextBoolean() ? ICE : PACKED_ICE;
+                int interval=rnd.nextInt(3,7);
+                boolean lip=type==Kind.LEDGE_STOP && rnd.nextBoolean();
+                Material braking=type==Kind.BRAKING && rnd.nextInt(3)==0 ? ice : STONE;
                 for (int z=-3; z<=length+3; z++) {
-                    if (type == Kind.GAP && z>=change && z<change+gapLength) continue;
+                    if ((type==Kind.GAP || type==Kind.TWIN_GAP || type==Kind.LONG_GAP)
+                            && z>=change && z<change+gapLength) continue;
+                    if (type==Kind.TWIN_GAP && z>=second && z<second+2) continue;
+                    if (type==Kind.LEDGE_STOP && z>length) continue;
                     int top = 0;
                     double height = 0;
                     Material mat = STONE;
                     switch (type) {
+                        case RIDGES -> {
+                            if (z>=3) top=((z-3)/interval+1)%2;
+                            height=top;
+                        }
+                        case TERRACES -> {
+                            int level=z<3 ? 0 : (z-3)/interval%4;
+                            top=level==0 ? 0 : 1;
+                            if (level%2!=0) mat=SLAB;
+                            height=top-(mat==SLAB ? 0.5 : 0);
+                        }
+                        case LEDGE_STOP -> { if (z==length && lip) { mat=SLAB; height=-0.5; } }
+                        case LOW_STAIRS -> {
+                            top=Math.max(0,Math.min(4,z-2));
+                            if (z>=3 && z<=6) mat=STAIRS;
+                            height=top;
+                            fill(-2,top+3,z,2,top+3,z,STONE);
+                        }
+                        case SOUL_TRANSITION -> { if (z>=interval && z<length-interval) mat=SOUL_SOIL; }
+                        case ICE_TRANSITION -> {
+                            if (z>=interval && z<interval*2) mat=ice;
+                            if (z>=interval*2+1 && z<length-3) mat=BLUE_ICE;
+                        }
+                        case BRAKING -> mat=braking;
                         case LOWER_SLAB -> { if (z>=change) { mat=SLAB; height=-0.5; } }
                         case RAISED_SLAB -> { if (z>=change) { mat=SLAB; height=0.5; top=1; } }
                         case STAIRS -> {
@@ -154,6 +269,7 @@ final class Course {
         }
         Body b = new Body();
         Loadouts.apply(b,kit);
+        plainSpeed = b.walkSpeed;
         b.x = startX+0.5+rnd.nextDouble(-0.195,0.195);
         b.y = startY;
         b.z = 0.5+rnd.nextDouble(-0.21,0.21);
@@ -161,9 +277,29 @@ final class Course {
         b.vy = -b.gravity * b.airDrag(0.98f);
         b.vz = rnd.nextDouble(0,0.105);
         b.ground = b.vertical = true;
-        b.sprintAllowed = type == Kind.GAP || rnd.nextInt(15)!=0;
+        b.sprintAllowed = type == Kind.GAP || type==Kind.LONG_GAP || type==Kind.TWIN_GAP || rnd.nextInt(15)!=0;
+        if (type==Kind.BRAKING) {
+            b.z=guide.z(guide.last())-rnd.nextDouble(-0.32,0.93);
+            b.vx=rnd.nextDouble(-0.08,0.08);
+            b.vz=rnd.nextDouble(-0.05,0.25);
+        }
+        if (type==Kind.SPRINT_CHAIN || type==Kind.MIXED_CEILING || type==Kind.OFFSET_ROUTE) {
+            b.x+=rnd.nextDouble(-0.24,0.24);
+            b.vz=rnd.nextDouble(0,0.18);
+            b.vx=rnd.nextDouble(-0.08,0.08);
+        }
         limit = (int)(guide.length()*(type == Kind.WEB_RUN || type == Kind.SLIME_RUN || kit == USE_ITEM ? 33 : 14) + 90);
         return b;
+    }
+
+    // Approximate server attribute updates on the next tick. An already
+    // active Soul Speed modifier survives while airborne.
+    void updateEquipment(Body b) {
+        if (soulLevel==0) return;
+        boolean onSoul=world.at((int)Math.floor(b.x),(int)Math.floor(b.y-0.500001f),(int)Math.floor(b.z)).soul();
+        soulActive=onSoul || soulActive && !b.ground;
+        b.walkSpeed=plainSpeed+(soulActive ? 0.0405+0.0105*(soulLevel-1) : 0);
+        b.efficiency=soulActive ? 1 : 0;
     }
 
     private void point(int x, double y, int z) { guide.add(x+0.5,y,z+0.5); }

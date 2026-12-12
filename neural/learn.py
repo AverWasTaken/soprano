@@ -1,6 +1,7 @@
 """Train Cadence-1 against Soprano's standalone Java movement simulator."""
 
 import argparse
+import copy
 from contextlib import contextmanager
 import hashlib
 import json
@@ -112,8 +113,10 @@ class Batch:
 
 
 @contextmanager
-def simulator(classpath, size, seed, split, teacher, expected=None):
+def simulator(classpath, size, seed, split, teacher, expected=None, offset=0):
     cmd = java_command(classpath, size, seed, split, "teacher" if teacher else "policy")
+    if offset:
+        cmd.append(str(offset))
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           start_new_session=True) as process:
         try:
@@ -137,21 +140,25 @@ def evaluate(model, args, split, stop):
     result = np.zeros(n, dtype=int)
     lengths = np.zeros(n, dtype=int)
     returns = np.zeros(n)
-    with simulator(args.classpath, n, EVAL_SEEDS[split], split, False, model.spec) as env:
-        courses = env.courses.astype(int)
-        for _ in range(args.eval_max_ticks):
-            if stop():
-                return None
-            logits, _ = model(torch.from_numpy(env.obs).to(args.device))
-            active = result == 0
-            env.step(logits.argmax(-1).cpu().numpy())
-            returns[active] += env.rewards[active]
-            lengths[active] += 1
-            result[active] = env.codes[active]
-            if result.all():
-                break
-        else:
-            raise RuntimeError("Unfinished evaluation episodes, check --eval-max-ticks")
+    courses = np.empty(n, dtype=int)
+    for offset in range(0, n, 2000):
+        size = min(2000, n - offset)
+        rows = slice(offset, offset + size)
+        with simulator(args.classpath, size, EVAL_SEEDS[split], split, False, model.spec, offset) as env:
+            courses[rows] = env.courses
+            for _ in range(args.eval_max_ticks):
+                if stop():
+                    return None
+                logits, _ = model(torch.from_numpy(env.obs).to(args.device))
+                active = result[rows] == 0
+                env.step(logits.argmax(-1).cpu().numpy())
+                returns[rows][active] += env.rewards[active]
+                lengths[rows][active] += 1
+                result[rows][active] = env.codes[active]
+                if result[rows].all():
+                    break
+            else:
+                raise RuntimeError("Unfinished evaluation episodes, check --eval-max-ticks")
 
     def summary(mask):
         codes = result[mask]
@@ -188,6 +195,11 @@ def collect(env, model, phase, ticks, args):
                 logits, _ = model(x.to(args.device))
                 mix = torch.rand(env.size).numpy() < args.teacher_mix
                 chosen = np.where(mix, env.labels, logits.argmax(-1).cpu().numpy())
+                if args.explore:
+                    # Perturb the trajectory, never the target. Teach recovery
+                    # from a missed key or late action on subsequent ticks.
+                    perturb = torch.rand(env.size).numpy() < args.explore
+                    chosen = np.where(perturb, torch.randint(env.spec[2], (env.size,)).numpy(), chosen)
             env.step(chosen)
     x = torch.stack(obs).flatten(0, 1).to(args.device)
     y = torch.stack(actions).flatten().to(args.device, dtype=torch.long)
@@ -210,8 +222,12 @@ def collect(env, model, phase, ticks, args):
     return x, y, (torch.stack(logp).flatten(), adv.flatten(), target.flatten())
 
 
-def update(model, optimizer, rollout, args):
+def update(model, optimizer, rollout, args, anchor=None):
     x, y, ppo = rollout
+    reference = None
+    if ppo is not None and anchor is not None:
+        with torch.no_grad():
+            reference = torch.cat([anchor(chunk)[0].softmax(-1) for chunk in x.split(args.minibatch)])
     total = 0
     for _ in range(args.epochs):
         for idx in torch.randperm(len(y), device=args.device).split(args.minibatch):
@@ -225,6 +241,9 @@ def update(model, optimizer, rollout, args):
                 gain = torch.minimum(ratio * adv[idx], ratio.clamp(0.8, 1.2) * adv[idx])
                 loss = (-gain.mean() + 0.5 * F.mse_loss(value, target[idx])
                         - 0.01 * dist.entropy().mean())
+                if reference is not None:
+                    loss = loss + args.ppo_anchor * F.kl_div(logits.log_softmax(-1), reference[idx],
+                                                            reduction="batchmean")
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 0.5, error_if_nonfinite=True)
@@ -253,6 +272,8 @@ def train(args, stop):
     if resume:
         saved = torch.load(args.out / "latest.pt", map_location="cpu", weights_only=True)
         vars(args).update(saved["config"])
+        for key in ("explore", "ppo_anchor", "ppo_lr"):
+            vars(args).setdefault(key, 0.0)
     runtime = {"command", "out", "steps", "seconds", "device", "threads", "classpath"}
     config = {k: v for k, v in vars(args).items() if k not in runtime}
     torch.manual_seed(args.seed)
@@ -261,6 +282,7 @@ def train(args, stop):
     best = saved["best"] if resume else None
     best_step = saved["best_step"] if resume else None
     model = None
+    anchor = None
     spec = saved["spec"] if resume else None
     target = args.steps // args.batch * args.batch
     if target <= step:
@@ -283,7 +305,9 @@ def train(args, stop):
 
     def log(metrics=None):
         elapsed = time.monotonic() - started
-        row = dict(model=MODEL_NAME, step=step, phase=phase, loss=loss, sps=round((step - initial) / elapsed, 2),
+        row = dict(model=MODEL_NAME, step=step, phase=phase, loss=loss,
+                   hidden=model.hidden, lr=optimizer.param_groups[0]["lr"], device=args.device,
+                   sps=round((step - initial) / elapsed, 2),
                    elapsed=round(elapsed, 3), env_seed=seed, best_step=best_step)
         row.update(metrics or {})
         line = json.dumps(row, allow_nan=False, separators=(",", ":"))
@@ -303,14 +327,22 @@ def train(args, stop):
                     if resume:
                         model.load_state_dict(saved["model"])
                         optimizer.load_state_dict(saved["optimizer"])
+                        if saved.get("anchor") is not None:
+                            anchor = copy.deepcopy(model).eval().requires_grad_(False)
+                            anchor.load_state_dict(saved["anchor"])
                         torch.set_rng_state(saved["rng"])
                         if args.device == "cuda" and saved["cuda_rng"] is not None:
                             torch.cuda.set_rng_state(saved["cuda_rng"])
                         saved = None
+                if phase == "ppo":
+                    if args.ppo_anchor and anchor is None:
+                        anchor = copy.deepcopy(model).eval().requires_grad_(False)
+                    for group in optimizer.param_groups:
+                        group["lr"] = args.ppo_lr or args.lr
                 while step < end:
                     ticks = min(args.rollout, (end - step) // args.batch)
                     rollout = collect(env, model, phase, ticks, args)
-                    loss = update(model, optimizer, rollout, args)
+                    loss = update(model, optimizer, rollout, args, anchor)
                     step += ticks * args.batch
                     if step == end or stop():
                         break
@@ -331,6 +363,7 @@ def train(args, stop):
                               progress_bytes=progress.tell(),
                               best=best, best_step=best_step, spec=spec, model=model.state_dict(),
                               optimizer=optimizer.state_dict(), rng=torch.get_rng_state(),
+                              anchor=anchor.state_dict() if anchor is not None else None,
                               cuda_rng=torch.cuda.get_rng_state() if args.device == "cuda" else None)
             actor = export(model)
             if improved:
@@ -375,7 +408,10 @@ def parse_args(argv):
     new.add_argument("--lr", type=float, default=0.0003)
     new.add_argument("--pretrain-steps", type=int, default=131072)
     new.add_argument("--teacher-mix", type=float, default=0.1)
+    new.add_argument("--explore", type=float, default=0.0, help="random action rate in DAgger")
     new.add_argument("--ppo-start", type=int, help="first transition for optional PPO")
+    new.add_argument("--ppo-lr", type=float, default=0.0, help="PPO learning rate, zero keeps --lr")
+    new.add_argument("--ppo-anchor", type=float, default=0.0, help="KL penalty to the pre-PPO policy")
     new.add_argument("--eval-every", type=positive, default=131072)
     evaluate_cmd.add_argument("--split", choices=EVAL_SEEDS, default="validation")
     evaluate_cmd.add_argument("--min-success", type=float, default=0.0)
@@ -383,11 +419,15 @@ def parse_args(argv):
     verify.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "train":
+        if args.batch > 2048 or args.hidden > 2048:
+            parser.error("batch size and hidden width must not exceed 2048")
         if args.pretrain_steps < 0 or (args.ppo_start is not None
                                       and args.ppo_start < args.pretrain_steps):
             parser.error("require 0 <= --pretrain-steps <= --ppo-start")
         if not 0 <= args.teacher_mix <= 1 or not 0 < args.lr < float("inf"):
             parser.error("require --teacher-mix in [0, 1] and positive finite --lr")
+        if not 0 <= args.explore <= 1 or not 0 <= args.ppo_anchor < float("inf") or not 0 <= args.ppo_lr < float("inf"):
+            parser.error("require --explore in [0, 1] and finite nonnegative PPO options")
         if not 0 <= args.seed < 1 << 63:
             parser.error("--seed must be a nonnegative signed 64-bit integer")
     if args.command == "eval" and not 0 <= args.min_success <= 1:

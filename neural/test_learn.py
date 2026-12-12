@@ -13,13 +13,13 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 
-def fixture(size, seed, split, mode):
+def fixture(size, seed, split, mode, offset=0):
     size, seed = int(size), int(seed)
     assert split == "train" or mode == "policy"
     out = sys.stdout.buffer
     out.write(struct.pack("<4i", 0x534E4231, 7, 3, 2))
-    course = [i % 2 for i in range(size)]
-    labels = [(i + seed) % 2 for i in range(size)]
+    course = [(i + int(offset)) % 2 for i in range(size)]
+    labels = [(i + int(offset) + seed) % 2 for i in range(size)]
     age, rewards, codes = [[0] * size for _ in range(3)]
     while True:
         for i in range(size):
@@ -125,6 +125,28 @@ class TrainingTest(unittest.TestCase):
         # Lane 0 falls then starts over. Lane 1 needs both ticks to succeed.
         expected = [-1, 1 + 0.99 * (5 + 0.95 * (1 - 5)), 1 + 0.99 * 5, 1]
         np.testing.assert_allclose(targets.numpy(), expected, atol=1e-6)
+
+    def test_anchored_ppo_resume(self):
+        full, split = self.root / "all", self.root / "part"
+        common = ("--batch 8 --hidden 16 --rollout 4 --minibatch 16 --explore 0.1 "
+                  "--pretrain-steps 64 --ppo-start 128 --ppo-lr 0.00005 --ppo-anchor 0.25 "
+                  "--eval-every 64 --eval-episodes 8 --seed 12").split()
+        for path, steps in ((full, 256), (split, 192)):
+            learn.main(["train", "--out", str(path), "--steps", str(steps), *common])
+        learn.main(["resume", "--out", str(split), "--steps", "256"])
+        self.assertEqual((full / "latest.bin").read_bytes(), (split / "latest.bin").read_bytes())
+        saved = torch.load(split / "latest.pt", weights_only=True)
+        self.assertIsNotNone(saved["anchor"])
+        self.assertEqual(saved["optimizer"]["param_groups"][0]["lr"], 0.00005)
+
+    def test_chunked_eval(self):
+        model = learn.Network((7, 3, 2), 8)
+        for p in model.parameters():
+            p.data.zero_()
+        args = learn.parse_args(["eval", "--model", "fixture", "--eval-episodes", "2010"])
+        result = learn.evaluate(model, args, "validation", lambda: False)
+        self.assertEqual(result["success"], 0.5)
+        self.assertEqual(result["by_course"]["10"]["episodes"], 1005)
 
     def test_export_and_verify(self):
         model = learn.Network((7, 3, 2), 8)

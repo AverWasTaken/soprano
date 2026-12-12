@@ -13,7 +13,8 @@ import static baritone.pathing.neural.Material.*;
  * crossing at the same bearing and then release. Includes slide after landing.
  */
 public final class MotionGuard {
-    public enum Exit { RELEASE, CARRY, REJECT }
+    public enum Exit { RELEASE, CARRY, CUSHION, BRAKE, REJECT }
+    private static final Keys CROUCH = new Keys(0,0,false,false,true,0,0);
     private final MotionWorld world;
     private final MotionSim sim;
     private final BoxList boxes = new BoxList();
@@ -27,19 +28,31 @@ public final class MotionGuard {
     }
 
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
-        if (project(actual,proposed,cameraYaw,lastFloor,guide,false)) return Exit.RELEASE;
-        if ((proposed.jump() || !actual.ground) && proposed.forward() > 0
-                && project(actual,proposed,cameraYaw,lastFloor,guide,true)) return Exit.CARRY;
+        if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.RELEASE)) return Exit.RELEASE;
+        if (proposed.jump() || !actual.ground) {
+            if (proposed.forward() > 0 && project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CARRY)) return Exit.CARRY;
+            if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CUSHION)) return Exit.CUSHION;
+        } else if (proposed.forward()>0 && launching(guide) && project(actual,proposed,cameraYaw,lastFloor,guide,Exit.BRAKE)) {
+            return Exit.BRAKE;
+        }
         return Exit.REJECT;
     }
 
-    private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, boolean carry) {
+    private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit) {
         Body b = actual.copy();
         sim.reset(b);
-        Keys through = carry ? new Keys(1,0,false,proposed.sprint(),false,proposed.yaw(),0) : Keys.NONE;
+        Keys airborne = switch (exit) {
+            case CARRY -> new Keys(1,0,false,proposed.sprint(),false,proposed.yaw(),0);
+            case CUSHION -> CROUCH;
+            default -> Keys.NONE;
+        };
         double apex = b.y;
         for (int t=0; t<HORIZON; t++) {
-            Keys k = t == 0 ? proposed : carry && !b.ground ? through : Keys.NONE;
+            Keys k = t == 0 ? proposed : b.ground ? Keys.NONE : airborne;
+            if (t==1 && exit==Exit.BRAKE) {
+                if (!b.ground || b.vx*b.vx+b.vz*b.vz < 0.01) return false;
+                k = new Keys(-1,0,false,false,false,Frame.angle(b.vx,b.vz,0,1),0);
+            }
             if (!k.sprint()) b.sprint = false;
             double x=b.x, y=b.y, z=b.z;
             sim.step(k,cameraYaw);
@@ -94,17 +107,36 @@ public final class MotionGuard {
     }
 
     private boolean stable(double x, double y, double z) {
-        return surface(x,z,block(y-1e-5),y-0.501,y+1e-4);
+        // A stair can support the front of the footprint while the center
+        // is above the previous tread. A safe step down is sufficient.
+        for (int h=block(y-1e-5); h>=block(y-MAX_DROP-1e-5); h--) {
+            if (!dry(world.at(block(x),h,block(z)))) return false;
+            if (surface(x,z,h,y-MAX_DROP,y+1e-4)) return true;
+        }
+        return false;
     }
 
     private boolean surface(double x, double z, int h, double min, double max) {
         boxes.clear();
-        world.boxes(block(x),h,block(z),boxes);
+        int ix=block(x), iz=block(z);
+        // Honey has a 1/16-block inset. Its seams are narrower than the
+        // footprint, so adjacent honey blocks can support a rest point.
+        if (world.at(ix,h,iz)==HONEY && h+0.9375>=min && h+0.9375<=max) {
+            int dx=x-ix<0.0625 ? -1 : x-ix>0.9375 ? 1 : 0;
+            int dz=z-iz<0.0625 ? -1 : z-iz>0.9375 ? 1 : 0;
+            if (world.at(ix+dx,h,iz)==HONEY && world.at(ix,h,iz+dz)==HONEY) return true;
+        }
+        world.boxes(ix,h,iz,boxes);
         for (int i=0; i<boxes.size(); i++) {
             if (boxes.get(i,4) >= min && boxes.get(i,4) <= max && boxes.get(i,0) <= x
                     && boxes.get(i,3) > x && boxes.get(i,2) <= z && boxes.get(i,5) > z) return true;
         }
         return false;
+    }
+
+    private static boolean launching(Guide guide) {
+        int i=guide.index();
+        return Math.abs(guide.x(i+1)-guide.x(i))>1.5 || Math.abs(guide.z(i+1)-guide.z(i))>1.5;
     }
 
     private static boolean crossing(Guide guide, double x, double z) {
