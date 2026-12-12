@@ -377,6 +377,19 @@ python3 neural/kit.py --jar dist/soprano-api-fabric-1.3.0.jar \
   --out neural/build/Cadence-1-26.4.zip
 ```
 
+### Check the in-game commands
+
+Use `CADENCE_COMMANDS=1` on a separate run in the disposable profile.
+Before loading the model the recorder sends the chat event directly to
+Soprano, checking the two movement settings and each model name in lower
+case. Every event must be consumed locally and change the actual setting.
+The check restores the original selection. Like manually changing a
+setting, this writes the profile's settings file.
+
+```sh
+CADENCE_COMMANDS=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses flat,slab
+```
+
 ### Check an input against the connected player
 
 An optional probe records a one-tick prediction for every action Cadence

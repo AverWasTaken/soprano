@@ -74,7 +74,7 @@ if courses:
             if any(f'baritone/pathing/{name}.class' not in jar.namelist() for name in
                    ('path/CadenceDriver', 'neural/MotionGuard', 'neural/MotionSim')):
                 raise SystemExit('Use the unoptimized Fabric jar for probes of internal movement classes')
-    for flag in ('CADENCE_FIRST', 'CADENCE_FAST'):
+    for flag in ('CADENCE_FIRST', 'CADENCE_FAST', 'CADENCE_COMMANDS'):
         if os.getenv(flag, '0') not in ('0', '1'):
             raise SystemExit(f'{flag} must be 0 or 1')
     record = os.getenv('CADENCE_RECORD', '0') == '1'
@@ -165,6 +165,8 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.cadenceFirst=true'
                 if os.getenv('CADENCE_FAST') == '1':
                     item += ' -Dsoprano.lab.fast=true'
+                if os.getenv('CADENCE_COMMANDS') == '1':
+                    item += ' -Dsoprano.lab.checkCommands=true'
                 if revisit:
                     item += ' -Dsoprano.lab.revisit=' + revisit
                 if chase:

@@ -3,6 +3,7 @@ package baritone.pathing.neural;
 import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.Settings;
+import baritone.api.event.events.ChatEvent;
 import baritone.api.event.events.PathEvent;
 import baritone.api.event.listener.AbstractGameEventListener;
 import baritone.api.pathing.goals.GoalBlock;
@@ -137,12 +138,43 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns\n");
+        if (Boolean.getBoolean("soprano.lab.checkCommands")) checkCommands();
         bot.getGameEventHandler().registerEventListener(this);
         // Start the asynchronous load during course setup. No movement goal is active.
         // Research actors use the JVM model override.
         BaritoneAPI.getSettings().cadenceModel.value = Settings.CadenceModelChoice.valueOf(
                 MODEL.equals("DIRECT") || MODEL.equals("CANDIDATE") ? "BUNDLED" : MODEL);
         BaritoneAPI.getSettings().cadenceMovement.value = true;
+    }
+
+    // Feed the very same event as the chat mixin without sending any chat packets.
+    private void localCommand(String command) {
+        ChatEvent event = new ChatEvent(command);
+        bot.getGameEventHandler().onSendChatMessage(event);
+        if (!event.isCancelled()) throw new IllegalStateException("Unhandled local command " + command);
+    }
+
+    private void checkCommands() {
+        Settings settings = BaritoneAPI.getSettings();
+        boolean before = settings.cadenceMovement.value;
+        Settings.CadenceModelChoice initial = settings.cadenceModel.value;
+        try {
+            for (boolean on : new boolean[]{true, false}) {
+                localCommand("#cadenceMovement " + on);
+                if (settings.cadenceMovement.value != on) throw new IllegalStateException("Cadence toggle " + on);
+            }
+            for (Settings.CadenceModelChoice model : Settings.CadenceModelChoice.values()) {
+                localCommand("#cadenceModel " + model.name().toLowerCase(Locale.ROOT));
+                if (settings.cadenceModel.value != model) throw new IllegalStateException("Cadence model " + model);
+            }
+        } finally {
+            localCommand("#cadenceModel " + initial.name().toLowerCase(Locale.ROOT));
+            localCommand("#cadenceMovement " + before);
+        }
+        if (settings.cadenceModel.value != initial || settings.cadenceMovement.value != before) {
+            throw new IllegalStateException("Could not restore Cadence settings");
+        }
+        System.out.println("SOPRANO_CADENCE_COMMANDS passed choices=" + Settings.CadenceModelChoice.values().length);
     }
 
     private void prepare() throws IOException {
