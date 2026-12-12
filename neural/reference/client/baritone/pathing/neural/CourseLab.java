@@ -105,8 +105,9 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         courses = switch (SELECTION) {
             case "all" -> Arrays.stream(Course.values()).filter(Course::standard).toList();
-            case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && !c.unseen()).toList();
+            case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && c.standard()).toList();
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
+            case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
@@ -116,6 +117,9 @@ public final class CourseLab implements AbstractGameEventListener {
         };
         if (!SELECTION.equals("unseen") && courses.stream().anyMatch(Course::unseen)) {
             throw new IllegalArgumentException("Use courses unseen for the second world seed");
+        }
+        if (!SELECTION.equals("risers") && courses.stream().anyMatch(Course::riser)) {
+            throw new IllegalArgumentException("Use courses risers for the cave stair regression seed");
         }
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"

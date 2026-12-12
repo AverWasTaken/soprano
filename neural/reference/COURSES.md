@@ -12,6 +12,7 @@ neural/reference/hp.sh courses unseen
 neural/reference/hp.sh courses changes
 neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
+neural/reference/hp.sh courses risers
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_FIRST=1 CADENCE_FAST=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
@@ -28,6 +29,14 @@ warmup and path caching. Each start marker records the active preset.
 The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
 
 The separate `unseen` group uses 16 cave routes across 12 connected areas of world seed `2641202612`. Choose that entire group so the launcher uses the correct seed. These routes are reserved for checking the selected model. They are excluded from `all`.
+
+The `risers` group returns to the natural staircase in seed `26040302`
+that caused two of the original cave test routes to time out. It uses
+the exact start (416, −18, 330) and both goals from simulator lanes 1337
+and 421. Soprano plans the routes on the spot. The live player starts
+stationary, with no synthetic entry velocity, so the two game runs and
+the raw simulator attempts measure different things. These are regression
+cases and stay separate from the unseen game courses.
 
 The separate `endurance` course gives the planner one goal across four
 long lanes joined at alternating ends. Parkour stays off. Both controllers

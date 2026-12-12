@@ -42,6 +42,8 @@ enum Course {
     CHIMNEY(280,23,311,286,30,299,23), ROOM(299,-5,338,306,-5,328,-5),
     CLEFT(347,-31,316,362,-29,315,-32), DESCENT(303,-30,338,311,-35,357,-35),
     SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23),
+    // Same 26.4 cave and starting position as test lanes 1337 and 421.
+    STAIRTURN(416,-18,330,407,-17,335,-19), STAIRSUMMIT(416,-18,330,405,-16,335,-19),
     ENDURANCE(12,0,0),
     MINE(0,0,31), BRIDGE(0,0,31), LADDER(0,4,31),
     // Server and command changes after a real path is in flight. Separate
@@ -84,7 +86,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !unseen() && !changing() && this != ENDURANCE && !task();
+        return !unseen() && !riser() && !changing() && this != ENDURANCE && !task();
     }
 
     boolean task() {
@@ -117,7 +119,11 @@ enum Course {
     }
 
     boolean unseen() {
-        return natural && ordinal() >= RIFT.ordinal();
+        return ordinal() >= RIFT.ordinal() && ordinal() <= ARCH.ordinal();
+    }
+
+    boolean riser() {
+        return this == STAIRTURN || this == STAIRSUMMIT;
     }
 
     void change(Path console) throws IOException {
@@ -152,8 +158,17 @@ enum Course {
                     .append("effect give Dev minecraft:night_vision 120 0 true\n")
                     .append("tp Dev ").append(start.getX()+0.5).append(' ').append(start.getY()).append(' ')
                     .append(start.getZ()+0.5).append(' ').append(yaw).append(" 10\n");
-            l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
+            Block marker = enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
+            if (!riser()) l.fill(-4,-1,-3,-4,-1,-3,marker);
             Files.writeString(console, l.commands, StandardOpenOption.APPEND);
+            if (riser()) {
+                // This cave is outside the preloaded area. The teleport
+                // requests the chunk, but a same-tick fill can still fail.
+                int x = start.getX()-START.getX(), z = start.getZ()-START.getZ();
+                l.commands.setLength(0);
+                l.fill(x,-1,z,x,-1,z,marker);
+                l.afterLoad = console;
+            }
             return l;
         }
         // Clear the previous course. Catch a missed jump well below the walking surface.
@@ -272,6 +287,7 @@ enum Course {
     final class Layout {
         private final StringBuilder commands = new StringBuilder();
         private final Map<BlockPos, Block> expected = new HashMap<>();
+        private Path afterLoad;
 
         private void boots(String enchantment) {
             commands.append("item replace entity Dev weapon.mainhand with minecraft:diamond_boots\n")
@@ -299,8 +315,13 @@ enum Course {
             }
         }
 
-        boolean ready(ClientLevel level, LocalPlayer p) {
+        boolean ready(ClientLevel level, LocalPlayer p) throws IOException {
             if (!level.hasChunkAt(goal) || !level.hasChunkAt(start)) return false;
+            if (afterLoad != null) {
+                Files.writeString(afterLoad, commands, StandardOpenOption.APPEND);
+                afterLoad = null;
+                return false;
+            }
             if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);

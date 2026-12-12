@@ -12,6 +12,7 @@ case "$mode:$#" in
         minutes=16
         export SOPRANO_COURSES="${2:-all}"
         if test "$SOPRANO_COURSES" = unseen; then seed=(--seed 2641202612); fi
+        if test "$SOPRANO_COURSES" = risers; then seed=(--seed 26040302); fi
         if test -n "${CADENCE_MODEL:-}"; then
             CADENCE_MODEL=$(realpath -e -- "$CADENCE_MODEL")
             export CADENCE_MODEL
