@@ -90,6 +90,13 @@ final class CadenceDriver {
             long started = System.nanoTime();
             try (InputStream in = open(mc,choice)) {
                 CadenceModel model = CadenceModel.read(in);
+                // The first invocation can cost more than a client tick while
+                // HotSpot compiles the inner loops and starts the helper.
+                // Exercise both the matrix products and action selection here,
+                // before publishing the model to the game thread.
+                CadenceModel.Session warmup = model.new Session();
+                Frame sample = new Frame();
+                for (int i=0; i<4; i++) warmup.choose(sample);
                 if (TRACE) System.out.println("CADENCE loaded parameters=" + model.parameters()
                         + " choice=" + (OVERRIDE == null ? choice : "override")
                         + " loadMs=" + (System.nanoTime()-started)/1_000_000);
