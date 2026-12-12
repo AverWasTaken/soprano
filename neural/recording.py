@@ -25,6 +25,7 @@ TITLES = {
     "longfrost": "Ordinary ice", "blueboost": "Blue ice with Speed II", "bluefloat": "Blue ice with Slow Falling",
     "blueroof": "Low ceiling over blue ice", "freezing": "Stone to blue ice", "melting": "Packed ice to stone",
     "icebend": "Ice bridge turns", "iceedge": "Ice edge", "endurance": "Endurance turns",
+    "slimegaps": "Two slime landings", "glacier": "Narrow ice return", "glacierwide": "Wide ice return",
     "barrier": "New wall", "sinkhole": "Collapsing floor", "surge": "Speed boost before ice",
     "slowzone": "Slowness in a tunnel", "sprintlock": "Sprint disabled mid-jump",
     "pausegap": "Pause over gap", "cancelgap": "Cancel over gap",

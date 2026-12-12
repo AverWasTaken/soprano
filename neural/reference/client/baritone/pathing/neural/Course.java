@@ -58,6 +58,9 @@ enum Course {
     LONGSTONE(0,0,52), LONGFLOAT(0,0,52), LONGPACK(0,0,52), LONGBLUE(0,0,52),
     LONGFROST(0,0,52), BLUEBOOST(0,0,52), BLUEFLOAT(0,0,52), BLUEROOF(0,0,52),
     FREEZING(0,0,52), MELTING(0,0,52), ICEBEND(10,0,39), ICEEDGE(0,0,42),
+    // Diagnostic shapes from challenge_validation. Keep them out of the
+    // regular suite and the independent straightaway measurements.
+    SLIMEGAPS(0,0,23), GLACIER(0,0,32), GLACIERWIDE(0,0,23),
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
@@ -118,7 +121,11 @@ enum Course {
 
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
-                && !task() && !expedition() && !runway();
+                && !task() && !expedition() && !runway() && !landing();
+    }
+
+    boolean landing() {
+        return this == SLIMEGAPS || this == GLACIER || this == GLACIERWIDE;
     }
 
     boolean runway() {
@@ -222,7 +229,28 @@ enum Course {
         // Clear the previous course. Catch a missed jump well below the walking surface.
         l.commands.append("fill 307 274 302 326 289 369 minecraft:air\n")
                 .append("fill 307 274 302 326 274 369 minecraft:stone\n");
-        if (this == ENDURANCE) {
+        if (this == SLIMEGAPS) {
+            // Lane 2393. First jump lands on slime just before a second gap.
+            l.fill(-2,-1,-3,2,-1,6,Blocks.STONE);
+            l.fill(-2,-1,9,2,-1,11,Blocks.SLIME_BLOCK);
+            l.fill(-2,-1,12,2,-1,15,Blocks.STONE);
+            l.fill(-2,-1,17,2,-1,19,Blocks.SLIME_BLOCK);
+            l.fill(-2,-1,20,2,-1,26,Blocks.STONE);
+        } else if (this == GLACIER || this == GLACIERWIDE) {
+            // Lanes 4727/8823 and 5623. The turn extends beyond the west
+            // side of the standard arena. The last icy cell is the goal.
+            l.commands.append("fill 302 274 302 306 289 342 minecraft:air\n")
+                    .append("fill 302 274 302 306 274 342 minecraft:stone\n");
+            boolean wide = this == GLACIERWIDE;
+            int half = wide ? 2 : 1;
+            int west = -7-half;
+            l.fill(-half,-1,-3,half,-1,4,Blocks.STONE);
+            l.fill(west,-1,5,half,-1,wide ? 9 : 7,Blocks.STONE);
+            l.fill(west,-1,wide ? 10 : 8,-7+half,-1,13,Blocks.STONE);
+            if (wide) l.fill(west,-1,13,half,-1,13,Blocks.STONE);
+            l.fill(west,-1,14,half,-1,15+half,Blocks.BLUE_ICE);
+            l.fill(-half,-1,16+half,half,-1,wide ? 23 : 32,Blocks.BLUE_ICE);
+        } else if (this == ENDURANCE) {
             // Four 3-wide lanes, linked at alternating ends. One goal requires
             // repeated route-window changes and three tight turns. Parkour is off.
             for (int x = 0; x <= 12; x += 4) {
@@ -289,6 +317,7 @@ enum Course {
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
             case SPEED, BLUEBOOST -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SLIMEGAPS -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             case SLOWNESS -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
@@ -396,7 +425,8 @@ enum Course {
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if ((Course.this == SPEED || Course.this == BLUEBOOST || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
-                    || (Course.this == BOOST || kit.equals("JUMP_II")) != p.hasEffect(MobEffects.JUMP_BOOST)
+                    || (Course.this == BOOST || Course.this == SLIMEGAPS || kit.equals("JUMP_II"))
+                    != p.hasEffect(MobEffects.JUMP_BOOST)
                     || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)
                     != p.hasEffect(MobEffects.SLOW_FALLING)
                     || (Course.this == DEPTH) != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {

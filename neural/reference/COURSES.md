@@ -11,6 +11,7 @@ neural/reference/hp.sh courses modifiers
 neural/reference/hp.sh courses unseen
 neural/reference/hp.sh courses expedition
 neural/reference/hp.sh courses changes
+neural/reference/hp.sh courses landings
 neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
@@ -167,6 +168,27 @@ views run at real speed. At the recorded finish each side freezes and
 shows the outcome and tick count until the other side finishes. The
 recorder clock aligns the starts to roughly one video frame. Use the
 client samples for timing. The renderer needs FFmpeg with libass and x264.
+
+### Check difficult landings
+
+The separate `landings` group recreates three floor layouts where some
+takeoff training checkpoints fell during challenge validation. They do
+not contribute to the main figures. `slimegaps` uses lane 2393 with
+Jump Boost II, two gaps and a three-block slime landing after each one.
+`glacier` uses the narrow turns of lanes 4727 and 8823. `glacierwide`
+uses the wider, shorter approach of lane 5623. Both ice tracks end
+exactly at the goal, with no floor beyond it.
+
+The server resets each player to the center of the start block. Soprano
+plans its own route. The raw validation lanes also vary starting position
+and velocity. A successful game run shows how the controllers handle the
+same terrain from rest. Replay the original lane in the simulator to
+inspect the individual decision that led to a fall.
+
+```sh
+neural/run replay "$actor" auto neural/build/bounce.json 2393 challenge_validation
+python3 neural/view.py neural/build/bounce.json --out neural/build/bounce.html
+```
 
 ### Testing the distributed API mod
 

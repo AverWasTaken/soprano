@@ -117,6 +117,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
             case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
             case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();
+            case "landings" -> Arrays.stream(Course.values()).filter(Course::landing).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
@@ -164,7 +165,8 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowPlace.value = course == Course.BRIDGE;
         settings.allowSprint.value = course.allowSprint;
         settings.allowWalkOnBottomSlab.value = true;
-        settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP || course.gapControl();
+        settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
+                || course == Course.SLIMEGAPS || course.gapControl();
         settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;
@@ -270,7 +272,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else result = "success";
         }
         else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200
-                : course.natural || course.task() || course.runway() ? 460 : 260)) result = "timeout";
+                : course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
