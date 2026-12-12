@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cadence-1 · Course results</title>
+<style>
+:root {
+  --soft:var(--secondary,#eaf1f6); --muted-text:var(--muted-foreground,#546879);
+  --line:var(--border,#cedae1); --good:var(--chart-2,#087966); --bad:var(--chart-5,#b44e22);
+  --ink:var(--foreground,#173444); --blue:var(--chart-1,#416bc5); --face:var(--card,#fff);
+  --round:var(--radius,8px); --num:var(--font-mono,ui-monospace,monospace);
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; font:14px/1.45 var(--font-sans,system-ui,sans-serif); color:var(--ink) }
+body.page { max-width:980px; margin:32px auto; width:92% }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(23px,4vw,32px); letter-spacing:-.04em; font-weight:660 }
+h2 { font-size:19px; font-weight:650 }
+a { color:var(--blue); text-underline-offset:3px }
+header,.row,nav { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+header { justify-content:space-between; padding-bottom:16px; border-bottom:1px solid var(--line);margin-bottom:20px }
+nav { gap:20px }
+.row { justify-content:space-between }
+.tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+#choices { display:flex; align-items:center; gap:2px; padding:3px; background:var(--soft); border-radius:var(--round) }
+button,select,input { font:inherit; border:1px solid var(--line); background:var(--face); color:inherit;
+  min-height:34px; border-radius:calc(var(--round) * .72); padding:5px 10px; max-width:100% }
+button,select { cursor:pointer }
+button { border-color:transparent; background:transparent }
+button[aria-pressed=true] { background:var(--face); box-shadow:0 1px 4px #18334522; font-weight:600 }
+button:hover { color:var(--blue) }
+:focus-visible { outline:2px solid var(--ring,#1a79ae); outline-offset:2px }
+select { font-size:13px }
+option { background:var(--face); color:var(--ink) }
+#scope { font-size:13px; line-height:1.4; margin:12px 0 6px; color:var(--muted-text) }
+#chart { font-variant-numeric:tabular-nums }
+.grid { display:grid; grid-template-columns:1.15fr 1.15fr 2.15fr 1.6fr; gap:12px; align-items:center;
+  border-bottom:1px solid var(--line); min-height:54px; padding:8px 0 }
+.grid>div { min-width:0 }
+.grid small,.sub { font-size:12px; color:var(--muted-text); display:block; line-height:1.35 }
+#head { padding:6px 0; min-height:32px; font-size:12px; font-weight:550; color:var(--muted-text) }
+#head span { align-self:end }
+strong { font-weight:640 }
+.pair { display:flex; justify-content:space-between; align-items:center; gap:7px }
+.pair b { font-size:13px; font-weight:590; white-space:nowrap }
+.meter { height:10px; border-radius:2px; background:var(--soft); position:relative; flex:auto; min-width:20px }
+.meter.signed::after { content:""; position:absolute; top:-3px; bottom:-3px; left:50%; width:1px; background:var(--muted-text); opacity:.65 }
+.meter i { height:100%; display:block; position:absolute; border-radius:2px }
+.signed + b { min-width:56px; text-align:right }
+#note { font-size:13px; color:var(--muted-text); margin-top:10px }
+#detail { margin-top:24px }
+#detail p { margin:10px 0 16px; max-width:84ch; color:var(--muted-text) }
+.scroll { overflow:auto; border-block:1px solid var(--line) }
+table { border-spacing:0; width:100%; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
+th,td { border-bottom:1px solid var(--line); padding:9px 11px; font-size:13px }
+th { background:var(--soft); font-weight:600 }
+th:first-child,td:first-child { text-align:left; position:sticky; left:0; background:var(--face) }
+tr:last-child td { border-bottom:0 }
+tbody tr:is(:hover,:focus-within)>td { background:var(--soft) }
+th:first-child { background:var(--soft) }
+td.miss { color:var(--bad) }
+#guide { padding-top:20px; font-size:13px; color:var(--muted-text) }
+@media(max-width:585px) {
+  .grid { grid-template-columns:1fr 1.05fr 1.3fr 1fr; gap:7px; font-size:13px; min-height:61px }
+  .grid small,#head { font-size:11px }
+  .pair { align-items:stretch; flex-direction:column-reverse; gap:6px }
+  .meter { height:7px; flex:none }
+  .signed + b { min-width:0; text-align:left }
+  .row { justify-content:flex-start }
+  select { min-width:0; padding-inline:5px }
+  .tools { gap:6px }
+}
+</style>
+</head>
+<body>
+<header hidden id="page">
+  <h1>Cadence-1</h1>
+  <nav aria-label="Recordings"><a href="Simulator.html">Simulator &amp; training</a><a href="Minecraft.html">Minecraft replays</a></nav>
+</header>
+<div class="row">
+  <div id="choices" role="group" aria-label="Evaluation setting"></div>
+  <div class="tools">
+    <select id="group" aria-label="Course group"></select>
+    <select id="metric" aria-label="Time measure">
+      <option value="common_ticks">Total ticks</option>
+      <option value="travel_ticks">Travel ticks</option>
+      <option value="elapsed_ms">Wall time</option>
+    </select>
+  </div>
+</div>
+<p id="scope" aria-live="polite"></p>
+<div id="chart">
+  <div id="head" class="grid"><span>Cadence-1</span><span>Completed</span><span id="vs">Time saved</span><span id="last"></span></div>
+  <div id="bars"></div>
+</div>
+<p id="note"></p>
+<section id="detail" hidden>
+  <div class="row">
+    <h2 id="detailTitle">Course details</h2>
+    <div class="tools">
+      <select id="player" aria-label="Model details"></select>
+      <select id="order" aria-label="Sort courses">
+        <option value="delta">Biggest difference</option>
+        <option value="time">Longest runs</option>
+        <option value="distance">Furthest from plan</option>
+        <option value="guard">Most safety checks rejected</option>
+        <option value="name">Course name</option>
+      </select>
+    </div>
+  </div>
+  <p id="explain"></p>
+  <div class="scroll"><table><thead id="labels"></thead><tbody id="table"></tbody></table></div>
+  <footer id="guide"></footer>
+</section>
+<script type="application/json" id="scores">null</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("scores").textContent);
+const modeNames={normal:"Normal",fast:"Fast Mode",sim:"Simulator"};
+const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
+                unseen:"Unseen caves",expedition:"Long caves"};
+const models=["Distilled","Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
+let mode=data.modes.normal?"normal":Object.keys(data.modes)[0];
+const n=value=>value==null?"—":value.toLocaleString("en-US");
+const delta=value=>value==null?"—":(value>0?"+":"")+value.toFixed(1)+"%";
+function add(parent,tag,text,cls) {
+  const el=document.createElement(tag);
+  if (text!=null) el.textContent=text;
+  if (cls) el.className=cls;
+  parent.appendChild(el);
+  return el;
+}
+function bar(parent,value,label,extent,bipolar) {
+  const row=add(parent,"div",null,"pair");
+  const meter=add(row,"div",null,"meter"+(bipolar?" signed":""));
+  const fill=add(meter,"i");
+  const width=value==null?0:Math.min(1,Math.abs(value)/extent)*(bipolar?50:100);
+  fill.style.width=width+"%";
+  fill.style.left=(bipolar?(value<0?50-width:50):0)+"%";
+  fill.style.background=bipolar?(value<0?"var(--bad)":"var(--good)"):"var(--blue)";
+  add(row,"b",label);
+}
+function choose(next) {
+  const previous=$("group").value;
+  mode=next;
+  for (const button of $("choices").children) button.setAttribute("aria-pressed",button.value===mode);
+  const options=Object.keys(data.modes[mode]);
+  $("group").replaceChildren(...options.map(k=>new Option(headings[k]||k,k)));
+  if (options.includes(previous)) $("group").value=previous;
+  $("metric").hidden=mode==="sim";
+  paint();
+}
+function paint() {
+  const lab=mode==="sim", group=$("group").value, actors=data.modes[mode][group];
+  const metric=lab?"common_ticks":$("metric").value;
+  const count=metric==="elapsed_ms"?"clocked":metric==="travel_ticks"?"timed":"common";
+  const rows=models.map(name=>{
+    const {on,off}=actors[name], reference=lab?actors.Baseline.on:off;
+    const a=on[metric], b=reference[metric];
+    const saved=a==null||!b?null:(b-a)*100/b;
+    return {name,on,off,saved,value:lab?on.attempts-on.success:on.control_p95};
+  });
+  const baseline=mode==="fast"?"Soprano Fast":"stock Soprano";
+  const first=rows[0].on;
+  $("scope").textContent=(lab?"Raw model decisions":"Minecraft 26.4")+" · "+n(first.attempts)
+    +(lab?" attempts":" courses")+" per model · "+n(first[count])+" common finishes timed";
+  $("vs").textContent=lab?"Saved vs Baseline":"Saved vs "+(mode==="fast"?"Fast":"stock");
+  $("last").textContent=lab?"Misses":"p95 control (ms)";
+  const extent=Math.max(.5,...rows.map(r=>Math.abs(r.saved||0)));
+  const peak=Math.max(.1,...rows.map(r=>r.value||0));
+  $("bars").replaceChildren();
+  for (const {name,on,off,saved,value} of rows) {
+    const tr=add($("bars"),"div",null,"grid");
+    const title=add(tr,"div");
+    add(title,"strong",name);
+    add(title,"small",(data.sizes[name]/1e6).toFixed(data.sizes[name]<1e7?2:1)+"M");
+    const finished=add(tr,"div");
+    add(finished,"strong",n(on.success)+" / "+n(on.attempts));
+    if (!lab) add(finished,"small",n(off.success)+" control");
+    bar(tr,saved,delta(saved),extent,true);
+    bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
+  }
+  $("note").textContent=lab?
+    "Positive values mean fewer total ticks than Baseline on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
+    "Positive values mean less "+(metric==="elapsed_ms"?"elapsed time":"time in ticks")+" than each model’s paired "+baseline+" run. Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
+  if (!data.inline) detail(lab,group,actors,baseline);
+}
+function detail(lab,group,actors,baseline) {
+  const player=$("player").value, sort=$("order").value;
+  const {on,off}=actors[player];
+  $("player").hidden=$("order").hidden=lab;
+  $("labels").replaceChildren();
+  $("table").replaceChildren();
+  const th=add($("labels"),"tr");
+  function columns(labels) { for (const title of labels) add(th,"th",title); }
+  function cells(tr,items) { for (const item of items) add(tr,"td",n(item)); }
+  if (lab) {
+    $("detailTitle").textContent="Raw decisions";
+    $("explain").textContent="The movement network acts alone. All models start on the same lanes. Time is measured on lanes everyone finished.";
+    columns(["Model","Falls","Timeouts","Off course","Stalls","Overshoots","Mean ticks"]);
+    for (const name of models) {
+      const t=actors[name].on, tr=add($("table"),"tr");
+      cells(tr,[name,t.falls,t.timeouts,t.off_course,t.stalls,t.overshoot_gt_half,
+        t.common?(t.common_ticks/t.common).toFixed(2):"—"]);
+    }
+    $("guide").textContent="Reserve caves use 5,120 layouts across eight fresh worlds with different starting conditions and equipment. The other sets include earlier regression cases. A simulated fall includes dropping more than two blocks from the previous footing.";
+    return;
+  }
+  $("detailTitle").textContent="Minecraft courses";
+  $("explain").textContent=player+" finished "+n(on.faster)+" faster, tied "+n(on.ties)+" and finished "+n(on.slower)
+    +" slower than "+baseline+" on common finishes. "+player+" recorded "+n(on.falls)+" falls, "+n(on.stalls)
+    +" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots across all attempts. "
+    +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms. Cadence made "
+    +n(on.cadence_sprint_jumps)+" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs.";
+  const selected=data.courses.filter(c=>c.preset===mode && c.model===player && (group==="all"||c.group===group));
+  const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
+  const time=c=>Math.max(c.off.ticks,c.on.ticks);
+  const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,delta:diff}[sort];
+  selected.sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):rank(b)-rank(a));
+  columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved","Actions","Sprint jumps","Vetoes","Off path","Shorter by"]);
+  for (const {name,on,off} of selected) {
+    const tr=add($("table"),"tr");
+    const link=add(add(tr,"td"),"a",name[0].toUpperCase()+name.slice(1));
+    link.href="Minecraft.html#"+new URLSearchParams({course:name,preset:mode,player});
+    for (const t of [off,on]) {
+      const won=t.result==="success";
+      const cell=add(tr,"td",won?n(t.ticks):t.result,won?"":"miss");
+      if (t.elapsed_ms!=null) cell.title=(t.elapsed_ms/1000).toFixed(2)+" s elapsed";
+    }
+    const saved=off.result==="success" && on.result==="success"?off.ticks-on.ticks:null;
+    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),on.cadence_actions,on.cadence_sprint_jumps,on.cadence_vetoes,
+      on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl",
+      on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
+  }
+  $("guide").textContent="Select a course to watch the recorded player. The replay uses the stock ghost from the Distilled pair. The table uses each model’s own paired control. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip.";
+}
+if (data) {
+  $("detail").hidden=$("page").hidden=data.inline;
+  if (!data.inline) document.body.classList.add("page");
+  for (const key of Object.keys(modeNames)) {
+    if (!data.modes[key]) continue;
+    const button=add($("choices"),"button",modeNames[key]);
+    button.value=key;
+    button.onclick=()=>choose(key);
+  }
+  for (const name of models) $("player").add(new Option(name,name));
+  for (const id of ["group","metric","player","order"]) $(id).onchange=paint;
+  choose(mode);
+}
+</script>
+</body>
+</html>

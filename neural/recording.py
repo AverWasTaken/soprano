@@ -34,9 +34,17 @@ def layout(path):
 def trace(run):
     # PathExecutor sets the keys before LocalPlayer ticks. The client records
     # the resulting state at the end of that same Minecraft tick.
-    actions, timings = {}, {}
+    actions, timings, vetoes = {}, {}, {}
+    pending = None
     with (run / "gradle.log").open(errors="replace") as log:
         for line in log:
+            if "SOPRANO_COURSE_BEGIN " in line or "SOPRANO_COURSE_END " in line:
+                pending = None
+            # Uppercase names are neural proposals. Lowercase names such as
+            # goal-brake and landing are alternate exits tried by the guard.
+            veto = re.search(r"CADENCE veto t=\d+ action=([A-Z_]+) index=\d+ xyz=([-0-9.,]+) ", line)
+            if veto:
+                pending = veto[1], tuple(map(float,veto[2].split(",")))
             m = re.search(r"CADENCE tick=\d+ action=(\S+) .* playerTick=(\d+)", line)
             if m:
                 actions[int(m[2])+1] = m[1]
@@ -47,10 +55,13 @@ def trace(run):
                 tick = int(m[3])+1
                 actor, control = timings.get(tick, (0, 0))
                 timings[tick] = actor + int(m[1]), control + int(m[2])
-    return actions, timings
+                if pending is not None:
+                    vetoes[tick] = pending
+                    pending = None
+    return actions, timings, vetoes
 
 
-def trial(rows, actions, timings):
+def trial(rows, actions, timings, vetoes):
     ticks = []
     for i, row in enumerate(rows):
         if int(row["tick"]) != i:
@@ -65,6 +76,13 @@ def trial(rows, actions, timings):
         if tick in timings:
             actor, control = timings[tick]
             frame.update(actorMs=actor/1e6, controlMs=control/1e6)
+        if ticks and tick in vetoes:
+            proposed, origin = vetoes[tick]
+            # Confirm the previous player position to the precision of the log.
+            # A fallback attempted with no model decision has no profile marker.
+            if len(origin)==3 and all(abs(ticks[-1][k]-v)<=.00051 for k,v in zip("xyz",origin)):
+                applied = frame.get("controller","Soprano")
+                frame.update(guard="REJECT", rejected=proposed, controller=f"Vetoed {proposed} · {applied}")
         ticks.append(frame)
     if not ticks or not row["result"]:
         raise ValueError("Incomplete course")
@@ -72,7 +90,7 @@ def trial(rows, actions, timings):
 
 
 def replays(run, selected):
-    actions, timings = trace(run)
+    actions, timings, vetoes = trace(run)
     with (run / "course-ticks.tsv").open(newline="") as data:
         pairs = {}
         rows = csv.DictReader(data, delimiter="\t")
@@ -85,7 +103,7 @@ def replays(run, selected):
                 pair = pairs.setdefault(course, {})
                 if mode in pair:
                     raise ValueError(f"Duplicate attempt for {course} {mode}")
-                pair[mode] = trial(group, actions, timings)
+                pair[mode] = trial(group, actions, timings, vetoes)
     for course in selected or pairs:
         pair = pairs.get(course, {})
         if set(pair) != {"on", "off"}:

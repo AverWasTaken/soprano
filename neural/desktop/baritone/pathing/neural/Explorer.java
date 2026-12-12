@@ -207,11 +207,11 @@ public final class Explorer {
             play.setFont(play.getFont().deriveFont(Font.BOLD,14f));
             footer.add(play,BorderLayout.NORTH);
             footer.add(status,BorderLayout.CENTER);
-            JPanel galleries=new JPanel(new GridLayout(1,2,8,0));
-            for (String name:List.of("Simulator","Minecraft")) {
+            JPanel galleries=new JPanel(new GridLayout(1,0,8,0));
+            for (String name:List.of("Simulator","Minecraft","Results")) {
                 Path file=home.resolve("Watch").resolve(name+".html");
                 if (!Files.isRegularFile(file)) continue;
-                JButton watch=new JButton(name+" replays");
+                JButton watch=new JButton(name.equals("Results")?"Course results":name+" replays");
                 watch.addActionListener(event->open(file,false));
                 galleries.add(watch);
             }

@@ -1,0 +1,131 @@
+"""Build the offline comparison from verified game runs and matching simulator summaries."""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+if __package__:
+    from .compare import checked_comparison
+    from .reference.benchmark import read
+else:
+    from compare import checked_comparison
+    from reference.benchmark import read
+
+
+HERE = Path(__file__).resolve().parent
+MODELS = {"Distilled": "distilled", "Full": "full", "Baseline": "base", "Direct": "direct"}
+SETS = {"reserve-caves": "Reserve caves", "landing-challenge": "Challenges", "landing-test": "Standard",
+        "landing-caves": "Original caves", "landing-audit": "Stair audit"}
+
+
+def simulator(folder, destination):
+    """Recompute a single four-way intersection from the original per-lane logs."""
+    rows = []
+    for name, title in SETS.items():
+        group = name.split("-")[0]
+        paths = {model: folder / group / f"{prefix}-{name}.tsv" for model, prefix in MODELS.items()}
+        for row in checked_comparison(paths):
+            if row["course"] == "ALL":
+                rows.append(dict(group=title, **row))
+    with destination.open("x", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0], delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def measures(row, fields):
+    return {key: float(row[key]) if row[key] != "" else None for key in fields.split()}
+
+
+def records(game, matched, inline):
+    runs = read(game / "runs.tsv")
+    jar = runs[0]["jar_sha256"]
+    models = {}
+    for r in runs:
+        name = r["model"].title()
+        actor = (r["model_sha256"], int(r["parameters"]))
+        if r["jar_sha256"] != jar or models.setdefault(name, actor) != actor:
+            raise ValueError("Different game jars or inconsistent model files")
+    data = {"inline": inline, "sizes": {k: v[1] for k,v in models.items()},
+            "jar": jar, "weights": {k: v[0] for k,v in models.items()}, "modes": {}, "courses": []}
+    pairs = {}
+    for row in read(game / "summary.tsv"):
+        mode, group, model = row["preset"], row["group"], row["model"].title()
+        if model not in models:
+            raise ValueError("Missing game model")
+        values = measures(row, "attempts success common common_ticks clocked elapsed_ms timed travel_ticks "
+                               "stalls falls overshoots replans jumps decisions actor_p95 control_p95 control_over50 "
+                               "faster ties slower median_saved_pct cadence_sprint_jumps cadence_vetoes")
+        entry = data["modes"].setdefault(mode, {}).setdefault(group, {}).setdefault(model, {})
+        if row["mode"] in entry:
+            raise ValueError("Duplicate results")
+        entry[row["mode"]] = values
+    if matched:
+        for row in read(matched):
+            model, group = row["model"], row["group"]
+            if model not in models or row["actor_sha256"] != models[model][0]:
+                raise ValueError(f"Simulator used different {model} weights")
+            entry = data["modes"].setdefault("sim", {}).setdefault(group, {})
+            if model in entry:
+                raise ValueError("Duplicate simulator results")
+            entry[model] = {"on": measures(row, "attempts success common common_ticks falls timeouts "
+                                                "off_course overshoot_gt_half jumps stalls")}
+    for mode, groups in data["modes"].items():
+        for actors in groups.values():
+            if actors.keys() != models.keys():
+                raise ValueError("Different models between groups")
+            for pair in actors.values():
+                if pair.keys() != ({"on"} if mode == "sim" else {"on", "off"}):
+                    raise ValueError("Missing measured control")
+            if len({(a["attempts"],a["common"]) for pair in actors.values() for a in pair.values()}) != 1:
+                raise ValueError("Timing rows must use the same set of successful courses")
+    if not inline:
+        for row in read(game / "courses.tsv"):
+            mode, group, name, model = row["preset"], row["group"], row["course"], row["model"].title()
+            key = mode, group, name, model
+            pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, model=model))
+            if row["mode"] in pair:
+                raise ValueError("Duplicate trial")
+            pair[row["mode"]] = dict(result=row["result"], **measures(
+                row, "ticks travel_ticks elapsed_ms cadence_actions cadence_resumes jumps replans shortcut_blocks "
+                     "cadence_sprint_jumps cadence_offset_max cadence_vetoes"))
+        if any("off" not in p or "on" not in p for p in pairs.values()):
+            raise ValueError("Missing trial")
+        data["courses"] = list(pairs.values())
+    return data
+
+
+def render(game, matched, output, inline=False):
+    if output.suffix.lower() != ".html" or output.exists():
+        raise ValueError("Choose a new HTML output")
+    data = records(game, matched, inline)
+    template = (HERE / "report.html").read_text()
+    marker = 'id="scores">null</script>'
+    if marker not in template:
+        raise ValueError("Invalid report template")
+    payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("x") as stream:
+        stream.write(template.replace(marker, 'id="scores">' + payload + '</script>'))
+    print(output.resolve())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--game", type=Path, default=HERE / "results/minecraft")
+    parser.add_argument("--matched", type=Path, default=HERE / "results/simulator/matched.tsv")
+    parser.add_argument("--recount", type=Path, help="Create a new --matched table from this learner runs directory")
+    parser.add_argument("--inline", action="store_true", help="Render the comparison alone without gallery links")
+    parser.add_argument("--out", type=Path)
+    args = parser.parse_args()
+    if args.recount:
+        simulator(args.recount, args.matched)
+    if args.out:
+        render(args.game, args.matched, args.out, args.inline)
+    if not args.out and not args.recount:
+        parser.error("Provide --out or --recount")
+
+
+if __name__ == "__main__":
+    main()

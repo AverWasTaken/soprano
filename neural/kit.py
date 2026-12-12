@@ -49,7 +49,7 @@ def inspect_actor(path):
         return size, sha.hexdigest()
 
 
-def build(jar, actors, output, viewers=None, lab=None):
+def build(jar, actors, output, viewers=None, lab=None, report=None):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
     models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in CHOICES}
@@ -101,6 +101,20 @@ Choose a course and a ghost to compare. Press Space to play, use the
 arrow keys for individual ticks and drag to rotate the view. Both pages
 work offline. The Watch folder can stay outside your game folder.
 """
+    if report:
+        if not viewers or report.suffix.lower() != ".html":
+            raise ValueError("Include both replay pages with the course report")
+        payload = report.read_text().partition('id="scores">')[2].partition("</script>")[0]
+        results = json.loads(payload)
+        with jar.open("rb") as stream:
+            if results["jar"] != checksum(stream) or results["inline"] or any(
+                    results["weights"].get(name) != sha for name, (_, sha) in models.items()):
+                raise ValueError("Expected matching game and model checksums in the results page")
+        instructions += """
+Open Watch/Results.html for completion, speed and decision times. Choose
+a course in the table to open its recorded movement. Direct is a comparison
+model trained on the scripted pilot. It is only shown in the recordings.
+"""
     if lab:
         with zipfile.ZipFile(lab) as program:
             if (b"Main-Class: baritone.pathing.neural.Explorer" not in program.read("META-INF/MANIFEST.MF")
@@ -130,6 +144,9 @@ network actions, including any that the live controller would reject.
         if lab:
             with lab.open("rb") as stream:
                 files["Cadence-1-Lab.jar"] = (lab, checksum(stream))
+        if report:
+            with report.open("rb") as stream:
+                files["Watch/Results.html"] = (report, checksum(stream))
         for name, (_, digest) in models.items():
             filename = f"Cadence-1-{name}.bin"
             files["baritone/cadence/"+filename] = (actors / filename, digest)
@@ -160,6 +177,7 @@ if __name__ == "__main__":
     parser.add_argument("--viewers", type=Path, nargs=2, metavar=("SIMULATOR", "MINECRAFT"),
                         help="Include both self-contained replay galleries")
     parser.add_argument("--lab", type=Path, help="Include the executable desktop simulator outside mods")
+    parser.add_argument("--report", type=Path, help="Include a matched comparison with links to both galleries")
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
-    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab)
+    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report)

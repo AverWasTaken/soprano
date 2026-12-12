@@ -10,11 +10,19 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from neural.recording import combined, replays
-from neural.reference.courses import change_report, measure_latency
+from neural.reference.courses import change_report, measure_latency, takeoff
 from neural.view import bundle
 
 
 class ChangeTest(unittest.TestCase):
+    def test_ceiling_takeoff(self):
+        before = dict(ground="true", y=280)
+        jump = dict(ground="false", y=280.2, vy=-.078, keys="W Jump", jump="false")
+        self.assertTrue(takeoff(before, jump))
+        self.assertFalse(takeoff(before, jump | {"y":279.92}))
+        self.assertFalse(takeoff(before, jump | {"keys":"W"}))
+        self.assertFalse(takeoff(jump, jump | {"y":280.4}))
+
     def samples(self, course):
         return [dict(course=course, result="success", change_requested=2, change_applied=4, resumed=15,
                      z=306.5+(0 if tick==0 else 9 if tick<=3 else 12), vx=0, vz=0,
@@ -110,6 +118,19 @@ class RecordingTest(unittest.TestCase):
             self.samples.write_text("".join(records))
             with self.assertRaises(ValueError):
                 list(replays(self.run_dir, []))
+
+    def test_veto_requires_a_profile_and_matching_previous_position(self):
+        log = self.run_dir / "gradle.log"
+        for action, x, flagged in (("LINE",0,True), ("goal-brake",0,False), ("BOUND",.04,False)):
+            log.write_text(f"CADENCE veto t=1 action={action} index=0 xyz={x},1.000,0.000 speed=0.1\n"
+                           "CADENCE RESUME reason=veto ticks=1\n"
+                           "CADENCE profile actorNs=111 controlNs=222 playerTick=53\n")
+            [(_, data)] = list(replays(self.run_dir, []))
+            tick = data["ticks"][1]
+            self.assertEqual(tick.get("guard") == "REJECT",flagged)
+            if flagged:
+                self.assertEqual(tick["controller"],"Vetoed LINE · Soprano")
+            self.assertNotIn("guard", data["comparison"]["ticks"][1])
 
     def test_compare_actual_model_choices(self):
         marker = "SOPRANO_COURSE_BEGIN course=flat mode=on tick=0 playerTick=53 model=FULL fastMode=false"

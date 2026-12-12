@@ -105,6 +105,13 @@ The lab saves these pages under `Watch/Practice`. If the two saved galleries
 are included, open them directly from **Simulator replays** and **Minecraft
 replays** in the launcher.
 
+In the full kit, **Course results** opens the offline comparison. Choose
+Normal or Fast Mode to compare the models with Soprano, or Simulator to
+see the raw decisions. Switch between total ticks, travel ticks and elapsed
+wall time. Choose a player and a course in the table to watch that run.
+The comparison pairs every model with its own stock run. In the viewer
+the stock ghost comes from the Distilled pair.
+
 The lab plays raw decisions. Its **Script** option is the scripted expert,
 distinct from both Soprano's normal executor and the Full neural teacher.
 The custom runway measures a controlled stop. Soul Speed III boots affect

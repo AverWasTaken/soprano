@@ -982,7 +982,7 @@ function withPlayers(data,watched,ghost) {
   const selected=take(watched), comparison=take(ghost);
   return {...data,...selected,comparison,alternatives:choices};
 }
-function chooseCourse(index) {
+function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
   const picker=$("library");
   picker.hidden=library.length<2;
   $("compareCourses").hidden=picker.hidden;
@@ -990,7 +990,7 @@ function chooseCourse(index) {
   $("course").hidden=!picker.hidden;
   picker.selectedIndex=index;
   const item=library[index];
-  setReplay(withPlayers(item?.data,run?.policy,run?.comparison?.policy),item?.name);
+  setReplay(withPlayers(item?.data,watched,ghost),item?.name);
   present();
 }
 $("library").onchange=e=>chooseCourse(e.target.selectedIndex);
@@ -1228,6 +1228,18 @@ document.addEventListener("drop",e=>{
   openFiles([...e.dataTransfer.files]);
 });
 const embedded=JSON.parse($("bundle").textContent);
-if (embedded) openFiles(embedded);
+function fromResults() {
+  const params=new URLSearchParams(location.hash.slice(1));
+  const course=params.get("course"), fast=params.get("preset")==="fast", player=params.get("player");
+  if (!course || !player) return;
+  const label=player==="Direct"?"Direct control":"Cadence-1 "+player;
+  const index=library.findIndex(({data})=>data.course===course && (data.profile==="Fast Mode")===fast &&
+    players(data).some(p=>p.policy===label));
+  if (index>=0) chooseCourse(index,label,fast?"Soprano Fast":"Stock Soprano");
+}
+if (embedded) {
+  openFiles(embedded).then(fromResults);
+  window.addEventListener("hashchange",fromResults);
+}
 </script>
 </html>

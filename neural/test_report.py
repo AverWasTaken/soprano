@@ -1,0 +1,65 @@
+"""The results page must refer to the actor and recorded controls actually measured."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from .report import records, render
+from .reference.benchmark import write, summarize
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.file = self.root / "matched.tsv"
+        self.page = self.root / "report.html"
+        runs, courses, sim = [], [], []
+        for name in ("BASELINE", "DISTILLED"):
+            runs.append(dict(jar_sha256="release", parameters=32, model_sha256=name, model=name))
+            sim.append(dict(model=name.title(), actor_sha256=name, group="Caves", attempts=10,
+                            success=9, common=9, common_ticks=450, stalls=1, jumps=9, overshoot_gt_half=0,
+                            falls=0, off_course=0, timeouts=1))
+            for mode in ("on", "off"):
+                courses.append(dict(preset="normal", course="test</script>", group="tracks", model=name,
+                    mode=mode, ticks=50 if mode=="on" else 60, travel_ticks=40, settle_ticks=9,
+                    elapsed_ms=2440, ticks_over_75ms=1, motion_tick=2, result="success", stalls=0, falls=0,
+                    timeouts=0, jumps=1, sprint_ticks=24, overshoots=0, goal_exits=0, replans=0,
+                    sprint_jumps=1, cadence_sprint_jumps=int(mode=="on"), cadence_vetoes=0, cadence_exit_actions=0,
+                    cadence_offset_over_one=0, cadence_offset_max=.7 if mode=="on" else None,
+                    cadence_actions=24 if mode=="on" else 0, cadence_resumes=0, cadence_yields=0, shortcut_blocks=.4))
+        write(self.root / "runs.tsv", runs)
+        write(self.root / "courses.tsv", courses)
+        write(self.root / "summary.tsv", list(summarize(courses, [])))
+        write(self.file, sim)
+
+    def test_embedded_records(self):
+        render(self.root, self.file, self.page)
+        page = self.page.read_text()
+        self.assertNotIn("test</script>", page)
+        data = json.loads(page.partition('id="scores">')[2].partition('</script>')[0])
+        self.assertEqual(len(data["courses"]), 2)
+        self.assertEqual(data["courses"][0]["on"]["cadence_sprint_jumps"], 1)
+        self.assertIsNone(data["courses"][0]["off"]["cadence_offset_max"])
+        self.assertEqual(data["modes"]["normal"]["all"]["Distilled"]["off"]["common_ticks"], 60)
+        self.assertEqual(data["modes"]["sim"]["Caves"]["Baseline"]["on"]["timeouts"], 1)
+        self.assertEqual(records(self.root, self.file, True)["courses"], [])
+        with self.assertRaisesRegex(ValueError, "new HTML"):
+            render(self.root, self.file, self.page)
+
+    def test_wrong_model(self):
+        self.file.write_text(self.file.read_text().replace("DISTILLED", "OTHER"))
+        with self.assertRaisesRegex(ValueError, "different Distilled"):
+            records(self.root, self.file, True)
+
+    def test_unpaired_recording(self):
+        path = self.root / "courses.tsv"
+        path.write_text("\n".join(path.read_text().splitlines()[:-1]))
+        with self.assertRaisesRegex(ValueError, "Missing trial"):
+            records(self.root, self.file, False)
+
+
+if __name__ == "__main__":
+    unittest.main()

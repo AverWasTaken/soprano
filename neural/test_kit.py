@@ -79,6 +79,25 @@ class InstallTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect_actor(path)
 
+    def test_results_match_the_installed_models(self):
+        pages = [self.root / name for name in ("simulator.html", "minecraft.html")]
+        for page in pages:
+            page.write_text('<script id="bundle">[{}]</script>')
+        report = self.root / "Results.html"
+        scores = {"inline": False, "jar": hashlib.sha256(self.jar.read_bytes()).hexdigest(),
+                  "weights": {k: inspect_actor(p)[1] for k,p in self.files.items()}}
+        def save():
+            report.write_text('<script id="scores">' + json.dumps(scores) + '</script>')
+        save()
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, pages, report=report)
+        with zipfile.ZipFile(self.archive) as bundle:
+            self.assertEqual(bundle.read("Watch/Results.html"), report.read_bytes())
+        scores["weights"]["Full"] = "older"
+        save()
+        with self.assertRaisesRegex(ValueError, "matching game"):
+            build(self.jar, self.root, self.root / "bad.zip", pages, report=report)
+
     def test_lab_is_separate_from_game_mods(self):
         lab = self.root / "practice.jar"
         with zipfile.ZipFile(lab, "w") as app:

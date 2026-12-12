@@ -24,6 +24,17 @@ requires three consecutive settled ticks at the destination.
   [Baseline](../baseline/README.md) used a smaller curriculum and more
   selected training steps. It does not isolate model size.
 
+The [four-way comparison](matched.tsv) uses one common set of finishes
+for all four models on each split with the final turn logic. This is
+the timing source for the offline results page. Every attempt still
+counts for reliability. To recalculate this file from the original lane
+logs and their JSON summaries, run
+
+```sh
+python3 neural/report.py --recount neural/runs --matched neural/build/recount.tsv
+cmp neural/results/simulator/matched.tsv neural/build/recount.tsv
+```
+
 ## Original test with the training simulator
 
 We selected [Full](../full/README.md) and the two 768-wide actors on
