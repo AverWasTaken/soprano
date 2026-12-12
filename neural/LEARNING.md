@@ -111,6 +111,28 @@ Add `--check-reports` to check the split, seed, simulator digest, attempt
 count and outcome totals. The output preserves both the simulator digest
 and each actor's digest.
 
+### Compare widths from the same starting policy
+
+`widen.py` adds units to a trained actor. Each original unit keeps its
+incoming weights, bias and residual connection. The extra units have random
+inputs, but all their connections back to original units and the action
+head start at zero. This lets a larger student learn new features while
+starting with the smaller model's decisions. The value head and optimizer
+are new, so use this for a new distillation run.
+
+```sh
+python neural/widen.py src/main/resources/assets/soprano/cadence/Cadence-1.bin \
+  neural/build/init-2048.bin --hidden 2048 --seed 26503
+```
+
+Use `--init-actor neural/build/init-2048.bin --hidden 2048 --blocks 3` when
+training. Keep the same teacher, training seed, optimizer, schedule,
+curriculum and validation lanes for both widths. The two students start
+visiting different states as their choices change. The script checks
+logits and actions on 1,024 generated inputs before writing the new
+actor. Use `CADENCE_TEST_ACTOR` with `neural.test_actor` to check the
+trained weights on reachable states in both Python and Java.
+
 ### Practice takeoff timing
 
 `--lookahead` is an optional training experiment. It requires a frozen actor
