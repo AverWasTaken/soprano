@@ -30,12 +30,18 @@ def accumulate(totals, sample, common):
         totals["common_ticks"] += int(sample["ticks"])
         totals["distance"] += float(sample["travelled"])
         totals["guide"] += float(sample["route_length"])
+        if "checkpoint_ticks" in sample:
+            crossing = int(sample["checkpoint_ticks"])
+            if not 0 < crossing <= int(sample["ticks"]):
+                raise ValueError("Finished approach without a valid crossing time")
+            totals["checkpoint_ticks"] += crossing
 
 
 def compare(paths):
     if len(paths) < 2:
         raise ValueError("Provide at least two distinct models")
     data = {"ALL": {name: Counter() for name in paths}}
+    checkpoint = None
     sources = [read_lanes(path) for path in paths.values()]
     try:
         for lane, samples in enumerate(itertools.zip_longest(*sources)):
@@ -43,6 +49,10 @@ def compare(paths):
                 raise ValueError("Different lane counts")
             row = samples[0]
             course = row["course"]
+            if checkpoint is None:
+                checkpoint = "checkpoint_ticks" in row
+            if any(("checkpoint_ticks" in s) != checkpoint for s in samples):
+                raise ValueError("Cannot compare approaches with untimed lanes")
             if any(int(s["lane"]) != lane or s["course"] != course
                    or s["route_length"] != row["route_length"] for s in samples):
                 raise ValueError(f"Courses do not match at lane {lane}")
@@ -60,6 +70,10 @@ def compare(paths):
             n, k = t["attempts"], t["common"]
             if not n:
                 raise ValueError("No attempts")
+            extra = {}
+            if checkpoint:
+                extra = dict(common_checkpoint_ticks=t["checkpoint_ticks"],
+                             common_remaining_ticks=t["common_ticks"]-t["checkpoint_ticks"])
             yield dict(course=course, model=name, attempts=n, success=t["success"],
                        falls=t["fall"], timeouts=t["timeout"], off_course=t["off_course"],
                        stalls=t["stalls"], overshoot_gt_half=t["overshoot_gt_half"],
@@ -68,7 +82,7 @@ def compare(paths):
                        mean_common_ticks=round(t["common_ticks"]/k, 4) if k else "",
                        mean_blocks_saved=round((t["guide"]-t["distance"])/k, 4) if k else "",
                        jumps=t["jumps"], sprint_ticks=t["sprint_ticks"],
-                       collision_ticks=t["collision_ticks"], all_ticks=t["ticks"])
+                       collision_ticks=t["collision_ticks"], all_ticks=t["ticks"], **extra)
 
 
 def checked_comparison(paths):

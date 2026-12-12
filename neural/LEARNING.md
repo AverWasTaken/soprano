@@ -181,10 +181,19 @@ python3 neural/selection.py "$run/29360128" "$run/50331648" --out "$run/selectio
 
 The first row ranks highest. Success count comes first, then fewer falls,
 then fewer ticks on common finishes. Stall and overshoot counts break ties.
-Each set gets equal weight. The selector rejects test splits, mismatched
+The three original sets have equal numbers of lanes. The selector rejects test splits, mismatched
 seeds or builds, and mixed actor hashes within a candidate. The automatic
 `best.bin` can differ because online validation uses fewer lanes and ranks
 by reward after success and falls.
+
+For takeoff training, add `--runways` and supply a matching
+`PREFIX-runway.tsv` and `PREFIX-runway.json` for each candidate. These use
+`runway_validation` and a separate seed. All candidates must still share
+the same approach lanes, build and model identities across reports. The
+selection counts each attempt once across the four sets and ranks finishes
+before time. The extra checkpoint columns split time into the approach
+and the last eleven blocks, including braking and settling. Both times
+use the exact same set of completed lanes.
 
 Evaluation also records up to 32 failing lane IDs under `failures`. Replay
 one with `neural/run replay "$model" auto neural/build/miss.json 123 test`.

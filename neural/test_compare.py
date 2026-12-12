@@ -11,11 +11,13 @@ from .compare import checked_comparison, compare
 from .selection import rank, SPLITS
 
 
-def write(path, samples):
+def write(path, samples, *, runway=False):
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "wt", newline="") as stream:
         row = dict(lane=0, course="CAVERN", outcome="success", jumps=1, sprint_ticks=12, ticks=24,
                    collision_ticks=1, stalls=0, overshoot=0, max_deviation=1, travelled=11, route_length=13)
+        if runway:
+            row.update(course="PACKED", route_length=28, checkpoint_ticks=13)
         writer = csv.DictWriter(stream, fieldnames=row, delimiter="\t")
         writer.writeheader()
         for i, sample in enumerate(samples):
@@ -62,6 +64,28 @@ class ComparisonTest(unittest.TestCase):
                 report.write_text(json.dumps(meta | dict(actor_sha256="b") | bad))
                 with self.assertRaises(ValueError):
                     list(checked_comparison(models))
+
+    def test_approach_times_cover_the_same_finishes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runs = {name: Path(directory) / name for name in ("safe", "fast")}
+            for name, stem in runs.items():
+                for tag, split in (SPLITS | {"runway":"runway_validation"}).items():
+                    runway = tag == "runway"
+                    samples = [{}] if not runway else [{}, {}]
+                    if runway and name=="fast":
+                        samples = [dict(ticks=18,checkpoint_ticks=6),dict(outcome="fall",checkpoint_ticks=0)]
+                    write(Path(f"{stem}-{tag}.tsv"), samples, runway=runway)
+                    meta = dict(split=split,seed=410078 if runway else 372091,simulator_sha256="sim",
+                                actor_sha256=name,episodes=len(samples))
+                    Path(f"{stem}-{tag}.json").write_text(json.dumps(meta))
+            safe, fast = rank(runs, runways=True)
+            self.assertEqual((safe["candidate"], safe["success"], fast["falls"]), ("safe",5,1))
+            self.assertEqual((safe["runway_common"], safe["runway_checkpoint_ticks"]), (1,13))
+            self.assertEqual((fast["runway_checkpoint_ticks"], fast["runway_remaining_ticks"]), (6,12))
+            for invalid in ({"split":"runway_test"}, {"seed":42}, {"simulator_sha256":"other"}):
+                Path(f"{stem}-runway.json").write_text(json.dumps(meta | invalid))
+                with self.assertRaises(ValueError):
+                    rank(runs, runways=True)
 
     def test_selection_uses_validation_and_prioritizes_finishing(self):
         with tempfile.TemporaryDirectory() as directory:
