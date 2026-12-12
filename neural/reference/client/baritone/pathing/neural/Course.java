@@ -280,16 +280,17 @@ enum Course {
             }
             return l;
         }
-        // Clear the previous course. Catch a missed jump well below the walking surface.
-        l.commands.append("fill 307 274 302 326 289 369 minecraft:air\n")
-                .append("fill 307 274 302 326 274 369 minecraft:stone\n");
+        // Clear the union of all arena footprints, even for narrow courses.
+        // A leftover ice bend to the west is a walkable bypass of the bridge.
+        // Split the clear to stay under the vanilla fill limit. Catch falls
+        // well below the walking surface.
+        l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
+                .append("fill 313 274 302 330 289 369 minecraft:air\n")
+                .append("fill 294 274 302 330 274 369 minecraft:stone\n");
         if (parkour()) {
             l.parkourMap();
         } else if (detour()) {
             // Extend the controlled platform beyond the 15-block corridor.
-            l.commands.append("fill 294 274 302 306 289 369 minecraft:air\n")
-                    .append("fill 327 274 302 330 289 369 minecraft:air\n")
-                    .append("fill 294 274 302 330 274 369 minecraft:stone\n");
             l.fill(-18,-1,-3,18,-1,53,Blocks.CONCRETE.green());
             switch (this) {
                 case HILLPASS -> l.fill(-4,0,8,0,0,18,Blocks.MOSS_BLOCK);
@@ -381,8 +382,6 @@ enum Course {
         } else if (this == GLACIER || this == GLACIERWIDE || iceTurn()) {
             // Lanes 4727/8823 and 5623. The turn extends beyond the west
             // side of the standard arena. The last icy cell is the goal.
-            l.commands.append("fill 302 274 302 306 289 342 minecraft:air\n")
-                    .append("fill 302 274 302 306 274 342 minecraft:stone\n");
             boolean wide = this == GLACIERWIDE;
             int half = wide ? 2 : 1;
             int outer = this == TURNRIGHT || this == TURNPACK || this == TURNBOOST ? 7 : -7;
