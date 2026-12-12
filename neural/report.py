@@ -1,7 +1,9 @@
 """Build the offline comparison from verified game runs and matching simulator summaries."""
 
 import argparse
+import base64
 import csv
+import gzip
 import json
 from pathlib import Path
 
@@ -109,7 +111,21 @@ def records(game, matched, inline, *, runways=None, interactions=None):
     return data
 
 
-def render(game, matched, output, inline=False, *, runways=None, interactions=None):
+def galleries(directory):
+    """Accept only pages produced with this viewer, including its escaped JSON block."""
+    start, end = (HERE / "viewer.html").read_bytes().split(b'id="bundle">null</script>')
+    fragment = (HERE / "galleries.html").read_text()
+    for name in ("Minecraft", "Simulator"):
+        content = (directory / f"{name}.html").read_bytes()
+        if (not content.startswith(start + b'id="bundle">[{') or not content.endswith(b']</script>' + end)
+                or content.find(b'<', len(start)) != len(content) - len(end) - len(b'</script>')):
+            raise ValueError(f"Rebuild {name}.html with the current viewer")
+        encoded = base64.b64encode(gzip.compress(content, compresslevel=6, mtime=0)).decode("ascii")
+        fragment = fragment.replace(f"@{name}@", encoded)
+    return fragment
+
+
+def render(game, matched, output, inline=False, *, runways=None, interactions=None, embed=None):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
     data = records(game, matched, inline, runways=runways, interactions=interactions)
@@ -117,6 +133,10 @@ def render(game, matched, output, inline=False, *, runways=None, interactions=No
     marker = 'id="scores">null</script>'
     if marker not in template:
         raise ValueError("Invalid report template")
+    if embed:
+        if inline:
+            raise ValueError("Use --embed with the complete results page")
+        template = template.replace("</body>", galleries(embed) + "\n</body>")
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x") as stream:
@@ -130,6 +150,7 @@ def main():
     parser.add_argument("--matched", type=Path, default=HERE / "results/simulator/matched.tsv")
     parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
+    parser.add_argument("--embed", type=Path, help="Include both replay pages from this folder for single-file playback")
     parser.add_argument("--recount", type=Path, help="Create a new --matched table from this learner runs directory")
     parser.add_argument("--inline", action="store_true", help="Render the comparison alone without gallery links")
     parser.add_argument("--out", type=Path)
@@ -137,7 +158,8 @@ def main():
     if args.recount:
         simulator(args.recount, args.matched)
     if args.out:
-        render(args.game, args.matched, args.out, args.inline, runways=args.runways, interactions=args.interactions)
+        render(args.game, args.matched, args.out, args.inline, runways=args.runways,
+               interactions=args.interactions, embed=args.embed)
     if not args.out and not args.recount:
         parser.error("Provide --out or --recount")
 

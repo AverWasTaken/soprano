@@ -1,0 +1,60 @@
+<style>
+  body:has(#gallery[open]) { overflow:hidden }
+  #gallery { padding:0; margin:0; width:100%; height:100%; max-width:none; max-height:none;
+    border:0; background:var(--face); color:var(--ink) }
+  #gallery[open] { display:grid; grid-template-rows:auto 1fr }
+  #gallery header { margin:0; padding:6px max(10px,3vw); gap:10px; justify-content:start }
+  #gallery button { border:1px solid var(--line) }
+  #gallery iframe { width:100%; height:100%; border:0; background:white }
+  #movieState { color:var(--muted-text); font-size:13px }
+</style>
+<dialog id="gallery" aria-labelledby="filmName">
+  <header>
+    <button type="button" id="backToTable" autofocus>← Results</button>
+    <strong id="filmName"></strong>
+    <span id="movieState" role="status"></span>
+  </header>
+</dialog>
+<script id="Minecraft" type="application/octet-stream">@Minecraft@</script>
+<script id="Simulator" type="application/octet-stream">@Simulator@</script>
+<script>
+(() => {
+  const gallery=document.getElementById("gallery"), status=document.getElementById("movieState");
+  let source, request=0;
+  document.getElementById("backToTable").onclick=()=>gallery.close();
+  gallery.addEventListener("close",()=>{
+    ++request;
+    gallery.querySelector("iframe")?.remove();
+    if (source) URL.revokeObjectURL(source);
+    source=null;
+  });
+  document.addEventListener("click",async event=>{
+    const link=event.target.closest("a");
+    const match=link?.getAttribute("href")?.match(/^(Minecraft|Simulator)\.html(#.*)?$/);
+    if (!match) return;
+    event.preventDefault();
+    const [,kind,selection=""]=match;
+    const id=++request;
+    const title=kind==="Simulator" ? "Simulator & training" : "Minecraft replays";
+    document.getElementById("filmName").textContent=title;
+    status.textContent="Opening local recording…";
+    gallery.showModal();
+    try {
+      const raw=atob(document.getElementById(kind).textContent);
+      const bytes=new Uint8Array(raw.length);
+      for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const html=await new Response(stream).blob();
+      if (id!==request || !gallery.open) return;
+      source=URL.createObjectURL(html.slice(0,html.size,"text/html;charset=utf-8"));
+      const frame=document.createElement("iframe");
+      frame.title=title;
+      frame.onload=()=>{ if (id===request) status.textContent=""; };
+      frame.src=source+selection;
+      gallery.append(frame);
+    } catch {
+      if (id===request) status.textContent="Could not open this recording. Use a current browser or open the separate pages in the kit.";
+    }
+  });
+})();
+</script>

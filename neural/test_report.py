@@ -66,6 +66,25 @@ class ReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Different jar or models"):
             records(self.root, self.file, True, runways=separate)
 
+    def test_single_file_preserves_both_pages_and_escapes_names(self):
+        import base64
+        import gzip
+        from .view import bundle
+        for name in ("Simulator", "Minecraft"):
+            path = self.root / f"{name}.json"
+            path.write_text(json.dumps(dict(version=1, ticks=[{}], course="test</script>")))
+            bundle(path, None, path.with_suffix(".html"))
+        render(self.root, self.file, self.page, embed=self.root)
+        document = self.page.read_text()
+        for name in ("Simulator", "Minecraft"):
+            raw = document.split(f'id="{name}" type="application/octet-stream">')[1].split("</script>")[0]
+            self.assertEqual(gzip.decompress(base64.b64decode(raw)), (self.root / f"{name}.html").read_bytes())
+        self.assertNotIn("test</script>", document)
+        path = self.root / "Minecraft.html"
+        path.write_text(path.read_text().replace(r"\u003c", "<"))
+        with self.assertRaisesRegex(ValueError, "Rebuild Minecraft"):
+            render(self.root, self.file, self.root / "modified.html", embed=self.root)
+
     def test_wrong_model(self):
         self.file.write_text(self.file.read_text().replace("DISTILLED", "OTHER"))
         with self.assertRaisesRegex(ValueError, "different Distilled"):
