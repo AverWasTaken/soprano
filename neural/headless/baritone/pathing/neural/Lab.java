@@ -121,7 +121,9 @@ public final class Lab {
         StringBuilder out=new StringBuilder();
         out.append("{\"version\":1,\"course\":\"").append(kind.name().toLowerCase(Locale.ROOT).replace('_',' '))
                 .append("\",\"policy\":\"").append(args[1].equals("teacher") ? "Teacher" : CadenceModel.NAME)
-                .append("\",\"tps\":20,\"boxes\":[");
+                .append("\",\"source\":\"simulator\",\"profile\":\"").append(e.course.kit)
+                .append("\",\"split\":\"").append(split).append("\",\"lane\":").append(lane)
+                .append(",\"seed\":\"").append(seed).append("\",\"tps\":20,\"boxes\":[");
         BoxList box=new BoxList();
         e.course.world.visit((x,y,z,m)->{
             if (kind.ordinal()>=Course.FIRST_CAVE && !visibleCaveBlock(e,x,y,z)) return;
@@ -142,13 +144,21 @@ public final class Lab {
             out.append('[').append(g.x(i)).append(',').append(g.y(i)).append(',').append(g.z(i)).append(']');
         }
         out.append("],\"ticks\":[");
-        sample(out,e,Keys.NONE,"Start",1);
+        sample(out,e,Keys.NONE,"Start",1,null);
+        // Explain a dry-movement veto without replacing the actor's choice.
+        // Report the result on the state reached by that action. Matching
+        // terrain and camera yaw are assumed, as in GuardRate.
+        MotionGuard guard = new MotionGuard(e.course.world);
+        double floor = e.body.y;
         while (e.code==0) {
             Action action=policy.apply(e);
             int target=g.index()+(action==Action.CENTER ? 0 : action==Action.LINE || action==Action.BOUND ? e.frame.line : 1);
+            if (e.body.ground) floor = e.body.y;
+            Keys proposed = action.keys(e.frame,e.body);
+            MotionGuard.Exit exit = guard.assess(e.body,proposed,proposed.yaw(),floor,g);
             Keys keys=e.step(action);
             out.append(',');
-            sample(out,e,keys,action.name(),target);
+            sample(out,e,keys,action.name(),target,exit);
         }
         out.append("],\"outcome\":\"").append(Episode.OUTCOMES[e.code]).append("\"}\n");
         Path target=Path.of(args[3]);
@@ -173,13 +183,15 @@ public final class Lab {
         return false;
     }
 
-    private static void sample(StringBuilder out, Episode e, Keys keys, String action, int target) {
+    private static void sample(StringBuilder out, Episode e, Keys keys, String action, int target, MotionGuard.Exit exit) {
         Body b=e.body;
         out.append("{\"x\":").append(b.x).append(",\"y\":").append(b.y).append(",\"z\":").append(b.z)
                 .append(",\"vx\":").append(b.vx).append(",\"vy\":").append(b.vy).append(",\"vz\":").append(b.vz)
                 .append(",\"yaw\":").append(keys.yaw()).append(",\"pitch\":").append(keys.pitch())
                 .append(",\"height\":").append(b.height).append(",\"ground\":").append(b.ground).append(",\"sprint\":").append(b.sprint)
                 .append(",\"action\":\"").append(action).append("\",\"target\":").append(target)
-                .append(",\"index\":").append(e.guide.index()).append('}');
+                .append(",\"index\":").append(e.guide.index());
+        if (exit!=null) out.append(",\"guard\":\"").append(exit).append('"');
+        out.append('}');
     }
 }

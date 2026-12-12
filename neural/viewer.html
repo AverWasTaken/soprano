@@ -62,6 +62,8 @@
   #peer .swatch { border-top:3px dashed #6945bd }
   #watched { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:600 }
   #driver { margin:0 0 8px; color:var(--teal); font-size:13px; font-weight:600 }
+  #driver.flagged { color:#b93513 }
+  #nextVeto { min-height:28px; margin:0 0 9px; font-size:12px; padding:0 8px }
   h2 { font-size:22px; line-height:1.24; overflow-wrap:anywhere }
   .sub { font-size:13px; color:var(--muted); overflow-wrap:anywhere }
   .tag { font-size:13px; font-weight:600; color:var(--teal); background:#def3ee; border-radius:5px; padding:3px 8px }
@@ -264,6 +266,7 @@
             <div class="row"><strong id="tick"></strong><span class="sub" id="last"></span></div>
             <span id="action"></span>
             <p id="driver" hidden></p>
+            <button id="nextVeto" hidden title="Jump to the next choice the dry movement check would reject. This replay always uses the model's original inputs."></button>
             <div class="status"><span id="ground"></span><span id="sprint"></span></div>
           </div>
           <table>
@@ -705,6 +708,12 @@ const movement=chart("movement",movementMeasures,orange);
 const training=chart("training",trainingMeasures,teal);
 new ResizeObserver(rebuild).observe(scene);
 
+const exits = new Map([
+  ["RELEASE","Safe to release keys"],["CARRY","Keep moving to land"],
+  ["CUSHION","Crouch to land"],["BRAKE","Brake on the next tick"],
+  ["REJECT","No safe stop predicted"]
+]);
+
 function showTick(i) {
   tick=i;
   const t=run.ticks[i], last=run.ticks.length-1;
@@ -715,8 +724,11 @@ function showTick(i) {
   $("prev").disabled=i===0;
   $("next").disabled=i===last;
   $("action").textContent=t.action || "No input";
-  $("driver").hidden=!t.controller;
-  $("driver").textContent=t.controller || "";
+  const exit=exits.get(t.guard);
+  $("driver").hidden=!(t.controller || exit);
+  $("driver").textContent=t.controller || exit || "";
+  $("driver").classList.toggle("flagged",t.guard==="REJECT");
+  $("driver").title=exit ? "Predicted safe exit for this input. The replay keeps the model’s original choice." : "";
   $("ground").textContent=t.ground ? "Grounded" : "Airborne";
   $("ground").classList.toggle("active",t.ground);
   $("sprint").textContent=t.sprint ? "Sprinting" : "Sprint off";
@@ -814,6 +826,13 @@ function setReplay(data,name) {
   movement.load(run?.ticks);
   if (!run) return;
   run.positions=run.ticks.map(xyz);
+  const vetoes=run.ticks.flatMap((t,i)=>t.guard==="REJECT" ? [i] : []);
+  $("nextVeto").hidden=!vetoes.length;
+  $("nextVeto").textContent="Next flagged tick · "+vetoes.length+" total";
+  $("nextVeto").onclick=()=>{
+    play(false);
+    seek(vetoes.find(i=>i>tick) ?? vetoes[0]);
+  };
   const other=run.comparison;
   run.other=other?.ticks.map(xyz);
   $("pairBar").hidden=!other;
@@ -831,7 +850,8 @@ function setReplay(data,name) {
     function compare(a,b) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
       const cut=$("cut").getAttribute("aria-pressed");
-      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,source:run.source,...choices[a],
+      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,source:run.source,profile:run.profile,
+        lane:run.lane,split:run.split,seed:run.seed,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
       if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
@@ -874,7 +894,9 @@ function setReplay(data,name) {
   $("outcome").hidden=!run.outcome;
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
-  $("meta").textContent=[recorded?"Minecraft 26.4":other?"Simulator":run.policy,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
+  const profile=typeof run.profile==="string" ? run.profile.replaceAll("_"," ") : "";
+  $("meta").textContent=[recorded?"Minecraft 26.4":other?"Simulator":run.policy,profile,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
+  $("meta").title=run.split ? run.split+" · Lane "+run.lane+" · Seed "+run.seed : "";
   $("materials").replaceChildren();
   for (const name of new Set(run.terrain.map(b=>b.name))) {
     const tag=document.createElement("span"), chip=document.createElement("i");

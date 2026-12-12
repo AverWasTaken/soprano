@@ -123,6 +123,12 @@ more replay JSON files or a training JSONL. Drag to orbit, scroll to zoom,
 press Space to play, and step with the arrow keys. The dashed line is the suggested route. The
 orange track is the actual movement. Cutaway hides roofs and upper walls.
 
+In simulator replays, **Next flagged tick** jumps to an input where the
+dry movement safety check could not predict a safe stop. The replay shows
+the actor's original choice, even when flagged. In the game, Soprano can
+veto the action, finish a committed landing or take control again. Hover
+over the course details to see the replay's split, lane and seed.
+
 In browsers that support a local file picker, **Follow log** rereads a
 selected `progress.jsonl` every 2.5 seconds while the page is visible. It
 keeps the selected metric and ignores a partially written last line. Choose

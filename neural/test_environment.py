@@ -142,7 +142,12 @@ class EnvironmentTest(unittest.TestCase):
                                    stdout=subprocess.DEVNULL)
                     data.append(target.read_bytes())
                 self.assertEqual(data[0], data[1])
-                self.assertEqual(json.loads(data[0])["course"], name.lower().replace("_", " "))
+                record = json.loads(data[0])
+                self.assertEqual(record["course"], name.lower().replace("_", " "))
+                self.assertEqual((record["lane"], record["split"]), (lane, split))
+                self.assertNotIn("guard", record["ticks"][0])
+                self.assertTrue(all(r["guard"] in {"CARRY","CUSHION","BRAKE","RELEASE","REJECT"}
+                                    for r in record["ticks"][1:]))
 
     def test_challenge_geometry(self):
         subprocess.run([*JAVA, PREFIX + "ChallengeCheck"], check=True, timeout=30)
