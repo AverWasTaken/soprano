@@ -1,0 +1,145 @@
+package baritone.pathing.neural;
+
+import baritone.pathing.sim.BoxList;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.function.Function;
+
+/** Evaluation uses the same pure Java observation, action decoder and inference as the game. */
+public final class Lab {
+    public static void main(String[] args) throws IOException {
+        Locale.setDefault(Locale.ROOT);
+        switch (args[0]) {
+            case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 200_000);
+            case "eval" -> evaluate(args);
+            case "replay" -> replay(args);
+            default -> throw new IllegalArgumentException("Expected bench, eval or replay");
+        }
+    }
+
+    private static Function<Episode,Action> load(String path) throws IOException {
+        if (path.equals("teacher")) return Episode::expert;
+        try (InputStream in=Files.newInputStream(Path.of(path))) {
+            CadenceModel.Session policy=CadenceModel.read(in).new Session();
+            return e -> policy.choose(e.frame);
+        }
+    }
+
+    private static void bench(int samples) {
+        Episode[] lanes = new Episode[128];
+        for (int i=0; i<lanes.length; i++) {
+            lanes[i] = new Episode(773,Course.Split.train,i);
+            lanes[i].reset();
+        }
+        double checksum=0;
+        long start=0;
+        for (int i=-40_000; i<samples; i++) {
+            if (i==0) start=System.nanoTime();
+            Episode e=lanes[i & 127];
+            e.step(e.expert());
+            checksum += e.frame.vector[i & 255] + e.reward;
+            if (e.code != 0) e.reset();
+        }
+        double seconds=(System.nanoTime()-start)*1e-9;
+        System.out.printf("%d physics + observations + teacher: %.2f s, %.0f steps/s, checksum %.8f%n",
+                samples,seconds,samples/seconds,checksum);
+    }
+
+    private static void evaluate(String[] args) throws IOException {
+        var policy = load(args[1]);
+        int runs = args.length>2 ? Integer.parseInt(args[2]) : 20;
+        Course.Split split = args.length>3 ? Course.Split.valueOf(args[3]) : Course.Split.validation;
+        long seed = split == Course.Split.validation ? 372091 : 842653;
+        Course.Kind[] kinds = args.length>4 ? new Course.Kind[]{Course.Kind.valueOf(args[4])} : Course.KINDS;
+        System.out.println("course,episodes,success,fall,timeout,off_course,stalls,mean_success_ticks,mean_jumps,mean_collision_ticks,max_overshoot,max_deviation,mean_blocks_saved,first_failure_lane");
+        int wins=0, steps=0;
+        long start=System.nanoTime();
+        for (Course.Kind kind : kinds) {
+            int[] result = new int[5];
+            int jumps=0, hits=0, stalled=0, goodTicks=0, first=-1;
+            double overshoot=0, deviation=0, saved=0;
+            for (int i=0; i<runs; i++) {
+                int lane = i*Course.KINDS.length+kind.ordinal();
+                Episode e = new Episode(seed,split,lane);
+                e.reset(kind);
+                while (e.code==0) e.step(policy.apply(e));
+                result[e.code]++;
+                steps+=e.ticks;
+                if (e.code == Episode.SUCCESS) {
+                    wins++;
+                    goodTicks+=e.ticks;
+                    saved+=e.guide.length()-e.travelled;
+                } else if (first<0) first=lane;
+                jumps+=e.jumps;
+                hits+=e.collisions;
+                stalled+=e.stalled;
+                overshoot=Math.max(overshoot,e.overshoot);
+                deviation=Math.max(deviation,e.maxDeviation);
+            }
+            int successes=result[Episode.SUCCESS];
+            System.out.printf("%s,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%d%n",kind,runs,successes,result[2],
+                    result[3],result[4],stalled,goodTicks/(double)Math.max(1,successes),jumps/(double)runs,hits/(double)runs,
+                    overshoot,deviation,saved/Math.max(1,successes),first);
+        }
+        System.err.printf("%s: %d/%d complete, %d ticks, %.1f steps/s including inference%n",
+                split,wins,kinds.length*runs,steps,steps*1e9/(System.nanoTime()-start));
+    }
+
+    private static void replay(String[] args) throws IOException {
+        var policy=load(args[1]);
+        Course.Kind kind=Course.Kind.valueOf(args[2].toUpperCase(Locale.ROOT));
+        int lane = args.length>4 ? Integer.parseInt(args[4]) : kind.ordinal();
+        Course.Split split = args.length>5 ? Course.Split.valueOf(args[5]) : Course.Split.validation;
+        Episode e=new Episode(split==Course.Split.validation ? 372091 : 842653,split,lane);
+        e.reset(kind);
+        StringBuilder out=new StringBuilder();
+        out.append("{\"version\":1,\"course\":\"").append(kind.name().toLowerCase(Locale.ROOT).replace('_',' '))
+                .append("\",\"policy\":\"").append(args[1].equals("teacher") ? "Teacher" : CadenceModel.NAME)
+                .append("\",\"tps\":20,\"boxes\":[");
+        BoxList box=new BoxList();
+        e.course.world.visit((x,y,z,m)->{
+            box.clear();
+            e.course.world.boxes(x,y,z,box);
+            if (box.size()==0) box.add(x,y,z,x+1,y+(m.liquid()?8f/9:1),z+1);
+            for (int i=0; i<box.size(); i++) {
+                if (out.charAt(out.length()-1)==']') out.append(',');
+                out.append('[');
+                for (int n=0;n<6;n++) out.append(box.get(i,n)).append(',');
+                out.append('"').append(m).append("\"]");
+            }
+        });
+        out.append("],\"route\":[");
+        Guide g=e.guide;
+        for (int i=0;i<=g.last();i++) {
+            if (i!=0) out.append(',');
+            out.append('[').append(g.x(i)).append(',').append(g.y(i)).append(',').append(g.z(i)).append(']');
+        }
+        out.append("],\"ticks\":[");
+        sample(out,e,Keys.NONE,"Start",1);
+        while (e.code==0) {
+            Action action=policy.apply(e);
+            int target=g.index()+(action==Action.LINE || action==Action.BOUND ? e.frame.line : 1);
+            Keys keys=e.step(action);
+            out.append(',');
+            sample(out,e,keys,action.name(),target);
+        }
+        out.append("],\"outcome\":\"").append(Episode.OUTCOMES[e.code]).append("\"}\n");
+        Path target=Path.of(args[3]);
+        Files.createDirectories(target.toAbsolutePath().getParent());
+        Files.writeString(target,out);
+        System.out.printf("%s: %s in %d ticks, %.2f blocks travelled on a %.2f block route, %d jumps%n",
+                kind,Episode.OUTCOMES[e.code],e.ticks,e.travelled,g.length(),e.jumps);
+    }
+
+    private static void sample(StringBuilder out, Episode e, Keys keys, String action, int target) {
+        Body b=e.body;
+        out.append("{\"x\":").append(b.x).append(",\"y\":").append(b.y).append(",\"z\":").append(b.z)
+                .append(",\"vx\":").append(b.vx).append(",\"vy\":").append(b.vy).append(",\"vz\":").append(b.vz)
+                .append(",\"yaw\":").append(keys.yaw()).append(",\"pitch\":").append(keys.pitch())
+                .append(",\"height\":").append(b.height).append(",\"ground\":").append(b.ground).append(",\"sprint\":").append(b.sprint)
+                .append(",\"action\":\"").append(action).append("\",\"target\":").append(target)
+                .append(",\"index\":").append(e.guide.index()).append('}');
+    }
+}

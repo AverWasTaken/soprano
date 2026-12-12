@@ -1,0 +1,122 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import baritone.pathing.sim.BoxList;
+
+import static baritone.pathing.neural.Material.*;
+
+/**
+ * Test the chosen input on a copy of the measured player before taking a step.
+ * A successful proposal always has an exit: release the keys, or finish the
+ * crossing at the same bearing and then release. Includes slide after landing.
+ */
+public final class MotionGuard {
+    public enum Exit { RELEASE, CARRY, REJECT }
+    private final MotionWorld world;
+    private final MotionSim sim;
+    private final BoxList boxes = new BoxList();
+    private static final double HALF = 0.3f - 1e-6;
+    private static final double MAX_DROP = 1.1251;
+    private static final int HORIZON = 64;
+
+    public MotionGuard(MotionWorld world) {
+        this.world = world;
+        sim = new MotionSim(world);
+    }
+
+    public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
+        if (project(actual,proposed,cameraYaw,lastFloor,guide,false)) return Exit.RELEASE;
+        if ((proposed.jump() || !actual.ground) && proposed.forward() > 0
+                && project(actual,proposed,cameraYaw,lastFloor,guide,true)) return Exit.CARRY;
+        return Exit.REJECT;
+    }
+
+    private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, boolean carry) {
+        Body b = actual.copy();
+        sim.reset(b);
+        Keys through = carry ? new Keys(1,0,false,proposed.sprint(),false,proposed.yaw(),0) : Keys.NONE;
+        double apex = b.y;
+        for (int t=0; t<HORIZON; t++) {
+            Keys k = t == 0 ? proposed : carry && !b.ground ? through : Keys.NONE;
+            if (!k.sprint()) b.sprint = false;
+            double x=b.x, y=b.y, z=b.z;
+            sim.step(k,cameraYaw);
+            apex = Math.max(apex,b.y);
+            if (b.y < floor-MAX_DROP || apex-b.y > 3.0001 || b.water || b.lava || b.climbing
+                    || !clear(x,y,z,b,floor)) return false;
+            // The only unsupported crossing we accept is a planned parkour
+            // edge. A shortcut can go anywhere else that has a safe floor.
+            if (!floorNear(b.x,b.z,floor) && !crossing(guide,b.x,b.z)) return false;
+            if (!b.ground) continue;
+            if (b.vy > 0) return false; // a bounce is a new flight
+            floor = apex = b.y;
+            // On ice the final few centimetres of drift still matter. Require
+            // support on both sides of the projected rest point.
+            if (t >= 1 && b.vx*b.vx + b.vz*b.vz < 9e-6) {
+                return stable(b.x-0.1,b.y,b.z-0.1) && stable(b.x-0.1,b.y,b.z+0.1)
+                        && stable(b.x+0.1,b.y,b.z-0.1) && stable(b.x+0.1,b.y,b.z+0.1);
+            }
+        }
+        return false;
+    }
+
+    private boolean clear(double x, double y, double z, Body b, double floor) {
+        // Also inspect below the airborne footprint: never cut over a lava
+        // seam, web, avoided cell, or unknown chunk even if the jump clears it.
+        int bottom = block(Math.min(floor,Math.min(y,b.y))-1e-5);
+        int top = block(Math.max(y,b.y)+1.8f-1e-5);
+        for (int i=block(Math.min(x,b.x)-HALF); i<=block(Math.max(x,b.x)+HALF); i++) {
+            for (int j=block(Math.min(z,b.z)-HALF); j<=block(Math.max(z,b.z)+HALF); j++) {
+                for (int h=bottom; h<=top; h++) {
+                    if (!dry(world.at(i,h,j))) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    public static boolean dry(Material m) {
+        return switch (m) {
+            case AIR, STONE, ICE, BLUE_ICE, PACKED_ICE, SOUL_SAND, SOUL_SOIL, SLAB, STAIRS, SLIME, HONEY -> true;
+            default -> false;
+        };
+    }
+
+    private boolean floorNear(double x, double z, double y) {
+        for (int h=block(y+1); h>=block(y-MAX_DROP-1e-5); h--) {
+            Material m=world.at(block(x),h,block(z));
+            if (!dry(m)) return false;
+            if (m != AIR && surface(x,z,h,y-MAX_DROP,y+1.001)) return true;
+        }
+        return false;
+    }
+
+    private boolean stable(double x, double y, double z) {
+        return surface(x,z,block(y-1e-5),y-0.501,y+1e-4);
+    }
+
+    private boolean surface(double x, double z, int h, double min, double max) {
+        boxes.clear();
+        world.boxes(block(x),h,block(z),boxes);
+        for (int i=0; i<boxes.size(); i++) {
+            if (boxes.get(i,4) >= min && boxes.get(i,4) <= max && boxes.get(i,0) <= x
+                    && boxes.get(i,3) > x && boxes.get(i,2) <= z && boxes.get(i,5) > z) return true;
+        }
+        return false;
+    }
+
+    private static boolean crossing(Guide guide, double x, double z) {
+        // The executor adds only straight, level, pre-approved gaps.
+        for (int i=Math.max(0,guide.index()-1); i<Math.min(guide.index()+Frame.LOOK,guide.last()); i++) {
+            double dx=guide.x(i+1)-guide.x(i), dz=guide.z(i+1)-guide.z(i);
+            double u=x-guide.x(i), v=z-guide.z(i);
+            if (Math.abs(dx)>1.5 && dz==0 && Math.abs(v)<0.32 && u/dx>=0 && u/dx<=1
+                    || Math.abs(dz)>1.5 && dx==0 && Math.abs(u)<0.32 && v/dz>=0 && v/dz<=1) return true;
+        }
+        return false;
+    }
+
+    private static int block(double n) { return (int)Math.floor(n); }
+}

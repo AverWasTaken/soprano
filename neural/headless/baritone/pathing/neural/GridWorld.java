@@ -17,6 +17,17 @@ final class GridWorld implements MotionWorld {
     double feet, fallDistance;
     boolean special;
 
+    @Override
+    public void pose(double feet, double fallDistance, boolean leather, boolean descending) {
+        this.feet = feet;
+        this.fallDistance = fallDistance;
+        this.leather = leather;
+        this.descending = descending;
+    }
+
+    @Override
+    public boolean hasEffects() { return special; }
+
     GridWorld(int x0, int y0, int z0, int width, int height, int depth) {
         this.x0 = x0;
         this.y0 = y0;

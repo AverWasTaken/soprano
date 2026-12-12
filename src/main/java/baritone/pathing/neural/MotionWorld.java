@@ -9,6 +9,12 @@ import baritone.pathing.sim.CollisionProvider;
 public interface MotionWorld extends CollisionProvider {
     Material at(int x, int y, int z);
 
+    /** Some shapes, e.g. powder snow, depend on the player when the move starts. */
+    default void pose(double feet, double fallDistance, boolean leather, boolean descending) {}
+
+    /** Static dry course grids can skip fluid and inside-block queries. */
+    default boolean hasEffects() { return true; }
+
     @Override
     default boolean plain(int x, int y, int z) {
         return switch (at(x,y,z)) {

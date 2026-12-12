@@ -13,7 +13,7 @@ import static baritone.pathing.neural.Material.*;
  * input edges, support, pose, fluid contacts and the delayed stuck multiplier
  * all affect the next action. No Minecraft classes are loaded by the simulator.
  */
-final class MotionSim {
+public final class MotionSim {
     private static final float HALF = 0.3f;
     private static final float RAD = (float)(Math.PI / 180);
     private static final double ANGLE_UNITS = 65536 / (Math.PI * 2);
@@ -22,7 +22,7 @@ final class MotionSim {
         for (int i=0; i<SINE.length; i++) SINE[i] = (float)Math.sin(i / ANGLE_UNITS);
     }
 
-    private final GridWorld world;
+    private final MotionWorld world;
     private final SweptCollision collision;
     private final BoxList supportBoxes = new BoxList();
     private Body b;
@@ -33,17 +33,15 @@ final class MotionSim {
     private Material stuck = AIR;
     private float inputLeft, inputForward, sin, cos;
 
-    MotionSim(GridWorld world) {
+    public MotionSim(MotionWorld world) {
         this.world = world;
         this.collision = new SweptCollision(world);
     }
 
-    void reset(Body body) {
+    public void reset(Body body) {
         b = body;
-        world.leather = b.leatherBoots;
-        world.feet = b.y;
-        world.descending = false;
-        world.fallDistance = fallDistance = liquidHeight = 0;
+        fallDistance = liquidHeight = 0;
+        world.pose(b.y,0,b.leatherBoots,false);
         b.climbing = feet().climbable();
         previous = Keys.NONE;
         sprintTimer = 0;
@@ -68,14 +66,13 @@ final class MotionSim {
         return world.at(supported ? supportX : floor(b.x), floor(b.y - distance), supported ? supportZ : floor(b.z));
     }
 
-    void step(Keys k) { step(k, k.yaw()); }
+    public void step(Keys k) { step(k, k.yaw()); }
 
     /** Soprano may override movement yaw while view yaw still controls the glancing-collision test. */
-    void step(Keys k, float viewYaw) {
-        world.feet = b.y;
-        world.fallDistance = fallDistance;
+    public void step(Keys k, float viewYaw) {
+        world.pose(b.y,fallDistance,b.leatherBoots,previous.sneak());
         boolean wasUnderwater = eyesWet;
-        if (world.special) sampleFluids();
+        if (world.hasEffects()) sampleFluids();
         b.swim = b.sprint && (b.swim ? b.water : eyesWet && feet() == WATER);
         boolean forcedLow = b.height < 1.8f && !fits(1.8f);
         b.crouch = !b.swim && (previous.sneak() || forcedLow) && fits(1.5f);
@@ -122,7 +119,7 @@ final class MotionSim {
                 b.vy += (look - b.vy) * (look < -0.2 ? 0.085 : 0.06);
             }
         }
-        world.descending = k.sneak();
+        world.pose(b.y,fallDistance,b.leatherBoots,k.sneak());
         double oldX = b.x, oldY = b.y, oldZ = b.z;
         if (b.water || b.lava) fluid(k, viewYaw);
         else air(k, viewYaw, ground);
@@ -131,7 +128,7 @@ final class MotionSim {
             b.vx *= drag;
             b.vz *= drag;
         }
-        if (world.special) insideBlocks(oldX, oldY, oldZ);
+        if (world.hasEffects()) insideBlocks(oldX, oldY, oldZ);
         if (b.ground || b.climbing || b.water || b.slowFall || b.levitation > 0 || stuck != AIR) {
             fallDistance = 0;
         } else if (b.y < oldY) fallDistance += oldY - b.y;

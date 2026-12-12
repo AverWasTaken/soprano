@@ -1,0 +1,80 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import static baritone.pathing.neural.Material.*;
+import static baritone.pathing.neural.MotionGuard.Exit.REJECT;
+
+/** No game or model required. These checks also exercise the inference-time simulator. */
+public final class SafetyCheck {
+    private final GridWorld world = new GridWorld(-3,-4,-4,7,11,26);
+    private final MotionGuard guard = new MotionGuard(world);
+    private final Guide route = new Guide(20);
+    private final Keys jump = new Keys(1,0,true,true,false,0,0);
+    private final Keys run = new Keys(1,0,false,true,false,0,0);
+    private final Body body = new Body();
+    private int checks;
+
+    public static void main(String[] args) {
+        new SafetyCheck().runAll();
+    }
+
+    private void reset(int gap, Material floor) {
+        world.clear();
+        route.start(0.5,0,0.5);
+        for (int z=-3; z<=16; z++) {
+            if (z>=1 && z<=gap) continue;
+            world.put(0,-1,z,floor);
+            if (z>0) route.add(0.5,0,z+0.5);
+        }
+        body.x=body.z=0.5;
+        body.y=0;
+        body.vz=0.153;
+        body.vy=-0.0784;
+        body.sprint=body.ground=body.vertical=true;
+    }
+
+    private void check(String name, Keys keys, boolean accepted) {
+        double z=body.z, speed=body.vz;
+        MotionGuard.Exit exit=guard.assess(body,keys,0,body.y,route);
+        if ((exit!=REJECT)!=accepted || body.z!=z || body.vz!=speed || body.jumpDelay!=0) {
+            throw new AssertionError(name+" ("+exit+")");
+        }
+        checks++;
+    }
+
+    private void runAll() {
+        reset(0,STONE);
+        check("sprint jump with clear landing",jump,true);
+        check("normal walking",run,true);
+        check("turn over void",new Keys(1,0,true,true,false,90,0),false);
+        for (int z=1;z<17;z++) world.put(0,-1,z,AIR);
+        check("no landing",jump,false);
+        check("momentum over lip",run,false);
+        reset(0,STONE);
+        world.put(0,-1,1,AIR);
+        check("unplanned pit",jump,false);
+        reset(2,STONE);
+        check("approved gap and runway",jump,true);
+        check("walking over approved gap",run,false);
+        world.put(0,-1,2,LAVA);
+        check("jump over lava",jump,false);
+        reset(0,STONE);
+        world.put(0,0,2,UNKNOWN);
+        check("unloaded or avoided cell",jump,false);
+        reset(0,STONE);
+        world.put(0,0,1,COBWEB);
+        check("contact with a web",run,false);
+        reset(0,ICE);
+        body.vz=0.27;
+        check("ice with room to stop",run,true);
+        for (int z=3;z<17;z++) world.put(0,-1,z,AIR);
+        check("slide beyond the destination",run,false);
+        reset(0,STONE);
+        world.put(0,-1,1,SLAB);
+        body.z=0.93;
+        check("stop on a lower slab",run,true);
+        System.out.println(checks+" landing and hazard checks passed");
+    }
+}

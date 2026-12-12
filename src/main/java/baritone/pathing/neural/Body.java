@@ -4,7 +4,7 @@
 package baritone.pathing.neural;
 
 /** Mutable tick boundary. Attributes are effective client values before the sprint modifier. */
-public final class Body {
+public final class Body implements Cloneable {
     public double x, y, z, vx, vy, vz;
     public boolean ground, horizontal, vertical, minor, sprint, crouch, swim, water, lava, climbing;
     public float height = 1.8f;
@@ -15,6 +15,15 @@ public final class Body {
     public int jumpBoost, levitation, food = 20;
     public boolean blind, itemBlocksSprint, slowFall, dolphinsGrace, weaving, leatherBoots;
     public boolean sprintAllowed = true;
+
+    /** All state here is primitive. Each safety prediction needs an independent tick boundary. */
+    public Body copy() {
+        try {
+            return (Body) super.clone();
+        } catch (CloneNotSupportedException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
 
     public boolean canSprint() {
         return sprintAllowed && food > 6 && !blind && !itemBlocksSprint;

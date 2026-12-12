@@ -1,0 +1,64 @@
+"""Bundle a Soprano replay, training log, or both into a standalone HTML viewer."""
+
+import argparse
+import json
+from pathlib import Path
+
+
+def bundle(replay, metrics, output):
+    template = Path(__file__).with_name("viewer.html")
+    for source in (replay, metrics, template, Path(__file__)):
+        if source and (output.resolve() == source.resolve() or
+                       (output.exists() and output.samefile(source))):
+            raise ValueError("Choose an output path separate from the viewer and input files.")
+
+    records = []
+    if replay:
+        data = json.loads(replay.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict) or data.get("version") != 1 or not data.get("ticks"):
+            raise ValueError(f"{replay} needs a version 1 replay with recorded ticks.")
+        records.append({"name": replay.name, "data": data})
+    if metrics:
+        rows = []
+        with metrics.open(encoding="utf-8-sig") as stream:
+            for i, line in enumerate(stream, 1):
+                if not line.strip():
+                    continue
+                try:
+                    row = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"{metrics} line {i} has invalid JSON.") from exc
+                if not isinstance(row, dict) or "step" not in row:
+                    raise ValueError(f"{metrics} line {i} needs a training step.")
+                rows.append(row)
+        if not rows:
+            raise ValueError(f"{metrics} has no training records.")
+        records.append({"name": metrics.name, "data": rows})
+
+    # Escape '<' even inside JS strings so a recorded name cannot close the script tag.
+    payload = json.dumps(records, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    html = template.read_text(encoding="utf-8")
+    before, marker, after = html.partition('id="bundle">null</script>')
+    if not marker:
+        raise ValueError("Missing data placeholder in viewer.html.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(before + 'id="bundle">' + payload + "</script>" + after, encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("replay", type=Path, nargs="?", help="Replay JSON")
+    parser.add_argument("--metrics", type=Path, help="Training progress JSONL")
+    parser.add_argument("--out", type=Path, required=True, help="HTML file to write")
+    args = parser.parse_args()
+    if not (args.replay or args.metrics):
+        parser.error("Provide a replay, --metrics, or both.")
+    try:
+        bundle(args.replay, args.metrics, args.out)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(args.out)
+
+
+if __name__ == "__main__":
+    main()
