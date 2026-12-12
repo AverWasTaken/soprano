@@ -276,6 +276,7 @@ public class AltoSettingsTest {
         int moved = AltoSettingsMigration.migrate(json, s);
 
         assertFalse(s.altoShowTaskChains.value);
+        assertFalse(s.altoShowTimer.value);
         assertEquals(0.75f, s.altoHudScale.value, 0f);
         assertEquals(6f, s.altoEntityReachRange.value, 0f);
         assertFalse(s.replantCrops.value);
@@ -290,7 +291,7 @@ public class AltoSettingsTest {
         assertEquals(OverworldToNetherBehaviour.BUILD_PORTAL_VANILLA, s.altoOverworldToNetherBehaviour.value);
         assertSame(s.altoSupportedFuels.defaultValue, s.altoSupportedFuels.value);
         assertEquals(0, (int) s.altoMinimumFoodAllowed.value);
-        assertEquals(9, moved);
+        assertEquals(10, moved);
         // what did not carry over is exactly what was dropped, none of them has a setting to land on
         assertNull(s.byLowerName.get("altocommandprefix"));
         assertNull(s.byLowerName.get("altochatlogprefix"));
