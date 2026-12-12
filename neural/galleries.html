@@ -17,6 +17,7 @@
 </dialog>
 <script id="Minecraft" type="application/octet-stream">@Minecraft@</script>
 <script id="Simulator" type="application/octet-stream">@Simulator@</script>
+<script id="Physics" type="application/octet-stream">@Physics@</script>
 <script>
 (() => {
   const gallery=document.getElementById("gallery"), status=document.getElementById("movieState");
@@ -30,12 +31,12 @@
   });
   document.addEventListener("click",async event=>{
     const link=event.target.closest("a");
-    const match=link?.getAttribute("href")?.match(/^(Minecraft|Simulator)\.html(#.*)?$/);
+    const match=link?.getAttribute("href")?.match(/^(Minecraft|Simulator|Physics)\.html(#.*)?$/);
     if (!match) return;
     event.preventDefault();
     const [,kind,selection=""]=match;
     const id=++request;
-    const title=kind==="Simulator" ? "Simulator & training" : "Minecraft replays";
+    const title={Simulator:"Simulator & training",Minecraft:"Minecraft replays",Physics:"Physics checks"}[kind];
     document.getElementById("filmName").textContent=title;
     status.textContent="Opening local recording…";
     gallery.showModal();

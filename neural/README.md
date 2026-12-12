@@ -88,11 +88,25 @@ neural/run eval teacher 100 validation
 `verify` reads the versioned client trace twice. The first pass restores the
 observed player after each tick. The second never corrects drift. Both compare
 position, velocity, collision flags, sprint, pose, fluid contact, jump delay and
-relevant attributes. The 229 scripts cover 26,657 ticks, including 126 fixed
+relevant attributes. The 238 scripts cover 27,233 ticks, including 126 fixed
 randomized input sequences on mixed block geometry, crosscurrents with Depth
-Strider, both directions of bubble columns and twelve [ice stops](results/landings-coast/README.md)
+Strider, both directions of bubble columns and 21 [ice stops](results/landings-brake/README.md)
 starting with measured momentum. Passing this corpus is evidence for the
 measured cases. It cannot certify every arrangement of blocks or every server.
+
+Open **Physics checks** in the lab, or generate the same offline gallery
+from the trace with a JDK and Python.
+
+```sh
+python3 -B neural/view.py --physics --out neural/build/Watch/Physics.html
+```
+
+Choose **Find a test** and search for **Ice stop**. Compare braking once,
+coasting, and sprinting for five ticks from the same position and velocity.
+Tick zero shows the starting state. Tick one shows the result of the first
+input, row zero in the trace. Position and velocity errors compare each
+simulated tick with the recorded player, without correcting the simulation
+between ticks. The table lists the largest difference in each test.
 
 The trace was recorded with the test-only mixin in `reference`. It creates a
 separate LocalPlayer in a real 26.4 client connected to a disposable loopback
@@ -115,9 +129,9 @@ nearby floor heights and hides ceilings. For a custom straightaway
 choose **Runway** and change the surface, movement effect, length and
 ceiling. **Run and watch** simulates the two players from the same start
 and opens an offline 3D replay. Choose **None** to omit the ghost.
-The lab saves these pages under `Watch/Practice`. If the two saved galleries
-are included, open them directly from **Simulator replays** and **Minecraft
-replays** in the launcher.
+The lab saves these pages under `Watch/Practice`. The launcher lists installed
+players and opens the saved galleries from **Simulator replays**, **Minecraft
+replays** and **Physics checks** when those files are present.
 
 In the full kit, **Course results** opens the offline comparison. Choose
 Normal or Fast Mode to compare the models with Soprano, or Simulator to
@@ -125,8 +139,10 @@ see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
 The stock ghost switches to the run recorded alongside the selected model.
 **Speed & stops** shows the extra high-speed approaches. **Landings** shows
-the original ice and slime failures and six additional icy turns. **Handoffs** covers
-tasks, interruptions and changing terrain. Each group has its own scores.
+the retests of the original ice and slime failures and six additional icy turns.
+Use **One-tick brake**, **Sideways correction** or **Two inputs under a low
+ceiling** to inspect a recorded approach. **Handoffs** covers tasks,
+interruptions and changing terrain. Each group has its own scores.
 
 The lab plays raw decisions. Its **Script** option is the scripted expert,
 distinct from both Soprano's normal executor and the Full neural teacher.

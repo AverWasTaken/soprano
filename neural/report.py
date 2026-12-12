@@ -144,24 +144,30 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
     return data
 
 
-def galleries(directory):
+def galleries(directory, physics=False):
     """Accept only pages produced with this viewer, including its escaped JSON block."""
     start, end = (HERE / "viewer.html").read_bytes().split(b'id="bundle">null</script>')
     fragment = (HERE / "galleries.html").read_text()
-    for name in ("Minecraft", "Simulator"):
+    for name in (("Minecraft", "Simulator", "Physics") if physics else ("Minecraft", "Simulator")):
         content = (directory / f"{name}.html").read_bytes()
         if (not content.startswith(start + b'id="bundle">[{') or not content.endswith(b']</script>' + end)
                 or content.find(b'<', len(start)) != len(content) - len(end) - len(b'</script>')):
             raise ValueError(f"Rebuild {name}.html with the current viewer")
         encoded = base64.b64encode(gzip.compress(content, compresslevel=6, mtime=0)).decode("ascii")
         fragment = fragment.replace(f"@{name}@", encoded)
-    return fragment
+    return fragment.replace("@Physics@", "")
 
 
-def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, embed=None):
+def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None,
+           embed=None, physics=False):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
     data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings)
+    data["physics"] = physics
+    if physics:
+        reference = (embed or output.parent) / "Physics.html"
+        if inline or not reference.is_file() or b'"source":"reference"' not in reference.read_bytes():
+            raise ValueError("Include the verified Physics.html gallery with the complete results")
     template = (HERE / "report.html").read_text()
     marker = 'id="scores">null</script>'
     if marker not in template:
@@ -169,7 +175,7 @@ def render(game, matched, output, inline=False, *, runways=None, interactions=No
     if embed:
         if inline:
             raise ValueError("Use --embed with the complete results page")
-        template = template.replace("</body>", galleries(embed) + "\n</body>")
+        template = template.replace("</body>", galleries(embed, physics) + "\n</body>")
     payload = json.dumps(data, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x") as stream:
@@ -184,7 +190,8 @@ def main():
     parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
     parser.add_argument("--landings", type=Path, help="Add a separate comparison for ice and slime regressions")
-    parser.add_argument("--embed", type=Path, help="Include both replay pages from this folder for single-file playback")
+    parser.add_argument("--embed", type=Path, help="Include replay pages from this folder for single-file playback")
+    parser.add_argument("--physics", action="store_true", help="Include Physics.html alongside the game and training replays")
     recount = parser.add_mutually_exclusive_group()
     recount.add_argument("--recount", type=Path, help="Recompute the original four-actor --matched table")
     recount.add_argument("--recount-seven", type=Path, help="Recompute --matched from all seven actors' lane reports")
@@ -199,7 +206,7 @@ def main():
         seven_way(args.recount_seven, args.matched)
     if args.out:
         render(args.game, args.matched, args.out, args.inline, runways=args.runways,
-               interactions=args.interactions, landings=args.landings, embed=args.embed)
+               interactions=args.interactions, landings=args.landings, embed=args.embed, physics=args.physics)
     if not args.out and not args.recount and not args.recount_seven:
         parser.error("Provide --out, --recount or --recount-seven")
 

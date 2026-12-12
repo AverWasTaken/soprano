@@ -339,7 +339,7 @@
   <div class="row heading">
     <h2 id="scoresTitle">Course times</h2>
     <button class="plain icon push" id="closeScores" aria-label="Close course times">✕</button>
-    <p>Times are in ticks. A check marks the fastest finish. Select a course to watch it.</p>
+    <p id="scoreGuide">Times are in ticks. A check marks the fastest finish. Select a course to watch it.</p>
   </div>
   <div class="row" id="scoreTools">
     <input id="scoreFilter" type="search" aria-label="Filter courses" placeholder="Find a course" autofocus>
@@ -803,8 +803,14 @@ function showTick(i) {
   for (const key of axes) $(key).textContent=t[key].toFixed(4);
   $("look").textContent=t.yaw.toFixed(1)+"° / "+t.pitch.toFixed(1)+"°";
   const goal=run.goal || run.route[t.target];
-  $("target").textContent=run.route[t.target] ? t.target : "—";
-  $("distance").textContent=goal ? Math.hypot(t.x-goal[0],t.y-goal[1],t.z-goal[2]).toFixed(3)+" blocks" : "—";
+  if (run.source==="reference") {
+    const error=x=>i===0?"—":x===0?"0":x.toExponential(2);
+    $("target").textContent=error(t.positionError);
+    $("distance").textContent=error(t.velocityError);
+  } else {
+    $("target").textContent=run.route[t.target] ? t.target : "—";
+    $("distance").textContent=goal ? Math.hypot(t.x-goal[0],t.y-goal[1],t.z-goal[2]).toFixed(3)+" blocks" : "—";
+  }
   $("pace").textContent=t.speed.toFixed(2)+" blocks/s";
   $("travel").textContent=t.traveled.toFixed(2)+" blocks";
   movement.mark(tick);
@@ -871,6 +877,8 @@ function validateReplay(data) {
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
     (t.target!=null && !Number.isInteger(t.target)));
   if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
+  if (data.source==="reference" && data.ticks.some(t=>!finite(t.positionError)||!finite(t.velocityError)))
+    throw Error("Incomplete reference comparison.");
   if (data.alternatives && (!Array.isArray(data.alternatives) || !data.comparison))
     throw Error("Extra runs need a paired replay.");
   if (data.paired && (!data.comparison || typeof data.paired!=="object" || Array.isArray(data.paired)))
@@ -924,8 +932,11 @@ function setReplay(data,name) {
   run.other=other?.ticks.map(xyz);
   $("pairBar").hidden=!other;
   const recorded=other && run.source!=="simulator";
-  $("indexLabel").textContent=recorded ? "Goal index" : "Target index";
-  $("distanceLabel").textContent=recorded ? "To goal" : "To target";
+  const physics=run.source==="reference";
+  $("indexLabel").textContent=physics?"Position error":recorded?"Goal index":"Target index";
+  $("distanceLabel").textContent=physics?"Velocity error":recorded?"To goal":"To target";
+  $("target").title=physics?"Distance to the recorded player in blocks":"";
+  $("distance").title=physics?"Velocity difference in blocks per tick":"";
   if (other) {
     const title=r=>r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
     const choices=players(run);
@@ -981,7 +992,8 @@ function setReplay(data,name) {
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
   const profile=typeof run.profile==="string" ? run.profile.replaceAll("_"," ") : "";
-  $("meta").textContent=[recorded?"Minecraft 26.4":other?"Simulator":run.policy,profile,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
+  $("meta").textContent=[physics?"Simulator vs Minecraft 26.4":recorded?"Minecraft 26.4":other?"Simulator":run.policy,
+    profile,run.tps+" ticks/s",physics?"Scripted inputs":name].filter(Boolean).join(" · ");
   $("meta").title=run.split ? run.split+" · Lane "+run.lane+" · Seed "+run.seed : "";
   $("materials").replaceChildren();
   for (const name of new Set(run.terrain.map(b=>b.name))) {
@@ -1020,6 +1032,7 @@ function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
   const picker=$("library");
   picker.hidden=library.length<2;
   $("compareCourses").hidden=picker.hidden;
+  $("compareCourses").textContent=library[index]?.data.source==="reference"?"Find a test":"Compare courses";
   $("closeReplay").classList.toggle("push",picker.hidden);
   $("course").hidden=!picker.hidden;
   picker.selectedIndex=index;
@@ -1029,6 +1042,17 @@ function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
 }
 $("library").onchange=e=>chooseCourse(e.target.selectedIndex);
 function courseLabel(data,name) {
+  if (data.source==="reference") {
+    const pretty=s=>s.toLowerCase().replaceAll("_"," ").replaceAll("-"," ").replace(/\b(iii|ii)\b/g,x=>x.toUpperCase())
+      .replace(/^./,x=>x.toUpperCase());
+    const ice=data.course.match(/^ice-stop-(\w+)-(\w+)$/);
+    if (ice) return "Ice stop · "+pretty(ice[1])+" · "+({brake:"Brake once",coast:"Coast",align:"Steer once",twice:"Steer twice",press:"Sprint five ticks"})[ice[2]];
+    const bubbles=data.course.match(/^bubble(-exit)?--([12])$/);
+    if (bubbles) return "Bubble column · "+(bubbles[2]==="1"?"Up":"Down")+(bubbles[1]?" · Exit":"");
+    const flow=data.course.match(/^stream-(\w+)-(-?1)$/);
+    if (flow) return pretty(flow[1])+" current · "+(flow[2]==="1"?"Forward":"Reverse");
+    return pretty(data.course)+(data.course.startsWith("mixed-")?" · "+pretty(data.profile):"");
+  }
   const label=String(data.course||name).replaceAll("_"," ").toLowerCase();
   const names={stairturn:"Stair turn",stairsummit:"Stair summit",icestop:"Ice stop",longgap:"Long gap",
     nosprint:"No sprint",soulsand:"Soul sand",slowzone:"Slow zone",sprintlock:"Sprint lock",
@@ -1039,6 +1063,18 @@ function courseLabel(data,name) {
   return prefix+label.replace(/^(audit|test|validation|reserve)(\d+)$/,"$1 $2").replace(/\b\w/g,c=>c.toUpperCase());
 }
 function scoreTable() {
+  const physics=library.length>0 && library.every(item=>item.data.source==="reference");
+  $("scoresTitle").textContent=physics?"Physics checks":"Course times";
+  $("closeScores").setAttribute("aria-label",physics?"Close physics checks":"Close course times");
+  $("scoreGuide").textContent=physics?
+    "Each simulation starts at the recorded position and runs without corrections. Inspect the position and velocity errors at any tick.":
+    "Times are in ticks. A check marks the fastest finish. Select a course to watch it.";
+  $("scoreMiss").parentElement.hidden=physics;
+  $("scoreSort").querySelector('[value="gap"]').hidden=physics;
+  if (physics) {
+    $("scoreMiss").checked=false;
+    if ($("scoreSort").value==="gap") $("scoreSort").value="list";
+  }
   const filter=$("scoreFilter").value.trim().toLowerCase(), misses=$("scoreMiss").checked;
   const cols=new Set();
   const rows=library.map(({name,data},index)=>{
@@ -1069,7 +1105,7 @@ function scoreTable() {
     parent.append(th);
     return th;
   };
-  for (const title of ["Course",...cols]) {
+  for (const title of (physics?["Input script","Ticks","Max position error","Max velocity error"]:["Course",...cols])) {
     const th=heading($("scoreHead"),title.replace(/^Cadence-1 /,""),"col");
     th.title=title;
   }
@@ -1087,6 +1123,15 @@ function scoreTable() {
       $("play").focus({preventScroll:true});
     };
     heading(tr,"","row").append(button);
+    if (physics) {
+      const ticks=library[index].data.ticks;
+      tr.insertCell().textContent=integer(ticks.length-1);
+      for (const field of ["positionError","velocityError"]) {
+        const max=ticks.reduce((n,t)=>Math.max(n,t[field]),0);
+        tr.insertCell().textContent=max?max.toExponential(2):"0";
+      }
+      continue;
+    }
     for (const title of cols) {
       const p=scores.get(title), td=tr.insertCell();
       if (!p) { td.textContent="—"; continue; }
@@ -1269,6 +1314,11 @@ const embedded=JSON.parse($("bundle").textContent);
 function fromResults() {
   const params=new URLSearchParams(location.hash.slice(1));
   const course=params.get("course"), fast=params.get("preset")==="fast", player=params.get("player");
+  if (course && !player) {
+    const index=library.findIndex(({data})=>data.course===course && data.source==="reference");
+    if (index>=0) chooseCourse(index);
+    return;
+  }
   if (!course || !player) return;
   const label=player==="Direct"?"Direct control":"Cadence-1 "+player;
   const index=library.findIndex(({data})=>data.course===course && (data.profile==="Fast Mode")===fast &&

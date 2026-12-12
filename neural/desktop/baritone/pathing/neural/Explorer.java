@@ -189,8 +189,8 @@ public final class Explorer {
         final JComboBox<String> kits=new JComboBox<>(KITS.stream().map(Explorer::friendly).toArray(String[]::new));
         final JSpinner length=new JSpinner(new SpinnerNumberModel(32,8,32,1));
         final JCheckBox tunnel=new JCheckBox("Two-block ceiling");
-        final JComboBox<String> actor=new JComboBox<>(PLAYERS.toArray(String[]::new));
-        final JComboBox<String> ghost=new JComboBox<>(PLAYERS.toArray(String[]::new));
+        final JComboBox<String> actor=new JComboBox<>();
+        final JComboBox<String> ghost=new JComboBox<>();
         final JButton play=new JButton("Run and watch");
         final JButton drive=new JButton("Try it yourself");
         final JLabel status=new JLabel("Replays stay on this computer.");
@@ -199,8 +199,14 @@ public final class Explorer {
 
         Window(Path home) {
             this.home=home;
+            Path weights=models(home);
+            for (String name:PLAYERS) {
+                if (!name.equals("Script") && !Files.isRegularFile(weights.resolve("Cadence-1-"+name+".bin"))) continue;
+                actor.addItem(name);
+                ghost.addItem(name);
+            }
             ghost.addItem("None");
-            ghost.setSelectedItem("Baseline");
+            ghost.setSelectedItem(Files.isRegularFile(weights.resolve("Cadence-1-Baseline.bin"))?"Baseline":"None");
             sets.addActionListener(event->{ selectSet(); refresh(); });
             lane.addChangeListener(event->course.setSelectedIndex((int)lane.getValue()%split().count()));
             course.addActionListener(event->{
@@ -229,11 +235,15 @@ public final class Explorer {
             runs.add(drive);
             footer.add(runs,BorderLayout.NORTH);
             footer.add(status,BorderLayout.CENTER);
-            JPanel galleries=new JPanel(new GridLayout(1,0,8,0));
-            for (String name:List.of("Simulator","Minecraft","Results")) {
+            JPanel galleries=new JPanel(new GridLayout(0,2,8,6));
+            for (String name:List.of("Results","Physics","Simulator","Minecraft")) {
                 Path file=home.resolve("Watch").resolve(name+".html");
                 if (!Files.isRegularFile(file)) continue;
-                JButton watch=new JButton(name.equals("Results")?"Course results":name+" replays");
+                JButton watch=new JButton(switch (name) {
+                    case "Results" -> "Course results";
+                    case "Physics" -> "Physics checks";
+                    default -> name+" replays";
+                });
                 watch.addActionListener(event->open(file,false));
                 galleries.add(watch);
             }

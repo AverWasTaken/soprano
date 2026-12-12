@@ -20,6 +20,11 @@ public final class ExplorerCheck {
             try {
                 w.show();
                 if (!"Cave chicane".equals(w.course.getSelectedItem())) throw new AssertionError("Default course");
+                if (w.actor.getItemCount()!=2 || !"Distilled".equals(w.actor.getSelectedItem())
+                        || !"Script".equals(w.actor.getItemAt(1)) || w.ghost.getItemCount()!=3
+                        || !"None".equals(w.ghost.getSelectedItem())) {
+                    throw new AssertionError("Expected only the installed model and the scripted player");
+                }
                 save(w.frame,output.resolveSibling("course.png"));
                 for (int set=0;set<w.sets.getItemCount();set++) {
                     w.sets.setSelectedIndex(set);

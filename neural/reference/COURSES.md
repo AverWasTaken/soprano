@@ -346,21 +346,36 @@ the distance readout still measures the remaining distance to the goal.
 
 Save a combined game gallery as `neural/build/Watch/Minecraft.html` and a
 simulator gallery as `neural/build/Watch/Simulator.html`. Build both with
-the current viewer. Use the verified benchmark directories and matching
-simulator summaries to generate a single offline file.
+the current viewer. Generate the physics gallery from the recorded client
+ticks, then pack all three into an offline results page. The ice tests
+under **Landings** link to controlled replays of braking and steering
+from recorded velocities, including the sprint through the low tunnel.
 
 ```sh
+python3 neural/view.py --physics --out neural/build/Watch/Physics.html
 python3 neural/report.py --game neural/results/minecraft \
   --matched neural/results/simulator/seven.tsv \
   --runways neural/results/runways --interactions neural/results/interactions \
-  --landings neural/results/landings \
+  --landings neural/results/landings --physics \
   --embed neural/build/Watch --out neural/build/Cadence-1-Results.html
 ```
 
-Omit `--embed` and put the output beside both galleries for a smaller
+Omit `--embed` and put the output beside the galleries for a smaller
 page with local links. The single file uses a browser with gzip support
 through `DecompressionStream`. It opens the selected race or training
 gallery and releases it when returning to the results.
+
+For the desktop kit, use the smaller page as `Watch/Results.html`. Build
+the Java lab with `python3 neural/pack.py --desktop`, then assemble the
+checked mod, the six selectable models and the local galleries.
+
+```sh
+python3 neural/kit.py --jar dist/soprano-api-fabric-1.3.0.jar \
+  --models neural/build/models --takeoffs --lab neural/build/Cadence-1-Lab.jar \
+  --viewers neural/build/Watch/Simulator.html neural/build/Watch/Minecraft.html \
+  --report neural/build/Watch/Results.html --physics neural/build/Watch/Physics.html \
+  --out neural/build/Cadence-1-26.4.zip
+```
 
 ### Check an input against the connected player
 

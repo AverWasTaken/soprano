@@ -95,6 +95,24 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(data["modes"]["normal"]["all"]["Takeoff-Full"]["on"]["success"], 1)
         self.assertEqual(data["courses"][1]["model"], "Takeoff-Full")
 
+    def test_optional_physics_replays_use_the_same_viewer(self):
+        import base64
+        import gzip
+        from .view import bundle
+        data = self.root / "record.json"
+        data.write_text(json.dumps(dict(version=1, ticks=[{}], source="reference")))
+        for name in ("Simulator", "Minecraft"):
+            bundle(data, None, self.root / f"{name}.html")
+        with self.assertRaisesRegex(ValueError, "Physics.html"):
+            render(self.root, self.file, self.page, embed=self.root, physics=True)
+        gallery = self.root / "Physics.html"
+        bundle(data, None, gallery)
+        render(self.root, self.file, self.page, embed=self.root, physics=True)
+        document = self.page.read_text()
+        raw = document.split('id="Physics" type="application/octet-stream">')[1].split("</script>")[0]
+        self.assertEqual(gzip.decompress(base64.b64decode(raw)), gallery.read_bytes())
+        self.assertIn('"physics":true', document)
+
     def test_wrong_model(self):
         self.file.write_text(self.file.read_text().replace("DISTILLED", "OTHER"))
         with self.assertRaisesRegex(ValueError, "different Distilled"):

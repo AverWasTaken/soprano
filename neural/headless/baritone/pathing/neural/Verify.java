@@ -14,12 +14,13 @@ public final class Verify {
     public static void main(String[] args) throws IOException {
         Locale.setDefault(Locale.ROOT);
         Path file = Path.of(args.length == 0 ? "neural/reference/minecraft-26.4.tsv.gz" : args[0]);
-        int failures = compare(file, true);
-        failures += compare(file, false);
+        Path recordings = args.length > 1 ? Path.of(args[1]) : null;
+        int failures = compare(file,true,null);
+        failures += compare(file,false,recordings);
         if (failures != 0) throw new AssertionError(failures + " trial comparisons failed");
     }
 
-    private static int compare(Path file, boolean correct) throws IOException {
+    private static int compare(Path file, boolean correct, Path recordings) throws IOException {
         int failures = 0, count = 0, ticks = 0;
         double maxPos = 0, maxVel = 0;
         try (InputStream stream = Files.newInputStream(file);
@@ -44,6 +45,7 @@ public final class Verify {
                 Loadouts.apply(b, trial.kit());
                 MotionSim sim = new MotionSim(world);
                 sim.reset(b);
+                PhysicsRecording recording = recordings==null ? null : new PhysicsRecording(trial,b);
                 boolean failed = false;
                 count++;
                 for (int t = 0; t < trial.ticks(); t++) {
@@ -58,6 +60,7 @@ public final class Verify {
                     ticks++;
                     double dp = error(b.x-X-d(r,2), b.y-Y-d(r,3), b.z-Z-d(r,4));
                     double dv = error(b.vx-d(r,5), b.vy-d(r,6), b.vz-d(r,7));
+                    if (recording!=null) recording.add(b,keys,dp,dv);
                     maxPos = Math.max(maxPos,dp);
                     maxVel = Math.max(maxVel,dv);
                     String mismatch = mismatch(b,r);
@@ -71,6 +74,7 @@ public final class Verify {
                     // pass never corrects the state, so drift, missed jumps and landings accumulate.
                     if (correct) restore(b,r);
                 }
+                if (!failed && recording!=null) recording.write(recordings,world,count);
             }
             if (reader.readLine() != null) throw new IOException("Unexpected extra rows in reference");
         }

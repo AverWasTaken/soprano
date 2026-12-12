@@ -91,6 +91,18 @@ class InstallTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect_actor(path)
 
+    def test_physics_gallery(self):
+        page = self.root / "Physics.html"
+        page.write_text('<script id="bundle">[{"source":"simulator"}]</script>')
+        with self.assertRaisesRegex(ValueError, "physics"):
+            build(self.jar, self.root, self.archive, physics=page)
+        page.write_text('<script id="bundle">[{"source":"reference"}]</script>')
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, physics=page)
+        with zipfile.ZipFile(self.archive) as kit:
+            self.assertEqual(kit.read("Watch/Physics.html"), page.read_bytes())
+            self.assertIn("Watch/Physics.html", kit.read("SHA256SUMS").decode())
+
     def test_results_match_the_installed_models(self):
         pages = [self.root / name for name in ("simulator.html", "minecraft.html")]
         for page in pages:

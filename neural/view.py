@@ -3,6 +3,8 @@
 import argparse
 import json
 from pathlib import Path
+import subprocess
+import tempfile
 
 
 def bundle(replay, metrics, output):
@@ -47,20 +49,41 @@ def bundle(replay, metrics, output):
     output.write_text(before + 'id="bundle">' + payload + "</script>" + after, encoding="utf-8")
 
 
+def physics(output):
+    """Run both checks first. Only the uninterrupted trajectory goes in the gallery."""
+    root = Path(__file__).resolve().parent
+    if output.suffix.lower() != ".html" or output.exists():
+        raise ValueError("Choose a new HTML output for the physics gallery")
+    with tempfile.TemporaryDirectory() as temp:
+        trace = root / "reference/minecraft-26.4.tsv.gz"
+        subprocess.run([root / "run", "verify", trace, temp], cwd=root.parent, check=True)
+        files = sorted(Path(temp).glob("*.json"))
+        if not files:
+            raise ValueError("No verified simulations")
+        bundle(files, None, output)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("replay", type=Path, nargs="*", help="One or more replay JSON files")
+    parser.add_argument("--physics", action="store_true", help="Verify and replay the Minecraft 26.4 input scripts")
     parser.add_argument("--metrics", type=Path, help="Training progress JSONL")
     parser.add_argument("--log", action="append", nargs=2, metavar=("LABEL", "FILE"), default=[],
                         help="Attach a named training log, repeat for more runs")
     parser.add_argument("--out", type=Path, required=True, help="HTML file to write")
     args = parser.parse_args()
-    if not (args.replay or args.metrics or args.log):
-        parser.error("Provide a replay, --metrics, or both.")
+    supplied = args.replay or args.metrics or args.log
+    if args.physics and supplied:
+        parser.error("Use --physics on its own with --out.")
+    if not args.physics and not supplied:
+        parser.error("Provide a replay, --metrics, --log or --physics.")
     try:
-        logs = [(args.metrics.name, args.metrics)] if args.metrics else []
-        bundle(args.replay, logs + [(label, Path(path)) for label, path in args.log], args.out)
-    except (OSError, ValueError) as exc:
+        if args.physics:
+            physics(args.out)
+        else:
+            logs = [(args.metrics.name, args.metrics)] if args.metrics else []
+            bundle(args.replay, logs + [(label, Path(path)) for label, path in args.log], args.out)
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     print(args.out)
 

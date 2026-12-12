@@ -193,7 +193,7 @@ public final class Lab {
         return out.toString();
     }
 
-    private static String inputName(Keys k) {
+    static String inputName(Keys k) {
         String keys=(k.forward()>0?"W ":k.forward()<0?"S ":"")+(k.left()>0?"A ":k.left()<0?"D ":"")
                 +(k.jump()?"Jump ":"")+(k.sprint()?"Sprint ":"")+(k.sneak()?"Sneak ":"");
         return keys.isEmpty() ? "Coast" : keys.strip();

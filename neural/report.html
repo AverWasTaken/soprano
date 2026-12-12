@@ -86,7 +86,7 @@ td.miss { color:var(--bad) }
 <body>
 <header hidden id="page">
   <h1>Cadence-1</h1>
-  <nav aria-label="Recordings"><a href="Simulator.html">Simulator &amp; training</a><a href="Minecraft.html">Minecraft replays</a></nav>
+  <nav aria-label="Recordings"><a href="Simulator.html">Simulator &amp; training</a><a href="Minecraft.html">Minecraft replays</a><a id="physics" hidden href="Physics.html">Physics checks</a></nav>
 </header>
 <div class="row">
   <div id="choices" role="group" aria-label="Evaluation setting"></div>
@@ -105,6 +105,11 @@ td.miss { color:var(--bad) }
   <div id="bars"></div>
 </div>
 <p id="note"></p>
+<nav id="iceTests" hidden aria-label="Recorded ice approaches">
+  <a id="braking" href="Physics.html#course=ice-stop-medium-brake">One-tick brake</a>
+  <a href="Physics.html#course=ice-stop-offset-align">Sideways correction</a>
+  <a href="Physics.html#course=ice-stop-roof-twice">Two inputs under a low ceiling</a>
+</nav>
 <section id="detail" hidden>
   <div class="row">
     <h2 id="detailTitle">Course details</h2>
@@ -230,6 +235,10 @@ function detail(lab,group,actors,baseline) {
   $("player").hidden=$("order").hidden=lab;
   $("role").hidden=lab;
   $("role").textContent=roles[player]||"";
+  $("iceTests").hidden=!data.physics || mode!=="landings";
+  const sample=["Distilled","Medium","Direct","Baseline"].includes(player)?player.toLowerCase():"medium";
+  $("braking").href="Physics.html#course=ice-stop-"+sample+"-brake";
+  $("braking").textContent="One-tick brake · "+sample[0].toUpperCase()+sample.slice(1);
   $("labels").replaceChildren();
   $("table").replaceChildren();
   const th=add($("labels"),"tr");
@@ -293,6 +302,7 @@ function detail(lab,group,actors,baseline) {
   $("guide").textContent="Select a course to watch the model race its paired Soprano run. Actions counts Cadence inputs over all ticks, including planning and settling. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
 }
 if (data) {
+  $("physics").hidden=!data.physics;
   $("detail").hidden=$("page").hidden=data.inline;
   if (!data.inline) document.body.classList.add("page");
   for (const key of Object.keys(modeNames)) {
