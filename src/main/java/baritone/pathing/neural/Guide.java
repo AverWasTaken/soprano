@@ -51,6 +51,10 @@ public final class Guide {
             t = Math.max(0,Math.min(1,t));
             double u = b.x-x[i]-dx*t, v = b.z-z[i]-dz*t;
             double score = u*u + v*v;
+            // A turn on a stair can project us onto the upper ledge while
+            // we are still below its side wall. Keep aiming for the riser
+            // until the feet reach its height. Level shortcuts remain free.
+            if (i > cursor && y[i] > y[i-1]+0.25 && y[i] > b.y+0.075) break;
             // Do not skip an upper or lower gallery that happens to overlap in XZ.
             if (i > cursor && (y[i] > b.y+1.1 || y[i] < b.y-2.8)) continue;
             if (score <= nearest) {

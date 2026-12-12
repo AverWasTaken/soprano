@@ -142,6 +142,26 @@ public final class SafetyCheck {
         observation.observe(corner,world,3,true);
         if (observation.line != 1) throw new AssertionError("Cut through a pillar");
         checks+=2;
+        // Below an outside stair corner, the nearest horizontal segment
+        // is on the upper level. It becomes reachable after the jump.
+        world.clear();
+        for (int x=-2; x<=1; x++) world.put(x,-1,0,STONE);
+        world.put(0,0,1,STONE);
+        world.put(-1,1,1,STONE);
+        route.start(0.5,0,0.5);
+        route.add(0.5,1,1.5);
+        route.add(-0.5,2,1.5);
+        route.add(-1.5,2,1.5);
+        corner.x=-0.46;
+        corner.z=0.7;
+        route.update(corner,world,observation,false);
+        if (route.index()!=0) throw new AssertionError("Lost the lower stair");
+        corner.x=0.5;
+        corner.y=1;
+        corner.z=1.5;
+        route.update(corner,world,observation,false);
+        if (route.index()!=1) throw new AssertionError("Did not advance after climbing");
+        checks+=2;
         System.out.println(checks+" landing and hazard checks passed");
     }
 }
