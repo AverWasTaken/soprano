@@ -177,6 +177,68 @@ class TrainingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             learn.load_actor(path)
 
+    def test_residual_export(self):
+        model = learn.Network((7, 3, 2), 16, 3)
+        path = self.root / "teacher.bin"
+        data = learn.export(model)
+        path.write_bytes(data)
+        self.assertEqual(struct.unpack_from(">6i", data), (0x534E4D32, 7, 3, 16, 2, 3))
+        self.assertEqual(learn.export(learn.load_actor(path)), data)
+        self.assertEqual(len(data), 56 + 4 * model.actor_size())
+        x = torch.randn(19, 3)
+        ref = x.numpy()
+        weights = np.frombuffer(data[24:-32], ">f4")
+
+        def affine(values, width):
+            nonlocal weights
+            n = width * values.shape[1]
+            matrix = weights[:n].reshape(width, -1)
+            bias = weights[n:n+width]
+            weights = weights[n+width:]
+            return values @ matrix.T + bias
+
+        ref = np.tanh(affine(ref, 16))
+        for _ in range(3):
+            ref = ref + 0.5 * np.tanh(affine(np.tanh(affine(ref, 16)), 16))
+        np.testing.assert_allclose(affine(ref, 2), model(x)[0].detach().numpy(), atol=1e-6)
+        self.assertEqual(len(weights), 0)
+        path.write_bytes(data + b"trailing data")
+        with self.assertRaises(ValueError):
+            learn.load_actor(path)
+
+    def test_distill_and_resume(self):
+        teacher = self.root / "large.bin"
+        teacher.write_bytes(learn.export(learn.Network((7, 3, 2), 32, 2)))
+        full, part = self.root / "full", self.root / "part"
+        common = ("--batch 8 --hidden 8 --blocks 1 --rollout 4 --epochs 2 --minibatch 16 "
+                  "--lr 0.003 --warmup-steps 128 --pretrain-steps 128 --teacher-mix 0.1 "
+                  "--explore 0.1 --eval-every 128 --eval-episodes 8 --seed 12").split()
+        for path, steps in ((full, 512), (part, 256)):
+            learn.main(["train", "--out", str(path), "--steps", str(steps), "--distill", str(teacher), *common])
+        teacher.unlink()  # Only the run directory is needed to resume.
+        learn.main(["resume", "--out", str(part), "--steps", "512"])
+        self.assertEqual((full / "latest.bin").read_bytes(), (part / "latest.bin").read_bytes())
+        rows = [json.loads(s) for s in (part / "progress.jsonl").read_text().splitlines()]
+        self.assertEqual({r["phase"] for r in rows}, {"distill_expert", "distill_dagger"})
+        self.assertLess(rows[0]["lr"], rows[-1]["lr"])
+        self.assertNotEqual((part / "latest.bin").read_bytes(), (part / "teacher.bin").read_bytes())
+        (part / "teacher.bin").write_bytes((part / "latest.bin").read_bytes())
+        with self.assertRaisesRegex(ValueError, "teacher changed"):
+            learn.main(["resume", "--out", str(part), "--steps", "768"])
+
+    def test_distillation_targets_and_no_scripted_labels(self):
+        model = learn.Network((7, 3, 2), 8)
+        teacher = learn.Network(model.spec, 16, 2)
+        args = learn.parse_args(["train", "--out", str(self.root), "--steps", "24"])
+        with learn.simulator("", 8, 1, "train", False) as env:
+            x, y, _ = learn.distill_rollout(env, model, teacher, "dagger", 3, args)
+        torch.testing.assert_close(y, teacher(x)[0])
+        self.assertEqual(len(y), 24)
+        self.assertFalse(y.requires_grad)
+        with learn.simulator("", 8, 1, "train", True) as env:
+            with self.assertRaisesRegex(ValueError, "scripted"):
+                learn.distill_rollout(env, model, teacher, "expert", 3, args)
+
     def test_stop_after_rollout(self):
         update = learn.update
 

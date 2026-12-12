@@ -3,66 +3,123 @@
  */
 package baritone.pathing.neural;
 
+import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Dependency-free inference. The game only loads the actor, never Python or a training checkpoint. */
 public final class CadenceModel {
     public static final String NAME = "Cadence-1";
-    private static final int MAGIC = 0x534E4D31;
-    private static final int MAX_HIDDEN = 2048;
-    private final Layer first, second, actor;
+    private static final int SNM1 = 0x534E4D31, SNM2 = 0x534E4D32;
+    private static final boolean PARALLEL = Runtime.getRuntime().availableProcessors() > 1
+            && Integer.getInteger("soprano.cadence.threads",2) >= 2;
 
-    private CadenceModel(ByteBuffer source, int width) throws IOException {
-        first = new Layer(source,Frame.SIZE,width);
-        second = new Layer(source,width,width);
-        actor = new Layer(source,width,Action.ALL.length);
+    // One optional helper shared by all clients. It retires after a pause
+    // and never queues inference work behind another player's decision.
+    private static final class Helper {
+        static final Executor RUNNER = new ThreadPoolExecutor(0,1,10,TimeUnit.SECONDS,
+                new SynchronousQueue<>(),task -> {
+                    Thread thread = new Thread(task,"Cadence-1 inference");
+                    thread.setDaemon(true);
+                    return thread;
+                },new ThreadPoolExecutor.CallerRunsPolicy());
     }
+    private final Layer first, actor;
+    // SNM1 has one plain hidden layer. SNM2 has a pair per residual block.
+    private final Layer[] hidden;
 
-    private static int bytes(int h) {
-        return 52 + 4 * ((Frame.SIZE+1)*h + (h+1)*h + (h+1)*Action.ALL.length);
+    private CadenceModel(DataInputStream source, int width, int blocks) throws IOException {
+        first = new Layer(source,Frame.SIZE,width);
+        hidden = new Layer[blocks == 0 ? 1 : 2*blocks];
+        for (int i=0; i<hidden.length; i++) hidden[i] = new Layer(source,width,width);
+        actor = new Layer(source,width,Action.ALL.length);
     }
 
     public static CadenceModel read(InputStream in) throws IOException {
         if (in == null) throw new IOException("Missing " + NAME + " model");
-        byte[] data = in.readNBytes(bytes(MAX_HIDDEN)+1);
-        if (data.length < 52) throw new IOException("Truncated " + NAME + " model");
-        ByteBuffer source = ByteBuffer.wrap(data);
-        if (source.getInt() != MAGIC || source.getInt() != Frame.SCHEMA || source.getInt() != Frame.SIZE) {
-            throw new IOException("Incompatible " + NAME + " observation schema");
-        }
-        int h = source.getInt();
-        if (h < 1 || h > MAX_HIDDEN || source.getInt() != Action.ALL.length || data.length != bytes(h)) {
-            throw new IOException("Invalid " + NAME + " model dimensions");
-        }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            digest.update(data,0,data.length-32);
-            if (!MessageDigest.isEqual(digest.digest(),Arrays.copyOfRange(data,data.length-32,data.length))) {
+            DigestInputStream hashed = new DigestInputStream(in, digest);
+            DataInputStream source = new DataInputStream(hashed);
+            int magic = source.readInt();
+            if ((magic != SNM1 && magic != SNM2) || source.readInt() != Frame.SCHEMA
+                    || source.readInt() != Frame.SIZE) {
+                throw new IOException("Incompatible " + NAME + " observation schema");
+            }
+            int width = source.readInt();
+            int actions = source.readInt();
+            int blocks = magic == SNM2 ? source.readInt() : 0;
+            if (width < 1 || width > (magic == SNM2 ? 4096 : 2048) || actions != Action.ALL.length
+                    || (magic == SNM2 && (blocks < 1 || blocks > 4))) {
+                throw new IOException("Invalid " + NAME + " model dimensions");
+            }
+            CadenceModel model = new CadenceModel(source,width,blocks);
+            hashed.on(false);
+            byte[] checksum = new byte[32];
+            source.readFully(checksum);
+            if (!MessageDigest.isEqual(digest.digest(), checksum)) {
                 throw new IOException("Invalid " + NAME + " checksum");
             }
+            if (source.read() != -1) throw new IOException("Trailing data in " + NAME + " model");
+            return model;
+        } catch (EOFException e) {
+            throw new IOException("Truncated " + NAME + " model", e);
         } catch (NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
-        return new CadenceModel(source,h);
     }
 
-    public int parameters() { return (bytes(first.outputs)-52)/4; }
+    public int parameters() {
+        int h = first.outputs;
+        return (Frame.SIZE+1)*h + hidden.length*(h+1)*h + (h+1)*actor.outputs;
+    }
 
     public final class Session {
-        private final float[] a = new float[first.outputs], b = new float[second.outputs];
+        private final float[] a = new float[first.outputs], b = new float[first.outputs];
+        private final float[] residual = hidden.length == 1 ? null : new float[first.outputs];
         private final float[] scores = new float[actor.outputs];
         private final float[] partial = new float[4 * Layer.BLOCK];
+        private final float[] second = PARALLEL && hidden[0].parallel ? new float[4 * Layer.BLOCK] : null;
+
+        private void hiddenLayer(Layer layer, float[] x, float[] y) {
+            if (second == null) {
+                layer.run(x,y,true,partial);
+                return;
+            }
+            // Compute disjoint rows. Every dot product keeps the same order
+            // and its own scratch buffer regardless of thread scheduling.
+            int mid = (layer.outputs/2/Layer.BLOCK)*Layer.BLOCK;
+            var other = CompletableFuture.runAsync(
+                    () -> layer.blocked(x,y,true,second,mid,layer.outputs),Helper.RUNNER);
+            layer.blocked(x,y,true,partial,0,mid);
+            other.join();
+        }
 
         /** Output buffer belongs to this session and is reused on each call. */
         public float[] logits(float[] observation) {
             first.run(observation,a,true,partial);
-            second.run(a,b,true,partial);
-            actor.run(b,scores,false,partial);
+            if (hidden.length == 1) {
+                hidden[0].run(a,b,true,partial);
+                actor.run(b,scores,false,partial);
+            } else {
+                for (int i=0; i<hidden.length; i+=2) {
+                    hiddenLayer(hidden[i],a,b);
+                    hiddenLayer(hidden[i+1],b,residual);
+                    for (int j=0; j<a.length; j++) a[j] += 0.5f * residual[j];
+                }
+                actor.run(a,scores,false,partial);
+            }
             return scores;
         }
 
@@ -77,25 +134,56 @@ public final class CadenceModel {
         }
     }
 
+    // Keep reads within this layer so the checksum never enters the digest.
+    // Read the first chunk before reserving the layer's weight array.
+    private static final class LayerInput {
+        private final DataInputStream source;
+        private final ByteBuffer buffer;
+        private int remaining;
+
+        LayerInput(DataInputStream source, int count) throws IOException {
+            this.source = source;
+            remaining = count * Float.BYTES;
+            buffer = ByteBuffer.allocate(Math.min(remaining, 64 * 1024));
+            refill();
+        }
+
+        private void refill() throws IOException {
+            int size = Math.min(buffer.capacity(), remaining);
+            source.readFully(buffer.array(), 0, size);
+            buffer.clear().limit(size);
+            remaining -= size;
+        }
+
+        float readFloat() throws IOException {
+            if (!buffer.hasRemaining()) refill();
+            float v = buffer.getFloat();
+            if (!Float.isFinite(v)) throw new IOException("Non-finite model parameter");
+            return v;
+        }
+    }
+
     private static final class Layer {
         // Independent outputs in a block are consecutive, so HotSpot can
         // vectorize across them. Each dot product still accumulates its
         // four partial sums in exactly the same order as the scalar path.
         static final int BLOCK = 64;
         final int inputs, outputs;
-        final boolean blocked;
+        final boolean blocked, parallel;
         final float[] weights, bias;
 
-        Layer(ByteBuffer in, int inputs, int outputs) throws IOException {
+        Layer(DataInputStream source, int inputs, int outputs) throws IOException {
             this.inputs=inputs;
             this.outputs=outputs;
+            LayerInput in = new LayerInput(source, (inputs+1)*outputs);
             blocked = outputs % BLOCK == 0 && inputs % 4 == 0;
+            parallel = blocked && (long)inputs*outputs >= 8*1024*1024;
             if (blocked) {
                 weights = new float[inputs*outputs];
                 for (int j=0; j<outputs; j+=BLOCK) {
                     for (int k=0; k<BLOCK; k++) {
                         for (int i=0; i<inputs; i++) {
-                            weights[j*inputs + i*BLOCK + k] = readFloat(in);
+                            weights[j*inputs + i*BLOCK + k] = in.readFloat();
                         }
                     }
                 }
@@ -105,39 +193,37 @@ public final class CadenceModel {
             bias=read(in,outputs);
         }
 
-        static float[] read(ByteBuffer in, int n) throws IOException {
+        static float[] read(LayerInput in, int n) throws IOException {
             float[] values = new float[n];
             for (int i=0; i<n; i++) {
-                values[i] = readFloat(in);
+                values[i] = in.readFloat();
             }
             return values;
         }
 
-        static float readFloat(ByteBuffer in) throws IOException {
-            float v = in.getFloat();
-            if (!Float.isFinite(v)) throw new IOException("Non-finite model parameter");
-            return v;
+        void blocked(float[] x, float[] y, boolean tanh, float[] partial, int from, int to) {
+            for (int j=from; j<to; j+=BLOCK) {
+                Arrays.fill(partial, 0);
+                int row = j*inputs;
+                for (int i=0; i<inputs; i++) {
+                    int offset = (i & 3)*BLOCK;
+                    float factor = x[i];
+                    for (int k=0; k<BLOCK; k++) {
+                        partial[offset+k] += weights[row+k]*factor;
+                    }
+                    row += BLOCK;
+                }
+                for (int k=0; k<BLOCK; k++) {
+                    float sum = (partial[k]+partial[BLOCK+k]) + (partial[2*BLOCK+k]+partial[3*BLOCK+k])
+                            + bias[j+k];
+                    y[j+k] = tanh ? (float)Math.tanh(sum) : sum;
+                }
+            }
         }
 
         void run(float[] x, float[] y, boolean tanh, float[] partial) {
             if (blocked) {
-                for (int j=0; j<outputs; j+=BLOCK) {
-                    Arrays.fill(partial, 0);
-                    int row = j*inputs;
-                    for (int i=0; i<inputs; i++) {
-                        int offset = (i & 3)*BLOCK;
-                        float factor = x[i];
-                        for (int k=0; k<BLOCK; k++) {
-                            partial[offset+k] += weights[row+k]*factor;
-                        }
-                        row += BLOCK;
-                    }
-                    for (int k=0; k<BLOCK; k++) {
-                        float sum = (partial[k]+partial[BLOCK+k]) + (partial[2*BLOCK+k]+partial[3*BLOCK+k])
-                                + bias[j+k];
-                        y[j+k] = tanh ? (float)Math.tanh(sum) : sum;
-                    }
-                }
+                blocked(x,y,tanh,partial,0,outputs);
                 return;
             }
             for (int j=0; j<outputs; j++) {

@@ -24,4 +24,4 @@ case "${1:-verify}" in
 esac
 if [ "$class" != Lab ] && [ "$#" -gt 0 ]; then shift; fi
 compile
-exec java -XX:ActiveProcessorCount=2 -Xmx256m -cp "$out" "baritone.pathing.neural.$class" "$@"
+exec java -XX:ActiveProcessorCount=2 -Xmx1g -cp "$out" "baritone.pathing.neural.$class" "$@"

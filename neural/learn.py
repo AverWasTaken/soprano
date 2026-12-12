@@ -4,8 +4,10 @@ import argparse
 import copy
 from contextlib import contextmanager
 import hashlib
+import io
 import json
 from pathlib import Path
+import shutil
 import signal
 import struct
 import subprocess
@@ -20,58 +22,118 @@ from torch.nn import functional as F
 
 CLASSES = Path(__file__).resolve().parent / "build/classes"
 MODEL_NAME = "Cadence-1"
-EVAL_SEEDS = {"validation": 372091, "test": 842653}
+EVAL_SEEDS = {"validation": 372091, "test": 842653, "challenge_validation": 372091, "challenge_test": 842653}
 MODEL_MAGIC = 0x534E4D31
+RESIDUAL_MAGIC = 0x534E4D32
 BATCH_MAGIC = 0x534E4231
 
 
+class ResidualBlock(nn.Module):
+    def __init__(self, width):
+        super().__init__()
+        self.first = nn.Linear(width, width)
+        self.second = nn.Linear(width, width)
+
+    def forward(self, x):
+        return x + 0.5 * self.second(self.first(x).tanh()).tanh()
+
+
 class Network(nn.Module):
-    def __init__(self, spec, hidden):
+    def __init__(self, spec, hidden, blocks=0):
         super().__init__()
         self.spec = spec  # schema version, observation width, action count
         self.hidden = hidden
+        self.blocks = blocks
         _, obs, actions = spec
-        self.trunk = nn.Sequential(nn.Linear(obs, hidden), nn.Tanh(),
-                                   nn.Linear(hidden, hidden), nn.Tanh())
+        layers = [nn.Linear(obs, hidden), nn.Tanh()]
+        if blocks:
+            layers.extend(ResidualBlock(hidden) for _ in range(blocks))
+        else:
+            layers.extend([nn.Linear(hidden, hidden), nn.Tanh()])
+        self.trunk = nn.Sequential(*layers)
         self.actor = nn.Linear(hidden, actions)
         self.value = nn.Linear(hidden, 1)
 
     def forward(self, obs):
         features = self.trunk(obs)
-        return self.actor(features), self.value(features).squeeze(-1)
+        return self.actor(features).float(), self.value(features).squeeze(-1).float()
 
     def actor_parameters(self):
         yield from self.trunk.parameters()
         yield from self.actor.parameters()
 
+    def actor_size(self):
+        return sum(p.numel() for p in self.actor_parameters())
+
+
+def write_actor(model, stream):
+    """Stream a checksummed float32 actor with bounded working memory."""
+    schema, obs, actions = model.spec
+    if model.blocks:
+        header = struct.pack(">6i", RESIDUAL_MAGIC, schema, obs, model.hidden, actions, model.blocks)
+    else:
+        header = struct.pack(">5i", MODEL_MAGIC, schema, obs, model.hidden, actions)
+    stream.write(header)
+    digest = hashlib.sha256(header)
+    for p in model.actor_parameters():
+        for part in p.detach().flatten().split(1024 * 1024):
+            data = part.cpu().numpy().astype(">f4")
+            if not np.isfinite(data).all():
+                raise ValueError("Non-finite actor parameters")
+            digest.update(data)
+            stream.write(data)
+    stream.write(digest.digest())
+
 
 def export(model):
-    schema, obs, actions = model.spec
-    data = struct.pack(">5i", MODEL_MAGIC, schema, obs, model.hidden, actions)
-    data += b"".join(p.detach().cpu().numpy().astype(">f4").tobytes()
-                     for p in model.actor_parameters())
-    return data + hashlib.sha256(data).digest()
+    data = io.BytesIO()
+    write_actor(model, data)
+    return data.getvalue()
 
 
 @torch.no_grad()
 def load_actor(path):
-    data = path.read_bytes()
-    if len(data) < 52 or hashlib.sha256(data[:-32]).digest() != data[-32:]:
-        raise ValueError("Bad model checksum or truncated model")
-    magic, schema, obs, h, actions = struct.unpack_from(">5i", data)
-    width = h * (obs + 1) + h * (h + 1) + actions * (h + 1)
-    if (magic != MODEL_MAGIC or min(obs, h, actions) <= 0 or actions > 256
-            or len(data) != 52 + 4 * width):
-        raise ValueError("Invalid actor header or length")
-    model = Network((schema, obs, actions), h)
-    weights = np.frombuffer(data, dtype=">f4", offset=20, count=width).astype(np.float32)
-    if not np.isfinite(weights).all():
-        raise ValueError("Non-finite actor parameters")
-    offset = 0
-    for p in model.actor_parameters():
-        p.copy_(torch.from_numpy(weights[offset:offset + p.numel()]).view_as(p))
-        offset += p.numel()
+    path = Path(path)
+    with path.open("rb") as stream:
+        header = stream.read(20)
+        if len(header) != 20:
+            raise ValueError("Truncated actor")
+        magic, schema, obs, h, actions = struct.unpack(">5i", header)
+        blocks = 0
+        if magic == RESIDUAL_MAGIC:
+            header += stream.read(4)
+            if len(header) != 24:
+                raise ValueError("Truncated residual header")
+            blocks, = struct.unpack_from(">i", header, 20)
+            if not 1 <= blocks <= 4:
+                raise ValueError("Invalid residual depth")
+        elif magic != MODEL_MAGIC:
+            raise ValueError("Invalid actor magic")
+        width = h * (obs + 1) + (2 * blocks or 1) * h * (h + 1) + actions * (h + 1)
+        if (min(obs, h, actions) <= 0 or actions > 256 or obs > 4096 or h > (4096 if blocks else 2048)
+                or path.stat().st_size != len(header) + 32 + 4 * width):
+            raise ValueError("Invalid actor header or length")
+        model = Network((schema, obs, actions), h, blocks)
+        digest = hashlib.sha256(header)
+        for p in model.actor_parameters():
+            for part in p.flatten().split(1024 * 1024):
+                data = stream.read(part.numel() * 4)
+                digest.update(data)
+                a = np.frombuffer(data, dtype=">f4").astype(np.float32)
+                if not np.isfinite(a).all():
+                    raise ValueError("Non-finite actor parameters")
+                part.copy_(torch.from_numpy(a))
+        if digest.digest() != stream.read(32) or stream.read(1):
+            raise ValueError("Bad model checksum or truncated model")
     return model.eval()
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def java_command(classpath, batch, seed, split, mode):
@@ -134,9 +196,9 @@ def simulator(classpath, size, seed, split, teacher, expected=None, offset=0):
 
 
 @torch.no_grad()
-def evaluate(model, args, split, stop):
+def evaluate(model, args, split, stop, episodes=None):
     # Finish one episode in each lane, even if other lanes have already reset.
-    n = args.eval_episodes
+    n = episodes if episodes is not None else args.eval_episodes
     result = np.zeros(n, dtype=int)
     lengths = np.zeros(n, dtype=int)
     returns = np.zeros(n)
@@ -174,6 +236,61 @@ def evaluate(model, args, split, stop):
                 for i in np.flatnonzero(result != 1)[:32]]
     return dict(split=split, failures=failures, **summary(slice(None)),
                 by_course={str(k): summary(courses == k) for k in np.unique(courses)})
+
+
+def validate(model, args, stop):
+    if args.curriculum != "mixed":
+        split = "challenge_validation" if args.curriculum == "challenge_train" else "validation"
+        return evaluate(model, args, split, stop)
+    # The challenge set gets half the votes even though it has fewer families.
+    # Keep the older and harder suites separate so regressions are visible.
+    n = args.eval_episodes // 2
+    base = evaluate(model, args, "validation", stop, n)
+    if base is None:
+        return None
+    hard = evaluate(model, args, "challenge_validation", stop, n)
+    if hard is None:
+        return None
+    if base["by_course"].keys() & hard["by_course"].keys():
+        raise ValueError("Challenge and legacy course IDs overlap")
+    metrics = dict(split="mixed_validation", base_success=base["success"], challenge_success=hard["success"],
+                   by_course={**base["by_course"], **hard["by_course"]})
+    for key in ("success", "return_mean", "length_mean"):
+        metrics[key] = (base[key] + hard[key]) / 2
+    for key in ("episodes", "falls", "timeouts", "off_course", "failures"):
+        metrics[key] = base[key] + hard[key]
+    return metrics
+
+
+def precision(args):
+    # Accumulate losses, PPO values and probabilities in float32. Final
+    # validation always uses the actual exported float32 policy.
+    return torch.autocast("cuda", dtype=torch.bfloat16, enabled=args.device == "cuda" and args.bf16)
+
+
+@torch.no_grad()
+def distill_rollout(env, model, teacher, phase, ticks, args):
+    if env.teacher:
+        raise ValueError("Distillation must run without scripted expert labels")
+    frames, targets = [], []
+    # Always ask the frozen teacher about the state actually visited. After
+    # pretraining, most states result from the student's own actions.
+    with precision(args):
+        for _ in range(ticks):
+            x = torch.from_numpy(env.obs).to(args.device)
+            scores = teacher(x)[0]
+            frames.append(x)
+            targets.append(scores)
+            chosen = scores.argmax(-1)
+            if phase == "dagger":
+                proposed = model(x)[0].argmax(-1)
+                use_teacher = torch.rand(env.size, device=x.device) < args.teacher_mix
+                chosen = torch.where(use_teacher, chosen, proposed)
+                if args.explore:
+                    perturb = torch.rand(env.size, device=x.device) < args.explore
+                    chosen = torch.where(perturb, torch.randint(env.spec[2], (env.size,), device=x.device), chosen)
+            env.step(chosen.cpu().numpy())
+    return torch.cat(frames), torch.cat(targets), None
 
 
 @torch.no_grad()
@@ -230,15 +347,26 @@ def collect(env, model, phase, ticks, args):
 def update(model, optimizer, rollout, args, anchor=None):
     x, y, ppo = rollout
     reference = None
+    soft = None
+    if y.ndim == 2:
+        soft = (y / args.temperature).softmax(-1)
+        y = y.argmax(-1)
     if ppo is not None and anchor is not None:
-        with torch.no_grad():
+        with torch.no_grad(), precision(args):
             reference = torch.cat([anchor(chunk)[0].softmax(-1) for chunk in x.split(args.minibatch)])
     total = 0
     for _ in range(args.epochs):
         for idx in torch.randperm(len(y), device=args.device).split(args.minibatch):
-            logits, value = model(x[idx])
+            with precision(args):
+                logits, value = model(x[idx])
             if ppo is None:
                 loss = F.cross_entropy(logits, y[idx])
+                if soft is not None:
+                    # Match the relative probability of alternatives as well
+                    # as the best action. T² keeps gradient scales comparable.
+                    temp = args.temperature
+                    kd = F.kl_div((logits/temp).log_softmax(-1), soft[idx], reduction="batchmean")
+                    loss = (1 - args.distill_weight) * loss + args.distill_weight * temp**2 * kd
             else:
                 old_logp, adv, target = ppo
                 dist = Categorical(logits=logits, validate_args=False)
@@ -257,16 +385,32 @@ def update(model, optimizer, rollout, args, anchor=None):
     return float(total / (len(y) * args.epochs))
 
 
-def save(directory, name, checkpoint, actor):
+def save(directory, name, checkpoint, model):
     # A killed writer must not leave a partially written checkpoint under its final name.
     for suffix in (".bin", ".pt"):
         path = directory / (name + suffix)
         tmp = path.with_suffix(suffix + ".tmp")
         if suffix == ".bin":
-            tmp.write_bytes(actor)
+            with tmp.open("wb") as stream:
+                write_actor(model, stream)
         else:
             torch.save(checkpoint, tmp)
         tmp.replace(path)
+
+
+def save_best(directory):
+    # A snapshot is immutable. Updating latest replaces its file, leaving
+    # the old best reachable. Avoid serializing gigabyte checkpoints twice.
+    for suffix in (".bin", ".pt"):
+        src = directory / ("latest" + suffix)
+        dst = directory / ("best" + suffix)
+        tmp = dst.with_suffix(suffix + ".tmp")
+        tmp.unlink(missing_ok=True)
+        try:
+            tmp.hardlink_to(src)
+        except OSError:
+            shutil.copyfile(src, tmp)
+        tmp.replace(dst)
 
 
 def train(args, stop):
@@ -277,10 +421,32 @@ def train(args, stop):
     if resume:
         saved = torch.load(args.out / "latest.pt", map_location="cpu", weights_only=True)
         vars(args).update(saved["config"])
-        for key in ("explore", "ppo_anchor", "ppo_lr"):
-            vars(args).setdefault(key, 0.0)
-    runtime = {"command", "out", "steps", "seconds", "device", "threads", "classpath"}
+        for key, default in dict(explore=0., ppo_anchor=0., ppo_lr=0., blocks=0, curriculum="train",
+                                 bf16=False, warmup_steps=0, temperature=2., distill_weight=0.75,
+                                 teacher_sha256=None, init_sha256=None).items():
+            vars(args).setdefault(key, default)
+    elif any((args.out / name).exists() for name in ("latest.pt", "best.pt", "progress.jsonl")):
+        raise FileExistsError(f"{args.out} contains a training run, use resume or a new directory")
+    else:
+        args.teacher_sha256 = sha256_file(args.distill) if args.distill else None
+        args.init_sha256 = sha256_file(args.init_actor) if args.init_actor else None
+    if args.device == "cuda" and args.bf16 and not torch.cuda.is_bf16_supported():
+        raise RuntimeError("This GPU does not support bfloat16")
+    runtime = {"command", "out", "steps", "seconds", "device", "threads", "classpath", "distill", "init_actor"}
     config = {k: v for k, v in vars(args).items() if k not in runtime}
+    teacher = None
+    if args.teacher_sha256:
+        source = args.out / "teacher.bin"
+        if not resume and args.distill.resolve() != source.resolve():
+            if source.exists() and sha256_file(source) != args.teacher_sha256:
+                raise FileExistsError(f"Unrelated teacher already exists at {source}")
+            if not source.exists():
+                tmp = source.with_suffix(".tmp")
+                shutil.copyfile(args.distill, tmp)
+                tmp.replace(source)
+        if sha256_file(source) != args.teacher_sha256:
+            raise ValueError("Distillation teacher changed since training began")
+        teacher = load_actor(source).to(args.device).requires_grad_(False)
     torch.manual_seed(args.seed)
     step = initial = saved["step"] if resume else 0
     seed = saved["next_env_seed"] if resume else args.seed
@@ -298,8 +464,6 @@ def train(args, stop):
         with progress_path.open("r+b") as previous:
             if previous.seek(0, 2) > saved["progress_bytes"]:
                 previous.truncate(saved["progress_bytes"])
-    elif not resume and any((args.out / name).exists() for name in ("latest.pt", "best.pt")):
-        raise FileExistsError(f"{args.out} contains a checkpoint, use resume or a new directory")
 
     def align(n):
         return (n + args.batch - 1) // args.batch * args.batch
@@ -310,8 +474,10 @@ def train(args, stop):
 
     def log(metrics=None):
         elapsed = time.monotonic() - started
-        row = dict(model=MODEL_NAME, step=step, phase=phase, loss=loss,
-                   hidden=model.hidden, lr=optimizer.param_groups[0]["lr"], device=args.device,
+        label = "distill_" + phase if teacher is not None and phase != "ppo" else phase
+        row = dict(model=MODEL_NAME, step=step, phase=label, loss=loss,
+                   hidden=model.hidden, blocks=model.blocks, parameters=model.actor_size(),
+                   lr=optimizer.param_groups[0]["lr"], device=args.device,
                    sps=round((step - initial) / elapsed, 2),
                    elapsed=round(elapsed, 3), env_seed=seed, best_step=best_step)
         row.update(metrics or {})
@@ -324,14 +490,26 @@ def train(args, stop):
             phase = "ppo" if step >= ppo_start else "expert" if step < pretrain_end else "dagger"
             end = min(t for t in (target, (step // interval + 1) * interval,
                                   pretrain_end, ppo_start) if t > step)
-            with simulator(args.classpath, args.batch, seed, "train", phase != "ppo", spec) as env:
+            labels = phase != "ppo" and teacher is None
+            with simulator(args.classpath, args.batch, seed, args.curriculum, labels, spec) as env:
                 if model is None:
                     spec = env.spec
-                    model = Network(spec, args.hidden).to(args.device)
-                    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
+                    if teacher is not None and teacher.spec != spec:
+                        raise ValueError("Teacher observation or action schema does not match simulator")
+                    if not resume and args.init_actor:
+                        model = load_actor(args.init_actor).train()
+                        if (model.spec, model.hidden, model.blocks) != (spec, args.hidden, args.blocks):
+                            raise ValueError("Initial actor does not match requested model")
+                    else:
+                        model = Network(spec, args.hidden, args.blocks)
+                    model.to(args.device)
+                    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr,
+                                                 fused=True if args.device == "cuda" else None)
                     if resume:
                         model.load_state_dict(saved["model"])
                         optimizer.load_state_dict(saved["optimizer"])
+                        for group in optimizer.param_groups:
+                            group["fused"] = True if args.device == "cuda" else None
                         if saved.get("anchor") is not None:
                             anchor = copy.deepcopy(model).eval().requires_grad_(False)
                             anchor.load_state_dict(saved["anchor"])
@@ -342,11 +520,18 @@ def train(args, stop):
                 if phase == "ppo":
                     if args.ppo_anchor and anchor is None:
                         anchor = copy.deepcopy(model).eval().requires_grad_(False)
-                    for group in optimizer.param_groups:
-                        group["lr"] = args.ppo_lr or args.lr
                 while step < end:
                     ticks = min(args.rollout, (end - step) // args.batch)
-                    rollout = collect(env, model, phase, ticks, args)
+                    rate = (args.ppo_lr or args.lr) if phase == "ppo" else args.lr
+                    if args.warmup_steps:
+                        rate *= min(1., (step + ticks * args.batch) / args.warmup_steps)
+                    for group in optimizer.param_groups:
+                        group["lr"] = rate
+                    if teacher is not None and phase != "ppo":
+                        rollout = distill_rollout(env, model, teacher, phase, ticks, args)
+                    else:
+                        with precision(args):
+                            rollout = collect(env, model, phase, ticks, args)
                     loss = update(model, optimizer, rollout, args, anchor)
                     step += ticks * args.batch
                     if step == end or stop():
@@ -355,7 +540,7 @@ def train(args, stop):
 
             # Java does not serialize live episodes. Every checkpoint starts a fresh
             # training segment, including when this process continues immediately.
-            metrics = None if stop() else evaluate(model, args, "validation", stop)
+            metrics = None if stop() else validate(model, args, stop)
             improved = False
             if metrics is not None:
                 score = (metrics["success"], -metrics["falls"], metrics["return_mean"])
@@ -370,10 +555,9 @@ def train(args, stop):
                               optimizer=optimizer.state_dict(), rng=torch.get_rng_state(),
                               anchor=anchor.state_dict() if anchor is not None else None,
                               cuda_rng=torch.cuda.get_rng_state() if args.device == "cuda" else None)
-            actor = export(model)
+            save(args.out, "latest", checkpoint, model)
             if improved:
-                save(args.out, "best", checkpoint, actor)
-            save(args.out, "latest", checkpoint, actor)
+                save_best(args.out)
             seed = next_seed
 
 
@@ -407,6 +591,15 @@ def parse_args(argv):
     new.add_argument("--seed", type=int, default=1)
     new.add_argument("--batch", type=positive, default=256)
     new.add_argument("--hidden", type=positive, default=128)
+    new.add_argument("--blocks", type=int, choices=range(5), default=0,
+                     help="0 for the original two-layer model, 1..4 for residual blocks")
+    new.add_argument("--bf16", action="store_true", help="use bfloat16 for CUDA training and rollouts")
+    new.add_argument("--curriculum", choices=("train", "challenge_train", "mixed"), default="train")
+    new.add_argument("--init-actor", type=Path, help="initialize from actor weights with the same architecture")
+    new.add_argument("--warmup-steps", type=int, default=0, help="transitions for linear learning rate warmup")
+    new.add_argument("--distill", type=Path, help="use a frozen teacher actor in place of the scripted expert")
+    new.add_argument("--temperature", type=float, default=2.0, help="soft target temperature")
+    new.add_argument("--distill-weight", type=float, default=0.75, help="weight of soft vs greedy teacher targets")
     new.add_argument("--rollout", type=positive, default=32, help="ticks per update")
     new.add_argument("--minibatch", type=positive, default=1024)
     new.add_argument("--epochs", type=positive, default=2)
@@ -424,8 +617,12 @@ def parse_args(argv):
     verify.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "train":
-        if args.batch > 2048 or args.hidden > 2048:
-            parser.error("batch size and hidden width must not exceed 2048")
+        if args.batch > 2048 or args.hidden > (4096 if args.blocks else 2048):
+            parser.error("maximum batch is 2048, maximum width is 2048 or 4096 with residual blocks")
+        if args.warmup_steps < 0 or not 0 < args.temperature < float("inf") or not 0 <= args.distill_weight <= 1:
+            parser.error("require nonnegative warmup, positive temperature and distill weight in [0,1]")
+        if args.curriculum == "mixed" and args.eval_episodes % 2:
+            parser.error("mixed curriculum needs an even validation episode count")
         if args.pretrain_steps < 0 or (args.ppo_start is not None
                                       and args.ppo_start < args.pretrain_steps):
             parser.error("require 0 <= --pretrain-steps <= --ppo-start")
