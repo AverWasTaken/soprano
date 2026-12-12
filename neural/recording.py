@@ -4,6 +4,7 @@ import argparse
 import csv
 from itertools import groupby
 import json
+import math
 from pathlib import Path
 import re
 import tempfile
@@ -12,6 +13,58 @@ if __package__:
     from .view import bundle
 else:
     from view import bundle
+
+
+TITLES = {
+    "boots": "Soul Speed III", "slab": "Lower slab", "lava": "Lava gate", "icestop": "Ice stop",
+    "longgap": "Three-block gap", "chain": "Sprint chain", "handoff": "Disable in flight",
+    "speed": "Speed II", "slowness": "Slowness I", "boost": "Jump Boost II", "float": "Slow Falling",
+    "nosprint": "No sprint", "soulsand": "Soul sand", "depth": "Depth Strider III",
+    "stairturn": "Stair turn", "stairsummit": "Stair summit", "longstone": "Long stone run",
+    "longfloat": "Stone with Slow Falling", "longpack": "Packed ice", "longblue": "Blue ice",
+    "longfrost": "Ordinary ice", "blueboost": "Blue ice with Speed II", "bluefloat": "Blue ice with Slow Falling",
+    "blueroof": "Low ceiling over blue ice", "freezing": "Stone to blue ice", "melting": "Packed ice to stone",
+    "icebend": "Ice bridge turns", "iceedge": "Ice edge", "endurance": "Endurance turns",
+    "barrier": "New wall", "sinkhole": "Collapsing floor", "surge": "Speed boost before ice",
+    "slowzone": "Slowness in a tunnel", "sprintlock": "Sprint disabled mid-jump",
+    "pausegap": "Pause over gap", "cancelgap": "Cancel over gap",
+}
+
+
+def title(name):
+    if name in TITLES:
+        return TITLES[name]
+    return re.sub(r"(?<=[a-z])(?=\d)", " ", name).capitalize()
+
+
+CHANGES = {
+    "barrier": ("Wall requested", "Wall appeared"),
+    "sinkhole": ("Floor removal requested", "Floor disappeared"),
+    "surge": ("Speed requested", "Speed II active"),
+    "slowzone": ("Slowness requested", "Slowness III active"),
+    "sprintlock": ("Sprint disabled", "Sprinting stopped"),
+    "pausegap": ("Pause requested", "Landed and paused"),
+    "cancelgap": ("Cancel requested", "Landed and stopped"),
+}
+
+
+def changing_blocks(course, boxes, ticks):
+    """Recover the known starting terrain of the two scripted block edits."""
+    if course not in ("barrier", "sinkhole") or not any(t.get("applied") for t in ticks):
+        return
+    x, y, z = (math.floor(ticks[0][k]) for k in "xyz")
+    wall = course == "barrier"
+    # Course.change() fills a 3 x 4 x 3 wall or clears a 3 x 1 x 4 floor.
+    area = {(x+dx, y+dy, z+dz) for dx in range(-1,2) for dz in range(16, 19 if wall else 20)
+            for dy in (range(4) if wall else [-1])}
+    edited = [b for b in boxes if tuple(b[:3]) in area]
+    if len(edited) != (len(area) if wall else 0):
+        raise ValueError(f"Final {course} geometry does not match the recorded change")
+    if wall:
+        for b in edited:
+            b.append("after")
+    else:
+        boxes.extend([i,j,k,i+1,j+1,k+1,"STONE","before"] for i,j,k in sorted(area))
 
 
 def layout(path):
@@ -71,6 +124,16 @@ def trial(rows, actions, timings, vetoes):
         keys = row["keys"] or "Coast"
         frame = {field: float(row[field]) for field in ("x","y","z","vx","vy","vz","yaw","pitch","height")}
         frame.update(ground=row["ground"] == "true", sprint=row["sprint"] == "true", action=keys)
+        if i and row["course"] in CHANGES:
+            request, applied = CHANGES[row["course"]]
+            if int(row.get("change_requested") or 0) == i:
+                frame["event"] = request
+            if int(row.get("change_applied") or 0) == i:
+                frame.update(event=applied, applied=True)
+            if int(row.get("resumed") or 0) == i:
+                frame["event"] = "Movement resumed"
+        if row.get("result") == "damage" and row.get("health"):
+            frame["event"] = f"Health fell to {float(row['health']):g}"
         if actions:
             frame["controller"] = "Cadence · " + selected if selected else "Soprano"
         if tick in timings:
@@ -119,6 +182,7 @@ def replays(run, selected):
         other_route, other_boxes = layout(other_scene) if other_scene.exists() else ([], [])
         seen = set(map(tuple, boxes))
         boxes.extend(b for b in other_boxes if tuple(b) not in seen)
+        changing_blocks(course, boxes, ticks)
         # Soprano can return a partial plan when the goal is unreachable.
         # Preserve that plan and its true endpoint. The pin and distance
         # readout still refer to the goal that was actually requested.
@@ -131,7 +195,7 @@ def replays(run, selected):
                 for t in states:
                     t["target"] = len(plan)-1
         yield course, {
-            "version": 1, "course": course, "policy": "Cadence-1",
+            "version": 1, "course": course, "label": title(course), "policy": "Cadence-1",
             "tps": 20, "route": route, "goal": goal, "boxes": boxes, "ticks": ticks, "outcome": outcome,
             "comparison": {"policy": "Stock Soprano", "ticks": control,
                            "route": other_route, "outcome": reference_result},

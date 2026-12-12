@@ -9,9 +9,11 @@ from pathlib import Path
 
 if __package__:
     from .compare import checked_comparison
+    from .recording import title
     from .reference.benchmark import read
 else:
     from compare import checked_comparison
+    from recording import title
     from reference.benchmark import read
 
 
@@ -58,7 +60,7 @@ def records(game, matched, inline, *, runways=None, interactions=None):
             raise ValueError("Missing game model")
         values = measures(row, "attempts success common common_ticks clocked elapsed_ms timed travel_ticks "
                                "stalls falls damage no_path miss lava timeouts overshoots replans jumps decisions "
-                               "actor_p95 control_p95 control_over50 "
+                               "actor_p95 control_p95 control_over50 cadence_actions cadence_exit_actions "
                                "faster ties slower median_saved_pct cadence_sprint_jumps cadence_vetoes")
         entry = data["modes"].setdefault(mode, {}).setdefault(group, {}).setdefault(model, {})
         if row["mode"] in entry:
@@ -87,7 +89,7 @@ def records(game, matched, inline, *, runways=None, interactions=None):
         for row in read(game / "courses.tsv"):
             mode, group, name, model = row["preset"], row["group"], row["course"], row["model"].title()
             key = mode, group, name, model
-            pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, model=model))
+            pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, label=title(name), model=model))
             if row["mode"] in pair:
                 raise ValueError("Duplicate trial")
             pair[row["mode"]] = dict(result=row["result"], **measures(

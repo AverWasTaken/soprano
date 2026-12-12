@@ -185,7 +185,7 @@ function paint() {
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
   const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
-    mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancelling safely counts as a finish on Cancelgap. ":"";
+    mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";
   $("note").textContent=lab?
     "Positive values mean fewer total ticks than Baseline on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
     context+"Positive values mean less "+(metric==="elapsed_ms"?"elapsed time":"time in ticks")+" than each model’s paired "+baseline+" run. Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
@@ -213,6 +213,8 @@ function detail(lab,group,actors,baseline) {
     return;
   }
   $("detailTitle").textContent="Minecraft courses";
+  const selected=data.courses.filter(c=>c.preset===mode && c.model===player && (group==="all"||c.group===group));
+  const ticks=selected.reduce((sum,c)=>sum+c.on.ticks,0);
   function failures(t) {
     const reasons=[["falls","below the course"],["damage","with damage"],["lava","in lava or on fire"],
       ["miss","outside the goal"],["timeouts","over time"],["no_path","without a path"]];
@@ -223,19 +225,20 @@ function detail(lab,group,actors,baseline) {
   }
   $("explain").textContent=player+" finished "+n(on.faster)+" faster, tied "+n(on.ties)+" and finished "+n(on.slower)
     +" slower than "+baseline+" on common finishes. Failed attempts for "+player+" ("+failures(on)+") and "
-    +baseline+" ("+failures(off)+") include any damage, even on planned drops. "+player+" recorded "+n(on.stalls)
-    +" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots across all attempts. "
-    +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms. Cadence made "
-    +n(on.cadence_sprint_jumps)+" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs.";
-  const selected=data.courses.filter(c=>c.preset===mode && c.model===player && (group==="all"||c.group===group));
+    +baseline+" ("+failures(off)+") include any damage, even on planned drops. "
+    +"Cadence sent "+n(on.cadence_actions)+" inputs across "+n(ticks)+" ticks, including "
+    +n(on.cadence_exit_actions)+" safety overrides. It made "+n(on.cadence_sprint_jumps)
+    +" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs. "
+    +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms.";
   const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
   const time=c=>Math.max(c.off.ticks,c.on.ticks);
   const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,delta:diff}[sort];
-  selected.sort((a,b)=>sort==="name"?a.name.localeCompare(b.name):rank(b)-rank(a));
+  selected.sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):rank(b)-rank(a));
   columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved","Actions","Sprint jumps","Vetoes","Off path","Shorter by"]);
-  for (const {name,on,off} of selected) {
+  for (const {name,label,on,off} of selected) {
     const tr=add($("table"),"tr");
-    const link=add(add(tr,"td"),"a",name[0].toUpperCase()+name.slice(1));
+    const link=add(add(tr,"td"),"a",label);
+    link.title=name;
     link.href="Minecraft.html#"+new URLSearchParams({course:name,preset:mode==="fast"?"fast":"normal",player});
     for (const t of [off,on]) {
       const won=t.result==="success";
@@ -243,11 +246,11 @@ function detail(lab,group,actors,baseline) {
       if (t.elapsed_ms!=null) cell.title=(t.elapsed_ms/1000).toFixed(2)+" s elapsed";
     }
     const saved=off.result==="success" && on.result==="success"?off.ticks-on.ticks:null;
-    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),on.cadence_actions,on.cadence_sprint_jumps,on.cadence_vetoes,
+    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),n(on.cadence_actions)+" / "+n(on.ticks),on.cadence_sprint_jumps,on.cadence_vetoes,
       on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl",
       on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
   }
-  $("guide").textContent="Select a course to watch the model race the Soprano run recorded alongside it. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip.";
+  $("guide").textContent="Select a course to watch the model race its paired Soprano run. Actions counts Cadence inputs over all ticks, including planning and settling. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
 }
 if (data) {
   $("detail").hidden=$("page").hidden=data.inline;

@@ -104,8 +104,12 @@ and settling. As with the main suite, both players have to stop at the goal.
 The separate `changes` group tests recovery after the first path is active.
 Keep these attempts separate from speed comparisons because the server
 console introduces a variable delay. The tick log records both the request
-and the first observed change. Replays show the final terrain and the
-initial plan. Use the tick log for the precise change timing.
+and the first observed change. The replay shows the initial plan. On the
+two block changes, the viewer reconstructs the starting floor and applies
+the edit at the watched player's first observed tick. The ghost can see
+the same change at a slightly different time. Select the event button to
+jump between the request, the observed change and any resume command.
+Other tasks such as mining and bridging show their final terrain.
 
 * `barrier` adds a four-block wall. `sinkhole` removes a 3 × 4 rectangle of
   supporting floor. Both leave space for a detour. The analyzer requires
@@ -303,6 +307,25 @@ The diamond marks the requested goal, even when Soprano could only plan
 part of the trip. The dashed line ends at the last point of the first plan.
 If the requested goal is outside that plan, the goal index stays blank and
 the distance readout still measures the remaining distance to the goal.
+
+### Portable results
+
+Save a combined game gallery as `neural/build/Watch/Minecraft.html` and a
+simulator gallery as `neural/build/Watch/Simulator.html`. Build both with
+the current viewer. Use the verified benchmark directories and matching
+simulator summaries to generate a single offline file.
+
+```sh
+python3 neural/report.py --game neural/results/minecraft \
+  --matched neural/results/simulator/matched.tsv \
+  --runways neural/results/runways --interactions neural/results/interactions \
+  --embed neural/build/Watch --out neural/build/Cadence-1-Results.html
+```
+
+Omit `--embed` and put the output beside both galleries for a smaller
+page with local links. The single file uses a browser with gzip support
+through `DecompressionStream`. It opens the selected race or training
+gallery and releases it when returning to the results.
 
 ### Check an input against the connected player
 

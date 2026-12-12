@@ -89,7 +89,8 @@
   #watched { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:600 }
   #driver { margin:0 0 8px; color:var(--teal); font-size:13px; font-weight:600 }
   #driver.flagged { color:#b93513 }
-  #nextVeto { min-height:28px; margin:0 0 9px; font-size:12px; padding:0 8px }
+  #nextVeto, #nextEvent { min-height:28px; margin:0 0 9px; font-size:12px; padding:4px 8px }
+  #nextEvent { text-align:left; color:#2855a2; background:#ecf4ff; white-space:normal }
   h2 { font-size:22px; line-height:1.24; overflow-wrap:anywhere }
   .sub { font-size:13px; color:var(--muted); overflow-wrap:anywhere }
   .tag { font-size:13px; font-weight:600; color:var(--teal); background:#def3ee; border-radius:5px; padding:3px 8px }
@@ -293,6 +294,7 @@
             <div class="row"><strong id="tick"></strong><span class="sub" id="last"></span></div>
             <span id="action"></span>
             <p id="driver" hidden></p>
+            <button id="nextEvent" hidden title="Jump to the next recorded change for this player"></button>
             <button id="nextVeto" hidden title="Jump to the next choice the dry movement check would reject. This replay always uses the model's original inputs."></button>
             <div class="status"><span id="ground"></span><span id="sprint"></span></div>
           </div>
@@ -409,9 +411,9 @@ const materials = {
   STONE_SLAB:"#9cc0c6", STONE_STAIRS:"#c3b4a2"
 };
 const colorFor = name => materials[name] ?? "#b3acbd";
-function boxGeometry([x,y,z,X,Y,Z,name]) {
+function boxGeometry([x,y,z,X,Y,Z,name,phase]) {
   const corners = [[x,y,z],[X,y,z],[X,y,Z],[x,y,Z],[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]];
-  return {corners, name, center:[(x+X)/2,(y+Y)/2,(z+Z)/2]};
+  return {corners, name, phase, center:[(x+X)/2,(y+Y)/2,(z+Z)/2]};
 }
 const scene = $("scene");
 const backdrop = document.createElement("canvas");
@@ -442,8 +444,12 @@ function rebuild() {
     top=Math.min(top,y); bottom=Math.max(bottom,y);
   }
   const cut=$("cut").getAttribute("aria-pressed")==="true";
-  const visibleBoxes=cut ? run.terrain.filter(box=>!box.overhead) : run.terrain;
-  for (const box of visibleBoxes) box.corners.forEach(include);
+  // Keep framing stable as a wall appears or the floor vanishes. The
+  // watched player's client tick determines which collision boxes to show.
+  const framed=cut ? run.terrain.filter(box=>!box.overhead) : run.terrain;
+  for (const box of framed) box.corners.forEach(include);
+  const visibleBoxes=run.changeTick>=0
+    ? framed.filter(box=>box.phase!==(tick<run.changeTick?"after":"before")) : framed;
   run.route.forEach(include);
   if (run.goal) include(run.goal);
   run.positions.forEach(include);
@@ -770,6 +776,7 @@ const exits = new Map([
 ]);
 
 function showTick(i) {
+  const changed=run.changeTick>=0 && (tick<run.changeTick)!==(i<run.changeTick);
   tick=i;
   const t=run.ticks[i], last=run.ticks.length-1;
   $("tick").textContent="Tick "+i;
@@ -779,6 +786,11 @@ function showTick(i) {
   $("prev").disabled=i===0;
   $("next").disabled=i===last;
   $("action").textContent=t.action || "No input";
+  if (run.events.length) {
+    const current=run.events.findLast(v=>v<=i);
+    const stamp=current ?? run.events[0];
+    $("nextEvent").textContent=(current==null?"Next · ":"")+"Tick "+stamp+" · "+run.ticks[stamp].event;
+  }
   const exit=exits.get(t.guard);
   $("driver").hidden=!(t.controller || exit);
   $("driver").textContent=t.controller || exit || "";
@@ -796,7 +808,8 @@ function showTick(i) {
   $("pace").textContent=t.speed.toFixed(2)+" blocks/s";
   $("travel").textContent=t.traveled.toFixed(2)+" blocks";
   movement.mark(tick);
-  if (view) drawTick();
+  if (view && changed) rebuild();
+  else if (view) drawTick();
 }
 let frame, startTime, startTick;
 function advance(now) {
@@ -896,6 +909,10 @@ function setReplay(data,name) {
   movement.load(run?.ticks);
   if (!run) return;
   run.positions=run.ticks.map(xyz);
+  run.events=run.ticks.flatMap((t,i)=>t.event ? [i] : []);
+  run.changeTick=run.ticks.findIndex(t=>t.applied);
+  $("nextEvent").hidden=!run.events.length;
+  $("nextEvent").onclick=()=>seek(run.events.find(i=>i>tick) ?? run.events[0]);
   const vetoes=run.ticks.flatMap((t,i)=>t.guard==="REJECT" ? [i] : []);
   $("nextVeto").hidden=!vetoes.length;
   $("nextVeto").textContent="Next flagged tick · "+vetoes.length+" total";
@@ -919,7 +936,7 @@ function setReplay(data,name) {
     function compare(a,b) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
       const cut=$("cut").getAttribute("aria-pressed");
-      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,source:run.source,profile:run.profile,
+      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,label:run.label,source:run.source,profile:run.profile,
         lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,paired:run.paired,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
@@ -954,12 +971,12 @@ function setReplay(data,name) {
       const d=(p[0]-box.center[0])**2+(p[2]-box.center[2])**2;
       if (d<closest) { closest=d; floor=p[1]; }
     }
-    box.overhead=box.corners[0][1]>=floor+.9;
+    box.overhead=!box.phase && box.corners[0][1]>=floor+.9;
   }
   $("cut").hidden=!run.terrain.some(b=>b.overhead);
   $("cut").setAttribute("aria-pressed",!$("cut").hidden);
   run.floor=run.boxes.reduce((y,b)=>Math.min(y,b[1]),run.positions[0][1]);
-  $("course").textContent=run.course || name;
+  $("course").textContent=run.label || run.course || name;
   $("outcome").hidden=!run.outcome;
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
@@ -1017,6 +1034,7 @@ function courseLabel(data,name) {
     nosprint:"No sprint",soulsand:"Soul sand",slowzone:"Slow zone",sprintlock:"Sprint lock",
     pausegap:"Pause over gap",cancelgap:"Cancel over gap",slowness:"Slowness"};
   const prefix=data.profile==="Fast Mode" ? "Fast · " : "";
+  if (data.label) return prefix+data.label;
   if (Object.hasOwn(names,label)) return prefix+names[label];
   return prefix+label.replace(/^(audit|test|validation|reserve)(\d+)$/,"$1 $2").replace(/\b\w/g,c=>c.toUpperCase());
 }

@@ -9,7 +9,7 @@ import shutil
 from tempfile import TemporaryDirectory
 import unittest
 
-from neural.recording import combined, replays
+from neural.recording import changing_blocks, combined, replays, title, trial
 from neural.reference.courses import change_report, measure_latency, takeoff
 from neural.view import bundle
 
@@ -90,6 +90,28 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["action"], "W")
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
+
+    def test_live_changes_follow_the_watched_player(self):
+        with self.samples.open() as source:
+            template = next(csv.DictReader(source, delimiter="\t"))
+        rows = [dict(template, course="pausegap", tick=i, player_tick=i,
+                     change_requested=1 if i else 0, change_applied=3 if i>=3 else 0,
+                     resumed=5 if i>=5 else 0, result="success" if i==6 else "") for i in range(7)]
+        frames, *_ = trial(rows, {}, {}, {})
+        self.assertEqual([(i,t["event"]) for i,t in enumerate(frames) if "event" in t],
+                         [(1,"Pause requested"), (3,"Landed and paused"), (5,"Movement resumed")])
+        self.assertEqual([i for i,t in enumerate(frames) if t.get("applied")], [3])
+        self.assertEqual(title("pausegap"), "Pause over gap")
+        floor = []
+        changing_blocks("sinkhole", floor, frames)
+        self.assertEqual(len(floor), 12)
+        self.assertTrue(all(b[1] == 0 and b[-1] == "before" for b in floor))
+        wall = [[x,y,z,x+1,y+1,z+1,"STONE"] for x in range(-1,2)
+                for y in range(1,5) for z in range(16,19)]
+        changing_blocks("barrier", wall, frames)
+        self.assertEqual(sum(b[-1]=="after" for b in wall), 36)
+        with self.assertRaisesRegex(ValueError, "geometry"):
+            changing_blocks("barrier", [], frames)
 
     def test_partial_path_preserves_the_requested_goal(self):
         lines = self.samples.read_text().splitlines()
