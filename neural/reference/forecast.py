@@ -1,0 +1,118 @@
+"""Compare live guard predictions against the next connected Minecraft player tick."""
+
+import argparse
+import csv
+import hashlib
+import math
+from pathlib import Path
+import re
+
+if __package__:
+    from .benchmark import write
+    from .courses import takeoff
+else:
+    from benchmark import write
+    from courses import takeoff
+
+
+FIELDS = ("player_tick x y z vx vy vz ground sprint forward left jump_key sneak yaw jump "
+          "base_speed sprint_before sprint_key").split()
+
+
+def forecasts(path):
+    predictions, applied = {}, {}
+    course = mode = None
+    with (path / "gradle.log").open(errors="replace") as log:
+        for line in log:
+            event = re.search(r"SOPRANO_COURSE_(BEGIN|END) course=(\w+) mode=(\w+)", line)
+            if event:
+                course, mode = (event[2], event[3]) if event[1] == "BEGIN" else (None, None)
+            if "CADENCE_FORECAST " in line:
+                sample = dict(zip(FIELDS, line.split("CADENCE_FORECAST ")[1].split(), strict=True))
+                key = course, int(sample["player_tick"])+1
+                if mode != "on" or key in predictions:
+                    raise ValueError(f"Unexpected forecast {key}")
+                predictions[key] = sample
+            action = re.search(r"CADENCE tick=\d+ action=(\S+) .* playerTick=(\d+)", line)
+            if action:
+                key = course, int(action[2])+1
+                if mode != "on" or key in applied:
+                    raise ValueError(f"Unexpected action {key}")
+                applied[key] = action[1]
+    if not predictions or predictions.keys() != applied.keys():
+        raise ValueError("Expected exactly one forecast per applied action")
+    return {k: v | {"action": applied[k]} for k,v in predictions.items()}
+
+
+def compare(actual, predicted):
+    def error(names):
+        return math.dist([float(actual[k]) for k in names], [float(predicted[k]) for k in names])
+    keys = actual["keys"].split()
+    directions = ("W" in keys)-("S" in keys), ("A" in keys)-("D" in keys)
+    changed = (directions != (int(predicted["forward"]), int(predicted["left"]))
+               or ("Jump" in keys) != (predicted["jump_key"] == "true")
+               or ("Sneak" in keys) != (predicted["sneak"] == "true"))
+    return dict(course=actual["course"], tick=actual["tick"], player_tick=actual["player_tick"],
+                action=predicted["action"], position=error("xyz"), velocity=error(["vx","vy","vz"]),
+                changed_keys=int(changed), yaw_error=abs(math.remainder(float(predicted["yaw"])-float(actual["yaw"]),360)),
+                **{k+"_error": int(actual[k] != predicted[k]) for k in ("sprint","ground","jump")},
+                keys=actual["keys"], base_speed=predicted["base_speed"], sprint_before=predicted["sprint_before"],
+                sprint_key=predicted["sprint_key"], sprint=actual["sprint"], jump=actual["jump"],
+                ground=actual["ground"], movement_speed=actual["movement_speed"])
+
+
+def trials(path):
+    pending = forecasts(path)
+    before = None
+    with (path / "course-ticks.tsv").open() as file:
+        for row in csv.DictReader(file, delimiter="\t"):
+            if row["mode"] == "on":
+                sample = pending.pop((row["course"],int(row["player_tick"])), None)
+                if sample:
+                    if before and before["course"] == row["course"] and before["mode"] == "on":
+                        row["jump"] = str(takeoff(before,row)).lower()
+                        forecast = sample | {"keys": "Jump" if sample["jump_key"]=="true" else ""}
+                        sample["jump"] = str(takeoff(before,forecast)).lower()
+                    yield compare(row, sample)
+            before = row
+    if pending:
+        raise ValueError(f"Missing live ticks for {len(pending)} predictions")
+
+
+def summarize(rows):
+    for label in ["all", *dict.fromkeys(r["course"] for r in rows)]:
+        samples = [r for r in rows if label == "all" or r["course"] == label]
+        stats = dict(course=label, ticks=len(samples), jumps=sum(r["jump"]=="true" for r in samples))
+        for k in ("position", "velocity"):
+            a = sorted(r[k] for r in samples)
+            stats[k+"_max"] = a[-1]
+            stats[k+"_p99"] = a[math.ceil(.99*len(a))-1]
+            stats[k+"_over_1e_6"] = sum(v>1e-6 for v in a)
+            stats[k+"_over_0_01"] = sum(v>.01 for v in a)
+        for k in ("changed_keys","sprint_error","ground_error","jump_error"):
+            stats[k] = sum(r[k] for r in samples)
+        yield stats
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("run", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    path = args.run
+    if "scenario passed" not in (path/"summary.md").read_text():
+        parser.error("Incomplete game run")
+    with (path/"soprano-under-test.jar").open("rb") as jar:
+        digest = hashlib.file_digest(jar,"sha256").hexdigest()
+    if digest != (path/"jar.sha256").read_text().split()[0]:
+        parser.error("Changed game jar")
+    rows = list(trials(path))
+    counts = [r | {"jar_sha256":digest, "run":path.name} for r in summarize(rows)]
+    args.out.mkdir(parents=True)
+    write(args.out/"predictions.tsv.gz",rows)
+    write(args.out/"summary.tsv",counts)
+    print(counts[0])
+
+
+if __name__ == "__main__":
+    main()

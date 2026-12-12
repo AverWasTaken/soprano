@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .reference.benchmark import category, geometry, quantiles, summarize, wall_time
+from .reference.benchmark import actions, category, geometry, movement, quantiles, summarize, wall_time
 
 
 class BenchmarkTest(unittest.TestCase):
@@ -16,7 +16,9 @@ class BenchmarkTest(unittest.TestCase):
                     count = int(mode == "on")
                     row = dict(model=actor, preset="normal", mode=mode, course=course,
                                ticks=100-count*10, cadence_actions=count, result="success",
-                               motion_tick=4, travel_ticks=85-count*10, settle_ticks=12)
+                               motion_tick=4, travel_ticks=85-count*10, settle_ticks=12,
+                               cadence_offset_max=1.5 if count else None, cadence_offset_over_one=count,
+                               sprint_jumps=3, cadence_sprint_jumps=count, cadence_exit_actions=0, cadence_vetoes=0)
                     for key in ("stalls", "falls", "timeouts", "replans", "overshoots", "goal_exits",
                                 "jumps", "sprint_ticks", "cadence_resumes", "cadence_yields"):
                         row[key] = 0
@@ -40,10 +42,32 @@ class BenchmarkTest(unittest.TestCase):
             self.assertEqual(groups[model, "on"]["median_saved_pct"], 10)
             self.assertEqual(groups[model, "off"]["common_ticks"], 200)
             self.assertEqual(groups[model, "on"]["decisions"], 3)
+            self.assertEqual(groups[model, "on"]["cadence_sprint_jumps"], 3)
+            self.assertEqual(groups[model, "on"]["cadence_offset_max"], 1.5)
+            self.assertIsNone(groups[model, "off"]["cadence_offset_max"])
             self.assertEqual(groups[model, "off"]["decisions"], 0)
         self.assertEqual(category("grotto"), "caves")
         self.assertEqual(category("slope"), "unseen")
         self.assertEqual(category("outcrop"), "expedition")
+
+    def test_match_takeoff_to_live_command(self):
+        key = ("grotto","on")
+        inputs, vetoes = actions(["SOPRANO_COURSE_BEGIN course=grotto mode=on",
+                                  "CADENCE tick=1 action=LEAP index=1 playerTick=7",
+                                  "CADENCE veto t=2 action=COAST index=1",
+                                  "CADENCE veto t=2 action=brake index=1",
+                                  "CADENCE tick=2 action=landing index=1 playerTick=8",
+                                  "SOPRANO_COURSE_END course=grotto mode=on"])
+        self.assertEqual(vetoes[key], 1)
+        first = dict(player_tick=7, ground="true", sprint="true", y=1, deviation="")
+        hop = dict(first, player_tick=8, ground="false", y=1.2, keys="W Jump", deviation="1.3")
+        rows = [first, hop, dict(first, player_tick=9, keys="", deviation="0.4"),
+                dict(hop, player_tick=10, deviation="2.3")]
+        self.assertEqual(movement(rows, inputs[key]),
+                         dict(jumps=2, sprint_jumps=2, cadence_sprint_jumps=1, cadence_offset_max=1.3,
+                              cadence_offset_over_one=1, cadence_exit_actions=1))
+        with self.assertRaisesRegex(ValueError, "No recorded"):
+            movement(rows[:2], inputs[key])
 
     def test_elapsed_time_is_separate_from_ticks(self):
         self.assertIsNone(wall_time([{}])["elapsed_ms"])

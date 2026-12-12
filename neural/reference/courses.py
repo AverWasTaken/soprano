@@ -10,6 +10,15 @@ import sys
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 
 
+def takeoff(before, after):
+    # Also correct historical traces that used the *end* velocity, which
+    # is negative after a low ceiling clips an otherwise successful jump.
+    if 'keys' not in after:
+        return after['jump'] == 'true'
+    return (before['ground'] == 'true' and after['ground'] == 'false'
+            and 'Jump' in after['keys'].split() and float(after['y']) > float(before['y']))
+
+
 def traces(lines):
     counts = {}
     current = None
@@ -127,7 +136,7 @@ def summarize(rows, trace):
         min_health=min((float(r['health']) for r in rows if 'health' in r), default=None),
         stalls=stalls, falls=int(result == 'fall'), timeouts=int(result == 'timeout'),
         replans=max(0, events['CALC_STARTED'] - 1), calc_failures=events['CALC_FAILED'],
-        jumps=sum(r['jump'] == 'true' for r in rows),
+        jumps=sum(takeoff(a,b) for a,b in zip(rows,rows[1:])),
         sprint_ticks=sum(r['sprint'] == 'true' for r in rows),
         water_ticks=sum(r.get('in_water') == 'true' for r in rows),
         mean_deviation=round(sum(deviations) / len(deviations), 3) if deviations else None,

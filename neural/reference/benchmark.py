@@ -12,6 +12,11 @@ import re
 import statistics
 import zipfile
 
+if __package__:
+    from .courses import takeoff
+else:
+    from courses import takeoff
+
 
 DEVELOPMENT = set("grotto ravine karst vein deepslate basin crawl gallery switchback shaft".split())
 MODIFIERS = set("speed slowness boost float nosprint soulsand slime honey water depth".split())
@@ -82,6 +87,41 @@ def write(path, rows):
         out.writerows(rows)
 
 
+def actions(lines):
+    """Join each command to the end of the next LocalPlayer tick, including landing controls."""
+    current = None
+    applied, vetoes = defaultdict(dict), defaultdict(int)
+    for line in lines:
+        begin = re.search(r'SOPRANO_COURSE_BEGIN course=(\w+) mode=(off|on)\b', line)
+        if begin:
+            current = begin.groups()
+        elif 'SOPRANO_COURSE_END ' in line:
+            current = None
+        elif current and 'CADENCE tick=' in line:
+            m = re.search(r'CADENCE tick=\d+ action=(\S+) .* playerTick=(\d+)', line)
+            if not m or int(m[2])+1 in applied[current]:
+                raise ValueError(f'Invalid command in {current}')
+            applied[current][int(m[2])+1] = m[1]
+        elif current and re.search(r'CADENCE veto t=\d+ action=[A-Z_]+ ', line):
+            # Exclude alternate exits tried by the guard after a rejected input.
+            vetoes[current] += 1
+    return applied, vetoes
+
+
+def movement(samples, controls):
+    issued = [row for row in samples[1:] if int(row["player_tick"]) in controls]
+    if len(issued) != len(controls):
+        raise ValueError("No recorded player tick for a Cadence action")
+    offsets = [float(row["deviation"]) for row in issued if row["deviation"]]
+    jumps = [b for a,b in zip(samples,samples[1:]) if takeoff(a,b)]
+    sprint = [r for r in jumps if r["sprint"] == "true"]
+    return dict(jumps=len(jumps), sprint_jumps=len(sprint),
+                cadence_sprint_jumps=sum(int(r["player_tick"]) in controls for r in sprint),
+                cadence_offset_max=round(max(offsets),3) if offsets else None,
+                cadence_offset_over_one=sum(d>1 for d in offsets),
+                cadence_exit_actions=sum(action.islower() for action in controls.values()))
+
+
 def run_data(path):
     report = (path / "summary.md").read_text()
     if "scenario passed" not in report:
@@ -96,6 +136,8 @@ def run_data(path):
     checked = False
     with (path / "gradle.log").open(errors="replace") as log:
         for line in log:
+            if "CADENCE_FORECAST " in line:
+                raise ValueError("Exclude instrumented physics checks from timed trials")
             if "SOPRANO_COURSE_JAR verified " in line:
                 checked = True
             match = re.search(r"CADENCE loaded parameters=(\d+) choice=(\w+) loadMs=(\d+)", line)
@@ -103,6 +145,8 @@ def run_data(path):
                 loaded.append(match.groups())
     if not checked or len(loaded) != 1:
         raise ValueError(f"Expected one model and a verified mod in {path}")
+    with (path / "gradle.log").open(errors="replace") as log:
+        applied, vetoes = actions(log)
     params, choice, load_ms = loaded[0]
     if choice == "BUNDLED":
         with zipfile.ZipFile(mod) as jar:
@@ -135,7 +179,11 @@ def run_data(path):
         for key, group in groupby(csv.DictReader(ticks, delimiter="\t"), lambda t: (t["course"], t["mode"])):
             samples = list(group)
             paths[key] = geometry(path / "scenes" / f"{key[0]}-{key[1]}.txt", samples) | wall_time(samples)
-    attempts = [dict(**meta, group=category(r["course"]), **r, **paths[r["course"], r["mode"]]) for r in rows]
+            paths[key].update(movement(samples,applied[key]))
+            paths[key]["cadence_vetoes"] = vetoes[key]
+    if any(len(applied[row["course"],row["mode"]]) != int(row["cadence_actions"]) for row in rows):
+        raise ValueError(f"Inconsistent Cadence action count in {path}")
+    attempts = [dict(**meta, group=category(r["course"]), **r) | paths[r["course"], r["mode"]] for r in rows]
     timings = [dict(**meta, course=t["course"], player_tick=t["player_tick"],
                     actor_ns=t["actor_ns"], control_ns=t["control_ns"]) for t in latency]
     return info, attempts, timings
@@ -197,6 +245,11 @@ def summarize(rows, timings):
                     counts = {k: sum(int(r[k]) for r in selected) for k in (
                         "stalls", "falls", "timeouts", "replans", "overshoots", "goal_exits",
                         "jumps", "sprint_ticks", "cadence_actions", "cadence_resumes", "cadence_yields")}
+                    counts.update({k: sum(int(r[k]) for r in selected) for k in (
+                        "sprint_jumps","cadence_sprint_jumps","cadence_vetoes","cadence_exit_actions",
+                        "cadence_offset_over_one")})
+                    counts["cadence_offset_max"] = max((r["cadence_offset_max"] for r in selected
+                                                        if r["cadence_offset_max"] is not None), default=None)
                     yield dict(preset=preset, group=group, model=model, mode=mode, attempts=len(courses),
                                success=sum(r["result"] == "success" for r in selected),
                                paired=len(matched), paired_ticks=total(matched, mode), common=len(common),

@@ -11,6 +11,8 @@ gradle.projectsEvaluated {
         def artifact = root.file(root.property('cadence.jar'))
         def fabric = root.project(':fabric')
         root.sourceSets.launch.java.srcDir(new File(lab, 'packaged/java'))
+        def forecast = root.hasProperty('cadence.forecast')
+        if (forecast) root.sourceSets.launch.java.srcDir(new File(lab, 'forecast/java'))
         def recorder = root.tasks.register('cadenceRecorder', Jar) {
             dependsOn root.tasks.named('classes'), root.tasks.named('launchClasses')
             archiveFileName.set('cadence-recorder.jar')
@@ -18,6 +20,12 @@ gradle.projectsEvaluated {
             from(root.sourceSets.main.output.classesDirs) { include 'baritone/pathing/neural/Course*.class' }
             from(root.sourceSets.launch.output.classesDirs) { include 'cadence/recorder/mixins/*.class' }
             from(new File(lab, 'packaged/resources'))
+            inputs.property('forecast', forecast)
+            if (forecast) {
+                filesMatching('cadence.recorder.mixins.json') {
+                    filter { line -> line.replace('"CourseRecorder"', '"CourseRecorder", "GuardView", "ActuatorRecorder"') }
+                }
+            }
         }
         fabric.tasks.named('runClient').configure { task ->
             dependsOn recorder

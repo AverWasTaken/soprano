@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import zipfile
 
 lab = Path(__file__).resolve().parent
 root = lab.parents[1]
@@ -63,10 +64,21 @@ if courses:
     artifact = os.getenv('CADENCE_JAR')
     if artifact and (model or not Path(artifact).is_absolute() or not Path(artifact).is_file()):
         raise SystemExit('CADENCE_JAR requires a built API jar and no model override')
+    forecast = os.getenv('CADENCE_FORECAST', '0') == '1'
+    if forecast and not artifact:
+        raise SystemExit('CADENCE_FORECAST=1 requires a packaged CADENCE_JAR')
+    if forecast:
+        with zipfile.ZipFile(artifact) as jar:
+            if any(f'baritone/pathing/{name}.class' not in jar.namelist() for name in
+                   ('path/CadenceDriver', 'neural/MotionGuard', 'neural/MotionSim')):
+                raise SystemExit('Use the unoptimized Fabric jar for probes of internal movement classes')
     for flag in ('CADENCE_FIRST', 'CADENCE_FAST'):
         if os.getenv(flag, '0') not in ('0', '1'):
             raise SystemExit(f'{flag} must be 0 or 1')
     record = os.getenv('CADENCE_RECORD', '0') == '1'
+    chase = os.getenv('CADENCE_CHASE', '0') == '1'
+    if chase and not record:
+        raise SystemExit('CADENCE_CHASE=1 is only for video recording')
     if record and not all(shutil.which(t) for t in ('ffmpeg', 'ffprobe')):
         raise SystemExit('CADENCE_RECORD=1 needs ffmpeg and ffprobe')
     start_xvfb, send_cmd, shutdown = pt.start_xvfb, pt.send_cmd, pt.shutdown
@@ -100,10 +112,11 @@ def course_command(cmd_path, cmd):
         with (run_dir / 'ffmpeg.log').open('wb') as log:
             recorder = subprocess.Popen([
                 'nice', '-n', '10', 'taskset', '-c', str(min(os.sched_getaffinity(0))),
-                'ffmpeg', '-hide_banner', '-loglevel', 'error',
+                # The X11 input start time aligns the two attempts with the client clock.
+                'ffmpeg', '-hide_banner', '-loglevel', 'info', '-nostats',
                 '-f', 'x11grab', '-framerate', '10', '-video_size', '1280x720',
                 '-draw_mouse', '0', '-i', display + '.0', '-an', '-filter_threads', '1',
-                '-vf', 'crop=854:480:exact=1', '-c:v', 'libx264',
+                '-vf', 'crop=854:480:exact=1', '-r', '10', '-fps_mode', 'cfr', '-c:v', 'libx264',
                 '-threads', '1', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast',
                 '-crf', '21', '-g', '20', '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
                 '-t', '700', str(run_dir / 'courses.mp4')
@@ -137,6 +150,8 @@ def gradle(extra, heap):
     options = ['--offline', '--max-workers=2', '-I', str(lab / 'init.gradle')]
     if courses and artifact:
         options.append(f'-Pcadence.jar={run_dir / "soprano-under-test.jar"}')
+        if forecast:
+            options.append('-Pcadence.forecast=true')
     for item in extra:
         if item.startswith('-Ppt.jvmExtra='):
             if courses:
@@ -150,6 +165,8 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.fast=true'
                 if revisit:
                     item += ' -Dsoprano.lab.revisit=' + revisit
+                if chase:
+                    item += ' -Dsoprano.lab.chase=true'
                 if model or choice == 'DIRECT':
                     # Snapshot the tested weights. pt.jvmExtra also splits paths on spaces.
                     # Direct is a research control outside the production model menu.

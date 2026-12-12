@@ -3,8 +3,9 @@
 The headless simulator includes 15,360 short routes through 24 freshly generated
 Java 26.4 worlds. Eight worlds supply training routes. The other 16
 are reserved for evaluation. No client or server is needed to use these routes. The live
-[Minecraft benchmark](reference/COURSES.md) uses two other seeds and Soprano's
-actual route planner.
+[Minecraft benchmark](reference/COURSES.md) uses three other seeds and
+Soprano's actual route planner. It also has a separate mode for revisiting
+troublesome simulator routes.
 
 | Split | World seeds | Routes | Use |
 | --- | --- | ---: | --- |

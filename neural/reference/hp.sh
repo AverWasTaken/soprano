@@ -70,5 +70,8 @@ if test "$mode" = courses; then
         (cd "$run" && sha256sum -c jar.sha256)
         cmp "$CADENCE_JAR" "$run/soprano-under-test.jar"
     fi
+    if test "${CADENCE_FORECAST:-0}" = 1; then
+        grep -q 'CADENCE_FORECAST ' "$run/gradle.log"
+    fi
     python3 -I neural/reference/courses.py "$run"
 fi

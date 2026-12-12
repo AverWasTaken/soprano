@@ -127,6 +127,22 @@ initial plan. Use the tick log for the precise change timing.
 
 Without `CADENCE_MODEL` the client uses its bundled model. An override is copied into the run as `cadence.bin`. Recording is off by default. With `CADENCE_RECORD=1`, ffmpeg captures only the Xvfb display created for this run, starting after join. It writes `courses.mp4` at 10 fps on one CPU and stops before Xvfb closes.
 
+Add `CADENCE_CHASE=1` to a recording to use a rear camera on the open tracks.
+Caves and low tunnels stay in first person. To make a side-by-side clip from
+a recorded pair, run
+
+```sh
+run=$(cat neural/build/game/latest)
+python3 neural/reference/film.py "$run" --clip flat "Sprint jumps" \
+  --clip tunnel "Low tunnel" --out neural/build/paired.mp4
+```
+
+Each pair begins three video frames before its two goal requests. Both
+views run at real speed. At the recorded finish each side freezes and
+shows the outcome and tick count until the other side finishes. The
+recorder clock aligns the starts to roughly one video frame. Use the
+client samples for timing. The renderer needs FFmpeg with libass and x264.
+
 ### Testing the distributed API mod
 
 Set `CADENCE_JAR` to launch the built Fabric API mod and its embedded model.
@@ -194,6 +210,17 @@ the first plan's horizontal length minus that distance, after charging
 for any offset from the centres at the two ends. A positive value
 means the player took a shorter line. A replan can also change this value.
 
+The analyzer matches the control issued before movement to the player
+recorded after movement. `cadence_sprint_jumps` requires a jump input, a
+grounded start, a higher airborne finish and active sprint on that tick.
+This catches jumps under two-block ceilings even when the player's head
+has already hit the roof. `cadence_offset_max` is the largest horizontal
+distance to the current plan during Cadence control, in blocks.
+`cadence_offset_over_one` counts those ticks more than one block away.
+`cadence_vetoes` counts rejected action proposals, excluding rejected
+alternate exits. `cadence_exit_actions` counts accepted landing, braking
+and fallback commands in place of the original action.
+
 ### Replay a game run
 
 The harness always logs inputs and motion, even with video switched off.
@@ -222,6 +249,11 @@ model made no decision, the graph goes to zero and the readout says
 **No model decision**. The controller measurement includes the model,
 safety check and tracing. These choices only appear for profiled runs.
 
+In a profiled game replay, **Next flagged tick** finds a rejected model
+proposal and shows which controller supplied the actual input. It requires
+both a matching decision timestamp and the preceding player position.
+Rejections of alternate braking or landing attempts are excluded.
+
 To compare several model choices on the same courses, include the run
 directories in one file. For example, from the repository root, with the
 three paths stored in shell variables, run
@@ -238,6 +270,27 @@ Use matching starts, goals, world seeds and Fast Mode settings.
 With `--compare --both-presets`, each Fast Mode race gets a separate
 entry prefixed with **Fast**. Its ghost is Soprano with Fast Mode enabled.
 Filter the course table by name to see both versions of a route together.
+
+### Check an input against the connected player
+
+An optional probe records a one-tick prediction for every action Cadence
+actually sends. It uses the guard's measured player, terrain and final
+keys, including changes made by safety checks. The comparison joins by
+course and player tick and reports differences in position, velocity,
+key state, sprint, ground contact and jump timing.
+
+```sh
+CADENCE_FORECAST=1 CADENCE_JAR=dist/soprano-unoptimized-fabric-1.3.0.jar neural/reference/hp.sh courses flat,boots
+python3 neural/reference/forecast.py "$(cat neural/build/game/latest)" --out neural/build/forecast
+```
+
+This probe requires the unoptimized jar because it hooks internal classes
+whose names change in the API jar. The extra simulation runs before the
+real player moves. Its result never
+feeds back into control. Keep these runs separate from timing measurements.
+The probe checks live execution, including camera and network effects.
+The [reference traces](../README.md#reproduce-the-checks) isolate the
+underlying movement rules under controlled inputs.
 
 ## Results
 

@@ -8,6 +8,7 @@ import baritone.api.event.listener.AbstractGameEventListener;
 import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.utils.BetterBlockPos;
 import net.minecraft.SharedConstants;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -33,6 +34,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final String SELECTION = System.getProperty("soprano.lab.courses");
     private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
+    private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
     private static boolean done;
@@ -86,6 +88,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private Course.Layout layout;
     private GoalBlock goal;
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
+    private double previousY;
     private int trial, waiting, ready, tick, settled;
     private long started;
     private int requested, applied, held, resumed;
@@ -142,6 +145,11 @@ public final class CourseLab implements AbstractGameEventListener {
         bot.getPathingBehavior().forceCancel();
         bot.getInputOverrideHandler().clearAllKeys();
         course = courses.get(trial / 2);
+        if (CHASE) {
+            // A rear camera can be inside a wall on the narrow cave approaches.
+            boolean open = !course.natural && course != Course.CAVE && course != Course.TUNNEL;
+            Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
+        }
         enabled = trial % 2 == (FIRST ? 0 : 1);
         goal = new GoalBlock(course.goal);
         layout = course.prepare(dir.resolve("server/cmd.txt"), enabled);
@@ -292,7 +300,7 @@ public final class CourseLab implements AbstractGameEventListener {
 
     private void mark(String event, LocalPlayer p, String detail) {
         System.out.println("SOPRANO_COURSE_" + event + " course=" + course.id + " mode=" + mode()
-                + " tick=" + tick + " playerTick=" + p.tickCount + detail);
+                + " tick=" + tick + " playerTick=" + p.tickCount + detail + " wallMs=" + System.currentTimeMillis());
     }
 
     private void sample(Minecraft mc, LocalPlayer p, boolean inGoal, String result) throws IOException {
@@ -303,8 +311,11 @@ public final class CourseLab implements AbstractGameEventListener {
             mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
                     + tick + " ticks  " + result), false);
         }
-        boolean jump = wasGrounded && !p.onGround() && p.getDeltaMovement().y > 0.1;
+        // At a low ceiling the feet rise but vertical velocity has already
+        // turned downward before this sample is recorded.
+        boolean jump = tick > 0 && wasGrounded && !p.onGround() && p.input.keyPresses.jump() && p.getY() > previousY;
         wasGrounded = p.onGround();
+        previousY = p.getY();
         int dx = 0, dz = 1;
         if ((course.natural || course == Course.ENDURANCE) && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
             BetterBlockPos previous = path.get(path.size()-2);
