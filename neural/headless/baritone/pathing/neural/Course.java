@@ -15,7 +15,17 @@ final class Course {
         ATTRIBUTES, ICE_PATCH, FOOTBRIDGE, CAVE_SLALOM, CAVE_STEPS, LADDER_EXIT, SHALLOW_WATER, WEB_RUN,
         SPRINT_CHAIN, MIXED_CEILING, CAVE_CHICANE, CAVERN, RIDGES, TWIN_GAP, LONG_GAP, NARROW_BEND,
         SOUL_TRANSITION, ICE_TRANSITION, BRAKING, TERRACES, LEDGE_STOP, OFFSET_ROUTE, LOW_STAIRS,
-        CAVE_ASCENT, CAVE_DESCENT, TALUS, GALLERY, CAVE_TURNS, ICE_CORNER, LAVA_RIM, SWITCHBACK
+        CAVE_ASCENT, CAVE_DESCENT, TALUS, GALLERY, CAVE_TURNS, ICE_CORNER, LAVA_RIM, SWITCHBACK,
+        SPEED_RUN, SPEED_CHANGE, SPEED_BEND, SPEED_TUNNEL, SLOW_RUN, BOOST_STEPS, FLOAT_STEPS, SLIME_PATCH,
+        SOUL_SAND_PATCH, BOOT_PATCH, ICE_STOP, WEB_EXIT, CAVE_SHELF, MEANDER, PIT_BEND, OVERHANG;
+
+        boolean modifierLane() {
+            return switch (this) {
+                case SPEED_RUN, SPEED_CHANGE, SPEED_TUNNEL, SLOW_RUN, BOOST_STEPS, FLOAT_STEPS,
+                        SLIME_PATCH, SOUL_SAND_PATCH, BOOT_PATCH, ICE_STOP, WEB_EXIT, OVERHANG -> true;
+                default -> false;
+            };
+        }
     }
     enum Split { train, validation, test }
     static final Kind[] KINDS = Kind.values();
@@ -30,11 +40,13 @@ final class Course {
     private int soulLevel;
     private boolean soulActive;
     private double plainSpeed;
+    private int speedChange;
 
     Body build(Kind type, SplittableRandom rnd, Split split) {
         kind = type;
         kit = NORMAL;
         soulLevel = 0;
+        speedChange = 0;
         soulActive = false;
         world.clear();
         low = 0;
@@ -51,6 +63,45 @@ final class Course {
         double startY = 0;
         guide.start(0.5,0,0.5);
         switch (kind) {
+            case MEANDER, PIT_BEND -> {
+                // The route zigzags across an open room. Some diagonals are
+                // clear, others run straight over a pit with a safe way around.
+                int n = 5 + split.ordinal() + 3*rnd.nextInt(2);
+                int across = rnd.nextInt(4,8);
+                fill(-10,-1,-3,10,-1,3*n+3,STONE);
+                if (type == Kind.PIT_BEND) {
+                    int edge = rnd.nextInt(1,across-1);
+                    int left = Math.min(sign*edge, sign*(across-1));
+                    int right = Math.max(sign*edge, sign*(across-1));
+                    fill(left,-1,2,right,-1,n-1,AIR);
+                    fill(-1,-1,n+1,1,-1,2*n-2,AIR);
+                }
+                for (int z=1; z<=n; z++) point(0,0,z);
+                for (int i=1; i<=across; i++) point(sign*i,0,n);
+                for (int z=n+1; z<=2*n; z++) point(sign*across,0,z);
+                for (int i=across-1; i>=0; i--) point(sign*i,0,2*n);
+                for (int z=2*n+1; z<=3*n; z++) point(0,0,z);
+            }
+            case CAVE_SHELF -> {
+                // A raised side gallery. The turn comes just before or just
+                // after the step. Coordinates and clearance vary independently.
+                int bend = 5 + split.ordinal() + 3*rnd.nextInt(3);
+                int span = rnd.nextInt(5,11), up = rnd.nextInt(-2,3), half = rnd.nextInt(1,3);
+                int roof = rnd.nextInt(4,7);
+                for (int z=-3; z<=bend+half; z++) {
+                    for (int r=-half; r<=(z<bend-half ? half : span+3); r++) {
+                        int height = up<=0 ? (z>=bend+up ? 1 : 0) : (r>=up && z>=bend-half ? 1 : 0);
+                        fill(sign*r,-1,z,sign*r,height-1,z,STONE);
+                        world.put(sign*r,roof,z,STONE);
+                    }
+                }
+                for (int z=1; z<=bend; z++) point(0,z>=bend+up ? 1 : 0,z);
+                for (int i=1; i<=span; i++) {
+                    int y = i>=up ? 1 : 0;
+                    if (up<=0) fill(sign*i,0,bend-half,sign*i,0,bend+half,STONE);
+                    point(sign*i,y,bend);
+                }
+            }
             case CAVE_ASCENT, CAVE_DESCENT, TALUS, GALLERY -> {
                 // A sequence of irregular terraces. A whole flight fits in view,
                 // but steps can cluster faster than a player can chain jumps.
@@ -182,7 +233,11 @@ final class Course {
                 for (int i=1;i<=n;i++) point(0,0,i);
                 for (int i=1;i<=w;i++) point(sign*i,0,n);
             }
-            case OPEN_BEND, CAVE_BEND -> {
+            case OPEN_BEND, CAVE_BEND, SPEED_BEND -> {
+                if (type == Kind.SPEED_BEND) {
+                    kit = SPEED_II;
+                    length = 16 + split.ordinal() + 3*rnd.nextInt(3);
+                }
                 int end = Math.min(11,Math.max(4, length/2 + rnd.nextInt(-1,2)));
                 int bend = length-end;
                 fill(-14,-1,-3,14,-1,bend+4,STONE);
@@ -236,6 +291,28 @@ final class Course {
                 for (int i=3;i<=8;i++) point(0,rise,i);
             }
             default -> {
+                switch (type) {
+                    case SPEED_RUN, SPEED_TUNNEL -> kit = SPEED_II;
+                    case SPEED_CHANGE -> {
+                        kit = rnd.nextBoolean() ? NORMAL : SPEED_II;
+                        speedChange = rnd.nextInt(8,45);
+                    }
+                    case SLOW_RUN -> kit = SLOWNESS;
+                    case FLOAT_STEPS -> kit = SLOW_FALL;
+                    case BOOST_STEPS -> kit = JUMP_II;
+                    case WEB_EXIT -> kit = rnd.nextBoolean() ? WEAVING : NORMAL;
+                    case BOOT_PATCH -> soulLevel = rnd.nextInt(1,4);
+                    default -> {}
+                }
+                if (type.modifierLane()) {
+                    length=17 + split.ordinal() + 3*rnd.nextInt(6);
+                    change=rnd.nextInt(4,length-8);
+                }
+                if (type == Kind.OVERHANG) {
+                    fill(-2,2,-2,2,3,change-3,STONE);
+                    fill(-2,4,change-2,2,4,change+6,STONE);
+                    fill(-2,2,change+7,2,3,length+2,STONE);
+                }
                 if (type == Kind.ATTRIBUTES) kit = EFFECTS[rnd.nextInt(EFFECTS.length)];
                 if (type == Kind.SOUL_SPEED_RUN) kit = SOUL_SPEED_III;
                 if (type == Kind.WEB_RUN && rnd.nextBoolean()) kit = WEAVING;
@@ -268,7 +345,7 @@ final class Course {
                     fill(-1,4,-3,1,4,length+3,STONE);
                     for (int a : new int[]{-1,1}) fill(a,0,-3,a,3,length+3,STONE);
                 }
-                if (type == Kind.LOW_TUNNEL) {
+                if (type == Kind.LOW_TUNNEL || type == Kind.SPEED_TUNNEL) {
                     fill(-2,2,-3,2,2,length+3,STONE);
                     for (int a : new int[]{-1,1}) fill(a,0,-3,a,1,length+3,STONE);
                 }
@@ -286,6 +363,16 @@ final class Course {
                     double height = 0;
                     Material mat = STONE;
                     switch (type) {
+                        case ICE_STOP -> { if (z>=change) mat=BLUE_ICE; }
+                        case SLIME_PATCH -> { if (z>=interval && z<length-interval) mat=SLIME; }
+                        case SOUL_SAND_PATCH, BOOT_PATCH -> {
+                            if (z>=interval && z<length-interval) { mat=SOUL_SAND; height=-0.125; }
+                        }
+                        case WEB_EXIT -> { if (z==1 || z==change) fill(-2,0,z,2,1,z,COBWEB); }
+                        case BOOST_STEPS, FLOAT_STEPS, OVERHANG -> {
+                            if (z>=change && z<change+5) top=1;
+                            height=top;
+                        }
                         case RIDGES -> {
                             if (z>=3) top=((z-3)/interval+1)%2;
                             height=top;
@@ -360,13 +447,17 @@ final class Course {
             b.vz=rnd.nextDouble(0,0.18);
             b.vx=rnd.nextDouble(-0.08,0.08);
         }
-        limit = (int)(guide.length()*(type == Kind.WEB_RUN || type == Kind.SLIME_RUN || kit == USE_ITEM ? 33 : 14) + 90);
+        limit = (int)(guide.length()*(type == Kind.WEB_RUN || type == Kind.WEB_EXIT
+                || type == Kind.SLIME_RUN || kit == USE_ITEM ? 33 : 14) + 90);
         return b;
     }
 
     // Approximate server attribute updates on the next tick. An already
     // active Soul Speed modifier survives while airborne.
     void updateEquipment(Body b) {
+        if (speedChange > 0 && --speedChange == 0) {
+            b.walkSpeed = kit == SPEED_II ? 0.1f : 0.1f * (1 + 2 * (double)0.2f);
+        }
         if (soulLevel==0) return;
         boolean onSoul=world.at((int)Math.floor(b.x),(int)Math.floor(b.y-0.500001f),(int)Math.floor(b.z)).soul();
         soulActive=onSoul || soulActive && !b.ground;

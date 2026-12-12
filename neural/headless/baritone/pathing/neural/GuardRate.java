@@ -16,7 +16,8 @@ final class GuardRate {
         int episodes = args.length>1 ? Integer.parseInt(args[1]) : 10;
         System.out.println("course,episodes,passed_unchanged,rejected_ticks,airborne_rejects,first_lane,first_tick");
         for (Course.Kind kind : Course.KINDS) {
-            if (kind==Course.Kind.LADDER_EXIT || kind==Course.Kind.SHALLOW_WATER || kind==Course.Kind.WEB_RUN) continue;
+            if (kind==Course.Kind.LADDER_EXIT || kind==Course.Kind.SHALLOW_WATER
+                    || kind==Course.Kind.WEB_RUN || kind==Course.Kind.WEB_EXIT) continue;
             int passed=0, rejected=0, air=0, first=-1, tick=-1;
             for (int i=0; i<episodes; i++) {
                 int lane = i*Course.KINDS.length+kind.ordinal();

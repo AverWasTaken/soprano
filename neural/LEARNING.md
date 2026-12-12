@@ -46,7 +46,7 @@ course before the auto-reset. The best snapshot wins on validation success, then
 fewer falls, then higher mean return. Use `eval --min-success 0.9` for an example
 gate that exits with status 1 below 90%. Keep the test split for final comparisons.
 Evaluations above 2,000 episodes use consecutive groups of lane IDs with the
-same seed. Multiples of 48 give each course equal representation.
+same seed. Multiples of 64 give each course equal representation.
 
 ## Portable training
 

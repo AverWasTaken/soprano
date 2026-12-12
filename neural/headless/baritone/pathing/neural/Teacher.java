@@ -63,12 +63,14 @@ final class Teacher {
                     && f.lineDistance>3.7) return BOUND;
             boolean icy = f.floor.friction() > 0.9;
             // A long boosted run outpaces the air acceleration of a jump.
+            // A two-block ceiling shortens airtime enough to reverse this.
             // Stay down entering a Soul Speed lane so the server can apply
             // the modifier, then take the last boost with us on the way out.
             boolean fastGround = b.soulSpeed > 0 && f.soulIn < 3.5 && f.soulOut > 1.8
-                    || b.soulSpeed == 0 && b.walkSpeed >= 0.135;
+                    || b.soulSpeed == 0 && b.walkSpeed >= 0.135 && !f.lowLine;
             double runway = icy ? 7.5 : f.lowLine ? 1.75 : 4.35;
-            if (!fastGround && b.ground && b.canSprint() && b.jumpDelay == 0 && b.jumpBoost == 0 && !b.slowFall
+            if (!fastGround && b.ground && b.canSprint() && b.jumpDelay == 0 && !b.slowFall
+                    && (b.jumpBoost == 0 || f.lineDistance > 6.4)
                     && f.lineDistance > runway && Math.abs(f.lineCross) < 0.095 && f.lineSpeed >= 0.05
                     && (f.floor.friction() < 0.7 || icy && f.speed < 0.27) && b.useSpeed == 1 && b.gravity >= 0.075
                     && f.riseIn > 5.9 && f.gapIn > 5.4 && f.dropIn > 5.4) return BOUND;
