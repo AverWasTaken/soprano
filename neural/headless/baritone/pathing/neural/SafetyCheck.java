@@ -91,44 +91,60 @@ public final class SafetyCheck {
         checks+=2;
     }
 
-    // The connected player on the second ice turn of glacierwide. The
-    // goal ends at the lip. A* still has two diagonal edges left.
-    private void iceTurn() {
+    private boolean reachesGoal(Body b, Keys k) {
+        return guard.stopsAtGoal(guard.assess(b,k,0,0,route),route);
+    }
+
+    // Enter at the exact moment the connected player refused acceleration.
+    // Only the first approach can coast to a precise stop. The others need
+    // one brake at the bearing of travel. Each has two A* edges remaining.
+    private void iceTurn(Trials.IceStart start) {
         world.clear();
-        for (int x=-2; x<=2; x++) for (int z=-2; z<=2; z++) world.put(x,-1,z,BLUE_ICE);
+        start.floor().build((x,y,z,m,level) -> world.put(x,y,z,m,level));
         Body b = new Body();
         b.ground=b.vertical=true;
-        b.x=-0.0301108735492;
-        b.z=0.81560729033015;
-        b.vx=0.07922175243920841;
-        b.vy=-0.0784000015258789;
-        b.vz=0.18502114927864205;
-        route.start(-1.5,0,0.5);
+        b.sprint=b.previousForward=start.name().equals("direct");
+        b.x=start.x();
+        b.z=start.z();
+        b.vx=start.vx();
+        b.vy=-0.08*0.98f;
+        b.vz=start.vz();
+        route.start(start.half()==2 ? -1.5 : -0.5,0,0.5);
         route.add(-0.5,0,1.5);
         route.add(0.5,0,2.5);
         Frame frame = new Frame();
         route.update(b,world,frame,true);
-        Keys steer = new Keys(1,0,false,true,false,-15.94f,0);
-        if (frame.finalEdge() || guard.assess(b,steer,0,0,route)!=REJECT
-                || !guard.canGlideToGoal(b,0,0,route)) throw new AssertionError("Missed a safe glide");
+        Keys steer = new Keys(1,0,false,true,false,start.yaw(),0);
+        if (frame.finalEdge() || guard.assess(b,steer,0,0,route)!=REJECT) {
+            throw new AssertionError("Unexpected approach " + start.name());
+        }
+        boolean coast=reachesGoal(b,Keys.NONE);
+        if (coast!=start.name().equals("distilled")) throw new AssertionError("Wrong glide " + start.name());
+        Keys input=coast ? Keys.NONE : Action.BRAKE.keys(frame,b);
+        if (!reachesGoal(b,input)) throw new AssertionError("Missed a safe stop " + start.name());
+        if (!coast && reachesGoal(b,new Keys(-1,0,false,false,false,90,0))) {
+            throw new AssertionError("The effective yaw matters when braking");
+        }
         Body moving=b.copy();
         MotionSim sim=new MotionSim(world);
         sim.reset(moving);
-        for (int t=0; t<64; t++) sim.step(Keys.NONE);
+        moving.sprint=false;
+        sim.step(input);
+        for (int t=1; t<64; t++) sim.step(Keys.NONE);
         if (!moving.ground || Math.hypot(moving.x-0.5,moving.z-2.5)>0.32) {
-            throw new AssertionError("Glide failed to stop at the goal");
+            throw new AssertionError("Failed to stop at the goal " + start.name());
         }
         world.put(0,-1,2,AIR);
-        if (guard.canGlideToGoal(b,0,0,route)) throw new AssertionError("Missing landing");
+        if (reachesGoal(b,input)) throw new AssertionError("Missing landing");
         world.put(0,-1,2,BLUE_ICE);
         route.start(-0.5,0,1.5);
         route.add(0.5,1,2.5);
-        if (guard.canGlideToGoal(b,0,0,route)) throw new AssertionError("Wrong goal height");
-        checks+=4;
+        if (reachesGoal(b,input)) throw new AssertionError("Wrong goal height");
+        checks+=coast ? 6 : 7;
     }
 
     private void runAll() {
-        iceTurn();
+        for (Trials.IceStart start : Trials.ICE_STOPS) iceTurn(start);
         inputEdges();
         reset(0,STONE);
         check("sprint jump with clear landing",jump,true);

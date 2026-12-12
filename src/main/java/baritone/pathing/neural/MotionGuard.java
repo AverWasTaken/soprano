@@ -52,14 +52,12 @@ public final class MotionGuard {
     }
 
     /**
+     * Check the last assessment, including the effective camera rotation.
      * A turn can leave the cursor two edges back while the player already
-     * has the momentum to finish. Require a fresh, supported stop at the
-     * actual goal height before continuing without any movement keys.
+     * has the momentum to finish. Require a supported stop at goal height.
      */
-    public boolean canGlideToGoal(Body b, float cameraYaw, double floor, Guide guide) {
-        return b.ground && b.vx*b.vx + b.vz*b.vz > 0.0016
-                && guide.last()-guide.index() <= Frame.LOOK
-                && assess(b,Keys.NONE,cameraYaw,floor,guide)==Exit.RELEASE
+    public boolean stopsAtGoal(Exit plan, Guide guide) {
+        return plan==Exit.RELEASE
                 && Math.abs(stopY-guide.y(guide.last())) <= 0.075 && stopError(guide) <= 0.32;
     }
 

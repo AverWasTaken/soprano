@@ -338,9 +338,13 @@ final class CadenceDriver {
             }
             // An immediate handoff can run the next movement in this tick.
             // On ice even one more forward press can carry us over the lip.
-            if (!stopping && end==path.movements().size()
-                    && guard.canGlideToGoal(b,player.getYRot(),lastFloor,route)
-                    && apply(b,Keys.NONE,"goal-coast")) return Result.ACTIVE;
+            // Prefer just coasting. If that goes too far, test one brake.
+            if (!stopping && end==path.movements().size() && route.last()-route.index()<=Frame.LOOK
+                    && b.vx*b.vx+b.vz*b.vz>0.0016
+                    && (apply(b,Keys.NONE,"goal-coast",Double.POSITIVE_INFINITY,true)
+                    || apply(b,Action.BRAKE.keys(frame,b),"goal-brake",Double.POSITIVE_INFINITY,true))) {
+                return Result.ACTIVE;
+            }
             if (!stopping && proposed.jump() && apply(b,Action.WALK.keys(frame,b),"veto-walk")) return Result.ACTIVE;
             return done(Result.RESUME,"veto");
         }
@@ -364,10 +368,10 @@ final class CadenceDriver {
     }
 
     private boolean apply(Body b, Keys keys, String action) {
-        return apply(b,keys,action,Double.POSITIVE_INFINITY);
+        return apply(b,keys,action,Double.POSITIVE_INFINITY,false);
     }
 
-    private boolean apply(Body b, Keys keys, String action, double improveOn) {
+    private boolean apply(Body b, Keys keys, String action, double improveOn, boolean requireGoal) {
         var look = behavior.baritone.getLookBehavior();
         Rotation current = behavior.ctx.playerRotations();
         float yaw = keys.forward()==0 ? current.getYaw() : keys.yaw();
@@ -383,13 +387,13 @@ final class CadenceDriver {
         }
         boolean finalApproach = !stopping && end==path.movements().size() && frame.finalEdge();
         double error = guard.stopError(route);
-        if (error>=improveOn) return false;
+        if (error>=improveOn || requireGoal && !guard.stopsAtGoal(plan,route)) return false;
         // The goal process can see the player's feet enter the block many
         // ticks before momentum is gone. Try a single brake before sending
         // any inputs, and only keep it when the predicted stop improves.
         if (finalApproach && b.ground && !keys.jump() && keys.forward()>=0
                 && frame.distance()<1.3 && guard.overshoots(b,route) && b.vx*b.vx+b.vz*b.vz>0.0016
-                && apply(b,Action.BRAKE.keys(frame,b),"goal-brake",error)) return true;
+                && apply(b,Action.BRAKE.keys(frame,b),"goal-brake",error,requireGoal)) return true;
         exit = plan;
         sent = effective;
         safe = b.ground && !keys.jump() && plan == MotionGuard.Exit.RELEASE;
