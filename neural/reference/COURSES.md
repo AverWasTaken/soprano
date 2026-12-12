@@ -46,6 +46,15 @@ neural/reference/hp.sh terrain expedition
 python3 -B neural/reference/expedition.py
 ```
 
+Use `python3 -B neural/reference/expedition.py --audit "$run"` to compare
+the route selector's original floor, feet and head cells with the blocks
+in a completed server save. It also checks for any remaining connection
+in the same dry terrain graph. The selector excludes cells next to
+liquid or unmodelled blocks. That rule can exclude a point even when
+its own three blocks are unchanged. Soprano can still find a route.
+The final save cannot establish the time of a change or why a player
+missed the goal. All attempts stay in the results.
+
 The `risers` group returns to the natural staircase in seed `26040302`
 that caused two of the original cave test routes to time out. It uses
 the exact start (416, −18, 330) and both goals from simulator lanes 1337

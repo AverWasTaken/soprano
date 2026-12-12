@@ -76,7 +76,7 @@ def chunk(region, cx, cz):
     return read(10)
 
 
-def terrain(path):
+def terrain(path, classify=material):
     region = (path / "world/dimensions/minecraft/overworld/region/r.0.0.mca").read_bytes()
     grid = np.full((WIDTH, WIDTH, HEIGHT), 2, dtype="u1")
     for i in range(WIDTH // 16):
@@ -89,7 +89,7 @@ def terrain(path):
                 if not 0 <= y < HEIGHT:
                     continue
                 block = section["block_states"]
-                palette = np.array([material(b) for b in block["palette"]], dtype="u1")
+                palette = np.array([classify(b) for b in block["palette"]], dtype="u1")
                 if len(palette) == 1:
                     values = palette[0]
                 else:
