@@ -30,10 +30,12 @@ public final class Verify {
             if (header == null || !header.startsWith("# Minecraft 26.4 LocalPlayer") || !reader.readLine().startsWith("trial\ttick\t")) {
                 throw new IOException("Expected a 26.4 client trace");
             }
-            // Require the complete tail for new captures. The original checked-in trace predates it.
-            boolean thin = header.contains(Trials.THIN_MARKER);
-            if (!thin && correct) System.out.println("Legacy capture omits the thin-block trials.");
-            for (Trials.Trial trial : Trials.all(thin)) {
+            // Each capture includes the earlier suites in their original order.
+            boolean ground = header.contains(Trials.GROUND_MARKER);
+            boolean thin = ground || header.contains(Trials.THIN_MARKER);
+            if (correct && !thin) System.out.println("Legacy capture omits the thin-block trials.");
+            if (correct && !ground) System.out.println("Legacy capture omits the ground-surface trials.");
+            for (Trials.Trial trial : Trials.all(thin, ground)) {
                 // The loopback scenario puts Dev on a stone staging pad at
                 // y=200. The reference player can land there after leaving
                 // a track forty blocks above it. Include the entire fall.

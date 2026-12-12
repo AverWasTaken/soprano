@@ -108,12 +108,13 @@ public final class Trials {
     }
 
     static final String THIN_MARKER = ", thin=true";
+    static final String GROUND_MARKER = ", ground=true";
 
     public static List<Trial> all() {
-        return all(true);
+        return all(true, true);
     }
 
-    static List<Trial> all(boolean includeThin) {
+    static List<Trial> all(boolean includeThin, boolean includeGround) {
         List<Trial> list = new ArrayList<>();
         list.add(ground("walk-stop", FLOOR, NORMAL, t -> t < 23 ? new Keys(1,0,false,false,false,0,0) : Keys.NONE));
         list.add(ground("sprint-stop", FLOOR, NORMAL, RUN));
@@ -255,7 +256,56 @@ public final class Trials {
         float drift=(float)Math.toDegrees(Math.atan2(-2.805508185591332E-4,0.029878712694568283));
         list.add(slowApproach("brake", t -> t==0 ? new Keys(-1,0,false,false,false,drift,0) : Keys.NONE));
         if (includeThin) thin(list);
+        if (includeGround) groundSurfaces(list);
         return List.copyOf(list);
+    }
+
+    private static void groundSurfaces(List<Trial> trials) {
+        for (Material surface : new Material[]{DIRT_PATH,FARMLAND,CARPET}) {
+            String prefix = "ground-" + surface.name().toLowerCase(java.util.Locale.ROOT) + "-";
+            boolean carpet = surface == CARPET;
+            trials.add(ground(prefix+"cross",p -> {
+                FLOOR.build(p);
+                int y = carpet ? 0 : -1;
+                p.fill(-1,y,3,1,y,6,surface);
+            },NORMAL,RUN));
+            // Keep grounded starts at y <= 0, with stone below the carpet.
+            double top = carpet ? -15.0/16 : -1.0/16;
+            Terrain pad = p -> {
+                p.fill(-1,-2,-1,1,-2,2,STONE);
+                p.fill(-1,-1,-1,1,-1,2,surface);
+            };
+            trials.add(new Trial(prefix+"jump",p -> {
+                pad.build(p);
+                p.fill(-1,-2,5,1,-2,12,STONE);
+                p.fill(-1,-1,5,1,-1,12,surface);
+            },NORMAL,0.5,top,0.5,36,HOP));
+            trials.add(new Trial(prefix+"sneak",pad,NORMAL,0.5,top,2.5,24,t -> sneak()));
+            if (!carpet) {
+                // A 9/16 rise from the recessed surface is within the normal step height.
+                trials.add(new Trial(prefix+"slab",p -> {
+                    pad.build(p);
+                    p.fill(-1,-1,3,1,-1,12,STONE);
+                    p.fill(-1,0,3,1,0,12,SLAB);
+                },NORMAL,0.5,top,0.5,36,RUN));
+            }
+        }
+        // Five layers step up. Six or more should stop the runner until the jump.
+        IntFunction<Keys> lateJump = t -> t < 32 ? run(t == 18) : Keys.NONE;
+        for (int layers=1; layers<=8; layers++) {
+            Material snow = Material.snow(layers);
+            trials.add(ground("ground-snow-"+layers,p -> {
+                FLOOR.build(p);
+                p.fill(-1,0,3,1,0,6,snow);
+            },NORMAL,layers <= 5 ? RUN : lateJump));
+        }
+        // Eight layers have a full support face. Only a joined arm can touch x=0.97.
+        trials.add(new Trial("ground-snow-fence",p -> {
+            p.fill(1,-1,-1,1,-1,8,STONE);
+            p.put(1,-2,3,STONE);
+            p.put(1,-1,3,SNOW_8);
+            p.put(0,-1,3,FENCE);
+        },NORMAL,0.97,0,0.5,28,t -> t<20 ? new Keys(1,0,false,false,false,0,0) : Keys.NONE));
     }
 
     private static void thin(List<Trial> trials) {

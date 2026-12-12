@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec2;
@@ -66,7 +67,7 @@ public final class MovementLab {
             Files.createDirectories(out.getParent());
             try (BufferedWriter writer = Files.newBufferedWriter(tmp)) {
                 writer.write("# Minecraft " + version + " LocalPlayer.commonTick + tick, sprintWindow="
-                        + mc.options.sprintWindow().get() + Trials.THIN_MARKER + "\n");
+                        + mc.options.sprintWindow().get() + Trials.THIN_MARKER + Trials.GROUND_MARKER + "\n");
                 writer.write("trial\ttick\tx\ty\tz\tvx\tvy\tvz\tground\thorizontal\tvertical\tminor\tsprint\tdelay\tcrouch\tswim\twater\tlava\tclimb\theight\tforward\tleft\tjump\tctrl\tshift\tyaw\tpitch\tspeed\tefficiency\tsneakSpeed\twaterEfficiency\tusing\n");
                 for (Trials.Trial trial : Trials.all()) run(mc, trial, writer);
             }
@@ -181,12 +182,17 @@ public final class MovementLab {
 
     private static BlockState state(Material m) {
         if (m == Material.STAIRS) return Blocks.STONE_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH);
+        int layers = m.snowLayers();
+        if (layers > 0) return Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, layers);
         return (switch (m) {
             case AIR -> Blocks.AIR;
             case STONE -> Blocks.STONE;
             case FENCE -> Blocks.OAK_FENCE;
             case WALL -> Blocks.COBBLESTONE_WALL;
             case PANE -> Blocks.GLASS_PANE;
+            case DIRT_PATH -> Blocks.DIRT_PATH;
+            case FARMLAND -> Blocks.FARMLAND;
+            case CARPET -> Blocks.CARPET.white();
             case SLAB -> Blocks.STONE_SLAB;
             case ICE -> Blocks.ICE;
             case PACKED_ICE -> Blocks.PACKED_ICE;

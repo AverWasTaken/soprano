@@ -87,13 +87,18 @@ final class GridWorld implements MotionWorld {
         Material type = at(x,y,z);
         if (type == AIR) return;
         switch (type) {
-            case WATER, LAVA, VINE, COBWEB, BERRY -> {}
+            case WATER, LAVA, VINE, COBWEB, BERRY, SNOW_1 -> {}
             case LADDER -> out.add(x,y,z + 0.8125,x+1,y+1,z+1);
             case STAIRS -> {
                 out.add(x,y,z,x+1,y+0.5,z+1);
                 out.add(x,y+0.5,z+0.5,x+1,y+1,z+1);
             }
             case SLAB -> out.add(x,y,z,x+1,y+0.5,z+1);
+            case DIRT_PATH, FARMLAND -> out.add(x,y,z,x+1,y+15.0/16,z+1);
+            case CARPET -> out.add(x,y,z,x+1,y+1.0/16,z+1);
+            // SnowLayerBlock uses one fewer layer for collision than for support.
+            case SNOW_2, SNOW_3, SNOW_4, SNOW_5, SNOW_6, SNOW_7, SNOW_8 ->
+                    out.add(x,y,z,x+1,y+(type.snowLayers()-1)/8.0,z+1);
             case FENCE, WALL, PANE -> thinBoxes(x,y,z,type,out);
             case SOUL_SAND -> out.add(x,y,z,x+1,y+0.875,z+1);
             case HONEY -> out.add(x+0.0625,y,z+0.0625,x+0.9375,y+0.9375,z+0.9375);
@@ -108,7 +113,7 @@ final class GridWorld implements MotionWorld {
     private static boolean joins(Material type, Material neighbor, int side) {
         if (neighbor == type) return true;
         return switch (neighbor) {
-            case STONE, ICE, PACKED_ICE, BLUE_ICE, SLIME, HONEY, SOUL_SAND, SOUL_SOIL -> true;
+            case STONE, ICE, PACKED_ICE, BLUE_ICE, SLIME, HONEY, SOUL_SAND, SOUL_SOIL, SNOW_8 -> true;
             case STAIRS -> side == NORTH; // Our south-facing stair has one full vertical face.
             case WALL, PANE -> type != FENCE;
             default -> false;

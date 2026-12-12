@@ -118,10 +118,11 @@ neural/run eval teacher 100 validation
 `verify` reads the versioned client trace twice. The first pass restores the
 observed player after each tick. The second never corrects drift. Both compare
 position, velocity, collision flags, sprint, pose, fluid contact, jump delay and
-relevant attributes. The 260 scripts cover 27,983 ticks, including 126 fixed
+relevant attributes. The 280 scripts cover 28,813 ticks, including 126 fixed
 randomized input sequences on mixed block geometry, crosscurrents with Depth
 Strider, both directions of bubble columns, 20 [fence, wall and pane
-trials](reference/THIN.md) and 23 ice stops starting with measured momentum.
+trials](reference/THIN.md), 20 [path, farmland, carpet and snow
+trials](reference/GROUND.md) and 23 ice stops starting with measured momentum.
 These include [sideways slides](results/landings-brake/README.md)
 and [a slow drift past the goal](results/runways-before/README.md).
 Passing this corpus is evidence for the
