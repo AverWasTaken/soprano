@@ -60,6 +60,8 @@ public class GatherBillTask extends Task {
     private enum Stage {LEAVES, LEVELS, FINAL}
 
     private final ItemTarget[] _targets;
+    // Read-only projection of the last planner pass. Never run the planner from a render callback.
+    private RecipeBill.Bill _hudBill;
     private final Map<String, Integer> _wanted = new LinkedHashMap<>();
     private final boolean _billable;
     private Stage _stage = Stage.LEAVES;
@@ -122,7 +124,7 @@ public class GatherBillTask extends Task {
     protected Task onTick(AltoClef mod) {
         if (!_looked && _stage != Stage.FINAL) {
             if (!mod.getBlockTracker().hasBeenScanned(STATIONS) && !_scanWait.elapsed()) {
-                setDebugState("Looking around for a table and a furnace");
+                setDebugState("Looking around for a table and a furnace", "Looking for workstations");
                 return null;
             }
             _looked = true;
@@ -154,6 +156,7 @@ public class GatherBillTask extends Task {
         settleTool(mod);
         RecipeBill.ToolBag bag = toolBag(mod);
         RecipeBill.Bill bill = bill(mod, bag);
+        _hudBill = bill;
         // every stage starts with the tool check, a tool that broke or wore out since the last one gets made again here
         Task tool = nextTool(mod, bill, bag);
         if (tool != null) return tool;
@@ -493,5 +496,28 @@ public class GatherBillTask extends Task {
     @Override
     protected String toHudString() {
         return "Getting " + HudText.items(_targets);
+    }
+
+    public ItemTarget[] hudTargets() {
+        return _targets.clone();
+    }
+
+    // These are plans, not promises about the order. The bag and nearby blocks can change the next pass.
+    public List<RecipeBill.Node> hudPlan() {
+        if (_hudBill == null || _stage == Stage.FINAL) {
+            return List.of();
+        }
+        List<RecipeBill.Node> plan = new ArrayList<>();
+        if (_stage == Stage.LEAVES) {
+            plan.addAll(_hudBill.leaves);
+        }
+        for (List<RecipeBill.Node> level : _hudBill.levels) {
+            for (RecipeBill.Node node : level) {
+                if (!_made.contains(node.name())) {
+                    plan.add(node);
+                }
+            }
+        }
+        return plan;
     }
 }

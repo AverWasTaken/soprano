@@ -63,7 +63,7 @@ public class FoodOfferTest {
         FoodOffer offer = new FoodOffer();
         FoodOffer.Latch l = offer.latch();
         assertTrue(FoodOffer.shouldAsk(ok(), l, T0));
-        offer.open(T0);
+        offer.delivered(offer.open(null), T0);
         // an hour later, still out of food: same spell, no second ask (a new user task doesn't change that either)
         l.observe(0);
         assertFalse(FoodOffer.shouldAsk(ok(), l, T0 + 60 * MIN));
@@ -77,7 +77,7 @@ public class FoodOfferTest {
     public void neverTwiceInTenMinutes() {
         FoodOffer offer = new FoodOffer();
         FoodOffer.Latch l = offer.latch();
-        offer.open(T0);
+        offer.delivered(offer.open(null), T0);
         // ate the apple it picked up a minute later, out again: a new spell but too soon
         l.observe(4);
         l.observe(0);
@@ -87,16 +87,31 @@ public class FoodOfferTest {
     }
 
     @Test
+    public void pendingBehindAMenuDoesNotSpendTheEpisodeOrCooldown() {
+        FoodOffer offer = new FoodOffer();
+        long unseen = offer.open(null);
+        assertTrue(FoodOffer.shouldAsk(ok(), offer.latch(), T0));
+        long replacement = offer.open(null);
+        offer.delivered(unseen, T0);
+        assertTrue(FoodOffer.shouldAsk(ok(), offer.latch(), T0));
+        offer.delivered(replacement, T0 + MIN);
+        assertFalse(FoodOffer.shouldAsk(ok(), offer.latch(), T0 + MIN));
+        offer.latch().observe(6);
+        assertFalse(FoodOffer.shouldAsk(ok(), offer.latch(), T0 + 10 * MIN));
+        assertTrue(FoodOffer.shouldAsk(ok(), offer.latch(), T0 + 11 * MIN));
+    }
+
+    @Test
     public void onlyTheOpenQuestionCanBeAnswered() {
         FoodOffer offer = new FoodOffer();
         assertEquals(FoodOffer.Answer.NONE_OPEN, offer.take(null));
-        long first = offer.open(T0);
-        long second = offer.open(T0 + 20 * MIN);
+        long first = offer.open(null);
+        long second = offer.open(null);
         assertEquals(FoodOffer.Answer.STALE, offer.take(first));
         assertEquals(FoodOffer.Answer.TAKEN, offer.take(second));
         // answered: a second click on the same button does nothing
         assertEquals(FoodOffer.Answer.NONE_OPEN, offer.take(second));
-        long third = offer.open(T0 + 40 * MIN);
+        long third = offer.open(null);
         // typed without an id answers whatever is up
         assertEquals(FoodOffer.Answer.TAKEN, offer.take(null));
         assertTrue(third > second);

@@ -60,6 +60,7 @@ public final class SettingCategories {
             "schematicOrientationY", "schematicOrientationZ", "buildSchematicRotation", "buildSchematicMirror",
             "buildIgnoreExisting", "buildIgnoreDirection",
             "renderPath", "renderPathAsLine", "renderPathRibbon", "renderGoal", "renderSelection", "renderCachedChunks",
+            "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
             "cachedChunksOpacity", "pathRenderLineWidthPixels", "goalRenderLineWidthPixels", "selectionOpacity",
             "selectionLineWidth", "renderSelectionCorners", "renderGoalXZBeacon", "renderSelectionBoxes",
             "renderPathIgnoreDepth", "renderGoalIgnoreDepth", "renderSelectionBoxesIgnoreDepth",
@@ -95,6 +96,11 @@ public final class SettingCategories {
         }
         if (name.regionMatches(true, 0, "alto", 0, 4)) {
             return ALTO;
+        }
+        switch (name) {
+            case "fastMode", "fastModeMinHealth" -> { return MOVEMENT; }
+            case "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
+            case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }
         }
         List<String> words = words(name);
         // the first word is the subject (elytraRenderSimulation is an elytra thing that happens to render), so a

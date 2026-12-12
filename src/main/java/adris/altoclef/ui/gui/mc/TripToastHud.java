@@ -1,17 +1,25 @@
 package adris.altoclef.ui.gui.mc;
 
+import adris.altoclef.AltoClef;
 import adris.altoclef.AltoSettings;
+import adris.altoclef.chains.FoodOfferPrompt;
+import adris.altoclef.chains.RottenFleshPrompt;
+import adris.altoclef.tasks.construction.SchematicBuildTask;
+import adris.altoclef.tasks.construction.schematic.NetherPrompt;
+import adris.altoclef.tasksystem.Task;
 import adris.altoclef.ui.gui.hud.HudObstacles;
 import adris.altoclef.ui.gui.hud.ToastPlacement;
+import adris.altoclef.ui.gui.hud.ToastView;
 import adris.altoclef.ui.gui.hud.TripToastCard;
 import adris.altoclef.ui.gui.kit.Anim;
 import adris.altoclef.ui.gui.kit.Frame;
 import adris.altoclef.ui.gui.kit.Safe;
 import adris.altoclef.ui.gui.kit.Theme;
 import baritone.Baritone;
+import baritone.altoclef.AltoClefBridge;
 import baritone.api.BaritoneAPI;
+import baritone.api.utils.Helper;
 import baritone.behavior.trip.TripBehavior;
-import baritone.behavior.trip.TripToast;
 import baritone.utils.accessor.ISubtitleOverlay;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
@@ -24,8 +32,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.sounds.SoundEvents;
 
 // the corner toast in the game: drawn at the end of the hud extract (MixinAltoClefGui) with its own guard, answered with
 // Y / N (the keyboard mixin through GuiHotkey with nothing open, MixinScreenTripKeys under the inventory or the pause
@@ -50,8 +56,8 @@ public final class TripToastHud {
     private static final Anim bottom = new Anim(0f);
     private static long lastNanos;
     private static long labelsAt;
-    // answered on this toast already, a second press before the next tick moves the view along would answer twice
-    private static int answeredId = -1;
+    private static ToastDelivery delivery = new ToastDelivery(null);
+    private static boolean answering;
     // what the head of keyPress last saw: a screen's keyPressed gets repeats too and doesn't say which it is
     private static int lastAction = -1;
     // the hud pass's count, for when the pause menu has us draw on top of it instead
@@ -131,10 +137,11 @@ public final class TripToastHud {
 
     private static void draw(GuiGraphicsExtractor g, int subtitleRows) {
         Minecraft mc = Minecraft.getInstance();
-        TripToast.View view = currentView();
-        if (mc.player == null || mc.level == null || mc.gui.hud.isHidden()) {
-            view = null;
-        }
+        session(mc.getConnection());
+        Cover cover = activeCover(mc);
+        ToastView view = visibleHud(mc) && cover != Cover.OTHER ? currentView() : null;
+        if (deferResult(view, cover)) view = null;
+        if (view == null) delivery.hide();
         if (card == null && view == null) {
             return;
         }
@@ -157,27 +164,19 @@ public final class TripToastHud {
             labelsAt = now;
             card.setKeys(SopranoKeys.label(true), SopranoKeys.label(false));
         }
-        card.setButtonsLive(buttonsLive(cover(mc.gui.screen()), typing(mc.gui.screen())));
+        card.setButtonsLive(buttonsLive(cover, typing(mc.gui.screen())));
         boolean fresh = card.show(view, now);
         if (!card.visible()) {
             return;
         }
-        if (fresh && view.kind() == TripToast.Kind.ASK) {
-            // only a question gets the whoosh. collecting comes straight after the click that said yes, and done lands a
-            // few seconds after that, a sound for either is the game congratulating itself
-            playIn(mc);
-        }
         int winW = win.getWidth();
         int winH = win.getHeight();
-        TripToast.View shape = view != null ? view : card.view();
         if (view != null) {
             float[] at = ToastPlacement.place(winW, winH, guiScale, card.width(), card.heightFor(view), card.theme().pxf(TripToastCard.MARGIN),
                     subtitleRows, chatOpen(mc), HudObstacles.card());
             glide(right, at[0], now, fresh);
             glide(bottom, at[1], now, fresh);
-        }
-        if (shape != null) {
-            card.place(shape, winW, winH, right.value(now), bottom.value(now));
+            card.place(view, winW, winH, right.value(now), bottom.value(now));
         }
         float mx = KitSurface.pointerX();
         float my = KitSurface.pointerY();
@@ -209,6 +208,13 @@ public final class TripToastHud {
             }
         }
         surface.afterFrame();
+        if (view != null && (!fresh || !Anim.enabled)) {
+            questionPresented(view);
+            if (delivery.displayed(view, now)) {
+                delivery.hide();
+                TaskActivity.dismiss(view.key().id());
+            }
+        }
     }
 
     // a fresh toast lands where it belongs, after that it slides when the subtitles or chat push it about
@@ -241,7 +247,7 @@ public final class TripToastHud {
         KitSurface s = new KitSurface(scale, HudAtlases.get());
         TripToastCard c = new TripToastCard(s.theme);
         if (card != null) {
-            // a resize or a new hud size mid question is the same toast, not a new one sliding in with a second whoosh
+            // A resize or a new HUD size mid-question keeps the current card.
             c.adopt(card);
         }
         HudAtlases.prewarm(c.styles());
@@ -250,17 +256,12 @@ public final class TripToastHud {
         surfaceScale = scale;
     }
 
-    private static void playIn(Minecraft mc) {
-        try {
-            // vanilla's whoosh at full volume is a lot louder than our own clicks (MenuSounds, 0.22 to 0.32)
-            mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_IN, 1f, 0.4f));
-        } catch (Throwable t) {
-            Safe.report("trip toast sound", t);
-        }
-    }
-
     private static boolean chatOpen(Minecraft mc) {
         return mc.gui.screen() instanceof ChatScreen;
+    }
+
+    private static Cover activeCover(Minecraft mc) {
+        return mc.gui.overlay() == null ? cover(mc.gui.screen()) : Cover.OTHER;
     }
 
     static Cover cover(Screen screen) {
@@ -323,7 +324,7 @@ public final class TripToastHud {
         }
         try {
             Minecraft mc = Minecraft.getInstance();
-            if (!keysAnswer(cover(mc.gui.screen()), false, false)) {
+            if (!keysAnswer(activeCover(mc), false, false)) {
                 return false;
             }
             return press(mc, event, action);
@@ -343,7 +344,7 @@ public final class TripToastHud {
             if (screen != mc.gui.screen()) {
                 return false;
             }
-            if (!keysAnswer(cover(screen), true, typing(screen))) {
+            if (!keysAnswer(activeCover(mc), true, typing(screen))) {
                 return false;
             }
             return press(mc, event, lastAction);
@@ -354,92 +355,178 @@ public final class TripToastHud {
     }
 
     private static boolean press(Minecraft mc, KeyEvent event, int action) {
-        TripToast.View view = currentView();
-        // on screen means this very toast got drawn, not the last one still fading out
-        boolean ready = mc.player != null && !mc.gui.hud.isHidden() && card != null
-                && view != null && card.view() != null && card.view().id() == view.id();
-        TripToastCard.Hit hit = keyHit(view, ready, action, SopranoKeys.isYes(event), SopranoKeys.isNo(event));
-        if (hit == null) {
-            return false;
-        }
+        if (card == null || card.view() == null || !visibleHud(mc) || action != InputConstants.PRESS) return false;
+        ToastView view = currentView();
+        TripToastCard.Hit hit = keyHit(view, ready(mc, view), action, SopranoKeys.isYes(event), SopranoKeys.isNo(event));
+        if (hit == null) return false;
         answer(view, hit);
         return true;
     }
 
-    // only a press, only while it's asking (or collecting, for Stop), and only once the toast is actually on screen.
-    // which screens may be open is keysAnswer's call. anything else is the key doing whatever it does normally
-    static TripToastCard.Hit keyHit(TripToast.View view, boolean ready, int action, boolean yes, boolean no) {
-        if (view == null || !ready || action != InputConstants.PRESS || view.id() == answeredId) {
-            return null;
-        }
+    // Retry is click-only. A Y pressed as a question goes away must never restart a failed task.
+    static TripToastCard.Hit keyHit(ToastView view, boolean ready, int action, boolean yes, boolean no) {
+        if (view == null || !ready || action != InputConstants.PRESS) return null;
         if (view.asking()) {
             return yes ? TripToastCard.Hit.YES : no ? TripToastCard.Hit.NO : null;
         }
-        if (view.collecting()) {
-            return no ? TripToastCard.Hit.STOP : null;
-        }
-        return null;
+        return view.collecting() && no ? TripToastCard.Hit.STOP : null;
     }
 
-    // MixinChatScreenToast. the event is in gui units, the card in framebuffer px
+    private static boolean ready(Minecraft mc, ToastView view) {
+        return delivery.ready(mc.getConnection(), view) && card.view() != null && card.view().key().equals(view.key());
+    }
+
+    // MixinChatScreenToast. The event is in GUI units, the card in framebuffer px.
     public static boolean onChatClick(MouseButtonEvent event) {
-        if (broken || card == null || event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
-            return false;
-        }
+        if (broken || card == null || event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
         try {
-            int guiScale = Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
+            Minecraft mc = Minecraft.getInstance();
+            if (!visibleHud(mc) || activeCover(mc) != Cover.CHAT) return false;
+            int guiScale = Math.max(1, mc.getWindow().getGuiScale());
             float px = ToastPlacement.toDevice(event.x(), guiScale);
             float py = ToastPlacement.toDevice(event.y(), guiScale);
-            TripToast.View view = currentView();
-            if (view == null || card.view() == null || view.id() != card.view().id()) {
-                return false;
-            }
+            if (!card.contains(px, py)) return false;
+            ToastView view = currentView();
             TripToastCard.Hit hit = card.hit(px, py);
-            if (hit != null && view.id() != answeredId) {
+            if (hit != null && ready(mc, view) && (hit != TripToastCard.Hit.RETRY || view.retryable())) {
                 answer(view, hit);
-                return true;
             }
-            // a click on the card's glass is still ours, it shouldn't fall through to a chat link underneath
-            return card.contains(px, py);
+            // Even a stale card mustn't pass a click through to a chat link under it.
+            return true;
         } catch (Throwable t) {
-            fail("trip toast click", t);
+            fail("corner card click", t);
             return false;
         }
     }
 
-    // the same command the chat line's [Yes] and [No] run, through the same command manager
-    static String command(TripToastCard.Hit hit, long tripId) {
+    static String command(TripToastCard.Hit hit, ToastView.Key key) {
+        String prefix = switch (key.source()) {
+            case TRIP -> "gather";
+            case FOOD -> FoodOfferPrompt.COMMAND;
+            case ROTTEN -> FoodOfferPrompt.COMMAND + " " + RottenFleshPrompt.SUBCOMMAND;
+            case NETHER -> NetherPrompt.COMMAND;
+            case TASK -> throw new IllegalArgumentException("Task results do not run chat commands");
+        };
         String word = switch (hit) {
             case YES -> "yes";
             case NO -> "no";
             case STOP -> "stop";
+            case RETRY -> throw new IllegalArgumentException("Retry requires a task notice");
         };
-        return "gather " + word + " " + tripId;
+        return prefix + " " + word + " " + key.id();
     }
 
-    private static void answer(TripToast.View view, TripToastCard.Hit hit) {
-        answeredId = view.id();
-        Minecraft mc = Minecraft.getInstance();
-        MenuSounds.click(mc.getSoundManager());
+    // Command handlers keep their feedback for typed answers and chat buttons.
+    public static boolean answering() {
+        return answering;
+    }
+
+    private static void answer(ToastView view, TripToastCard.Hit hit) {
+        delivery.hide();
+        MenuSounds.click(Minecraft.getInstance().getSoundManager());
+        if (hit == TripToastCard.Hit.RETRY) {
+            TaskActivity.retry(view.key().id());
+            return;
+        }
         Baritone b = (Baritone) BaritoneAPI.getProvider().getPrimaryBaritone();
-        b.getCommandManager().execute(command(hit, view.tripId()));
-        // the answer already changed the trip, let the toast catch up now and not on the next tick
-        TripBehavior trip = b.getTripBehavior();
-        trip.toast().sync(trip.current());
+        answering = true;
+        try {
+            b.getCommandManager().execute(command(hit, view.key()));
+        } finally {
+            answering = false;
+        }
     }
 
-    private static TripToast.View currentView() {
+    static ToastView currentView() {
+        return currentView(((Baritone) BaritoneAPI.getProvider().getPrimaryBaritone()).getTripBehavior());
+    }
+
+    private static ToastView currentView(TripBehavior trip) {
+        // A typed answer can change the trip between two ticks, even before a click in this frame.
+        trip.toast().sync(trip.current());
+        ToastView path = ToastView.trip(trip.toast().view(System.currentTimeMillis()));
+        AltoClef mod = AltoClefBridge.instanceOrNull();
+        Task task = mod == null ? null : mod.getUserTaskChain().getCurrentTask();
+        SchematicBuildTask build = task instanceof SchematicBuildTask b ? b : null;
+        return ToastDelivery.choose(build == null ? 0 : build.netherQuestionId(), build == null ? null : build.netherItems(),
+                path, mod == null ? 0 : mod.getRottenFleshOffer().pendingId(task),
+                mod == null ? 0 : mod.getFoodOffer().pendingId(task), TaskActivity.notice());
+    }
+
+    private static boolean visibleHud(Minecraft mc) {
+        return mc.player != null && mc.level != null && !mc.gui.hud.isHidden();
+    }
+
+    // Questions still have live shortcuts under an inventory. A brief result needs to wait
+    // for a clear view and, in the case of Retry, a chance to open chat.
+    static boolean deferResult(ToastView view, Cover cover) {
+        return view != null && view.key().source() == ToastView.Source.TASK && cover != Cover.NONE && cover != Cover.CHAT;
+    }
+
+    private static void session(Object connection) {
+        if (connection != delivery.connection) {
+            delivery = new ToastDelivery(connection);
+            if (card != null) card.clear();
+        }
+    }
+
+    public static boolean useChat() {
+        return broken || !visibleHud(Minecraft.getInstance());
+    }
+
+    private static void questionPresented(ToastView view) {
+        if (!delivery.firstQuestion(view)) return;
+        AltoClef mod = AltoClefBridge.instanceOrNull();
+        if (mod != null) {
+            long id = view.key().id();
+            long now = System.currentTimeMillis();
+            if (view.key().source() == ToastView.Source.FOOD) mod.getFoodOffer().delivered(id, now);
+            if (view.key().source() == ToastView.Source.ROTTEN) mod.getRottenFleshOffer().delivered(id, now);
+        }
+        TaskSounds.question();
+    }
+
+    // The independent client tick keeps questions answerable even when no HUD pass runs.
+    public static void tick(TripBehavior trip, boolean inGame) {
         try {
-            TripBehavior trip = ((Baritone) BaritoneAPI.getProvider().getPrimaryBaritone()).getTripBehavior();
-            TripToast.View v = trip.toast().view(System.currentTimeMillis());
-            return v.kind() == TripToast.Kind.NONE ? null : v;
+            if (trip.baritone != BaritoneAPI.getProvider().getPrimaryBaritone()) return;
+            Minecraft mc = Minecraft.getInstance();
+            session(inGame ? mc.getConnection() : null);
+            if (!inGame || mc.player == null) return;
+            Cover cover = activeCover(mc);
+            if (cover == Cover.OTHER) {
+                // The menu can stay open indefinitely. This isn't a missing or broken HUD.
+                delivery.hide();
+                return;
+            }
+            boolean hidden = !visibleHud(mc);
+            ToastView view = currentView(trip);
+            if (view == null || deferResult(view, cover) || (hidden && view.key().source() == ToastView.Source.TASK)) {
+                delivery.hide();
+                return;
+            }
+            if (hidden || broken) delivery.hide();
+            if (!delivery.fallback(view, hidden || broken, System.nanoTime())) return;
+            long id = view.key().id();
+            switch (view.key().source()) {
+                case TRIP -> trip.askInChat();
+                case FOOD -> FoodOfferPrompt.ask(id);
+                case ROTTEN -> RottenFleshPrompt.ask(id);
+                case NETHER -> NetherPrompt.ask(id, ((SchematicBuildTask) AltoClefBridge.instanceOrNull()
+                        .getUserTaskChain().getCurrentTask()).netherItems());
+                case TASK -> {
+                    Helper.HELPER.logDirect(view.title() + " " + view.body(), false);
+                    TaskActivity.dismiss(id);
+                }
+            }
+            questionPresented(view);
         } catch (Throwable t) {
-            // no baritone yet (main menu), nothing to show
-            return null;
+            Safe.report("corner card fallback", t);
         }
     }
 
     private static void fail(String where, Throwable t) {
+        delivery.hide();
         Safe.report(where, t);
         if (++errors >= MAX_ERRORS) {
             broken = true;

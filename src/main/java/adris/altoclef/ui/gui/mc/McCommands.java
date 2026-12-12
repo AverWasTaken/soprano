@@ -24,10 +24,16 @@ final class McCommands implements CommandsAccess {
 
     @Override
     public Result run(String line) {
+        return run(line, null);
+    }
+
+    // A caller that already resolved a permitted command must execute that exact command.
+    // Never reinterpret its first letters as the player's configurable chat prefix.
+    Result run(String line, ICommand expected) {
         try {
             String trimmed = line == null ? "" : line.trim();
             String prefix = BaritoneAPI.getSettings().prefix.value;
-            if (trimmed.startsWith(prefix)) {
+            if (expected == null && trimmed.startsWith(prefix)) {
                 trimmed = trimmed.substring(prefix.length()).trim();
             }
             if (trimmed.isEmpty()) {
@@ -37,6 +43,9 @@ final class McCommands implements CommandsAccess {
             Pair<String, List<ICommandArgument>> pair = CommandManager.expand(trimmed);
             String label = pair.first();
             ICommand command = manager.getCommand(label);
+            if (expected != null && command != expected) {
+                return Result.fail("This command is no longer available.");
+            }
             if (command == null) {
                 String viaSet = settingShortcut(label, pair.second(), trimmed.substring(label.length()));
                 if (viaSet != null) {
@@ -44,7 +53,7 @@ final class McCommands implements CommandsAccess {
                 }
                 return Result.fail("No command called " + label + ". Try help.");
             }
-            try {
+            try (TaskActivity.Request ignored = TaskActivity.command(trimmed)) {
                 command.execute(label, new ArgConsumer(manager, pair.second()));
             } catch (CommandException e) {
                 return Result.fail(e.getMessage() == null ? "That did not work." : Wording.soprano(e.getMessage()), trimmed);

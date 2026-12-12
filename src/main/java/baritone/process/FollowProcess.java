@@ -17,6 +17,8 @@
 
 package baritone.process;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.api.pathing.goals.Goal;
 import baritone.api.pathing.goals.GoalBlock;
@@ -151,6 +153,7 @@ public final class FollowProcess extends BaritoneProcessHelper implements IFollo
 
     @Override
     public void onLostControl() {
+        TaskActivity.stopped(filter);
         filter = null;
         cache = null;
         lock.clear();
@@ -165,6 +168,7 @@ public final class FollowProcess extends BaritoneProcessHelper implements IFollo
 
     @Override
     public void follow(Predicate<Entity> filter) {
+        TaskActivity.replaced(this.filter);
         this.filter = filter;
         this.into = false;
         lock.clear();

@@ -1,5 +1,8 @@
 package adris.altoclef.tasks.construction;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.ui.gui.mc.TripToastHud;
+
 import adris.altoclef.AltoClef;
 import adris.altoclef.BotBehaviour;
 import adris.altoclef.Debug;
@@ -149,6 +152,11 @@ public class SchematicBuildTask extends Task {
     // our level of the behaviour stack, null while we hold none (always while the builder runs)
     private BotBehaviour.State level;
     private boolean done;
+    private String failureReason;
+
+    public String failureReason() {
+        return failureReason;
+    }
     // the night had the wheel last tick
     private boolean nightHad;
     // the next count comes from a night cutting the builder off, not from the build getting nowhere, so it isn't a round
@@ -159,6 +167,7 @@ public class SchematicBuildTask extends Task {
     // the question waiting for an answer, 0 while there isn't one. counts up over every build this session, so a click
     // on an old question's button never answers a new one (chat doesn't outlive the game, so no need to go further)
     private long asking;
+    private String netherItems;
     // the placed items the question was about, what a "no" leaves out
     private Set<String> askedAbout = Set.of();
     public SchematicBuildTask(String name, IStaticSchematic schematic, BlockPos origin, Rotation rotation, Mirror mirror,
@@ -484,7 +493,14 @@ public class SchematicBuildTask extends Task {
         switch (CountStep.next(ended, rest.isEmpty(), stuck, plan.bagFull(), plan.nothingToGet(), missing != null)) {
             case DONE -> {
                 memory.finished();
-                finish(mod, skippedLine());
+                if (TaskActivity.tracked(this) && Baritone.settings().notificationOnBuildFinished.value) {
+                    Helper.HELPER.logNotification("Done building", false);
+                }
+                String skipped = skippedLine();
+                if (skipped != null) {
+                    say(skipped);
+                }
+                finish(mod, null);
             }
             case DONE_BUT_DIFFERS -> {
                 memory.finished();
@@ -524,7 +540,7 @@ public class SchematicBuildTask extends Task {
         }
         asking = ASKS.incrementAndGet();
         askedAbout = Set.copyOf(found);
-        NetherPrompt.ask(asking, names(found));
+        netherItems = names(found);
         return true;
     }
 
@@ -549,6 +565,14 @@ public class SchematicBuildTask extends Task {
         return asking != 0;
     }
 
+    public long netherQuestionId() {
+        return asking;
+    }
+
+    public String netherItems() {
+        return netherItems;
+    }
+
     // the chat buttons and #schem nether. id 0 = whatever is being asked now (a typed answer). false when nothing is
     // being asked or the id is an older question's, that click is stale and does nothing
     public boolean answerNether(boolean yes, long id) {
@@ -556,10 +580,11 @@ public class SchematicBuildTask extends Task {
             return false;
         }
         asking = 0;
+        netherItems = null;
         nether = yes;
         if (yes) {
             memory.netherAnswered(true, Set.of());
-            say("Okay, I'll go to the nether for them when it's their turn");
+            if (!TripToastHud.answering()) say("Okay, I'll go to the nether for them when it's their turn");
         } else {
             leaveOut(askedAbout);
         }
@@ -788,6 +813,9 @@ public class SchematicBuildTask extends Task {
         }
         builder.build(name, SkipItems.of(cut, skipped), origin, rotation, mirror);
         builderSerial = builder.buildSerial();
+        if (builder instanceof BuilderProcess process && TaskActivity.tracked(this)) {
+            process.deferCompletionUntilRecount();
+        }
         haveAtBuild = have(mod);
         watch = null;
         near = false;
@@ -823,7 +851,8 @@ public class SchematicBuildTask extends Task {
 
     // the chain drops a finished task without calling onStop, so everything onStop would undo happens here
     private void finish(AltoClef mod, String why) {
-        if (why != null) {
+        failureReason = why;
+        if (why != null && !TaskActivity.tracked(this)) {
             say(why);
         }
         stopBuilder(mod);

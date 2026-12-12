@@ -40,6 +40,9 @@ public final class TaskIcons {
             Map.entry("wandering", Icon.GOTO),
             Map.entry("bridging", Icon.GOTO),
             Map.entry("goto", Icon.GOTO),
+            Map.entry("goal", Icon.GOTO),
+            Map.entry("explore", Icon.GOTO),
+            Map.entry("farm", Icon.GET),
             // getting away from something
             Map.entry("escaping", Icon.RUN),
             Map.entry("fleeing", Icon.RUN),

@@ -8,7 +8,7 @@ import net.minecraft.network.chat.MutableComponent;
 // the chat line RottenFleshOffer asks with, same buttons as FoodOfferPrompt. HungryCommand's "rotten" answers it
 public final class RottenFleshPrompt {
 
-    public static final String QUESTION = "Soprano is noticing you're getting hungry but the only food you have in your inventory is rotten flesh. Do you want Soprano to eat rotten flesh or no?";
+    public static final String QUESTION = "Eat rotten flesh when it's the only food left? I'll remember your choice. You can change it in settings.";
     // after the command word: hungry rotten yes|no <id>
     public static final String SUBCOMMAND = "rotten";
 

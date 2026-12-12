@@ -1,6 +1,7 @@
 package adris.altoclef.ui.gui.preview;
 
 import adris.altoclef.ui.gui.hud.ToastPlacement;
+import adris.altoclef.ui.gui.hud.ToastView;
 import adris.altoclef.ui.gui.hud.TripToastCard;
 import adris.altoclef.ui.gui.kit.Anim;
 import adris.altoclef.ui.gui.kit.AwtFonts;
@@ -38,34 +39,34 @@ public class TripToastPreviewTest {
         glyphs = new GlyphAtlas(AwtFonts.load());
     }
 
-    private static TripToast.View ask(Trip.Ask kind, int blocks, boolean pickaxe, double saved) {
+    private static ToastView ask(Trip.Ask kind, int blocks, boolean pickaxe, double saved) {
         TripToast t = new TripToast();
         t.ask(9, new GatherPlan(kind, blocks, blocks, pickaxe), saved);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
-    private static TripToast.View collecting(int have, int need) {
+    private static ToastView collecting(int have, int need) {
         TripToast t = new TripToast();
         t.collecting(9, false, have, need, TripToast.Phase.BY_HAND);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
-    private static TripToast.View done(int got) {
+    private static ToastView done(int got) {
         return done(got, false);
     }
 
-    private static TripToast.View done(int got, boolean pickaxe) {
+    private static ToastView done(int got, boolean pickaxe) {
         TripToast t = new TripToast();
         t.done(9, pickaxe, got, 0);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
     // a close up: the card bottom right of a small canvas, like the mock's toast crops
-    private Path closeUp(String name, TripToast.View v, boolean dark, TripToastCard.Hit hover) throws Exception {
+    private Path closeUp(String name, ToastView v, boolean dark, TripToastCard.Hit hover) throws Exception {
         return closeUp(name, v, dark, hover, true);
     }
 
-    private Path closeUp(String name, TripToast.View v, boolean dark, TripToastCard.Hit hover, boolean live) throws Exception {
+    private Path closeUp(String name, ToastView v, boolean dark, TripToastCard.Hit hover, boolean live) throws Exception {
         Theme theme = new Theme(2f, glyphs);
         theme.setDark(dark);
         TripToastCard card = new TripToastCard(theme);
@@ -81,7 +82,7 @@ public class TripToastPreviewTest {
             mx = b[0] + b[2] * 0.3f;
             my = b[1] + b[3] * 0.6f;
         }
-        card.mouseMove(mx, my);
+        if (hover != null) card.mouseMove(mx, my);
         Java2dCanvas c = new Java2dCanvas(winW, winH, glyphs, shapes);
         c.setTheme(theme);
         theme.update(T0 + Anim.ms(1000));
@@ -92,7 +93,7 @@ public class TripToastPreviewTest {
     }
 
     // a whole window at scale 1, the way the game would place it, with the hotbar and subtitles as boxes
-    private Path corner(String name, TripToast.View v, int winW, int winH, int guiScale, int subtitleRows, boolean chat) throws Exception {
+    private Path corner(String name, ToastView v, int winW, int winH, int guiScale, int subtitleRows, boolean chat) throws Exception {
         Theme theme = new Theme(ToastPlacement.scale(guiScale * 0.5f, 1f), glyphs);
         TripToastCard card = new TripToastCard(theme);
         card.show(v, T0);
@@ -151,6 +152,11 @@ public class TripToastPreviewTest {
             assertTrue(Files.size(closeUp("toast_ask_" + t, ask(Trip.Ask.STUCK, 24, false, 0), dark, null)) > 0);
             closeUp("toast_ask_hover_yes_" + t, ask(Trip.Ask.STUCK, 24, false, 0), dark, TripToastCard.Hit.YES);
             closeUp("toast_faster_" + t, ask(Trip.Ask.FASTER, 24, true, 1600), dark, null);
+            closeUp("toast_food_" + t, ToastView.food(1), dark, null);
+            closeUp("toast_rotten_" + t, ToastView.rotten(1), dark, null);
+            closeUp("toast_nether_" + t, ToastView.nether(1, "Quartz, glowstone and a brewing stand"), dark, null);
+            closeUp("toast_success_" + t, ToastView.result(2, true, "Collect iron", "Completed in 1m 42s", false), dark, null);
+            closeUp("toast_failure_" + t, ToastView.result(3, false, "Collect iron", "No reachable iron ore.", true), dark, TripToastCard.Hit.RETRY);
             // under a screen that keeps its keys (a sign, our own gui): same card, buttons that don't look pressable
             assertTrue(Files.size(closeUp("toast_ask_dimmed_" + t, ask(Trip.Ask.STUCK, 24, false, 0), dark, null, false)) > 0);
         }

@@ -24,6 +24,7 @@ import adris.altoclef.commands.AltoClefCommands;
 import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.ChunkLoadEvent;
 import adris.altoclef.eventbus.events.ChunkUnloadEvent;
+import adris.altoclef.ui.gui.mc.McAiMode;
 import adris.altoclef.ui.gui.mc.ghost.SchematicGhostRenderer;
 import adris.altoclef.ui.gui.mc.move.MoveGizmo;
 import adris.altoclef.util.helpers.DeathStash;
@@ -83,6 +84,7 @@ public final class AltoClefBridge implements AbstractGameEventListener {
             // the commands go in now, long before altoclef itself exists, so #help and tab completion know about them from
             // the title screen on. running one is what creates altoclef, see require
             AltoClefCommands.register(primary);
+            McAiMode.registered(primary.getCommandManager());
             // the ghost of the schematic picked in the gui, it draws whatever McSchematics.ghost() says
             SchematicGhostRenderer.attach(primary);
             // the arrows of the schematic move mode, after the ghost so they draw over it
@@ -211,7 +213,9 @@ public final class AltoClefBridge implements AbstractGameEventListener {
 
     // called from MixinAltoClefGui at the end of the hud extract, every frame
     public static void renderHud(GuiGraphicsExtractor graphics) {
-        if (hudBroken || !isRunning()) {
+        // The runner stops as soon as the task finishes. Its win card and the
+        // task panel's closing transition still need the next few HUD frames.
+        if (hudBroken || !isAlive()) {
             return;
         }
         try {
@@ -310,6 +314,7 @@ public final class AltoClefBridge implements AbstractGameEventListener {
     // task that wants to go back for the pile is a user task. (the same packet is what saves baritone's death waypoint)
     @Override
     public void onPlayerDeath() {
+        McAiMode.death();
         if (!isAlive()) {
             return;
         }

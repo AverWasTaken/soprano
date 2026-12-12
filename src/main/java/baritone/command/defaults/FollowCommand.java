@@ -17,6 +17,8 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.KeepName;
 import baritone.api.IBaritone;
 import baritone.api.command.Command;
@@ -72,6 +74,17 @@ public class FollowCommand extends Command {
                             ? entities::contains
                             : e -> classes.stream().anyMatch(c -> e.getType().equals(c))
             );
+        }
+        if (group != null || !entities.isEmpty() || !classes.isEmpty()) {
+            String subject = group != null ? "all " + group.name().toLowerCase(Locale.US)
+                    : !classes.isEmpty() ? classes.get(0).getDescription().getString()
+                    : entities.get(0).getName().getString();
+            int others = classes.size() + entities.size() - 1;
+            var filter = baritone.getFollowProcess().currentFilter();
+            TaskActivity.requested(filter, "Follow " + subject + (others > 0 ? " and " + others + " more" : ""));
+            if (TaskActivity.showOnPanel(filter)) {
+                return;
+            }
         }
         if (group != null) {
             logDirect(String.format("Following all %s", group.name().toLowerCase(Locale.US)));

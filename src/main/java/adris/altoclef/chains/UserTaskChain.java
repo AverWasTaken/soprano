@@ -11,6 +11,8 @@ import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.TaskFinishedEvent;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskRunner;
+import adris.altoclef.ui.gui.mc.McAiMode;
+import adris.altoclef.ui.gui.mc.TaskActivity;
 import adris.altoclef.util.time.Stopwatch;
 
 // A task chain that runs a user defined task at the same priority.
@@ -33,6 +35,10 @@ public class UserTaskChain extends SingleTaskChain {
 
     public UserTaskChain(TaskRunner runner) {
         super(runner);
+    }
+
+    public double elapsedSeconds() {
+        return _taskStopwatch.time();
     }
 
     // how a user task ended. the old callback could not tell these apart: a cancel, a crash and a real finish all
@@ -109,6 +115,8 @@ public class UserTaskChain extends SingleTaskChain {
     public void cancel(AltoClef mod) {
         // installed but not ticked yet is not active, and that one has to be cancellable too
         if (_mainTask != null) {
+            TaskActivity.stopped(_mainTask);
+            McAiMode.userTaskEnded(_mainTask, null, Outcome.CANCELLED);
             boolean before = _cancelling;
             _cancelling = true;
             try {
@@ -161,13 +169,21 @@ public class UserTaskChain extends SingleTaskChain {
         if (!_runningIdleTask) {
             // the exact debug line always lands in the log (the play-test harness reads it), chat gets the hud words
             Debug.logInternal("User Task Set: " + task.toString());
-            if (!_runningQuiet) {
-                Debug.logMessage("Task: " + task.getHudName());
-            }
         }
         mod.getTaskRunner().enable();
         _taskStopwatch.begin();
+        Task previous = _mainTask;
         setTask(task);
+        if (previous != _mainTask) {
+            TaskActivity.replaced(previous);
+            McAiMode.userTaskEnded(previous, null, Outcome.REPLACED);
+            if (!_runningIdleTask && !_runningQuiet && _mainTask != null) {
+                TaskActivity.task(_mainTask);
+            }
+        }
+        if (!_runningIdleTask && !_runningQuiet && !TaskActivity.cardsEnabled()) {
+            Debug.logMessage("Task: " + task.getHudName());
+        }
     }
 
     @Override
@@ -175,6 +191,11 @@ public class UserTaskChain extends SingleTaskChain {
         // asked before anything below: the runner disable stops every chain, which stops and drops our task, and a
         // finished task would read as cancelled afterwards
         Outcome outcome = outcomeOf(_cancelling, _mainTask);
+        Task finishing = _mainTask;
+        boolean tracked = TaskActivity.tracked(_mainTask);
+        // The last step's callback can finish the routine, including with a failed destination.
+        boolean routineStep = RoutineRunner.get().isRunning();
+        TaskActivity.taskEnded(_mainTask, outcome == Outcome.FINISHED);
         boolean shouldIdle = AltoSettings.shouldRunIdleCommandWhenNotActive();
         if (!shouldIdle) {
             // Stop. (with the idle gate on the runner stays up so the survival chains keep going)
@@ -205,12 +226,16 @@ public class UserTaskChain extends SingleTaskChain {
         if (onFinish != null) {
             onFinish.ended(outcome);
         }
+        // Legacy custom commands install their next step inside the callback above.
+        // Capture the handover before the idle command can take the slot.
+        McAiMode.userTaskEnded(finishing, _mainTask, outcome);
         // our `onFinish` might have triggered more tasks.
         boolean actuallyDone = _mainTask == null;
         if (actuallyDone) {
             if (!_runningIdleTask) {
                 Debug.logInternal("User task FINISHED. Took " + prettyPrintTimeDuration(seconds) + " seconds.");
-                if (!_runningQuiet) {
+                if (!_runningQuiet && !tracked && !routineStep && outcome == Outcome.FINISHED
+                        && (!TaskActivity.cardsEnabled() || !Baritone.settings().altoShowTaskChains.value)) {
                     Debug.logMessage("Done in " + shortDuration(seconds) + ".");
                 }
                 EventBus.publish(new TaskFinishedEvent(seconds, oldTask));

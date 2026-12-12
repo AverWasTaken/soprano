@@ -2,6 +2,7 @@ package adris.altoclef.chains;
 
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasks.speedrun.gamer.GamerTask;
+import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.helpers.FoodHelper;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
@@ -49,11 +50,15 @@ public final class RottenFleshOffer {
         }
     }
 
-    public static boolean shouldAsk(Scene s, Latch latch, long now) {
+    private static boolean relevant(Scene s) {
         if (s.policy() != RottenFleshPolicy.ASK || !s.autoEat()) return false;
         if (!s.userTask() || s.idleTask() || s.gamer()) return false;
-        if (s.paused() || !s.alive() || s.creativeOrSpectator() || s.peaceful()) return false;
-        if (s.hunger() > ASK_AT_HUNGER || !s.onlyRottenFlesh()) return false;
+        if (!s.alive() || s.creativeOrSpectator() || s.peaceful()) return false;
+        return s.hunger() <= ASK_AT_HUNGER && s.onlyRottenFlesh();
+    }
+
+    public static boolean shouldAsk(Scene s, Latch latch, long now) {
+        if (s.paused() || !relevant(s)) return false;
         if (latch.askedThisEpisode) return false;
         return latch.lastAskAt == NEVER || now - latch.lastAskAt >= GAP_MS;
     }
@@ -81,9 +86,12 @@ public final class RottenFleshOffer {
     // the question that is up. 0 = none. a click from an older question carries an older id
     private long _openId;
     private long _nextId = 1;
+    private Task _owner;
 
     // true when the question went up on this tick
     public boolean tick(AltoClef mod) {
+        Task task = mod.getUserTaskChain().getCurrentTask();
+        if (_owner != task && _openId != 0) close();
         if (++_ticks < CHECK_EVERY_TICKS) return false;
         _ticks = 0;
         if (!AltoClef.inGame()) return false;
@@ -99,9 +107,10 @@ public final class RottenFleshOffer {
                 player.isCreative() || player.isSpectator(),
                 mod.getWorld() != null && mod.getWorld().getDifficulty() == Difficulty.PEACEFUL,
                 player.getFoodData().getFoodLevel(), only);
+        if (!relevant(scene)) close();
         long now = System.currentTimeMillis();
-        if (shouldAsk(scene, _latch, now)) {
-            RottenFleshPrompt.ask(open(now));
+        if (_openId == 0 && shouldAsk(scene, _latch, now)) {
+            open(task);
             return true;
         }
         return false;
@@ -109,16 +118,31 @@ public final class RottenFleshOffer {
 
     public enum Answer { NONE_OPEN, STALE, TAKEN }
 
+    public long pendingId(Task task) {
+        return task == _owner ? _openId : 0;
+    }
+
+    private void close() {
+        _openId = 0;
+        _owner = null;
+    }
+
+    public void reset() {
+        close();
+        _ticks = 0;
+        _latch.askedThisEpisode = false;
+        _latch.lastAskAt = NEVER;
+    }
+
     // with an id (a button) only the open question counts. typed without one it is just the setting, open question or
     // not, and closes whatever was up
     public Answer take(Long id) {
-        if (id == null) {
-            _openId = 0;
-            return Answer.TAKEN;
+        if (id != null) {
+            if (_openId == 0) return Answer.NONE_OPEN;
+            if (id != _openId) return Answer.STALE;
         }
-        if (_openId == 0) return Answer.NONE_OPEN;
-        if (id != _openId) return Answer.STALE;
-        _openId = 0;
+        delivered(_openId, System.currentTimeMillis());
+        close();
         return Answer.TAKEN;
     }
 
@@ -130,10 +154,15 @@ public final class RottenFleshOffer {
         AltoClefBridge.saveSettings(Baritone.settings());
     }
 
-    long open(long now) {
-        _latch.asked(now);
+    long open(Task task) {
+        _owner = task;
         _openId = _nextId++;
         return _openId;
+    }
+
+    // An offer waiting behind a different card or a menu hasn't been asked yet.
+    public void delivered(long id, long now) {
+        if (id != 0 && id == _openId && !_latch.askedThisEpisode) _latch.asked(now);
     }
 
     Latch latch() {

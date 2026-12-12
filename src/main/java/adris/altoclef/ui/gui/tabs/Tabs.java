@@ -21,7 +21,9 @@ public final class Tabs {
                 new FollowTab(theme, facade, ctx),
                 new WaypointsTab(theme, facade, ctx),
                 new SchematicsTab(theme, facade, ctx),
+                new HistoryTab(theme, facade.history(), ctx),
                 new CommandsTab(theme, facade, ctx, NodeSession.SHARED),
-                new SettingsTab(theme, facade, ctx));
+                new SettingsTab(theme, facade, ctx),
+                new AiModeTab(theme, facade.aiMode(), ctx));
     }
 }

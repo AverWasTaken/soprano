@@ -17,6 +17,8 @@
 
 package baritone.process;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.api.cache.ICachedWorld;
 import baritone.api.pathing.goals.Goal;
@@ -81,6 +83,7 @@ public final class ExploreProcess extends BaritoneProcessHelper implements IExpl
     @Override
     public void explore(int centerX, int centerZ) {
         explorationOrigin = new BlockPos(centerX, 0, centerZ);
+        TaskActivity.requested(explorationOrigin, "Explore around " + centerX + " " + centerZ);
         distanceCompleted = 0;
         clearGate();
     }
@@ -146,7 +149,9 @@ public final class ExploreProcess extends BaritoneProcessHelper implements IExpl
     @Override
     public PathingCommand onTick(boolean calcFailed, boolean isSafeToCancel) {
         if (calcFailed) {
-            logDirect("Failed");
+            if (!TaskActivity.failed(explorationOrigin, "No route to the next unexplored area.")) {
+                logDirect("Failed");
+            }
             if (Baritone.settings().notificationOnExploreFinished.value) {
                 logNotification("Exploration failed", true);
             }
@@ -155,7 +160,9 @@ public final class ExploreProcess extends BaritoneProcessHelper implements IExpl
         }
         IChunkFilter filter = calcFilter();
         if (!Baritone.settings().disableCompletionCheck.value && filter.countRemain() == 0) {
-            logDirect("Explored all chunks");
+            if (!TaskActivity.completed(explorationOrigin)) {
+                logDirect("Explored all chunks");
+            }
             if (Baritone.settings().notificationOnExploreFinished.value) {
                 logNotification("Explored all chunks", false);
             }
@@ -549,6 +556,7 @@ public final class ExploreProcess extends BaritoneProcessHelper implements IExpl
 
     @Override
     public void onLostControl() {
+        TaskActivity.stopped(explorationOrigin);
         explorationOrigin = null;
         clearGate();
     }

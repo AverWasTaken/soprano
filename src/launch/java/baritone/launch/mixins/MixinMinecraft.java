@@ -84,6 +84,8 @@ public class MixinMinecraft {
             )
     )
     private void runTick(CallbackInfo ci) {
+        // The local agent must still see pause, disconnect and title-screen state.
+        adris.altoclef.ui.gui.mc.McAiMode.tick();
         // the singleplayer pause menu stops the world but this still fires. skipping the whole tick (pre and post, post bails on
         // a null provider) keeps every tick-counted timeout from running out while esc is open
         if (((Minecraft) (Object) this).isPaused()) {
