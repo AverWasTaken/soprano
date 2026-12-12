@@ -276,7 +276,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     queuePathEvent(PathEvent.CONTINUING_ONTO_PLANNED_NEXT);
                     current = next;
                     next = null;
-                    current.onTick(); // don't waste a tick doing nothing, get started right away
+                    safeToCancel = current.onTick(); // this tick could already be a takeoff
                     return;
                 }
                 // at this point, current just ended, but we aren't in the goal and have no plan for the future
@@ -305,7 +305,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 queuePathEvent(PathEvent.SPLICING_ONTO_NEXT_EARLY);
                 current = next;
                 next = null;
-                current.onTick();
+                safeToCancel = current.onTick();
                 return;
             }
             if (Baritone.settings().splicePath.value) {
@@ -522,6 +522,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 inProgress.cancel();
             }
         }
+    }
+
+    public boolean wantsMovementHandoff() {
+        return pauseRequestedLastTick || deferredCancel.pending();
     }
 
     public boolean isSafeToCancel() {

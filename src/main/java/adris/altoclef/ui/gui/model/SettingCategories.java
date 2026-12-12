@@ -48,7 +48,7 @@ public final class SettingCategories {
             "assumeStep", "assumeSafeWalk", "allowParkour", "allowParkourPlace", "allowParkourAscend", "allowNeos",
             "allowClimbJumps", "allowVines", "allowWalkOnBottomSlab", "allowWalkOnMagmaBlocks", "allowDiagonalAscend",
             "allowDiagonalDescend", "allowDownward", "allowSwimming", "allowBoats", "boatPickup", "sprintAscends",
-            "sprintThroughDescends", "sprintThroughCorners", "sprintJumping", "preferFasterPathing", "allowGroundShortcuts",
+            "sprintThroughDescends", "sprintThroughCorners", "sprintJumping", "cadenceMovement", "preferFasterPathing", "allowGroundShortcuts",
             "fastMode", "walkWhileBreaking", "useSwordToMine", "toolWearChain","freeLook", "blockFreeLook", "elytraFreeLook", "smoothLook",
             "elytraSmoothLook", "antiCheatCompatibility", "rightClickSpeed", "blockReachDistance", "blockBreakSpeed",
             "considerPotionEffects", "pauseMiningForFallingBlocks",
@@ -98,7 +98,7 @@ public final class SettingCategories {
             return ALTO;
         }
         switch (name) {
-            case "fastMode", "fastModeMinHealth" -> { return MOVEMENT; }
+            case "fastMode", "fastModeMinHealth", "cadenceMovement" -> { return MOVEMENT; }
             case "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
             case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }
         }

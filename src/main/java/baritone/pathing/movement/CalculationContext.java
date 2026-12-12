@@ -477,7 +477,7 @@ public class CalculationContext {
         return enchantLevel(player, Enchantments.FROST_WALKER);
     }
 
-    private static int soulSpeedLevel(LocalPlayer player) {
+    public static int soulSpeedLevel(LocalPlayer player) {
         // boots only, it does nothing from a hand
         return enchantLevel(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET);
     }

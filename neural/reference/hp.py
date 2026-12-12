@@ -2,6 +2,8 @@
 from pathlib import Path
 import importlib.util
 import os
+import re
+import shutil
 import subprocess
 import sys
 
@@ -23,13 +25,86 @@ pt.SHOT_SRC = pt.CLIENT_RUN + "/screenshots"
 pt.HERE = str(lab)
 pt.__file__ = str(lab / 'hp.py')
 original_gradle = pt.gradle_cmd
+courses = '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1] == 'courses'
+
+if courses:
+    selection = os.getenv('SOPRANO_COURSES', 'all')
+    if not re.fullmatch('[a-z]+(,[a-z]+)*', selection):
+        raise SystemExit('Expected comma-separated course names')
+    model = os.getenv('CADENCE_MODEL')
+    if model and (not Path(model).is_absolute() or not Path(model).is_file()):
+        raise SystemExit('CADENCE_MODEL must point to a model file')
+    record = os.getenv('CADENCE_RECORD', '0') == '1'
+    if record and not all(shutil.which(t) for t in ('ffmpeg', 'ffprobe')):
+        raise SystemExit('CADENCE_RECORD=1 needs ffmpeg and ffprobe')
+    start_xvfb, send_cmd, shutdown = pt.start_xvfb, pt.send_cmd, pt.shutdown
+    recorder = None
+
+
+def course_display(rdir):
+    global run_dir, xvfb, display
+    run_dir = Path(rdir)
+    xvfb, display = start_xvfb(rdir)
+    return xvfb, display
+
+
+def course_command(cmd_path, cmd):
+    global recorder
+    # The first scenario command arrives after join. Never fall back to $DISPLAY.
+    if record and recorder is None and cmd == 'difficulty peaceful':
+        if xvfb.poll() is not None or not re.fullmatch(r':\d+', display):
+            raise RuntimeError('No live harness Xvfb')
+        with (run_dir / 'ffmpeg.log').open('wb') as log:
+            recorder = subprocess.Popen([
+                'nice', '-n', '10', 'taskset', '-c', str(min(os.sched_getaffinity(0))),
+                'ffmpeg', '-hide_banner', '-loglevel', 'error',
+                '-f', 'x11grab', '-framerate', '10', '-video_size', '1280x720',
+                '-draw_mouse', '0', '-i', display + '.0', '-an', '-filter_threads', '1',
+                '-vf', 'crop=854:480:exact=1', '-c:v', 'libx264',
+                '-threads', '1', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast',
+                '-crf', '21', '-g', '20', '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+                '-t', '480', str(run_dir / 'courses.mp4')
+            ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
+                start_new_session=True)
+    send_cmd(cmd_path, cmd)
+
+
+def course_shutdown(run, *args):
+    try:
+        if recorder is not None:
+            if recorder.poll() is None:
+                # X11 capture can stay inside a read when interrupted with a signal.
+                # Ask ffmpeg to finish its muxer before the harness removes Xvfb.
+                try:
+                    recorder.communicate(input=b'q\n', timeout=8)
+                except subprocess.TimeoutExpired:
+                    recorder.kill()
+                    recorder.communicate()
+            probe = subprocess.run([
+                'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+                'stream=codec_name', '-of', 'csv=p=0', str(run_dir / 'courses.mp4')
+            ], capture_output=True, text=True, timeout=10)
+            if recorder.returncode or probe.returncode or probe.stdout.strip() != 'h264':
+                run.problems.append('Course recording failed, see ffmpeg.log')
+    finally:
+        shutdown(run, *args)
 
 
 def gradle(extra, heap):
     options = ['--offline', '--max-workers=2', '-I', str(lab / 'init.gradle')]
     for item in extra:
         if item.startswith('-Ppt.jvmExtra='):
-            item += ' -Dsoprano.lab.reference=' + str(out / 'client.tsv')
+            if courses:
+                port = next(arg.split('=', 1)[1] for arg in extra if arg.startswith('-Ppt.port='))
+                item += (f' -Dsoprano.lab.courses={selection} -Dsoprano.lab.run={run_dir}'
+                         f' -Dsoprano.lab.port={port} -Dsoprano.cadence.trace=true')
+                if model:
+                    # Snapshot the tested weights. pt.jvmExtra also splits paths on spaces.
+                    weights = run_dir / 'cadence.bin'
+                    shutil.copyfile(model, weights)
+                    item += ' -Dsoprano.cadence.model=' + str(weights)
+            else:
+                item += ' -Dsoprano.lab.reference=' + str(out / 'client.tsv')
         options.append(item)
     return original_gradle(options, heap)
 
@@ -43,4 +118,8 @@ def verify_head(commit):
 
 pt.gradle_cmd = gradle
 pt.prep_worktree = verify_head  # Never checkout or alter an existing branch.
+if courses:
+    pt.start_xvfb = course_display
+    pt.send_cmd = course_command
+    pt.shutdown = course_shutdown
 pt.main()

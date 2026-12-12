@@ -537,6 +537,13 @@ public final class Settings {
     public final Setting<Boolean> sprintJumping = new Setting<>(false);
 
     /**
+     * Let Cadence-1 steer walking segments, including simulated sprint jumps, low tunnels and corner cuts.
+     * Leaves route planning, block interaction and unsupported movements with the normal executor. Independent
+     * of fastMode. Respects allowSprint, planned parkour permissions and the Nether and combat restrictions.
+     */
+    public final Setting<Boolean> cadenceMovement = new Setting<>(false);
+
+    /**
      * Also sprint jump along flat diagonal stretches of path when {@link #sprintJumping} is enabled.
      */
     public final Setting<Boolean> sprintJumpingDiagonals = new Setting<>(true);

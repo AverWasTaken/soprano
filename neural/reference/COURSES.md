@@ -1,0 +1,52 @@
+# Cadence-1 movement benchmark on HP
+
+Use the disposable 26.4 experiment worktree and HP's usual lab slot. The no-argument command still runs the exact physics reference. The courses mode uses the same lock, capped scope, loopback server and development client. It never gives Dev operator privileges.
+
+```bash
+neural/reference/hp.sh
+neural/reference/hp.sh courses flat,slab,edge,lava,gap
+neural/reference/hp.sh courses tracks
+neural/reference/hp.sh courses caves
+CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
+```
+
+With no subset, the runner takes all 17 built tracks and 10 natural caves in order. Each course runs once with Cadence off, then once with it on. The server resets gear and teleports Dev before each attempt. The client waits for the blocks, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides allow sprinting, disable fast mode and forbid breaking or placing blocks.
+
+The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
+
+| Name | Course |
+| --- | --- |
+| `flat` | Straight 32-block run with normal movement defaults |
+| `sprint` | Same run with `sprintJumping` enabled for both sides |
+| `bend` | Two right-angle turns on a raised walkway |
+| `cave` | Staggered obstacles under two- and three-block ceilings |
+| `steps` | One-block ascent and descent |
+| `stairs` | Four south-facing stairs up to a plateau |
+| `ice` | Packed ice, stone and blue ice |
+| `boots` | Soul Speed III boots over soul soil |
+| `slab` | Finish on a bottom slab at physical Y 279.5 and goal cell Y 280 |
+| `edge` | Finish on the last block before a five-block drop |
+| `lava` | Open a closed fence gate and cross a one-block lane between lava pits |
+| `gap` | Two-block gap with parkour enabled for both sides |
+| `icestop` | Finish on blue ice with room to overshoot |
+| `longgap` | Three-block gap with parkour enabled for both sides |
+| `tunnel` | One block wide and two high for 29 blocks |
+| `chain` | 58-block sprint spanning multiple route windows |
+| `handoff` | Switch Cadence off on the first airborne tick and finish on the original executor |
+
+Without `CADENCE_MODEL` the client uses its bundled model. An override is copied into the run as `cadence.bin`. Recording is off by default. With `CADENCE_RECORD=1`, ffmpeg captures only the Xvfb display created for this run, starting after join. It writes `courses.mp4` at 10 fps on one CPU and stops before Xvfb closes.
+
+## Results
+
+The runner prints the paired outcomes and total client ticks. A negative difference means the Cadence run finished sooner. Compare travel and settling separately in the saved report. Each row represents one attempt.
+
+```bash
+run=$(cat neural/build/game/latest)
+python3 -I neural/reference/courses.py "$run"
+grep -E 'SOPRANO_COURSE_|CADENCE ' "$run/gradle.log" | head -40
+```
+
+- `course-ticks.tsv` records actual player positions, ground state, sprinting, takeoffs, goal contact and path events. Tick zero is the goal request. The `player_tick` field aligns samples with the begin, end and one-second markers in `gradle.log`. Cadence's own action counter starts over on each new segment.
+- `courses.tsv` reports the first motion and grounded arrival ticks. Travel includes the first moving tick through first contact. Settling runs from contact through eight consecutive idle, grounded ticks in the goal below 0.01 blocks per tick horizontally. A stopped player outside the goal is a miss, even if the pathfinder reported arrival. Tracks allow 260 client ticks and caves allow 460.
+- Overshoot measures movement past the far edge of the goal in the approach direction. A stall is at least 20 consecutive ticks moving under 0.01 blocks per tick between first motion and arrival. Falls cross 1.1 blocks below the track or the lowest expected cave floor. Losing health also fails an attempt. Deviations measure horizontal distance from the latest path segments. Replans count `CALC_STARTED` events after the first. The lava course records the first tick the gate opened.
+- `summary.md` records whether the harness completed. The analyzer exits 0 for all successes, 1 for a failed movement trial and 2 for invalid data, Cadence acting during the baseline, or zero Cadence actions across the entire enabled set. A single enabled course with zero actions can reflect fallback. Check the trace before attributing that run to the model.

@@ -1,0 +1,94 @@
+/*
+ * This file is part of Soprano. LGPL-3.0-or-later.
+ */
+package baritone.pathing.path;
+
+import baritone.Baritone;
+import baritone.api.utils.BetterBlockPos;
+import baritone.pathing.movement.MovementHelper;
+import baritone.pathing.neural.Material;
+import baritone.pathing.neural.MotionGuard;
+import baritone.pathing.neural.MotionWorld;
+import baritone.pathing.sim.BoxList;
+import baritone.pathing.sim.WorldCollision;
+import baritone.utils.BlockStateInterface;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.Arrays;
+
+import static baritone.pathing.neural.Material.*;
+
+/** Main thread only. All predictions within one tick see the same live block rules. */
+final class CadenceTerrain implements MotionWorld {
+    private final long[] keys = new long[1024];
+    private final Material[] values = new Material[keys.length];
+    private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+    private BlockStateInterface bsi;
+    private WorldCollision shapes;
+
+    void refresh(BlockStateInterface current) {
+        if (bsi != current) shapes = new WorldCollision(current);
+        bsi = current;
+        Arrays.fill(values,null);
+    }
+
+    @Override
+    public Material at(int x, int y, int z) {
+        long key = BlockPos.asLong(x,y,z);
+        int slot = (int)((key * 0x9E3779B97F4A7C15L) >>> 54);
+        if (values[slot] != null && keys[slot] == key) return values[slot];
+        keys[slot] = key;
+        return values[slot] = read(x,y,z);
+    }
+
+    private Material read(int x, int y, int z) {
+        if (y < bsi.minY || y > bsi.maxY || !bsi.worldBorder.entirelyContains(x,z)
+                || !bsi.worldContainsLoadedChunk(x,z)) return UNKNOWN;
+        BlockState s = bsi.get0(x,y,z);
+        Block block = s.getBlock();
+        // Preserve liquid identity in the observation. Neither passes the dry guard.
+        if (block == Blocks.LAVA) return LAVA;
+        if (block == Blocks.WATER) return WATER;
+        if (Baritone.settings().blocksToAvoid.value.contains(block) || MovementHelper.avoidWalkingInto(s)
+                || block == Blocks.MAGMA_BLOCK || block == Blocks.POWDER_SNOW || block == Blocks.WITHER_ROSE
+                || block == Blocks.NETHER_PORTAL || block == Blocks.POINTED_DRIPSTONE
+                || block == Blocks.CAMPFIRE || block == Blocks.SOUL_CAMPFIRE
+                || !s.getFluidState().isEmpty() || MovementHelper.isClimbable(block)) return UNKNOWN;
+        if (s.isAir() || s.getCollisionShape(bsi.access,pos.set(x,y,z)).isEmpty()) {
+            return MovementHelper.canWalkThrough(bsi,x,y,z,s) ? AIR : UNKNOWN;
+        }
+        if (!MovementHelper.canWalkOn(bsi,x,y,z,s)) return UNKNOWN;
+        if (block instanceof SlabBlock) return MovementHelper.isBottomSlab(s) ? SLAB : STONE;
+        if (block instanceof StairBlock) return STAIRS;
+        if (block == Blocks.SOUL_SAND) return SOUL_SAND;
+        if (block == Blocks.SOUL_SOIL) return SOUL_SOIL;
+        if (block == Blocks.SLIME_BLOCK) return SLIME;
+        if (block == Blocks.ICE || block == Blocks.FROSTED_ICE) return ICE;
+        if (block == Blocks.BLUE_ICE) return BLUE_ICE;
+        if (block == Blocks.PACKED_ICE) return PACKED_ICE;
+        if (block.getFriction() != 0.6f || block.getSpeedFactor() != 1f || block.getJumpFactor() != 1f
+                || !s.isCollisionShapeFullBlock(bsi.access,pos.set(x,y,z))) return UNKNOWN;
+        return STONE;
+    }
+
+    @Override
+    public void boxes(int x, int y, int z, BoxList out) {
+        // Never query the cache for an unloaded chunk. Missing geometry must
+        // not grant clearance or provide a landing.
+        if (at(x,y,z) != AIR && bsi.worldContainsLoadedChunk(x,z)) shapes.boxes(x,y,z,out);
+    }
+
+    /** The node is an integer feet cell even when standing on a bottom slab. */
+    double feet(BetterBlockPos node) {
+        Material m = at(node.x,node.y-1,node.z);
+        if (!MotionGuard.dry(m) || m == AIR || at(node.x,node.y,node.z) != AIR
+                || at(node.x,node.y+1,node.z) != AIR) return Double.NaN;
+        BetterBlockPos floor = node.below();
+        VoxelShape shape = bsi.get0(floor).getCollisionShape(bsi.access,floor);
+        return shape.isEmpty() ? Double.NaN : node.y-1+shape.max(Direction.Axis.Y);
+    }
+}

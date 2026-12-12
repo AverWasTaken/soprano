@@ -1,0 +1,243 @@
+package baritone.pathing.neural;
+
+import baritone.api.BaritoneAPI;
+import baritone.api.IBaritone;
+import baritone.api.Settings;
+import baritone.api.event.events.PathEvent;
+import baritone.api.event.listener.AbstractGameEventListener;
+import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.utils.BetterBlockPos;
+import net.minecraft.SharedConstants;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.phys.Vec3;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
+/** Development client only. Observe real path execution at the end of each client tick. */
+public final class CourseLab implements AbstractGameEventListener {
+    private static final String SELECTION = System.getProperty("soprano.lab.courses");
+    private static CourseLab lab;
+    private static boolean done;
+
+    public static void tick(Minecraft mc) {
+        if (SELECTION == null || done) return;
+        try {
+            LocalPlayer p = mc.player;
+            if (p == null || mc.level == null || !p.connection.hasClientLoaded()) {
+                if (lab != null) throw new IllegalStateException("Lost course connection");
+                return;
+            }
+            if (!(p.connection.getConnection().getRemoteAddress() instanceof InetSocketAddress addr)
+                    || !addr.getAddress().isLoopbackAddress() || addr.getPort() != Integer.getInteger("soprano.lab.port", -1)
+                    || !"Dev".equals(p.getGameProfile().name()) || !"26.4".equals(SharedConstants.getCurrentVersion().id())) {
+                throw new IllegalStateException("Expected Dev on the disposable 26.4 loopback server");
+            }
+            if (lab == null) {
+                if (!atStart(p, Course.START)) return; // the harness has not teleported Dev to the staging pad yet
+                lab = new CourseLab();
+                lab.prepare();
+            } else {
+                lab.advance(mc, p);
+            }
+        } catch (Throwable error) {
+            done = true;
+            if (lab != null) {
+                try { lab.ticks.close(); } catch (IOException e) { error.addSuppressed(e); }
+            }
+            error.printStackTrace();
+            System.err.println("SOPRANO_COURSES_ERROR " + error);
+        }
+    }
+
+    private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start) {
+        return p.onGround() && !p.isSprinting() && !p.isOnFire()
+                && p.getDeltaMovement().horizontalDistance() < 0.001
+                && Math.abs(p.getX() - start.getX() - 0.5) < 0.02
+                && Math.abs(p.getZ() - start.getZ() - 0.5) < 0.02
+                && Math.abs(p.getY() - start.getY()) < 0.01;
+    }
+
+    private final IBaritone bot = BaritoneAPI.getProvider().getPrimaryBaritone();
+    private final Path dir = Path.of(System.getProperty("soprano.lab.run"));
+    private final List<Course> courses;
+    private final BufferedWriter ticks;
+    private final List<PathEvent> events = new ArrayList<>();
+    private List<BetterBlockPos> path = List.of();
+    private Course course;
+    private Course.Layout layout;
+    private GoalBlock goal;
+    private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
+    private int trial, waiting, ready, tick, settled;
+
+    private CourseLab() throws IOException {
+        courses = switch (SELECTION) {
+            case "all" -> List.of(Course.values());
+            case "caves", "tracks" -> Arrays.stream(Course.values())
+                    .filter(c -> c.natural == SELECTION.equals("caves")).toList();
+            default -> Arrays.stream(SELECTION.split(","))
+                    .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
+        };
+        ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
+        ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
+                + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
+                + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\n");
+        bot.getGameEventHandler().registerEventListener(this);
+    }
+
+    private void prepare() throws IOException {
+        bot.getPathingBehavior().forceCancel();
+        bot.getInputOverrideHandler().clearAllKeys();
+        course = courses.get(trial / 2);
+        enabled = trial % 2 == 1;
+        goal = new GoalBlock(course.goal);
+        layout = course.prepare(dir.resolve("server/cmd.txt"), enabled);
+        waiting = ready = 0;
+    }
+
+    private void begin(Minecraft mc, LocalPlayer player) throws IOException {
+        Settings settings = BaritoneAPI.getSettings();
+        settings.fastMode.value = false;
+        settings.allowBreak.value = false;
+        settings.allowPlace.value = false;
+        settings.allowSprint.value = true;
+        settings.allowWalkOnBottomSlab.value = true;
+        settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP;
+        settings.sprintJumping.value = course == Course.SPRINT;
+        settings.cadenceMovement.value = enabled;
+        layout = null;
+        tick = settled = 0;
+        wasGrounded = true;
+        calcFailed = wasInGoal = gateOpened = false;
+        events.clear();
+        path = List.of();
+        mark("BEGIN", player, " sprintJumping=" + settings.sprintJumping.value
+                + " parkour=" + settings.allowParkour.value);
+        sample(mc, player, false, "");
+        bot.getCustomGoalProcess().setGoalAndPath(goal);
+    }
+
+    @Override
+    public void onPathEvent(PathEvent event) {
+        if (!done && layout == null) events.add(event);
+    }
+
+    private void advance(Minecraft mc, LocalPlayer p) throws IOException {
+        if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
+        if (layout != null) {
+            if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode());
+            if (!atStart(p,course.start) || p.getHealth() < p.getMaxHealth() || !layout.ready(mc.level, p)) {
+                ready = 0;
+            } else if (++ready == 8) {
+                begin(mc, p);
+            }
+            return;
+        }
+
+        tick++;
+        var behavior = bot.getPathingBehavior();
+        behavior.getPath().ifPresent(current -> path = current.positions());
+        calcFailed |= events.contains(PathEvent.CALC_FAILED);
+        boolean inGoal = goal.isInGoal(bot.getPlayerContext().playerFeet()) && p.onGround()
+                && Math.abs(p.getY() - course.standingY()) < 0.01;
+        boolean idle = !bot.getCustomGoalProcess().isActive() && behavior.getCurrent() == null
+                && behavior.getInProgress().isEmpty();
+        if (course == Course.LAVA && !gateOpened) {
+            var gate = mc.level.getBlockState(Course.START.offset(0, 0, 6));
+            gateOpened = gate.is(Blocks.WARPED_FENCE_GATE) && gate.getValue(FenceGateBlock.OPEN);
+        }
+        if (inGoal != wasInGoal) settled = 0;
+        wasInGoal = inGoal;
+        settled = idle && p.onGround() && p.getDeltaMovement().horizontalDistance() < 0.01 ? settled + 1 : 0;
+        String result = "";
+        if (p.isInLava() || p.isOnFire()) result = "lava";
+        else if (p.getY() < course.bottom - 1.1) result = "fall";
+        else if (p.getHealth() < p.getMaxHealth()) result = "damage";
+        else if (settled >= 8) {
+            if (!inGoal) result = calcFailed ? "no_path" : "miss";
+            else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
+            else result = "success";
+        }
+        else if (tick >= (course.natural ? 460 : 260)) result = "timeout";
+        if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
+            BaritoneAPI.getSettings().cadenceMovement.value = false;
+            mark("DISABLE", p, " airborne=true");
+        }
+        sample(mc, p, inGoal, result);
+        if (!result.isEmpty()) {
+            ticks.flush();
+            mark("END", p, " result=" + result);
+            if (++trial == courses.size() * 2) {
+                done = true;
+                ticks.close();
+                bot.getPathingBehavior().forceCancel();
+                BaritoneAPI.getSettings().cadenceMovement.value = false;
+                System.out.println("SOPRANO_COURSES_DONE trials=" + trial);
+            } else {
+                prepare();
+            }
+        } else if (tick % 20 == 0) {
+            mark("TICK", p, "");
+        }
+    }
+
+    private String mode() {
+        return enabled ? "on" : "off";
+    }
+
+    private void mark(String event, LocalPlayer p, String detail) {
+        System.out.println("SOPRANO_COURSE_" + event + " course=" + course.id + " mode=" + mode()
+                + " tick=" + tick + " playerTick=" + p.tickCount + detail);
+    }
+
+    private void sample(Minecraft mc, LocalPlayer p, boolean inGoal, String result) throws IOException {
+        if (tick % 10 == 0 || !result.isEmpty()) {
+            String control = enabled ? "Cadence-1" : "Soprano";
+            mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
+                    + tick + " ticks  " + result), false);
+        }
+        boolean jump = wasGrounded && !p.onGround() && p.getDeltaMovement().y > 0.1;
+        wasGrounded = p.onGround();
+        int dx = 0, dz = 1;
+        if (course.natural && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
+            BetterBlockPos previous = path.get(path.size()-2);
+            dx = Integer.signum(goal.x-previous.x);
+            dz = Integer.signum(goal.z-previous.z);
+        }
+        ticks.write(course.id + "\t" + mode() + "\t" + tick + "\t" + p.tickCount + "\t" + mc.level.getGameTime()
+                + "\t" + p.getX() + "\t" + p.getY() + "\t" + p.getZ()
+                + "\t" + (goal.x + 0.5) + "\t" + course.standingY() + "\t" + (goal.z + 0.5)
+                + "\t" + p.onGround() + "\t" + p.isSprinting() + "\t" + jump + "\t" + inGoal
+                + "\t" + gateOpened + "\t" + deviation(p.position()) + "\t" + events.stream().map(PathEvent::name)
+                .collect(Collectors.joining(",")) + "\t" + result + "\t" + dx + "\t" + dz
+                + "\t" + p.getHealth() + "\t" + BaritoneAPI.getSettings().cadenceMovement.value + "\n");
+        events.clear();
+    }
+
+    // Horizontal distance to the nearest segment of the current path. Keep the last path during coast.
+    private String deviation(Vec3 p) {
+        if (path.size() < 2) return "";
+        double best = Double.POSITIVE_INFINITY;
+        for (int i = 1; i < path.size(); i++) {
+            BetterBlockPos a = path.get(i - 1), b = path.get(i);
+            double x = p.x - a.x - 0.5, z = p.z - a.z - 0.5;
+            double dx = b.x - a.x, dz = b.z - a.z, lengthSq = dx * dx + dz * dz;
+            double t = lengthSq == 0 ? 0 : Math.clamp((x * dx + z * dz) / lengthSq, 0.0, 1.0);
+            best = Math.min(best, Math.hypot(x - dx * t, z - dz * t));
+        }
+        return Double.toString(best);
+    }
+}
