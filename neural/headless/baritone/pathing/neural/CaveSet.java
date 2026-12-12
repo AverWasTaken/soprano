@@ -173,9 +173,10 @@ final class CaveSet {
         Layout l = group.get((lane/FAMILIES)%group.size());
         Guide g = e.guide;
         int end = g.last(), x = l.dx+256, z = l.dz+256, y = l.dy-64;
-        System.out.printf(Locale.ROOT,"%s %d seed=%d start=%d,%d,%d goal=%d,%d,%d low=%d kit=%s%n",
+        System.out.printf(Locale.ROOT,"%s %d seed=%d start=%d,%d,%d goal=%d,%d,%d low=%d kit=%s sprint=%b%n",
                 split,lane,firstSeed+l.world,(int)Math.floor(g.x(0))+x,(int)g.y(0)+y,(int)Math.floor(g.z(0))+z,
-                (int)Math.floor(g.x(end))+x,(int)g.y(end)+y,(int)Math.floor(g.z(end))+z,(int)e.course.low+y,e.course.kit);
+                (int)Math.floor(g.x(end))+x,(int)g.y(end)+y,(int)Math.floor(g.z(end))+z,(int)e.course.low+y,e.course.kit,
+                e.body.canSprint());
     }
 
     public static void main(String[] args) {

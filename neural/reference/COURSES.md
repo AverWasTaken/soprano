@@ -13,6 +13,7 @@ neural/reference/hp.sh courses changes
 neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
+neural/reference/hp.sh courses audit7023
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_FIRST=1 CADENCE_FAST=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
@@ -37,6 +38,17 @@ and 421. Soprano plans the routes on the spot. The live player starts
 stationary, with no synthetic entry velocity, so the two game runs and
 the raw simulator attempts measure different things. These are regression
 cases and stay separate from the unseen game courses.
+
+To revisit one simulated cave, append the lane number to `validation`,
+`test`, `audit` or `reserve`. For example, `courses audit7023` reads
+the generated lane, starts the matching world seed, equips the server
+player with Speed II and requests the original destination. The client
+receives the two endpoints, lowest route height, movement effect and
+sprint permission. It gets no simulated route or actions. As with the
+staircase, it starts at rest in the centre of the start block. On the
+peaceful server a low-food lane disables sprint instead of changing
+the hunger meter. These are live checks of equivalent terrain. They
+cannot reproduce the simulator's exact starting momentum or planner.
 
 The separate `endurance` course gives the planner one goal across four
 long lanes joined at alternating ends. Parkour stays off. Both controllers

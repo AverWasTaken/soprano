@@ -44,6 +44,7 @@ enum Course {
     SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23),
     // Same 26.4 cave and starting position as test lanes 1337 and 421.
     STAIRTURN(416,-18,330,407,-17,335,-19), STAIRSUMMIT(416,-18,330,405,-16,335,-19),
+    REVISIT,
     ENDURANCE(12,0,0),
     MINE(0,0,31), BRIDGE(0,0,31), LADDER(0,4,31),
     // Server and command changes after a real path is in flight. Separate
@@ -56,6 +57,21 @@ enum Course {
     final int bottom;
     final boolean natural;
     final String id;
+    private final String kit;
+    final boolean allowSprint;
+
+    Course() {
+        // Loaded only by the optional, loopback-only test recorder.
+        String[] fields = System.getProperty("soprano.lab.revisit","revisit,0,0,0,0,0,0,0,NORMAL,true").split(",");
+        if (fields.length!=10 || !fields[0].matches("[a-z]+[0-9]*")) throw new IllegalArgumentException("Bad lane");
+        id = fields[0];
+        natural = true;
+        start = new BlockPos(Integer.parseInt(fields[1]),Integer.parseInt(fields[2]),Integer.parseInt(fields[3]));
+        goal = new BlockPos(Integer.parseInt(fields[4]),Integer.parseInt(fields[5]),Integer.parseInt(fields[6]));
+        bottom = Integer.parseInt(fields[7]);
+        kit = fields[8];
+        allowSprint = Boolean.parseBoolean(fields[9]);
+    }
 
     Course(int x, int y, int z) {
         natural = false;
@@ -63,6 +79,8 @@ enum Course {
         goal = origin(x, y, z);
         bottom = start.getY();
         id = name().toLowerCase(Locale.ROOT);
+        kit = "";
+        allowSprint = !id.equals("nosprint");
     }
 
     Course(int x, int y, int z, int gx, int gy, int gz, int low) {
@@ -71,6 +89,8 @@ enum Course {
         goal = new BlockPos(gx,gy,gz);
         bottom = low;
         id = name().toLowerCase(Locale.ROOT);
+        kit = "";
+        allowSprint = true;
     }
 
     private static BlockPos origin(int x, int y, int z) {
@@ -86,7 +106,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !unseen() && !riser() && !changing() && this != ENDURANCE && !task();
+        return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE && !task();
     }
 
     boolean task() {
@@ -155,13 +175,21 @@ enum Course {
             // The only acknowledgment block is high in the sky, well outside the cave.
             int yaw = (int)Math.round(Math.toDegrees(Math.atan2(start.getX()-goal.getX(), goal.getZ()-start.getZ())));
             l.commands.append("clear Dev\neffect give Dev minecraft:instant_health 1 5 true\n")
-                    .append("effect give Dev minecraft:night_vision 120 0 true\n")
-                    .append("tp Dev ").append(start.getX()+0.5).append(' ').append(start.getY()).append(' ')
+                    .append("effect give Dev minecraft:night_vision 120 0 true\n");
+            switch (kit) {
+                case "SPEED_II" -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+                case "JUMP_II" -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+                case "SLOWNESS" -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
+                case "", "NORMAL", "HUNGRY" -> { }
+                default -> throw new IllegalArgumentException(kit);
+            }
+            l.commands.append("tp Dev ").append(start.getX()+0.5).append(' ').append(start.getY()).append(' ')
                     .append(start.getZ()+0.5).append(' ').append(yaw).append(" 10\n");
             Block marker = enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
-            if (!riser()) l.fill(-4,-1,-3,-4,-1,-3,marker);
+            boolean waitForChunk = riser() || this==REVISIT;
+            if (!waitForChunk) l.fill(-4,-1,-3,-4,-1,-3,marker);
             Files.writeString(console, l.commands, StandardOpenOption.APPEND);
-            if (riser()) {
+            if (waitForChunk) {
                 // This cave is outside the preloaded area. The teleport
                 // requests the chunk, but a same-tick fill can still fail.
                 int x = start.getX()-START.getX(), z = start.getZ()-START.getZ();
@@ -330,8 +358,9 @@ enum Course {
                 return false;
             }
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
-            if ((Course.this == SPEED) != (speed > 0.13) || (Course.this == SLOWNESS) != (speed < 0.095)
-                    || (Course.this == BOOST) != p.hasEffect(MobEffects.JUMP_BOOST)
+            if ((Course.this == SPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+                    || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
+                    || (Course.this == BOOST || kit.equals("JUMP_II")) != p.hasEffect(MobEffects.JUMP_BOOST)
                     || (Course.this == FLOAT) != p.hasEffect(MobEffects.SLOW_FALLING)
                     || (Course.this == DEPTH) != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {
                 return false;

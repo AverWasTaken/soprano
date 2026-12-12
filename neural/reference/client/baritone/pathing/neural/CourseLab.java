@@ -147,7 +147,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.fastMode.value = FAST;
         settings.allowBreak.value = course == Course.MINE;
         settings.allowPlace.value = course == Course.BRIDGE;
-        settings.allowSprint.value = course != Course.NOSPRINT;
+        settings.allowSprint.value = course.allowSprint;
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP || course.gapControl();
         settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;

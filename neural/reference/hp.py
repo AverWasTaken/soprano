@@ -30,7 +30,24 @@ courses = '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1
 
 if courses:
     selection = os.getenv('SOPRANO_COURSES', 'all')
-    if not re.fullmatch('[a-z]+(,[a-z]+)*', selection):
+    revisit = None
+    lane = re.fullmatch(r'(validation|test|audit|reserve)([0-9]{1,7})', selection)
+    if lane:
+        # Keep the evaluation and real-game seed tied to one source of truth.
+        # The client receives endpoints and effects only. It must plan its own route.
+        split, number = 'cave_' + lane[1], str(int(lane[2]))
+        line = subprocess.check_output([root / 'neural/run', 'locate', split, number],
+                                       cwd=root, text=True, timeout=45).strip()
+        case = re.fullmatch(rf'{split} {number} seed=(\d+) start=(-?\d+,-?\d+,-?\d+) '
+                            r'goal=(-?\d+,-?\d+,-?\d+) low=(-?\d+) '
+                            r'kit=(NORMAL|SPEED_II|SLOWNESS|JUMP_II|HUNGRY) sprint=(true|false)', line)
+        if not case or '--seed' in sys.argv:
+            raise SystemExit('Expected a single reproducible cave lane')
+        print('Revisiting', line, flush=True)
+        sys.argv.extend(['--seed', case[1]])
+        revisit = ','.join([selection, *case.groups()[1:]])
+        selection = 'revisit'
+    elif not re.fullmatch('[a-z]+(,[a-z]+)*', selection) or 'revisit' in selection.split(','):
         raise SystemExit('Expected comma-separated course names')
     model = os.getenv('CADENCE_MODEL')
     choice = os.getenv('CADENCE_CHOICE', 'BUNDLED').upper()
@@ -131,6 +148,8 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.cadenceFirst=true'
                 if os.getenv('CADENCE_FAST') == '1':
                     item += ' -Dsoprano.lab.fast=true'
+                if revisit:
+                    item += ' -Dsoprano.lab.revisit=' + revisit
                 if model:
                     # Snapshot the tested weights. pt.jvmExtra also splits paths on spaces.
                     weights = run_dir / 'cadence.bin'

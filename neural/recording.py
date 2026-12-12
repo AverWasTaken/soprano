@@ -80,7 +80,7 @@ def replays(run, selected):
             raise ValueError("This run predates recording player inputs")
         for (course, mode), group in groupby(rows, lambda r: (r["course"], r["mode"])):
             if not selected or course in selected:
-                if not re.fullmatch("[a-z]+", course) or mode not in ("on", "off"):
+                if not re.fullmatch("[a-z]+[0-9]*", course) or mode not in ("on", "off"):
                     raise ValueError("Invalid course identifier")
                 pair = pairs.setdefault(course, {})
                 if mode in pair:

@@ -97,8 +97,13 @@ public final class Lab {
         Path folder=Path.of(args[2]);
         for (int i=3; i<args.length; i++) {
             String[] spec=args[i].split(",",-1);
-            Course.Kind kind=Course.Kind.valueOf(spec[0]);
-            Path out=folder.resolve(kind.name().toLowerCase(Locale.ROOT)+".json");
+            String name;
+            if (spec.length==3 && spec[0].equals("auto")) {
+                name=Course.Split.valueOf(spec[2]).name()+"-"+Integer.parseInt(spec[1]);
+            } else {
+                name=Course.Kind.valueOf(spec[0]).name().toLowerCase(Locale.ROOT);
+            }
+            Path out=folder.resolve(name+".json");
             if (spec.length==1) {
                 replay(new String[]{"replay",args[1],spec[0],out.toString()},policy);
             } else if (spec.length==3) {

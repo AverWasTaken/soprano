@@ -134,6 +134,28 @@ class EnvironmentTest(unittest.TestCase):
         self.assertNotEqual(reserve, stream(1, split="cave_audit", steps=0, offset=209, seed=632873, policy=True))
         self.assertGreater(serial[1], 0)
 
+    def test_cave_coordinates(self):
+        if not includes_caves():
+            self.skipTest("Mask-free simulator bundle")
+        for split, lane, expected in [
+                ("cave_test", 421, "26040302 start=416,-18,330 goal=405,-16,335 low=-19 kit=NORMAL"),
+                ("cave_audit", 7023, "26040401 start=411,-39,413 goal=390,-46,424 low=-46 kit=SPEED_II")]:
+            line = subprocess.check_output([*JAVA, PREFIX + "CaveSet", split, str(lane)],
+                                           text=True, timeout=15).strip()
+            self.assertIn(f"{split} {lane} seed={expected} sprint=", line)
+
+    def test_gallery_keeps_multiple_descents(self):
+        if not includes_caves():
+            self.skipTest("Mask-free simulator bundle")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            subprocess.run([*JAVA, PREFIX + "Lab", "gallery", "teacher", directory,
+                            "auto,7023,cave_audit", "auto,18771,cave_audit"],
+                           check=True, timeout=15, stdout=subprocess.DEVNULL)
+            for lane in (7023, 18771):
+                data = json.loads((Path(directory) / f"cave_audit-{lane}.json").read_bytes())
+                self.assertEqual((data["split"], data["course"], data["lane"]),
+                                 ("cave_audit", "natural descent", lane))
+
     def test_cave_descents(self):
         if not includes_caves():
             self.skipTest("Mask-free simulator bundle")

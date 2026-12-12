@@ -83,6 +83,16 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
 
+    def test_numbered_cave_replay(self):
+        self.samples.write_text(self.samples.read_text().replace("flat", "audit7023"))
+        for path in (self.run_dir / "scenes").glob("flat-*.txt"):
+            path.rename(path.with_name(path.name.replace("flat", "audit7023")))
+        [(name, _)] = list(replays(self.run_dir, []))
+        self.assertEqual(name, "audit7023")
+        self.samples.write_text(self.samples.read_text().replace("audit7023", "../audit7023"))
+        with self.assertRaisesRegex(ValueError, "Invalid course"):
+            list(replays(self.run_dir, []))
+
     def test_decision_times_follow_the_inputs_and_include_vetoes(self):
         with (self.run_dir / "gradle.log").open("a") as log:
             log.write("CADENCE profile actorNs=1000000 controlNs=2300000 playerTick=53\n"
