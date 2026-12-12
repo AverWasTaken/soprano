@@ -20,34 +20,40 @@ def checksum(stream):
 
 def inspect_actor(path):
     with path.open("rb") as stream:
-        head = stream.read(20)
-        magic, schema, inputs, width, outputs = struct.unpack(">5I", head)
-        if magic == 0x534E4D32:
-            head += stream.read(4)
-            blocks, = struct.unpack_from(">I", head, 20)
-            if not 1 <= blocks <= 4:
-                raise ValueError(f"Invalid block count in {path}")
-            depth = 2 * blocks
-        elif magic == 0x534E4D31:
-            depth = 1
-        else:
-            raise ValueError(f"Unknown model type in {path}")
-        if (schema, inputs, outputs) != (3, 448, 15) or not 1 <= width <= (2048 if depth == 1 else 4096):
-            raise ValueError(f"Incompatible model in {path}")
-        size = (inputs+1)*width + depth*width*(width+1) + (width+1)*outputs
-        left = 4*size
-        sha = hashlib.sha256(head)
-        while left:
-            chunk = stream.read(min(left, 1024*1024))
-            if not chunk:
-                raise ValueError(f"Truncated model in {path}")
-            sha.update(chunk)
-            left -= len(chunk)
-        tail = stream.read(33)
-        if sha.digest() != tail:
-            raise ValueError(f"Model checksum mismatch in {path}")
-        sha.update(tail)
-        return size, sha.hexdigest()
+        return inspect_stream(stream, path, (3, 448, 15))
+
+
+def inspect_stream(stream, path, spec):
+    head = stream.read(20)
+    if len(head)!=20:
+        raise ValueError(f"Truncated model in {path}")
+    magic, schema, inputs, width, outputs = struct.unpack(">5I", head)
+    if magic == 0x534E4D32:
+        head += stream.read(4)
+        blocks, = struct.unpack_from(">I", head, 20)
+        if not 1 <= blocks <= 4:
+            raise ValueError(f"Invalid block count in {path}")
+        depth = 2 * blocks
+    elif magic == 0x534E4D31:
+        depth = 1
+    else:
+        raise ValueError(f"Unknown model type in {path}")
+    if (schema, inputs, outputs) != spec or not 1 <= width <= (2048 if depth == 1 else 4096):
+        raise ValueError(f"Incompatible model in {path}")
+    size = (inputs+1)*width + depth*width*(width+1) + (width+1)*outputs
+    left = 4*size
+    sha = hashlib.sha256(head)
+    while left:
+        chunk = stream.read(min(left, 1024*1024))
+        if not chunk:
+            raise ValueError(f"Truncated model in {path}")
+        sha.update(chunk)
+        left -= len(chunk)
+    tail = stream.read(33)
+    if sha.digest() != tail:
+        raise ValueError(f"Model checksum mismatch in {path}")
+    sha.update(tail)
+    return size, sha.hexdigest()
 
 
 def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False, physics=None):
@@ -66,6 +72,13 @@ def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=Fal
         with mod.open(LOCATION) as embedded:
             if checksum(embedded) != models["Distilled"][1]:
                 raise ValueError("Bundled weights do not match Distilled")
+        helpers = {}
+        for role, spec in (("Flight",(42,64,256)), ("Line",(43,36,2))):
+            member = LOCATION.replace(".bin", f"-{role}.bin")
+            if member not in mod.namelist():
+                raise ValueError(f"Missing {role} model")
+            with mod.open(member) as weights:
+                helpers[role] = inspect_stream(weights, member, spec)[0]
     instructions = f"""Cadence-1 for Soprano · Minecraft Java 26.4
 Experimental build · Fabric Loader {manifest["depends"]["fabricloader"]}
 
@@ -75,9 +88,17 @@ Experimental build · Fabric Loader {manifest["depends"]["fabricloader"]}
 3. Copy the mods and baritone folders from this archive into the profile's
    game folder. Keep your existing settings. The only files supplied in
    baritone/cadence are the movement models.
-4. Start the game. In chat, type #cadenceMovement true or turn on
-   Cadence Movement in Movement settings. Enter #goto with a destination
-   as usual. To turn it off, use #cadenceMovement false.
+4. Start the game and enter #goto with a destination. Cadence is on by
+   default in this build. Use #cadenceMovement true if you turned it off.
+   Use #cadenceMovement false to return to Soprano movement.
+
+The original route leads to the goal. The cyan arrow shows Cadence's
+prediction as it steers and jumps. It changes with each decision.
+#cadencePreview false hides the arrow. #cadencePreview true restores it
+while #renderPath is on.
+
+The mod contains a jump model with {helpers["Flight"]:,} weights and a
+route timer with {helpers["Line"]:,}. They work with every model below.
 
 #cadenceModel bundled       {models["Distilled"][0]:,} parameters. Built into the mod.
 #cadenceModel full          {models["Full"][0]:,} parameters. Large teacher.
@@ -94,14 +115,15 @@ The takeoff models trained on extra examples of when to sprint and jump.
 """
     instructions += """
 
-The first load runs in the background. Soprano can move normally during it.
+The movement keys can pause briefly while the model loads.
 If a large model affects frame rate, switch to bundled. On a lower-power
 computer the mod jar alone is enough to run the bundled model.
 
-Cadence steers eligible walking routes and can take shortcuts and sprint
-jumps. Soprano still plans the trip, handles interactions and takes over for
-unsupported terrain or a rejected maneuver. The controller is experimental.
-Try a disposable single-player world first.
+Cadence can choose a faster way up to 15 blocks off the original path.
+For jumps across gaps or onto fence posts, enable #allowParkour true
+or Fast Mode. Keep a landing space beyond each jump. Soprano still
+plans the trip and handles placing, breaking, interactions, and movements
+Cadence cannot check safely. Try a disposable single-player world first.
 """
     if viewers:
         instructions += """

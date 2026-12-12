@@ -13,11 +13,12 @@ import zipfile
 from .kit import CHOICES, LOCATION, TAKEOFFS, build, inspect_actor
 
 
-def actor(w, residual):
-    header = struct.pack(">5I", 0x534E4D32 if residual else 0x534E4D31, 3, 448, w, 15)
+def actor(w, residual, spec=(3,448,15)):
+    schema, inputs, outputs = spec
+    header = struct.pack(">5I", 0x534E4D32 if residual else 0x534E4D31, schema, inputs, w, outputs)
     if residual:
         header += struct.pack(">I", 1)
-    count = w*449 + (w+1)*w*(2 if residual else 1) + 15*(w+1)
+    count = w*(inputs+1) + (w+1)*w*(2 if residual else 1) + outputs*(w+1)
     body = header + bytes(4*count)
     return body + hashlib.sha256(body).digest()
 
@@ -36,6 +37,8 @@ class InstallTest(unittest.TestCase):
             jar.writestr("fabric.mod.json", json.dumps(dict(id="baritone", depends=dict(minecraft="~26.4",
                                                                                        fabricloader=">=0.20.1"))))
             jar.write(self.files["Distilled"], LOCATION)
+            jar.writestr(LOCATION.replace(".bin","-Flight.bin"), actor(3, True, (42,64,256)))
+            jar.writestr(LOCATION.replace(".bin","-Line.bin"), actor(3, False, (43,36,2)))
 
     def test_install(self):
         (self.root / "unrelated.txt").write_text("excluded")
@@ -61,6 +64,8 @@ class InstallTest(unittest.TestCase):
                 self.assertIn(f"baritone/cadence/Cadence-1-{name}.bin", kit.namelist())
                 self.assertIn("#cadenceModel " + name.lower().replace("-", "_"), instructions)
             self.assertEqual(6, instructions.count("parameters."))
+            self.assertIn("#cadencePreview", instructions)
+            self.assertIn("15 blocks", instructions)
 
     def test_model_mismatch(self):
         self.files["Distilled"].write_bytes(actor(17, True))

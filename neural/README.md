@@ -2,15 +2,28 @@
 
 Cadence-1 is an experimental movement controller for Soprano on Minecraft Java
 26.4. Soprano still chooses goals, computes A* routes, runs tasks, manages
-inventory, and handles breaking and placing blocks. Cadence chooses a movement
-action on each client tick of an eligible walking segment.
+inventory, and handles breaking and placing blocks. On ordinary terrain Cadence
+owns movement from the first input through the last landing. It can choose
+a different line up to **15 blocks** from the route.
 
 ## In the game
 
-Use the **Cadence Movement** switch in Movement settings or type
-`#cadenceMovement true`. Use `#cadenceMovement false` to return to the usual
-executor. The switch starts off and stays separate from Fast Mode. A missing,
-incompatible or damaged actor leaves the original controls available. A JVM
+In this experimental build **Cadence Movement** starts on. Use the usual
+`#goto` command. The original A* path shows the planned route. The **cyan
+arrow** shows where the current inputs and momentum should take the player.
+In the air it can preview the next maneuver from a predicted landing. That
+prediction is recalculated from the real player every tick. Future input
+changes, new terrain and server corrections can change the arrow.
+
+| Command | Effect |
+| --- | --- |
+| `#cadencePreview false` | Hide the arrow and leave the A* line alone. |
+| `#cadencePreview true` | Show the arrow when `#renderPath` is on. |
+| `#allowParkour true` | Allow the planner to consider gaps and post jumps. Fast Mode also allows these. |
+| `#cadenceMovement false` | Use the regular Soprano executor. |
+| `#cadenceMovement true` | Give movement back to Cadence. |
+
+A missing, incompatible or damaged actor leaves the original controls available. A JVM
 override, `-Dsoprano.cadence.model=/absolute/path/to/Cadence-1.bin`, loads
 a different actor once at first use. Add `-Dsoprano.cadence.trace=true` for
 per-tick diagnostic logs.
@@ -22,6 +35,14 @@ and the [takeoff experiment](results/launch/README.md). The second teacher
 used simulated alternatives to learn when to keep running and when to jump.
 Its two students learned from those decisions.
 
+Every walking model below also uses [Flight](results/parkour/README.md)
+for jumps and a separate network that estimates how long different lines
+will take. Flight has 6,626,560 parameters and predicts the run-up, launch
+and steering to a landing. It can ease off sprint or brake before a rise.
+The route model has 17,026 parameters and compares the original route,
+a direct pass, paths around hills, and jumps between crests. The totals
+in the table cover the walking network alone.
+
 | Command | Parameters | File in the game's `baritone/cadence/` folder |
 | --- | ---: | --- |
 | `#cadenceModel bundled` | 3,899,919 | Included in the mod |
@@ -32,7 +53,8 @@ Its two students learned from those decisions.
 | `#cadenceModel takeoff_full` | 102,588,431 | `Cadence-1-Takeoff-Full.bin` |
 | `#cadenceModel baseline` | 5,146,639 | `Cadence-1-Baseline.bin` |
 
-Model loading happens in the background. Each teacher needs about 391 MiB
+Model loading happens in the background. The first input can wait for it.
+Each teacher needs about 391 MiB
 for weights alone and makes a decision on the client thread. Try a
 student if the game stutters. The JVM override takes priority over this
 menu. To measure decision times, start the client with
@@ -53,7 +75,8 @@ The standalone Java simulator advances a player at 20 ticks per second of
 simulated time. It handles player inputs, sprint and jump timing, drag, support
 and swept collision boxes, automatic steps, low ceilings, crouching and edge
 backoff, sliding, bouncing, sticky blocks, climbing, fluid currents and bubble
-columns. It reads
+columns. The lab also covers [fences, walls and panes](reference/THIN.md)
+including joined arms, posts and landing heights. It reads
 attributes for speed, step height, gravity, jump strength, sneaking, movement
 efficiency, water movement, friction, drag and bounce. Player state includes
 food, held item use, pose, relevant effects and leather boots. The training
