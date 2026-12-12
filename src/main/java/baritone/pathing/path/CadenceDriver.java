@@ -35,6 +35,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
@@ -126,6 +128,9 @@ final class CadenceDriver {
     private final IPath path;
     private final CadenceTerrain terrain;
     private final MotionGuard guard;
+    private final MotionSim forecast;
+    private List<Vec3> projection = List.of();
+    private int drawnAt = -1;
     private final CadenceModel model;
     private final CadenceModel.Session actor;
     private long decisionNs;
@@ -149,6 +154,7 @@ final class CadenceDriver {
         this.route = route;
         this.lastFloor = route.y(0);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2);
+        this.forecast = new MotionSim(terrain);
         this.model = model;
         this.actor = model.new Session();
         if (TRACE) System.out.println("CADENCE start from=" + from + " end=" + end);
@@ -239,6 +245,37 @@ final class CadenceDriver {
     int position() { return from + reached; }
     boolean settlingGoal() { return settlingGoal; }
 
+    List<Vec3> preview() {
+        int age=behavior.ctx.player().tickCount-drawnAt;
+        return age>=0 && age<=1 ? projection : List.of();
+    }
+
+    // Project from measured velocity with the actual movement yaw. Only
+    // the first input is committed. The new prediction replaces this one
+    // next tick, including through jumps, vetoes and coast corrections.
+    private void predict(Body actual, Keys effective) {
+        if (!Baritone.settings().renderPath.value || !Baritone.settings().cadencePreview.value) return;
+        Body b=actual.copy();
+        forecast.reset(b);
+        List<Vec3> line=new ArrayList<>(25);
+        line.add(new Vec3(b.x,b.y,b.z));
+        Keys carry=new Keys(effective.forward(),effective.left(),false,effective.sprint(),effective.sneak(),effective.yaw(),0);
+        float camera=behavior.ctx.player().getYRot();
+        for (int i=0; i<24; i++) {
+            Keys k=i==0 ? effective : effective.forward()<0 ? Keys.NONE : carry;
+            if (!k.sprint()) b.sprint=false;
+            forecast.step(k,camera);
+            if (b.y<lastFloor-2.01 || b.lava || b.water || b.climbing
+                    || !MotionGuard.dry(terrain.at((int)Math.floor(b.x),(int)Math.floor(b.y),(int)Math.floor(b.z)))) break;
+            Vec3 p=new Vec3(b.x,b.y,b.z);
+            if (p.distanceToSqr(line.get(line.size()-1))<1e-8 && b.ground) break;
+            line.add(p);
+            if (b.horizontal && !b.minor || b.ground && Math.hypot(b.x-route.x(route.last()),b.z-route.z(route.last()))<0.28) break;
+        }
+        projection=List.copyOf(line);
+        drawnAt=behavior.ctx.player().tickCount;
+    }
+
     private Result done(Result result, String why) {
         if (TRACE) System.out.println("CADENCE " + result + " reason=" + why + " ticks=" + ticks);
         return result;
@@ -256,6 +293,7 @@ final class CadenceDriver {
     }
 
     private Result next() {
+        projection=List.of();
         settlingGoal = false;
         LocalPlayer player=behavior.ctx.player();
         Body b = snapshot(player);
@@ -422,6 +460,7 @@ final class CadenceDriver {
             local.baritone$clearSprintTriggerTime();
         }
         look.updateTarget(desired,false);
+        predict(b,effective);
         if (TRACE) System.out.printf(Locale.ROOT,
                 "CADENCE tick=%d action=%s index=%d offset=%.3f yaw=%.2f jump=%b sprint=%b exit=%s playerTick=%d%n",
                 ticks,action,from+route.index(),route.deviation(),actual.getYaw(),keys.jump(),sprint,exit,

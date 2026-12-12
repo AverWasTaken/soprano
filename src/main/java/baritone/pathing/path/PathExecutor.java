@@ -1736,6 +1736,11 @@ public class PathExecutor implements IPathExecutor, Helper {
         return cadence != null;
     }
 
+    /** The live movement forecast is independent of the path's planning nodes. */
+    public List<Vec3> cadencePreview() {
+        return cadence == null ? List.of() : cadence.preview();
+    }
+
     public PathExecutor trySplice(PathExecutor next) {
         if (groundShortcut != null || cadence != null) {
             return this; // finish the short ground segment before replacing its executor and indices

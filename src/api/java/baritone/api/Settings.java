@@ -1061,6 +1061,12 @@ public final class Settings {
     public final Setting<Boolean> renderPath = new Setting<>(true);
 
     /**
+     * Show a cyan line ahead of you where Cadence expects to move. Only visible while Cadence
+     * is steering and {@link #renderPath} is on.
+     */
+    public final Setting<Boolean> cadencePreview = new Setting<>(true);
+
+    /**
      * Render the path as a line instead of a frickin thingy
      */
     public final Setting<Boolean> renderPathAsLine = new Setting<>(false);

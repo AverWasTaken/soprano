@@ -60,7 +60,7 @@ public final class SettingCategories {
             "schematicOrientationY", "schematicOrientationZ", "buildSchematicRotation", "buildSchematicMirror",
             "buildIgnoreExisting", "buildIgnoreDirection",
             "renderPath", "renderPathAsLine", "renderPathRibbon", "renderGoal", "renderSelection", "renderCachedChunks",
-            "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
+            "cadencePreview", "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
             "cachedChunksOpacity", "pathRenderLineWidthPixels", "goalRenderLineWidthPixels", "selectionOpacity",
             "selectionLineWidth", "renderSelectionCorners", "renderGoalXZBeacon", "renderSelectionBoxes",
             "renderPathIgnoreDepth", "renderGoalIgnoreDepth", "renderSelectionBoxesIgnoreDepth",
@@ -99,7 +99,7 @@ public final class SettingCategories {
         }
         switch (name) {
             case "fastMode", "fastModeMinHealth", "cadenceMovement", "cadenceModel" -> { return MOVEMENT; }
-            case "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
+            case "cadencePreview", "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
             case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }
         }
         List<String> words = words(name);

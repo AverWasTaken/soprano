@@ -57,7 +57,8 @@ public class SettingCategoriesTest {
     @Test
     public void rendering() {
         is(SettingCategories.RENDERING, "renderPath", "renderGoal", "colorCurrentPath", "fadePath", "selectionOpacity",
-                "renderCachedChunks", "smoothLook", "smoothLookTicks", "smoothLookCorrection");
+                "renderCachedChunks", "smoothLook", "smoothLookTicks", "smoothLookCorrection", "cadencePreview");
+        assertFalse(SettingCategories.isAdvanced("cadencePreview"));
     }
 
     @Test
