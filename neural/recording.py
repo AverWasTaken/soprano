@@ -40,6 +40,8 @@ TITLES = {
     "wallrun": "Wall tops", "panerun": "Glass panes", "postsnake": "Fence zigzag",
     "panehook": "Glass corner", "postmix": "Mixed posts", "postfinish": "Finish on a fence",
     "skyhook": "High turn", "crosshill": "Across the hillside", "riverbank": "River bank",
+    "eastbank": "East bank", "westbank": "West bank", "earlybank": "Early climb", "latebank": "Late climb",
+    "causeway": "Double bank", "longturn": "Offset bank", "treegap": "Tree canopy", "tornfield": "Missing ground",
 }
 
 

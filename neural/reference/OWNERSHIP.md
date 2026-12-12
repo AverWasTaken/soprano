@@ -1,5 +1,33 @@
 # Real client input and climb report
 
+## Course groups
+
+Run each group separately under the HP lab lock. Each run pairs the same
+goal with Cadence off and on. The harness records both A* and actual feet.
+The model gets no course name or hand-authored turning points. It can
+leave the line by up to 15 blocks while keeping the original destination.
+
+| Group | Pairs | Question |
+| --- | ---: | --- |
+| `ascents` | 12 | Can the player rise above a full block before touching its side? |
+| `outside` | 10 | Can it cross unedited forests, slopes, valleys and riverbanks? |
+| `detours` | 8 | Can it keep momentum through bends and jump between nearby crests? |
+| `flanks` | 8 | Can it choose between a smooth pass and a climb, including a tree canopy and an opening in the ground? |
+| `parkour` | 12 | Can Soprano find and execute jumps onto narrow walls, fences, panes and islands? |
+
+```sh
+CADENCE_JAR="$PWD/dist/soprano-api-fabric-1.3.0.jar" CADENCE_RECORD=1 \
+  neural/reference/hp.sh courses flanks
+```
+
+The cyan arrow in a recording follows the measured motion and currently
+selected inputs. On a committed jump the model can preview another
+maneuver from the predicted landing. A new obstruction can shorten the
+line. The original path remains visible. For closer inspection load the
+run with [recording.py](../recording.py).
+
+## Reading the results
+
 Run from the worktree root with completed HP pairs. Use a fresh output
 directory outside the runs. This reads the existing TSVs and Gradle trace.
 

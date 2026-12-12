@@ -28,6 +28,7 @@ FIELD_GROUPS = {
     "ascents": "stepnear stepodd stepfar fourup eightup doubledeep tripledeep stephook stepdiag stepspeed stepwalk steproof",
     "outside": "hilltop downhill contour meadow ridgeline woodline grove hollow riverbank crosshill",
     "detours": "hillpass hillleft hillcrest ripple weave knolls widelane slalom",
+    "flanks": "eastbank westbank earlybank latebank causeway longturn treegap tornfield",
     "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
 }
 FIELD = {name: group for group, names in FIELD_GROUPS.items() for name in names.split()}

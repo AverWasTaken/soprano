@@ -85,7 +85,11 @@ enum Course {
     POSTSNAKE(0,0,18), PANEHOOK(4,0,16), POSTMIX(0,0,18), POSTFINISH(0,0,13),
     PRECISION(0,0,22), SKYHOOK(4,0,16), SCISSORS(0,0,18), TIGHTROPE(0,0,20),
     HILLPASS(0,0,35), HILLLEFT(0,0,35), HILLCREST(0,0,35), RIPPLE(0,0,39),
-    WEAVE(0,0,39), KNOLLS(0,0,43), WIDELANE(0,0,48), SLALOM(4,0,40);
+    WEAVE(0,0,39), KNOLLS(0,0,43), WIDELANE(0,0,48), SLALOM(4,0,40),
+    // Alternate sides, approach lengths and sight lines. Include a
+    // missing strip of floor to catch overly optimistic hill shortcuts.
+    EASTBANK(0,0,49), WESTBANK(0,0,46), EARLYBANK(0,0,43), LATEBANK(0,0,47),
+    CAUSEWAY(0,0,51), LONGTURN(8,0,45), TREEGAP(-6,0,43), TORNFIELD(0,0,49);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -188,7 +192,11 @@ enum Course {
     }
 
     boolean detour() {
-        return ordinal()>=HILLPASS.ordinal() && ordinal()<=SLALOM.ordinal();
+        return ordinal()>=HILLPASS.ordinal() && ordinal()<=TORNFIELD.ordinal();
+    }
+
+    boolean flank() {
+        return ordinal()>=EASTBANK.ordinal() && ordinal()<=TORNFIELD.ordinal();
     }
 
     boolean ascent() {
@@ -307,6 +315,31 @@ enum Course {
                         int x=j%12==5 ? -3 : 2;
                         l.fill(x,0,j,x+5,0,j+1,Blocks.MOSS_BLOCK);
                     }
+                }
+                case EASTBANK -> l.fill(-10,0,20,4,0,24,Blocks.MOSS_BLOCK);
+                case WESTBANK -> l.fill(-3,0,17,9,0,27,Blocks.MOSS_BLOCK);
+                case EARLYBANK -> l.fill(-9,0,4,3,0,12,Blocks.MOSS_BLOCK);
+                case LATEBANK -> l.fill(-4,0,30,10,0,41,Blocks.MOSS_BLOCK);
+                case CAUSEWAY -> {
+                    l.fill(-8,0,14,3,0,23,Blocks.MOSS_BLOCK);
+                    l.fill(-11,0,26,5,0,33,Blocks.MOSS_BLOCK);
+                }
+                case LONGTURN -> {
+                    l.fill(-5,0,15,9,0,19,Blocks.MOSS_BLOCK);
+                    l.fill(-5,0,20,11,0,23,Blocks.MOSS_BLOCK);
+                    l.fill(-5,0,24,7,0,26,Blocks.MOSS_BLOCK);
+                }
+                case TREEGAP -> {
+                    for (int z=9;z<=36;z+=9) {
+                        int x=z%2==0 ? -5 : -2;
+                        l.fill(x,0,z,x,3,z,Blocks.OAK_LOG);
+                        l.fill(x-2,2,z-2,x+2,4,z+2,Blocks.OAK_LEAVES);
+                    }
+                    l.fill(-5,0,12,1,0,15,Blocks.MOSS_BLOCK);
+                }
+                case TORNFIELD -> {
+                    l.fill(-8,0,15,3,0,31,Blocks.MOSS_BLOCK);
+                    l.fill(4,-1,19,7,-1,24,Blocks.AIR);
                 }
                 default -> throw new IllegalStateException(id);
             }
@@ -558,6 +591,7 @@ enum Course {
                     .append(' ').append(BuiltInRegistries.BLOCK.getKey(block));
             if (block == Blocks.STONE_STAIRS) commands.append("[facing=south]");
             if (block == Blocks.LADDER) commands.append("[facing=north]");
+            if (block == Blocks.OAK_LEAVES) commands.append("[persistent=true]");
             if (block == Blocks.STONE_SLAB) commands.append("[type=bottom]");
             commands.append('\n');
             for (int i = x; i <= endX; i++) {
