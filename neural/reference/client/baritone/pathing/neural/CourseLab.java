@@ -113,6 +113,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
             case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
             case "outside" -> Arrays.stream(Course.values()).filter(Course::outside).toList();
+            case "parkour" -> Arrays.stream(Course.values()).filter(Course::parkour).toList();
+            case "detours" -> Arrays.stream(Course.values()).filter(Course::detour).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
@@ -207,7 +209,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowSprint.value = course.allowSprint;
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
-                || course == Course.SLIMEGAPS || course.gapControl();
+                || course == Course.SLIMEGAPS || course.gapControl() || course.parkour();
         settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;
@@ -313,7 +315,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else result = "success";
         }
         else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() ? 600
-                : course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
+                : course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");

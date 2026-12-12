@@ -79,7 +79,13 @@ enum Course {
     CONTOUR(363,72,408,411,89,436,72), MEADOW(286,69,386,348,70,372,69),
     RIDGELINE(415,87,307,420,85,368,78), WOODLINE(348,71,359,288,69,363,69),
     GROVE(278,70,337,320,69,298,69), HOLLOW(278,74,264,345,72,281,66),
-    RIVERBANK(268,72,288,265,69,358,66), CROSSHILL(344,70,400,396,77,361,70);
+    RIVERBANK(268,72,288,265,69,358,66), CROSSHILL(344,70,400,396,77,361,70),
+    // Sparse landing chains and flat fields with competing routes.
+    POSTRUN(0,0,18), LONGPOST(0,0,21), WALLRUN(0,0,18), PANERUN(0,0,18),
+    POSTSNAKE(0,0,18), PANEHOOK(4,0,16), POSTMIX(0,0,18), POSTFINISH(0,0,13),
+    PRECISION(0,0,22), SKYHOOK(4,0,16), SCISSORS(0,0,18), TIGHTROPE(0,0,20),
+    HILLPASS(0,0,35), HILLLEFT(0,0,35), HILLCREST(0,0,35), RIPPLE(0,0,39),
+    WEAVE(0,0,39), KNOLLS(0,0,43), WIDELANE(0,0,48), SLALOM(4,0,40);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -127,7 +133,7 @@ enum Course {
     }
 
     double standingY() {
-        return goal.getY() - (this == SLAB ? 0.5 : 0);
+        return goal.getY() + (this == POSTFINISH ? 0.5 : this == SLAB ? -0.5 : 0);
     }
 
     boolean modifier() {
@@ -137,7 +143,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !outside();
+                && !ascent() && !outside() && !parkour() && !detour();
     }
 
     boolean landing() {
@@ -175,6 +181,14 @@ enum Course {
 
     boolean changing() {
         return ordinal() >= BARRIER.ordinal() && ordinal() <= CANCELGAP.ordinal();
+    }
+
+    boolean parkour() {
+        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal();
+    }
+
+    boolean detour() {
+        return ordinal()>=HILLPASS.ordinal() && ordinal()<=SLALOM.ordinal();
     }
 
     boolean ascent() {
@@ -261,7 +275,42 @@ enum Course {
         // Clear the previous course. Catch a missed jump well below the walking surface.
         l.commands.append("fill 307 274 302 326 289 369 minecraft:air\n")
                 .append("fill 307 274 302 326 274 369 minecraft:stone\n");
-        if (ascent()) {
+        if (parkour()) {
+            l.parkourMap();
+        } else if (detour()) {
+            // Extend the controlled platform beyond the 15-block corridor.
+            l.commands.append("fill 294 274 302 306 289 369 minecraft:air\n")
+                    .append("fill 327 274 302 330 289 369 minecraft:air\n")
+                    .append("fill 294 274 302 330 274 369 minecraft:stone\n");
+            l.fill(-18,-1,-3,18,-1,53,Blocks.CONCRETE.green());
+            switch (this) {
+                case HILLPASS -> l.fill(-4,0,8,0,0,18,Blocks.MOSS_BLOCK);
+                case HILLLEFT -> l.fill(0,0,8,4,0,18,Blocks.MOSS_BLOCK);
+                case HILLCREST -> l.fill(-7,0,10,7,0,17,Blocks.MOSS_BLOCK);
+                case RIPPLE -> {
+                    for (int j=6;j<34;j+=6) l.fill(-4,0,j,3,0,j+2,Blocks.MOSS_BLOCK);
+                }
+                case WEAVE -> {
+                    for (int j=6;j<34;j+=6) {
+                        int x=j%12==0 ? 0 : -2;
+                        l.fill(x,0,j,x+2,0,j+2,Blocks.MOSS_BLOCK);
+                    }
+                }
+                case KNOLLS -> {
+                    for (int j=4;j<38;j+=4) l.fill(-9,0,j,7,0,j+1,Blocks.MOSS_BLOCK);
+                }
+                case WIDELANE -> {
+                    for (int j=5;j<43;j+=4) l.fill(-14,0,j,11,0,j+1,Blocks.MOSS_BLOCK);
+                }
+                case SLALOM -> {
+                    for (int j=5;j<37;j+=6) {
+                        int x=j%12==5 ? -3 : 2;
+                        l.fill(x,0,j,x+5,0,j+1,Blocks.MOSS_BLOCK);
+                    }
+                }
+                default -> throw new IllegalStateException(id);
+            }
+        } else if (ascent()) {
             switch (this) {
                 case STEPNEAR -> l.rises(1, 1);
                 case STEPODD -> l.rises(5, 1);
@@ -445,6 +494,39 @@ enum Course {
         private final StringBuilder commands = new StringBuilder();
         private final Map<BlockPos, Block> expected = new HashMap<>();
         private Path afterLoad;
+        private int setupWait;
+
+        private void parkourMap() {
+            fill(-1,-1,-2,1,-1,3,Blocks.SMOOTH_QUARTZ);
+            // A failure is recorded before the player reaches the catch floor.
+            int[][] chain=switch (Course.this) {
+                case LONGPOST -> new int[][]{{0,6},{0,9},{0,12},{0,15}};
+                case POSTSNAKE -> new int[][]{{0,5},{1,7},{2,9},{1,11},{0,13}};
+                case SKYHOOK,PANEHOOK -> new int[][]{{0,5},{0,7},{2,7},{4,7},{4,9},{4,11}};
+                case SCISSORS -> new int[][]{{0,5},{2,7},{0,9},{2,11},{0,13}};
+                case PRECISION -> new int[][]{{0,7},{0,11},{0,15}};
+                case TIGHTROPE -> new int[][]{};
+                default -> new int[][]{{0,5},{0,7},{0,9},{0,11},{0,13}};
+            };
+            if (Course.this==TIGHTROPE) fill(0,-1,5,0,-1,15,Blocks.OAK_FENCE);
+            for (int j=0;j<chain.length;j++) {
+                Block b=switch (Course.this) {
+                    case WALLRUN -> Blocks.COBBLESTONE_WALL;
+                    case PANERUN,PANEHOOK -> Blocks.GLASS_PANE;
+                    case POSTMIX -> new Block[]{Blocks.OAK_FENCE,Blocks.GLASS_PANE,Blocks.COBBLESTONE_WALL,
+                            Blocks.CONCRETE.cyan(),Blocks.OAK_FENCE}[j];
+                    case PRECISION,SKYHOOK,SCISSORS -> j%2==0 ? Blocks.CONCRETE.cyan() : Blocks.CONCRETE.orange();
+                    default -> Blocks.OAK_FENCE;
+                };
+                int x=chain[j][0], z=chain[j][1];
+                fill(x,-1,z,x,-1,z,b);
+            }
+            if (Course.this!=POSTFINISH) {
+                int x=goal.getX()-start.getX(),z=goal.getZ()-start.getZ();
+                fill(x-1,-1,z-3,x+1,-1,z+2,Blocks.SMOOTH_QUARTZ);
+                fill(x,-1,z,x,-1,z,Blocks.CONCRETE.lime());
+            }
+        }
 
         private void rises(int first, int depth) {
             int end = goal.getZ() - start.getZ() + 3;
@@ -511,7 +593,11 @@ enum Course {
                 return false;
             }
             for (var e : expected.entrySet()) {
-                if (!level.hasChunkAt(e.getKey()) || !level.getBlockState(e.getKey()).is(e.getValue())) return false;
+                if (!level.hasChunkAt(e.getKey()) || !level.getBlockState(e.getKey()).is(e.getValue())) {
+                    if (++setupWait==300) System.out.println("SOPRANO_COURSE_WAIT " + e.getKey() + " need="
+                            + e.getValue() + " have=" + level.getBlockState(e.getKey()));
+                    return false;
+                }
             }
             return true;
         }

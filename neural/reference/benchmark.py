@@ -24,9 +24,18 @@ UNSEEN = set("rift spine shelf fold limestone rise passage slope chute vault chi
 EXPEDITION = set("outcrop fault squeeze horseshoe traverse crosscut undulation narrows".split())
 LANDINGS = {"slimegaps", "glacier", "glacierwide"}
 TURNS = set("turnleft turnright turnpack turnspeed turnboost turnlow".split())
+FIELD_GROUPS = {
+    "ascents": "stepnear stepodd stepfar fourup eightup doubledeep tripledeep stephook stepdiag stepspeed stepwalk steproof",
+    "outside": "hilltop downhill contour meadow ridgeline woodline grove hollow riverbank crosshill",
+    "detours": "hillpass hillleft hillcrest ripple weave knolls widelane slalom",
+    "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
+}
+FIELD = {name: group for group, names in FIELD_GROUPS.items() for name in names.split()}
 
 
 def category(name):
+    if name in FIELD:
+        return FIELD[name]
     if name in LANDINGS:
         return "landings"
     if name in TURNS:
@@ -200,7 +209,9 @@ def run_data(path):
 
 
 def quantiles(samples, key):
-    times = sorted(int(t[key+"_ns"]) for t in samples)
+    # A committed jump replays previously chosen inputs. The controller still
+    # checks the landing each tick, but did no new network inference.
+    times = sorted(int(t[key+"_ns"]) for t in samples if key!="actor" or int(t["actor_ns"])>0)
     def pct(p):
         return round(times[math.ceil(len(times)*p/100)-1]/1e6, 4) if times else ""
     return {key+"_p50": pct(50), key+"_p95": pct(95), key+"_p99": pct(99),
@@ -229,7 +240,7 @@ def summarize(rows, timings):
         for model in models:
             if {c for p, m, c in pairs if p == preset and m == model} != names:
                 raise ValueError(f"Different routes for {preset} {model}")
-        for group in ("all", "tracks", "modifiers", "caves", "unseen", "expedition", "landings", "turns"):
+        for group in ("all", "tracks", "modifiers", "caves", "unseen", "expedition", "landings", "turns", *FIELD_GROUPS):
             courses = sorted(c for c in names if group == "all" or category(c) == group)
             if not courses:
                 continue
@@ -276,7 +287,7 @@ def summarize(rows, timings):
                                before_motion_ticks=total(travel, mode, "motion_tick")-len(travel),
                                travel_ticks=total(travel, mode, "travel_ticks"),
                                settle_ticks=total(travel, mode, "settle_ticks"),
-                               **counts, decisions=len(measures),
+                               **counts, decisions=len(measures), inferences=sum(int(t["actor_ns"])>0 for t in measures),
                                **quantiles(measures, "actor"), **quantiles(measures, "control"))
 
 
@@ -309,7 +320,7 @@ def main():
     write(args.out / "courses.tsv", attempts)
     write(args.out / "latency.tsv.gz", timings)
     write(args.out / "summary.tsv", results)
-    print(f"{len(info)} runs, {len(attempts)} attempts and {len(timings)} neural decisions")
+    print(f"{len(info)} runs, {len(attempts)} attempts and {len(timings)} controller timings")
 
 
 if __name__ == "__main__":

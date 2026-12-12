@@ -57,8 +57,10 @@ def measure_latency(run):
         out.writerow(('course','mode','model','fast_mode','player_tick','actor_ns','control_ns'))
         out.writerows(timings)
     for name, column in [('Actor', -2), ('Controller', -1)]:
-        times = sorted(t[column]/1e6 for t in timings)
+        times = sorted(t[column]/1e6 for t in timings if name != 'Actor' or t[column] > 0)
         n = len(times)
+        if not n:
+            continue
         stats = '  '.join(f'p{p} {times[math.ceil(p*n/100)-1]:.3f}' for p in (50, 95, 99))
         print(f'{name}  {n} samples  {stats} ms  over 50 ms {sum(t>50 for t in times)}')
 

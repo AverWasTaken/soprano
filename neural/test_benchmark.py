@@ -121,6 +121,9 @@ class BenchmarkTest(unittest.TestCase):
                 list(summarize(rows, self.times))
 
     def test_percentiles(self):
+        samples = [{"actor_ns": t, "control_ns": t+200000} for t in (0, 0, 3000000)]
+        self.assertEqual(quantiles(samples, "actor")["actor_p50"], 3)
+        self.assertEqual(quantiles(samples, "control")["control_p50"], 0.2)
         q = quantiles([{"actor_ns": value*1_000_000} for value in range(1, 101)], "actor")
         self.assertEqual(q, {"actor_p50": 50, "actor_p95": 95, "actor_p99": 99, "actor_over50": 50})
 
