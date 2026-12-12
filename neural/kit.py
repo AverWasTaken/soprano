@@ -1,4 +1,4 @@
-"""Build an offline, client-only Cadence-1 installation archive using the standard library."""
+"""Build a verified Cadence-1 archive with the client mod and optional offline lab."""
 
 import argparse
 import hashlib
@@ -49,7 +49,7 @@ def inspect_actor(path):
         return size, sha.hexdigest()
 
 
-def build(jar, actors, output, viewers=None):
+def build(jar, actors, output, viewers=None, lab=None):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
     models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in CHOICES}
@@ -101,11 +101,35 @@ Choose a course and a ghost to compare. Press Space to play, use the
 arrow keys for individual ticks and drag to rotate the view. Both pages
 work offline. The Watch folder can stay outside your game folder.
 """
+    if lab:
+        with zipfile.ZipFile(lab) as program:
+            if (b"Main-Class: baritone.pathing.neural.Explorer" not in program.read("META-INF/MANIFEST.MF")
+                    or "baritone/pathing/neural/Explorer.class" not in program.namelist()
+                    or b'id="bundle">null</script>' not in program.read("viewer.html")
+                    or any(f"terrain/{split}.scv.gz" not in program.namelist()
+                           for split in ("train", "validation", "test", "audit", "reserve"))):
+                raise ValueError("Expected a standalone Cadence-1 replay lab")
+        instructions += """
+Run a new simulation
+
+With Java 17 or newer, double-click Cadence-1-Lab.jar in the extracted
+folder. Keep it next to the baritone folder and outside mods. You can
+also start it from a terminal with java -jar Cadence-1-Lab.jar.
+Choose Route for a generated course. Choose Runway to change the surface,
+movement effect, length and ceiling. The preview runs from the orange
+start to the green finish. Choose a player and an optional ghost,
+then click Run and watch. Your browser opens the saved local
+replay. The files stay in Watch/Practice. The simulator shows the raw
+network actions, including any that the live controller would reject.
+"""
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
         tmp = Path(folder) / "client.zip"
         with jar.open("rb") as stream:
             files = {"mods/"+jar.name: (jar, checksum(stream))}
+        if lab:
+            with lab.open("rb") as stream:
+                files["Cadence-1-Lab.jar"] = (lab, checksum(stream))
         for name, (_, digest) in models.items():
             filename = f"Cadence-1-{name}.bin"
             files["baritone/cadence/"+filename] = (actors / filename, digest)
@@ -135,6 +159,7 @@ if __name__ == "__main__":
     parser.add_argument("--models", type=Path, required=True, help="Directory containing the three .bin files")
     parser.add_argument("--viewers", type=Path, nargs=2, metavar=("SIMULATOR", "MINECRAFT"),
                         help="Include both self-contained replay galleries")
+    parser.add_argument("--lab", type=Path, help="Include the executable desktop simulator outside mods")
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
-    build(opts.jar, opts.models, opts.out, opts.viewers)
+    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab)

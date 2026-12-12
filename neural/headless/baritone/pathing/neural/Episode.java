@@ -33,7 +33,11 @@ final class Episode {
     }
 
     void reset(Course.Kind kind) {
-        body = course.build(kind,rng,split,lane);
+        start(course.build(kind,rng,split,lane));
+    }
+
+    void start(Body initial) {
+        body=initial;
         lastFloor = body.y;
         sim.reset(body);
         ticks=idle=stalled=jumps=sprintTicks=collisions=still=code=0;

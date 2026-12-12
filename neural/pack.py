@@ -20,18 +20,25 @@ SERVER = ("Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode"
           "Lab", "Loadouts", "Pace", "Profiles", "SafetyCheck", "Teacher")
 
 
-def jar_bytes(caves=False):
+def jar_bytes(caves=False, *, desktop=False):
     sources = [
         *(MAIN / "sim" / f"{name}.java" for name in SIM),
         *(MAIN / "neural" / f"{name}.java" for name in MOTION),
         *(HERE / "headless/baritone/pathing/neural" / f"{name}.java" for name in SERVER),
         HERE / "reference/cases/baritone/pathing/neural/Trials.java",
     ]
+    if desktop:
+        sources.extend(HERE / "desktop/baritone/pathing/neural" / f"{name}.java"
+                       for name in ("Explorer", "RoutePreview"))
     with tempfile.TemporaryDirectory() as build:
         subprocess.run(["javac", "-J-Xmx256m", "-J-XX:ActiveProcessorCount=2",
                         "--release", "17", "-encoding", "UTF-8", "-d", build, *sources], check=True)
         jar = io.BytesIO()
         with zipfile.ZipFile(jar, "w") as z:
+            if desktop:
+                z.writestr(zipfile.ZipInfo("META-INF/MANIFEST.MF"),
+                           "Manifest-Version: 1.0\r\nMain-Class: baritone.pathing.neural.Explorer\r\n\r\n")
+                z.writestr(zipfile.ZipInfo("viewer.html"), (HERE / "viewer.html").read_bytes())
             for path in sorted(Path(build).rglob("*.class")):
                 name = path.relative_to(build).as_posix()
                 if not name.startswith(("baritone/pathing/neural/", "baritone/pathing/sim/")):
@@ -40,7 +47,7 @@ def jar_bytes(caves=False):
                 if b"net/minecraft/" in content:
                     raise ValueError(f"Game dependency in headless class: {name}")
                 z.writestr(zipfile.ZipInfo(name), content)
-            if caves:
+            if caves or desktop:
                 for split in ("train", "validation", "test", "audit", "reserve"):
                     name = f"terrain/{split}.scv.gz"
                     content = (HERE / name).read_bytes()
@@ -68,8 +75,19 @@ def build_bundle(output, caves=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--caves", action="store_true", help="Include the stripped terrain masks for the cave curricula")
-    parser.add_argument("--out", type=Path, default=HERE / "build/cadence.tar")
+    parser.add_argument("--desktop", action="store_true", help="Build an executable offline replay lab with all course sets")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    if args.out.suffix != ".tar":
-        parser.error("Use a .tar output file")
-    build_bundle(args.out, args.caves)
+    if args.desktop:
+        output = args.out or HERE / "build/Cadence-1-Lab.jar"
+        if output.suffix != ".jar":
+            parser.error("Use a .jar output file for the desktop lab")
+        output.parent.mkdir(parents=True, exist_ok=True)
+        data = jar_bytes(desktop=True)
+        output.write_bytes(data)
+        print(f"{hashlib.sha256(data).hexdigest()}  {output}")
+    else:
+        output = args.out or HERE / "build/cadence.tar"
+        if output.suffix != ".tar":
+            parser.error("Use a .tar output file")
+        build_bundle(output, args.caves)

@@ -130,6 +130,19 @@ class RecordingTest(unittest.TestCase):
             (second / "gradle.log").write_text(marker.replace("FULL", "DISTILLED").replace("false", "true"))
             with self.assertRaisesRegex(ValueError, "Fast Mode"):
                 list(combined([self.run_dir, second], []))
+            fast = Path(temp) / "direct"
+            shutil.copytree(second, fast)
+            (fast / "gradle.log").write_text(marker.replace("FULL", "DIRECT").replace("false", "true"))
+            gallery = dict(combined([self.run_dir, second, fast], [], both_presets=True))
+            self.assertEqual(list(gallery), ["flat", "fast-flat"])
+            self.assertEqual(gallery["fast-flat"]["profile"], "Fast Mode")
+            self.assertEqual(gallery["fast-flat"]["comparison"]["policy"], "Soprano Fast")
+            self.assertEqual(gallery["fast-flat"]["alternatives"][0]["policy"], "Direct control")
+            self.assertFalse(gallery["flat"]["alternatives"])
+            (second / "summary.md").write_text("- seed: `264`")
+            (fast / "summary.md").write_text("- seed: `13`")
+            with self.assertRaisesRegex(ValueError, "world seeds"):
+                list(combined([second, fast], [], both_presets=True))
 
     def test_real_tick_latency(self):
         log = self.run_dir / "gradle.log"

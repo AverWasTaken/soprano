@@ -26,17 +26,19 @@ CHALLENGES = {"FOLDED_GALLERY": 0, "LOW_ARCHES": 2, "PINCHED_RIDGE": 7, "NEEDLE_
 CAVES = {"NATURAL_OPEN": 0, "NATURAL_TUNNEL": 1, "NATURAL_ASCENT": 2, "NATURAL_DESCENT": 791}
 
 
-def gallery(actors, folder):
+def gallery(actors, folder, lanes=()):
     """Run all actors on the same inputs and share identical geometry in the viewer."""
     lab = ["java", "-Xmx1g", "-XX:ActiveProcessorCount=2", "-cp", ROOT / "neural/build/classes",
            "baritone.pathing.neural.Lab", "gallery"]
     specs = [*COURSES, *(f"{name},{lane},challenge_validation" for name, lane in CHALLENGES.items()),
-             *(f"{name},{lane},cave_validation" for name, lane in CAVES.items())]
+             *(f"{name},{lane},cave_validation" for name, lane in CAVES.items()),
+             *(f"auto,{lane},{split}" for split, lane in lanes)]
     for i, (name, path) in enumerate(actors):
         print(name, flush=True)
         subprocess.run([*lab, path.resolve(), folder / str(i), *specs], cwd=ROOT, check=True)
     files = []
-    for course in (*COURSES, *CHALLENGES, *CAVES):
+    extra = {f"{split}-{lane}": (split, lane) for split, lane in lanes}
+    for course in (*COURSES, *CHALLENGES, *CAVES, *extra):
         output = folder / (course.lower() + ".json")
         records = []
         for i, (name, _) in enumerate(actors):
@@ -46,6 +48,11 @@ def gallery(actors, folder):
                 raise ValueError(f"Different terrain in {course}")
             records.append(data)
         main = records[0]
+        if course in extra:
+            split, lane = extra[course]
+            if (main["split"], main["lane"]) != (split, lane):
+                raise ValueError(f"Different lane in {course}")
+            main["course"] += f" · {split.removeprefix('cave_')} {lane}"
         if len(records)>1:
             others = [{k: r[k] for k in ("policy", "ticks", "route", "outcome")} for r in records[1:]]
             main.update(comparison=others[0], alternatives=others[1:])
@@ -61,10 +68,20 @@ def main():
     parser.add_argument("--compare", nargs=2, action="append", metavar=("LABEL", "ACTOR"), default=[],
                         help="Add a ghost model. Repeat to compare more actors")
     parser.add_argument("--metrics", type=Path, help="Optionally include a training progress.jsonl")
+    parser.add_argument("--lane", nargs=2, action="append", metavar=("SPLIT", "NUMBER"), default=[],
+                        help="Add a specific evaluation lane to the gallery. Repeat to add more.")
     parser.add_argument("--log", nargs=2, action="append", metavar=("LABEL", "FILE"), default=[],
                         help="Attach a named training log. Repeat to compare runs")
     parser.add_argument("--out", type=Path, default=ROOT / "neural/build/Cadence-1.html")
     args = parser.parse_args()
+    splits = {prefix + suffix for prefix in ("", "challenge_", "cave_")
+              for suffix in ("validation", "test")} | {"cave_audit", "cave_reserve"}
+    lanes = []
+    for split, lane in args.lane:
+        if split not in splits or not lane.isdecimal() or int(lane) >= 2**31-1:
+            parser.error("Choose an evaluation split and a nonnegative lane number")
+        if (split, int(lane)) not in lanes:
+            lanes.append((split, int(lane)))
     actors = [(args.label, args.model)] + [(name, Path(path)) for name, path in args.compare]
     if len(dict(actors)) != len(actors):
         parser.error("Use a different name for each model")
@@ -81,7 +98,7 @@ def main():
     logs.extend((name, Path(path)) for name, path in args.log)
     subprocess.run([ROOT / "neural/run", "compile"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as folder:
-        bundle(gallery(actors, Path(folder)), logs, args.out)
+        bundle(gallery(actors, Path(folder), lanes), logs, args.out)
     print(args.out.resolve())
 
 

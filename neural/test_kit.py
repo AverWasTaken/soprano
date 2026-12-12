@@ -79,6 +79,22 @@ class InstallTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect_actor(path)
 
+    def test_lab_is_separate_from_game_mods(self):
+        lab = self.root / "practice.jar"
+        with zipfile.ZipFile(lab, "w") as app:
+            app.writestr("META-INF/MANIFEST.MF", "Main-Class: baritone.pathing.neural.Explorer\n")
+            app.writestr("viewer.html", '<script id="bundle">null</script>')
+            app.writestr("baritone/pathing/neural/Explorer.class", b"test")
+            for name in ("train", "validation", "test", "audit", "reserve"):
+                app.writestr(f"terrain/{name}.scv.gz", b"test")
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, lab=lab)
+        with zipfile.ZipFile(self.archive) as kit:
+            self.assertEqual(kit.read("Cadence-1-Lab.jar"), lab.read_bytes())
+            self.assertEqual([name for name in kit.namelist() if name.startswith("mods/")], ["mods/soprano.jar"])
+            self.assertIn("Cadence-1-Lab.jar", kit.read("SHA256SUMS").decode())
+            self.assertIn("Run and watch", kit.read("Cadence-1.txt").decode())
+
 
 if __name__ == "__main__":
     unittest.main()

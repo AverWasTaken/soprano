@@ -55,6 +55,32 @@
     overflow-wrap:anywhere; margin-bottom:12px; padding:8px 12px; white-space:pre-line }
   .heading { padding:14px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 14px }
   #library { max-width:min(390px,68vw); font-size:17px; letter-spacing:-.015em }
+  #scores { max-width:min(925px,95vw); width:100%; max-height:90svh; padding:0; color:inherit;
+    background:var(--paper); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 68px #10273748 }
+  #scores::backdrop { background:#10283877 }
+  #scores[open] { display:flex; flex-direction:column }
+  #scores .heading { flex:none; gap:6px 10px }
+  #scores p { width:100%; color:var(--muted); font-size:14px }
+  #scoreTools { padding:12px 18px; flex-wrap:wrap; border-bottom:1px solid var(--line) }
+  #scoreFilter { font:inherit; border:1px solid #b4c9d4; padding:7px 10px; border-radius:6px;
+    min-width:100px; flex:1; max-width:320px; color:inherit }
+  #scoreTools label { display:flex; align-items:center; gap:5px; font-size:14px; cursor:pointer }
+  #scoreTools input[type=checkbox] { accent-color:var(--teal) }
+  #scoreArea { overflow:auto; min-height:0 }
+  #scores table { border-spacing:0; width:100%; text-align:right; white-space:nowrap }
+  #scores th,#scores td { padding:0 13px; background:white; border-bottom:1px solid #e0e9ed }
+  #scores th:first-child { position:sticky; left:0; z-index:1; text-align:left; padding-left:18px }
+  #scores thead th { padding-block:10px; position:sticky; top:0; z-index:2;
+    font-size:13px; background:var(--fog); color:var(--muted) }
+  #scores thead th:first-child { z-index:3 }
+  #scores td { font:14px var(--mono); font-variant-numeric:tabular-nums }
+  #scores tbody tr:is(:hover,:focus-within,[aria-current])>* { background:#f1f7fb }
+  #scores tbody button { min-height:39px; padding:0; border:0; color:inherit; background:none }
+  #scores tbody button:hover { color:var(--teal); text-decoration:underline }
+  #scores td.best { color:var(--teal); font-weight:bold }
+  #scores td.miss { color:#943315; font:600 13px/1.2 "Segoe UI",system-ui,sans-serif }
+  #scores tbody tr[aria-current] th { box-shadow:inset 4px 0 0 var(--orange) }
+  #scores #noMatches { text-align:center; padding:24px }
   #pairBar { padding:8px 16px; background:#f7f9fc; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 12px }
   #pairBar button,#pairBar select { min-height:32px; font-size:13px }
   #pairBar select { max-width:min(310px,75vw) }
@@ -213,7 +239,8 @@
         <select id="library" hidden aria-label="Choose a course"></select>
         <span class="tag" id="outcome"></span>
         <span class="sub" id="meta"></span>
-        <button class="plain icon push" id="closeReplay" title="Close replay" aria-label="Close replay">✕</button>
+        <button id="compareCourses" hidden class="push" aria-haspopup="dialog">Compare courses</button>
+        <button class="plain icon" id="closeReplay" title="Close replay" aria-label="Close replay">✕</button>
       </div>
       <div class="row" id="pairBar" hidden>
         <span id="watched"><span class="swatch"></span><span id="watchLabel"></span>
@@ -306,6 +333,28 @@
     </section>
   </div>
 </main>
+<dialog id="scores" aria-labelledby="scoresTitle">
+  <div class="row heading">
+    <h2 id="scoresTitle">Course times</h2>
+    <button class="plain icon push" id="closeScores" aria-label="Close course times">✕</button>
+    <p>Times are in ticks. A check marks the fastest finish. Select a course to watch it.</p>
+  </div>
+  <div class="row" id="scoreTools">
+    <input id="scoreFilter" type="search" aria-label="Filter courses" placeholder="Find a course" autofocus>
+    <select id="scoreSort" aria-label="Sort courses">
+      <option value="list">Replay order</option>
+      <option value="gap">Biggest time gap</option>
+      <option value="long">Longest runs</option>
+      <option value="name">Course name</option>
+    </select>
+    <label><input type="checkbox" id="scoreMiss">Misses only</label>
+    <span id="scoreCount" class="sub push" aria-live="polite"></span>
+  </div>
+  <div id="scoreArea">
+    <table aria-labelledby="scoresTitle"><thead><tr id="scoreHead"></tr></thead><tbody id="scoreBody"></tbody></table>
+    <p id="noMatches" hidden>No courses match these filters.</p>
+  </div>
+</dialog>
 <div id="drop" hidden>Drop files to open</div>
 <script type="application/json" id="bundle">null</script>
 <script>
@@ -779,7 +828,7 @@ $("next").onclick=()=>seek(tick+1);
 $("speed").onchange=()=>{ if (playing) play(true); };
 $("scrub").oninput=()=>seek(Number($("scrub").value));
 document.addEventListener("keydown",e=>{
-  if (!run || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select")) return;
+  if (!run || $("scores").open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select")) return;
   const key=e.key;
   if (key===" " && !e.target.matches("button") && !e.repeat) $("play").click();
   else if (key==="ArrowLeft") seek(tick-1);
@@ -845,8 +894,7 @@ function setReplay(data,name) {
   $("distanceLabel").textContent=recorded ? "To goal" : "To target";
   if (other) {
     const title=r=>r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
-    const {policy,ticks,route,outcome}=run;
-    const choices=[{policy,ticks,route,outcome},other,...(run.alternatives||[])];
+    const choices=players(run);
     const multi=choices.length>2;
     $("watchLabel").hidden=multi;
     $("watchLabel").textContent=title(run);
@@ -920,16 +968,114 @@ function present() {
   $("empty").hidden=!empty;
 }
 const library=[];
+function players(data) {
+  const {policy,ticks,route,outcome}=data;
+  const others=data.comparison ? [data.comparison,...(data.alternatives||[])] : [];
+  return [{policy,ticks,route,outcome},...others];
+}
+function withPlayers(data,watched,ghost) {
+  if (!data?.comparison || !watched) return data;
+  const choices=players(data);
+  const stock=p=>p==="Stock Soprano" || p==="Soprano Fast";
+  const take=label=>choices.splice(Math.max(0,choices.findIndex(p=>
+    p.policy===label || (stock(label) && stock(p.policy)))),1)[0];
+  const selected=take(watched), comparison=take(ghost);
+  return {...data,...selected,comparison,alternatives:choices};
+}
 function chooseCourse(index) {
   const picker=$("library");
   picker.hidden=library.length<2;
+  $("compareCourses").hidden=picker.hidden;
+  $("closeReplay").classList.toggle("push",picker.hidden);
   $("course").hidden=!picker.hidden;
   picker.selectedIndex=index;
   const item=library[index];
-  setReplay(item?.data,item?.name);
+  setReplay(withPlayers(item?.data,run?.policy,run?.comparison?.policy),item?.name);
   present();
 }
 $("library").onchange=e=>chooseCourse(e.target.selectedIndex);
+function courseLabel(data,name) {
+  const label=String(data.course||name).replaceAll("_"," ").toLowerCase();
+  const names={stairturn:"Stair turn",stairsummit:"Stair summit",icestop:"Ice stop",longgap:"Long gap",
+    nosprint:"No sprint",soulsand:"Soul sand",slowzone:"Slow zone",sprintlock:"Sprint lock",
+    pausegap:"Pause over gap",cancelgap:"Cancel over gap",slowness:"Slowness"};
+  const prefix=data.profile==="Fast Mode" ? "Fast · " : "";
+  if (Object.hasOwn(names,label)) return prefix+names[label];
+  return prefix+label.replace(/^(audit|test|validation|reserve)(\d+)$/,"$1 $2").replace(/\b\w/g,c=>c.toUpperCase());
+}
+function scoreTable() {
+  const filter=$("scoreFilter").value.trim().toLowerCase(), misses=$("scoreMiss").checked;
+  const cols=new Set();
+  const rows=library.map(({name,data},index)=>{
+    const scores=new Map();
+    for (const [i,p] of players(data).entries()) {
+      let label=p.policy||"Player";
+      if (scores.has(label)) label+=" "+(i+1);
+      cols.add(label);
+      scores.set(label,p);
+    }
+    const times=[...scores.values()].filter(p=>p.outcome==="success").map(p=>p.ticks.length-1);
+    const best=Math.min(...times);
+    return {index,name:courseLabel(data,name),scores,best,
+      gap:times.length>1 ? Math.max(...times)-best : 0,
+      length:Math.max(...[...scores.values()].map(p=>p.ticks.length-1)),
+      miss:[...scores.values()].some(p=>p.outcome && p.outcome!=="success")};
+  }).filter(r=>r.name.toLowerCase().includes(filter) && (!misses||r.miss));
+  const mode=$("scoreSort").value;
+  if (mode!=="list") rows.sort((a,b)=>mode==="name" ? a.name.localeCompare(b.name) :
+    mode==="long" ? b.length-a.length : b.gap-a.gap);
+  $("scoreHead").replaceChildren();
+  const heading=(parent,title,scope)=>{
+    const th=document.createElement("th");
+    th.scope=scope;
+    th.textContent=title;
+    parent.append(th);
+    return th;
+  };
+  for (const title of ["Course",...cols]) {
+    const th=heading($("scoreHead"),title.replace(/^Cadence-1 /,""),"col");
+    th.title=title;
+  }
+  const body=$("scoreBody");
+  body.replaceChildren();
+  for (const {name,index,scores,best} of rows) {
+    const tr=body.insertRow();
+    if (index===$("library").selectedIndex) tr.setAttribute("aria-current","true");
+    const button=document.createElement("button");
+    button.textContent=name;
+    button.title=library[index].name;
+    button.onclick=()=>{
+      $("scores").close();
+      chooseCourse(index);
+      $("play").focus({preventScroll:true});
+    };
+    heading(tr,"","row").append(button);
+    for (const title of cols) {
+      const p=scores.get(title), td=tr.insertCell();
+      if (!p) { td.textContent="—"; continue; }
+      const t=p.ticks.length-1;
+      if (p.outcome && p.outcome!=="success") {
+        td.textContent=p.outcome.replaceAll("_"," ");
+        td.title=t+" ticks";
+        td.className="miss";
+      } else {
+        td.textContent=(t===best?"✓ ":"")+integer(t);
+        if (t===best) td.className="best";
+      }
+    }
+  }
+  $("scoreCount").textContent=rows.length+" of "+library.length;
+  $("noMatches").hidden=rows.length>0;
+  $("scoreArea").scrollTop=0;
+}
+$("compareCourses").onclick=()=>{
+  play(false);
+  scoreTable();
+  $("scores").showModal();
+  $("scoreFilter").select();
+};
+$("scoreFilter").oninput=$("scoreSort").onchange=$("scoreMiss").onchange=scoreTable;
+$("closeScores").onclick=()=>$("scores").close();
 const logs=[];
 function chooseLog(i) {
   const {name,data}=logs[i];
@@ -958,8 +1104,8 @@ function loadRecord(name,data,live=null) {
   } else {
     validateReplay(data);
     library.push({name,data});
-    const label=String(data.course||name).replaceAll("_"," ").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
-    const option=new Option(data.alternatives?.length ? label : label+"  ·  "+(data.ticks.length-1)+" ticks",
+    const label=courseLabel(data,name);
+    const option=new Option(data.comparison ? label : label+"  ·  "+(data.ticks.length-1)+" ticks",
       String(library.length-1));
     option.title=name;
     $("library").add(option);

@@ -123,11 +123,22 @@ public final class Lab {
         long seed = args.length>6 ? Long.parseLong(args[6]) : split.seed();
         Episode e=new Episode(seed,split,lane);
         e.reset(kind);
+        String replay=record(e,policy,seed,args[1].equals("teacher") ? "Teacher" : CadenceModel.NAME,
+                kind.name().toLowerCase(Locale.ROOT).replace('_',' '));
+        Path target=Path.of(args[3]);
+        Files.createDirectories(target.toAbsolutePath().getParent());
+        Files.writeString(target,replay+"\n");
+    }
+
+    // The command-line recorder and desktop launcher consume an independent
+    // episode with the same observation and guard. Both labels come from enums.
+    static String record(Episode e, Function<Episode,Action> policy, long seed, String label, String title) {
+        Course.Kind kind=e.course.kind;
         StringBuilder out=new StringBuilder();
-        out.append("{\"version\":1,\"course\":\"").append(kind.name().toLowerCase(Locale.ROOT).replace('_',' '))
-                .append("\",\"policy\":\"").append(args[1].equals("teacher") ? "Teacher" : CadenceModel.NAME)
+        out.append("{\"version\":1,\"course\":\"").append(title)
+                .append("\",\"policy\":\"").append(label)
                 .append("\",\"source\":\"simulator\",\"profile\":\"").append(e.course.kit)
-                .append("\",\"split\":\"").append(split).append("\",\"lane\":").append(lane)
+                .append("\",\"split\":\"").append(e.split).append("\",\"lane\":").append(e.lane)
                 .append(",\"seed\":\"").append(seed).append("\",\"tps\":20,\"boxes\":[");
         BoxList box=new BoxList();
         e.course.world.visit((x,y,z,m)->{
@@ -165,12 +176,10 @@ public final class Lab {
             out.append(',');
             sample(out,e,keys,action.name(),target,exit);
         }
-        out.append("],\"outcome\":\"").append(Episode.OUTCOMES[e.code]).append("\"}\n");
-        Path target=Path.of(args[3]);
-        Files.createDirectories(target.toAbsolutePath().getParent());
-        Files.writeString(target,out);
+        out.append("],\"outcome\":\"").append(Episode.OUTCOMES[e.code]).append("\"}");
         System.out.printf("%s: %s in %d ticks, %.2f blocks travelled on a %.2f block route, %d jumps%n",
                 kind,Episode.OUTCOMES[e.code],e.ticks,e.travelled,g.length(),e.jumps);
+        return out.toString();
     }
 
     // Keep nearby surfaces in the portable view. The simulation always sees

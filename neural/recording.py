@@ -124,28 +124,35 @@ def models(run):
     return choices
 
 
-def combined(runs, selected):
+def combined(runs, selected, both_presets=False):
     """Keep one measured stock attempt and all distinct models for each course."""
     library = {}
     presets = {}
+    seeds = {}
     for run in runs:
         choices = models(run)
+        report = run / "summary.md"
+        seed = re.search(r"- seed: `(-?\d+)`", report.read_text()) if report.exists() else None
         for name, data in replays(run, selected):
             if name not in choices:
                 raise ValueError(f"Missing model setting for {name} in {run}")
             model, fast = choices[name]
-            data["policy"] = "Cadence-1 " + model
-            if name not in library:
+            if seed and seeds.setdefault(name, seed[1]) != seed[1]:
+                raise ValueError(f"Different world seeds on {name}")
+            key = "fast-" + name if both_presets and fast == "true" else name
+            data["policy"] = "Direct control" if model == "Direct" else "Cadence-1 " + model
+            if key not in library:
                 data["alternatives"] = []
                 if fast == "true":
                     data["comparison"]["policy"] = "Soprano Fast"
-                library[name], presets[name] = data, fast
+                    data["profile"] = "Fast Mode"
+                library[key], presets[key] = data, fast
                 continue
-            first = library[name]
+            first = library[key]
             if any(item["policy"] == data["policy"] for item in [first, *first["alternatives"]]):
                 raise ValueError(f"Duplicate {model} run for {name}")
             start, previous = data["ticks"][0], first["ticks"][0]
-            if (presets[name] != fast or data["route"][-1] != first["route"][-1]
+            if (presets[key] != fast or data["route"][-1] != first["route"][-1]
                     or any(abs(start[k]-previous[k]) > .05 for k in "xyz")):
                 raise ValueError(f"Different start, goal or Fast Mode setting on {name}")
             seen = set(map(tuple, first["boxes"]))
@@ -162,8 +169,12 @@ def main():
     parser.add_argument("--log", nargs=2, action="append", metavar=("LABEL", "FILE"), default=[],
                         help="Attach a named training log. Repeat to compare runs")
     parser.add_argument("--compare", action="store_true", help="Combine different model choices on the same course")
+    parser.add_argument("--both-presets", action="store_true",
+                        help="With --compare, keep Fast Mode in a separate row for each course")
     parser.add_argument("--out", type=Path, default=Path("neural/build/Minecraft-26.4.html"))
     args = parser.parse_args()
+    if args.both_presets and not args.compare:
+        parser.error("Use --both-presets with --compare")
     if args.courses and len(args.run) > 1 and not args.compare:
         parser.error("Use --courses with one run or --compare")
     if args.out.suffix.lower() != ".html":
@@ -172,7 +183,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as temp:
             records = []
-            scenes = (combined(args.run, selected) if args.compare else
+            scenes = (combined(args.run, selected, args.both_presets) if args.compare else
                       (pair for run in args.run for pair in replays(run, selected)))
             for name, data in scenes:
                 filename = Path(temp) / f"{name}.json"

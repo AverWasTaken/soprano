@@ -90,6 +90,43 @@ mod source sets.
 
 ## Train and watch
 
+### Run your own course
+
+The optional **Cadence-1-Lab.jar** runs locally with Java 17 or newer.
+Extract the kit first and leave the jar next to the `baritone` folder,
+outside `mods`. Double-click the lab or run `java -jar Cadence-1-Lab.jar`.
+Choose a generated route and a lane number. The preview follows the
+suggested route from the orange start to the green finish. It shows
+nearby floor heights and hides ceilings. For a custom straightaway
+choose **Runway** and change the surface, movement effect, length and
+ceiling. **Run and watch** simulates the two players from the same start
+and opens an offline 3D replay. Choose **None** to omit the ghost.
+The lab saves these pages under `Watch/Practice`. If the two saved galleries
+are included, open them directly from **Simulator replays** and **Minecraft
+replays** in the launcher.
+
+The lab plays raw decisions. Its **Script** option is the scripted expert,
+distinct from both Soprano's normal executor and the Full neural teacher.
+The custom runway measures a controlled stop. Soul Speed III boots affect
+soul sand and soul soil. A two-block ceiling is measured from the block
+grid, so a recessed surface leaves slightly more room.
+
+For a specific route, the following commands write new HTML files without
+opening a browser. Run them next to the extracted lab jar.
+
+```sh
+java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Full cave.html
+java -jar Cadence-1-Lab.jar runway blue_ice speed_ii 32 open Distilled Baseline ice.html
+java -jar Cadence-1-Lab.jar --help
+```
+
+To build the launcher from source, run `python3 neural/pack.py --desktop`
+with JDK 25. The resulting `neural/build/Cadence-1-Lab.jar` also looks in
+`neural/build/models` for the three named binaries. The launcher has no
+Minecraft dependency and contains no model weights.
+
+### Watch saved races and training
+
 Run `python3 neural/demo.py` from the worktree root with a JDK and Python.
 Open `neural/build/Cadence-1.html` to switch between 30 simulator
 courses, including [four natural cave routes](CAVES.md), and inspect the
@@ -98,12 +135,16 @@ offline. To view another training run, add
 `--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
 
 The gallery can overlay a second policy as a ghost. More models add player
-and ghost selectors. Use one named log per training run to switch charts
-without losing your place in a replay.
+and ghost selectors. **Compare courses** lists the finish times side by
+side. Sort by the biggest time gap or select **Misses only** to find a run.
+Choose the course name to watch it with the same two players selected.
+Use one named log per training run to switch charts without losing your
+place in a replay.
 
 ```sh
 python3 neural/demo.py --label Distilled --model "$distilled" \
   --compare Full "$full" --compare Baseline "$baseline" \
+  --lane cave_audit 7023 --lane cave_audit 18771 \
   --log "Full training" "$full_log" --log "Distillation" "$student_log"
 ```
 
