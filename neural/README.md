@@ -132,6 +132,31 @@ with JDK 25. The resulting `neural/build/Cadence-1-Lab.jar` also looks in
 `neural/build/models` for the three named binaries. The launcher has no
 Minecraft dependency and contains no model weights.
 
+### Try the same route
+
+Choose a **Player** and click **Try it yourself**. The lab runs the selected
+player first so even the Full model can act as a ghost on slower hardware.
+You start at the same location with the same momentum, effects and route.
+The orange arrow is you. The blue ring follows the recorded run.
+
+| Control | Action |
+| --- | --- |
+| W, A, S, D | Move. Forward automatically sprints when allowed. |
+| Drag, or left and right arrows | Aim the orange arrow. |
+| Space, Ctrl, Shift | Jump, walk, sneak. |
+| P, R, Esc | Pause, restart the same lane, return to the lab. |
+| Enter after a finish or miss | Save a 3D comparison in `Watch/Practice` and open it. |
+
+Movement starts the clock. The map hides ceilings, with a low roof indicator
+above the track. Orange dots mark steps up. Blue dots mark steps down.
+Stop inside the green circle for three ticks. Both players use the same
+finish and fall rules. The timer shows simulated seconds at 20 ticks per
+second. It pauses when the window loses focus. The lab records the movement
+inputs locally and repeats them to check the saved finish.
+
+This overhead exercise measures decisions in the simulator. Playing it
+does not provide a first-person human benchmark in Minecraft.
+
 ### Watch saved races and training
 
 Run `python3 neural/demo.py` from the worktree root with a JDK and Python.

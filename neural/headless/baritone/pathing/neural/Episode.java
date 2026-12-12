@@ -50,8 +50,12 @@ final class Episode {
     Action expert() { return Teacher.choose(body, frame, course.world); }
 
     Keys step(Action action) {
+        return step(action.keys(frame,body));
+    }
+
+    /** Desktop input and model decisions share the physics and finish rules. */
+    Keys step(Keys k) {
         if (code != 0) throw new IllegalStateException("Episode has ended");
-        Keys k = action.keys(frame,body);
         double oldProgress = guide.progress(), px=body.x, pz=body.z;
         boolean grounded = body.ground;
         if (!k.sprint()) body.sprint = false; // PathExecutor clears the latched sprint on these ticks.

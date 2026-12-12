@@ -133,6 +133,16 @@ public final class Lab {
     // The command-line recorder and desktop launcher consume an independent
     // episode with the same observation and guard. Both labels come from enums.
     static String record(Episode e, Function<Episode,Action> policy, long seed, String label, String title) {
+        return record(e,policy,null,seed,label,title);
+    }
+
+    // Re-simulate only the movement controls, never keyboard events from outside the lab.
+    static String recordInputs(Episode e, List<Keys> inputs, long seed, String title) {
+        return record(e,null,inputs,seed,"You",title);
+    }
+
+    private static String record(Episode e, Function<Episode,Action> policy, List<Keys> inputs,
+                                 long seed, String label, String title) {
         Course.Kind kind=e.course.kind;
         StringBuilder out=new StringBuilder();
         out.append("{\"version\":1,\"course\":\"").append(title)
@@ -167,19 +177,26 @@ public final class Lab {
         MotionGuard guard = new MotionGuard(e.course.world);
         double floor = e.body.y;
         while (e.code==0) {
-            Action action=policy.apply(e);
+            Action action=inputs==null ? policy.apply(e) : null;
             int target=g.index()+(action==Action.CENTER ? 0 : action==Action.LINE || action==Action.BOUND ? e.frame.line : 1);
             if (e.body.ground) floor = e.body.y;
-            Keys proposed = action.keys(e.frame,e.body);
+            Keys proposed = inputs==null ? action.keys(e.frame,e.body) : inputs.get(e.ticks);
             MotionGuard.Exit exit = guard.assess(e.body,proposed,proposed.yaw(),floor,g);
-            Keys keys=e.step(action);
+            Keys keys=e.step(proposed);
             out.append(',');
-            sample(out,e,keys,action.name(),target,exit);
+            sample(out,e,keys,inputs==null ? action.name() : inputName(keys),target,exit);
         }
+        if (inputs!=null && inputs.size()!=e.ticks) throw new IllegalStateException("Trial length changed");
         out.append("],\"outcome\":\"").append(Episode.OUTCOMES[e.code]).append("\"}");
         System.out.printf("%s: %s in %d ticks, %.2f blocks travelled on a %.2f block route, %d jumps%n",
                 kind,Episode.OUTCOMES[e.code],e.ticks,e.travelled,g.length(),e.jumps);
         return out.toString();
+    }
+
+    private static String inputName(Keys k) {
+        String keys=(k.forward()>0?"W ":k.forward()<0?"S ":"")+(k.left()>0?"A ":k.left()<0?"D ":"")
+                +(k.jump()?"Jump ":"")+(k.sprint()?"Sprint ":"")+(k.sneak()?"Sneak ":"");
+        return keys.isEmpty() ? "Coast" : keys.strip();
     }
 
     // Keep nearby surfaces in the portable view. The simulation always sees

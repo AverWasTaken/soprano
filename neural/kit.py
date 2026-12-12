@@ -118,7 +118,8 @@ model trained on the scripted pilot. It is only shown in the recordings.
     if lab:
         with zipfile.ZipFile(lab) as program:
             if (b"Main-Class: baritone.pathing.neural.Explorer" not in program.read("META-INF/MANIFEST.MF")
-                    or "baritone/pathing/neural/Explorer.class" not in program.namelist()
+                    or any("baritone/pathing/neural/"+name+".class" not in program.namelist()
+                           for name in ("Explorer", "TimeTrial", "RoutePreview"))
                     or b'id="bundle">null</script>' not in program.read("viewer.html")
                     or any(f"terrain/{split}.scv.gz" not in program.namelist()
                            for split in ("train", "validation", "test", "audit", "reserve"))):
@@ -135,6 +136,13 @@ start to the green finish. Choose a player and an optional ghost,
 then click Run and watch. Your browser opens the saved local
 replay. The files stay in Watch/Practice. The simulator shows the raw
 network actions, including any that the live controller would reject.
+
+Try it yourself lets you drive against the selected player. Move with
+W A S D and drag to aim. Forward sprints automatically. Space jumps,
+Ctrl walks and Shift sneaks. Stop in the green circle. P pauses and
+R restarts. After a finish or miss, Enter saves both runs in Watch/Practice
+and opens them together in the 3D viewer.
+Esc returns to the lab. The timer measures simulation ticks.
 """
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:

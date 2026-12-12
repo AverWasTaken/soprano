@@ -103,7 +103,8 @@ class InstallTest(unittest.TestCase):
         with zipfile.ZipFile(lab, "w") as app:
             app.writestr("META-INF/MANIFEST.MF", "Main-Class: baritone.pathing.neural.Explorer\n")
             app.writestr("viewer.html", '<script id="bundle">null</script>')
-            app.writestr("baritone/pathing/neural/Explorer.class", b"test")
+            for name in ("Explorer", "TimeTrial", "RoutePreview"):
+                app.writestr(f"baritone/pathing/neural/{name}.class", b"test")
             for name in ("train", "validation", "test", "audit", "reserve"):
                 app.writestr(f"terrain/{name}.scv.gz", b"test")
         with redirect_stdout(io.StringIO()):
@@ -113,6 +114,7 @@ class InstallTest(unittest.TestCase):
             self.assertEqual([name for name in kit.namelist() if name.startswith("mods/")], ["mods/soprano.jar"])
             self.assertIn("Cadence-1-Lab.jar", kit.read("SHA256SUMS").decode())
             self.assertIn("Run and watch", kit.read("Cadence-1.txt").decode())
+            self.assertIn("Try it yourself", kit.read("Cadence-1.txt").decode())
 
 
 if __name__ == "__main__":

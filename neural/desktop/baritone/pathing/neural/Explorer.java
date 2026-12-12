@@ -39,7 +39,7 @@ public final class Explorer {
         return Character.toUpperCase(text.charAt(0))+text.substring(1);
     }
 
-    private record Trial(Split split, int lane, Material floor, Loadout kit, int length, boolean tunnel) {
+    record Trial(Split split, int lane, Material floor, Loadout kit, int length, boolean tunnel) {
         static Trial generated(Split set, int lane) {
             if (!SETS.contains(set) || lane<0 || lane>9_999_999) throw new IllegalArgumentException("Invalid evaluation lane");
             return new Trial(set,lane,null,null,0,false);
@@ -83,17 +83,32 @@ public final class Explorer {
 
         double elevation() { return floor==Material.SOUL_SAND ? -0.125 : floor==Material.HONEY ? -0.0625 : 0; }
 
-        String record(Path models, String player) throws IOException {
+        String title(Episode e) {
+            return split==null ? length+" blocks of "+friendly(floor)+(tunnel?" in a tunnel":"")
+                    : friendly(e.course.kind)+" · "+friendly(split)+" "+lane;
+        }
+
+        long seed() { return split==null ? 0 : split.seed(); }
+
+        String record(Path models, String player, java.util.function.Consumer<Episode> samples) throws IOException {
             if (!PLAYERS.contains(player)) throw new IllegalArgumentException("Unknown player");
             boolean script=player.equals("Script");
             Path bin=models.resolve("Cadence-1-"+player+".bin");
             if (!script && !Files.isRegularFile(bin)) throw new IOException("Missing model "+bin);
             Episode e=create();
-            String title=split==null ? length+" blocks of "+friendly(floor)+(tunnel?" in a tunnel":"")
-                    : friendly(e.course.kind)+" · "+friendly(split)+" "+lane;
-            return Lab.record(e,Lab.load(script ? "teacher" : bin.toString()),split==null?0:split.seed(),
-                    script ? "Scripted expert" : "Cadence-1 "+player,title);
+            var policy=Lab.load(script ? "teacher" : bin.toString());
+            String data=Lab.record(e,state->{
+                samples.accept(state);
+                return policy.apply(state);
+            },seed(),script ? "Scripted expert" : "Cadence-1 "+player,title(e));
+            samples.accept(e);
+            return data;
         }
+    }
+
+    static Path models(Path home) {
+        Path installed=home.resolve("baritone/cadence");
+        return Files.isDirectory(installed) ? installed : home.resolve("models");
     }
 
     private static Path run(Path home, Trial trial, String actor, String ghost, Path output) throws IOException {
@@ -101,13 +116,13 @@ public final class Explorer {
         if (output!=null && (!output.toString().endsWith(".html") || Files.exists(output))) {
             throw new IOException("Choose a new .html file.");
         }
-        Path models=home.resolve("baritone/cadence");
-        if (!Files.isDirectory(models)) models=home.resolve("models");
-        String data=trial.record(models,actor);
-        if (!ghost.equals("None")) {
-            String other=trial.record(models,ghost);
-            data=data.substring(0,data.length()-1)+",\"comparison\":"+other+"}";
-        }
+        String data=trial.record(models(home),actor,e->{});
+        String other=ghost.equals("None") ? null : trial.record(models(home),ghost,e->{});
+        return save(home,output,data,other);
+    }
+
+    static Path save(Path home, Path output, String data, String other) throws IOException {
+        if (other!=null) data=data.substring(0,data.length()-1)+",\"comparison\":"+other+"}";
         // All names and values in this JSON come from the enums above and the simulation.
         String payload="[{\"name\":\"Practice run\",\"data\":"+data+"}]";
         String page;
@@ -175,6 +190,7 @@ public final class Explorer {
         final JComboBox<String> actor=new JComboBox<>(PLAYERS.toArray(String[]::new));
         final JComboBox<String> ghost=new JComboBox<>(PLAYERS.toArray(String[]::new));
         final JButton play=new JButton("Run and watch");
+        final JButton drive=new JButton("Try it yourself");
         final JLabel status=new JLabel("Replays stay on this computer.");
         final RoutePreview preview=new RoutePreview();
         final Path home;
@@ -205,7 +221,11 @@ public final class Explorer {
             content.add(form,BorderLayout.CENTER);
             JPanel footer=new JPanel(new BorderLayout(8,8));
             play.setFont(play.getFont().deriveFont(Font.BOLD,14f));
-            footer.add(play,BorderLayout.NORTH);
+            drive.setToolTipText("Drive the same course against the selected player.");
+            JPanel runs=new JPanel(new GridLayout(1,2,8,0));
+            runs.add(play);
+            runs.add(drive);
+            footer.add(runs,BorderLayout.NORTH);
             footer.add(status,BorderLayout.CENTER);
             JPanel galleries=new JPanel(new GridLayout(1,0,8,0));
             for (String name:List.of("Simulator","Minecraft","Results")) {
@@ -220,7 +240,8 @@ public final class Explorer {
             frame.setContentPane(content);
             frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             frame.getRootPane().setDefaultButton(play);
-            play.addActionListener(event->start());
+            play.addActionListener(event->start(false));
+            drive.addActionListener(event->start(true));
             lane.addChangeListener(event->refresh());
             tabs.addChangeListener(event->refresh());
             surfaces.addActionListener(event->refresh());
@@ -263,7 +284,8 @@ public final class Explorer {
             course.setSelectedIndex(0);
         }
 
-        private void start() {
+        private void start(boolean manual) {
+            if (!play.isEnabled()) return;
             try {
                 lane.commitEdit();
                 length.commitEdit();
@@ -274,16 +296,27 @@ public final class Explorer {
             Trial trial=selection();
             String first=(String)actor.getSelectedItem(), second=(String)ghost.getSelectedItem();
             play.setEnabled(false);
-            status.setText("Simulating…");
-            new SwingWorker<Path,Void>() {
-                protected Path doInBackground() throws Exception {
-                    return Explorer.run(home,trial,first,second,null);
+            drive.setEnabled(false);
+            status.setText(manual ? "Preparing "+first+" as your ghost…" : "Simulating…");
+            new SwingWorker<Runnable,Void>() {
+                protected Runnable doInBackground() throws Exception {
+                    if (manual) {
+                        var race=new TimeTrial.Run(home,trial,first);
+                        return ()->{
+                            Path file=TimeTrial.show(frame,race,home);
+                            if (file!=null) open(file,true);
+                        };
+                    }
+                    Path file=Explorer.run(home,trial,first,second,null);
+                    return ()->open(file,true);
                 }
                 protected void done() {
                     play.setEnabled(true);
+                    drive.setEnabled(true);
                     try {
-                        Path file=get();
-                        if (frame.isDisplayable()) open(file,true);
+                        Runnable next=get();
+                        status.setText("Replays stay on this computer.");
+                        if (frame.isDisplayable()) next.run();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     } catch (ExecutionException e) {

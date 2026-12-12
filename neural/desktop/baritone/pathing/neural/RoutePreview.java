@@ -72,7 +72,7 @@ final class RoutePreview extends JPanel {
     private double across(double x, double z) { return x*cos+z*sin; }
     private double depth(double x, double z) { return z*cos-x*sin; }
 
-    private static Color shade(Material m) {
+    static Color shade(Material m) {
         return new Color(switch (m) {
             case ICE, PACKED_ICE -> 0x7aceee;
             case BLUE_ICE, WATER -> 0x548ced;
