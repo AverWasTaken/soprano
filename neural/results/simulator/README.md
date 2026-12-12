@@ -60,6 +60,45 @@ timed out, all with Speed II. Baseline finished 20,336. The
 the missed climb to refine the approach to the landing. Subsequent runs
 on these worlds count as regression checks.
 
+## Final turn and stair logic
+
+The second revision at `4a9cfedc8` waits for the near edge while airborne
+and points a sprint jump toward the landing on a turning double step.
+The earlier data remains available above. No weights changed.
+
+| Regression set | Baseline | Full | Distilled | Direct |
+| --- | ---: | ---: | ---: | ---: |
+| [Standard](landing-test.tsv) · [control](landing-test-control.tsv) | 64,000 | 64,000 | 64,000 | 64,000 |
+| [Challenge](landing-challenge.tsv) · [control](landing-challenge-control.tsv) | 32,130 | 32,768 | 32,768 | 32,768 |
+| [First caves](landing-caves.tsv) · [control](landing-caves-control.tsv) | 10,211 | 10,240 | 10,240 | 10,239 |
+| [Audit caves](landing-audit.tsv) · [control](landing-audit-control.tsv) | 20,372 | 20,478 | 20,478 | 20,477 |
+
+Both remaining audit misses were Speed II falls. Returning to the real
+caves with [the model and guard together](../regressions/README.md)
+gave a controlled finish in both cases.
+
+### Eight new worlds after freezing the change
+
+The [reserve evaluation](reserve-caves.tsv) uses `1f2d9371d` and
+`cave_reserve`, seed 632873, with 5,120 new layouts. The same trained
+actors saw 40,960 attempts apiece. No reserve world contributed to
+learning, checkpoint selection or the stair changes.
+
+| Model | Finishes | Falls | Timeouts | Mean ticks on 40,819 common finishes |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 40,831 | 26 | 103 | 75.84 |
+| Full | 40,953 | 7 | 0 | 76.37 |
+| Distilled | 40,948 | 9 | 3 | 76.32 |
+
+In the [same-size comparison](reserve-caves-control.tsv), Direct had
+40,956 finishes, four falls and no timeouts. Distilled averaged 76.35
+ticks against Direct's 77.14 on their 40,945 shared finishes. For these
+caves Direct had the best reliability, while distillation saved about
+one percent of travel time including stopping. Performance on a handful
+of related descents can move the finish counts. For example, lanes
+18827 and 39307 have the same start and goal with different entry states.
+The gaps here do not establish that larger networks always move better.
+
 ## Reading and reproducing the tables
 
 The [terrain notes](../../CAVES.md) specify layout counts and seeds.
@@ -68,6 +107,9 @@ Paths from one world can share a passage. Counts represent attempts,
 not independent maps or human races.
 
 Build the appropriate revision with `python3 neural/pack.py --caves`.
+Extract `neural/build/cadence.tar` into a new working directory. The
+included `cadence.jar` supplies the simulation. Invoke the current
+`neural/learn.py` for the recorded evaluation format with hashes.
 Use Java 25 to match the recorded bundle hashes. The learner and simulator
 run on the same host. To score one actor on the original challenge set,
 use the command below with the matching model and simulator. Use the

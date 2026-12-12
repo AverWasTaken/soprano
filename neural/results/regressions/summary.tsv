@@ -1,0 +1,5 @@
+preset	group	model	mode	attempts	success	paired	paired_ticks	common	common_ticks	timed	before_motion_ticks	travel_ticks	settle_ticks	stalls	falls	timeouts	replans	overshoots	goal_exits	jumps	sprint_ticks	cadence_actions	cadence_resumes	cadence_yields	decisions	actor_p50	actor_p95	actor_p99	actor_over50	control_p50	control_p95	control_p99	control_over50
+normal	all	BUNDLED	on	6	6	6	497	6	497	6	6	420	71	0	0	0	0	0	0	12	271	226	2	0	221	1.8393	2.9669	4.5354	0	2.525	5.3738	10.2765	0
+normal	all	BUNDLED	off	6	6	6	513	6	513	6	15	426	72	0	0	0	0	0	0	11	271	0	0	0	0				0				0
+normal	tracks	BUNDLED	on	6	6	6	497	6	497	6	6	420	71	0	0	0	0	0	0	12	271	226	2	0	221	1.8393	2.9669	4.5354	0	2.525	5.3738	10.2765	0
+normal	tracks	BUNDLED	off	6	6	6	513	6	513	6	15	426	72	0	0	0	0	0	0	11	271	0	0	0	0				0				0
