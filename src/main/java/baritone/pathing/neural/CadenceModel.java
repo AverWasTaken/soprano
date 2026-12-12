@@ -39,32 +39,44 @@ public final class CadenceModel {
     // SNM1 has one plain hidden layer. SNM2 has a pair per residual block.
     private final Layer[] hidden;
 
-    private CadenceModel(DataInputStream source, int width, int blocks) throws IOException {
-        first = new Layer(source,Frame.SIZE,width);
+    private CadenceModel(DataInputStream source, int width, int blocks, int inputs, int outputs) throws IOException {
+        first = new Layer(source,inputs,width);
         hidden = new Layer[blocks == 0 ? 1 : 2*blocks];
         for (int i=0; i<hidden.length; i++) hidden[i] = new Layer(source,width,width);
-        actor = new Layer(source,width,Action.ALL.length);
+        actor = new Layer(source,width,outputs);
     }
 
     public static CadenceModel read(InputStream in) throws IOException {
+        return read(in,Frame.SCHEMA,Frame.SIZE,Action.ALL.length);
+    }
+
+    public static CadenceModel readFlight(InputStream in) throws IOException {
+        return read(in,Flight.SCHEMA,Flight.INPUTS,Flight.ACTIONS);
+    }
+
+    public static CadenceModel readLineTime(InputStream in) throws IOException {
+        return read(in,LineTime.SCHEMA,LineTime.INPUTS,LineTime.OUTPUTS);
+    }
+
+    private static CadenceModel read(InputStream in, int schema, int inputs, int outputs) throws IOException {
         if (in == null) throw new IOException("Missing " + NAME + " model");
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             DigestInputStream hashed = new DigestInputStream(in, digest);
             DataInputStream source = new DataInputStream(hashed);
             int magic = source.readInt();
-            if ((magic != SNM1 && magic != SNM2) || source.readInt() != Frame.SCHEMA
-                    || source.readInt() != Frame.SIZE) {
+            if ((magic != SNM1 && magic != SNM2) || source.readInt() != schema
+                    || source.readInt() != inputs) {
                 throw new IOException("Incompatible " + NAME + " observation schema");
             }
             int width = source.readInt();
             int actions = source.readInt();
             int blocks = magic == SNM2 ? source.readInt() : 0;
-            if (width < 1 || width > (magic == SNM2 ? 4096 : 2048) || actions != Action.ALL.length
+            if (width < 1 || width > (magic == SNM2 ? 4096 : 2048) || actions != outputs
                     || (magic == SNM2 && (blocks < 1 || blocks > 4))) {
                 throw new IOException("Invalid " + NAME + " model dimensions");
             }
-            CadenceModel model = new CadenceModel(source,width,blocks);
+            CadenceModel model = new CadenceModel(source,width,blocks,inputs,outputs);
             hashed.on(false);
             byte[] checksum = new byte[32];
             source.readFully(checksum);
@@ -82,7 +94,7 @@ public final class CadenceModel {
 
     public int parameters() {
         int h = first.outputs;
-        return (Frame.SIZE+1)*h + hidden.length*(h+1)*h + (h+1)*actor.outputs;
+        return (first.inputs+1)*h + hidden.length*(h+1)*h + (h+1)*actor.outputs;
     }
 
     public final class Session {

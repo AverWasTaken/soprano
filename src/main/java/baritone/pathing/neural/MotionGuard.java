@@ -13,13 +13,16 @@ import static baritone.pathing.neural.Material.*;
  * crossing at the same bearing and then release. Includes slide after landing.
  */
 public final class MotionGuard {
-    public enum Exit { RELEASE, CARRY, CUSHION, BRAKE, REJECT }
+    public enum Exit { RELEASE, CARRY, CUSHION, BRAKE, STEP, REJECT }
     private static final Keys CROUCH = new Keys(0,0,false,false,true,0,0);
     private final MotionWorld world;
     private final MotionSim sim;
     private final BoxList boxes = new BoxList();
     private double stopX, stopY, stopZ;
+    private boolean clippedJump;
     private final boolean allowSecondStep;
+    private final Guide original;
+    private final int plannedDropLimit;
     private static final double HALF = 0.3f - 1e-6;
     private static final double MAX_DROP = 1.1251;
     private static final int HORIZON = 64;
@@ -29,8 +32,18 @@ public final class MotionGuard {
     }
 
     public MotionGuard(MotionWorld world, boolean allowSecondStep) {
+        this(world,allowSecondStep,null);
+    }
+
+    public MotionGuard(MotionWorld world, boolean allowSecondStep, Guide original) {
+        this(world,allowSecondStep,original,0);
+    }
+
+    public MotionGuard(MotionWorld world, boolean allowSecondStep, Guide original, int plannedDropLimit) {
         this.world = world;
         this.allowSecondStep = allowSecondStep;
+        this.original = original;
+        this.plannedDropLimit = Math.min(3,plannedDropLimit);
         sim = new MotionSim(world);
     }
 
@@ -42,9 +55,25 @@ public final class MotionGuard {
             if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CUSHION)) return Exit.CUSHION;
         } else if (proposed.forward()>0 && launching(guide) && project(actual,proposed,cameraYaw,lastFloor,guide,Exit.BRAKE)) {
             return Exit.BRAKE;
+        } else if (proposed.forward()>0 && !proposed.sneak() && plannedDropLimit>=2) {
+            int i=guide.index();
+            double drop=lastFloor-guide.y(i+1);
+            // One tap may stop with the player's center just past the lip,
+            // before the back of their box leaves the upper ledge. Accept
+            // a longer press only if it clears the edge and coasts to rest
+            // on the actual lower landing. Recheck from live velocity.
+            if (guide.y(i)==lastFloor && drop>=2 && drop<=plannedDropLimit) {
+                for (int t=2;t<=5;t++) {
+                    if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.STEP,t)
+                            && stopY==guide.y(i+1)) return Exit.STEP;
+                }
+            }
         }
         return Exit.REJECT;
     }
+
+    /** True if the last accepted takeoff would lose its speed against a wall. */
+    public boolean clippedJump() { return clippedJump; }
 
     /** Valid after a successful assessment. Includes the slide following the proposed input. */
     public double stopError(Guide guide) {
@@ -108,6 +137,7 @@ public final class MotionGuard {
 
     private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit, int pressTicks) {
         Body b = actual.copy();
+        clippedJump=false;
         sim.reset(b);
         Keys airborne = switch (exit) {
             case CARRY -> new Keys(1,0,false,proposed.sprint(),false,proposed.yaw(),0);
@@ -124,13 +154,15 @@ public final class MotionGuard {
             if (!k.sprint()) b.sprint = false;
             double x=b.x, y=b.y, z=b.z;
             sim.step(k,cameraYaw);
+            if (proposed.jump() && actual.ground && b.horizontal && !b.minor) clippedJump=true;
             apex = Math.max(apex,b.y);
-            if (b.y < floor-2.0001 || apex-b.y > 3.0001 || b.water || b.lava || b.climbing
+            if (b.y < floor-3.0001 || apex-b.y > 3.0001 || b.water || b.lava || b.climbing
                     || !clear(x,y,z,b,floor)) return false;
             // The only unsupported crossing we accept is a planned parkour
             // edge. A shortcut can go anywhere else that has a safe floor.
             if ((b.y < floor-MAX_DROP || !floorNear(b.x,b.z,floor))
-                    && !secondStep(guide,b.x,b.z,floor)
+                    && !plannedDrop(guide,b,floor)
+                    && (b.y < floor-2.0001 || !secondStep(guide,b.x,b.z,floor))
                     && (b.y < floor-MAX_DROP || !crossing(guide,b.x,b.z))) return false;
             if (!b.ground) continue;
             if (b.vy > 0) return false; // a bounce is a new flight
@@ -150,7 +182,8 @@ public final class MotionGuard {
         return false;
     }
 
-    private boolean clear(double x, double y, double z, Body b, double floor) {
+    boolean clear(double x, double y, double z, Body b, double floor) {
+        if (original!=null && original.lateralSquared(b.x,b.z)>Guide.MAX_DEVIATION*Guide.MAX_DEVIATION) return false;
         // Also inspect below the airborne footprint: never cut over a lava
         // seam, web, avoided cell, or unknown chunk even if the jump clears it.
         int bottom = block(Math.min(floor,Math.min(y,b.y))-1e-5);
@@ -167,12 +200,12 @@ public final class MotionGuard {
 
     public static boolean dry(Material m) {
         return switch (m) {
-            case AIR, STONE, ICE, BLUE_ICE, PACKED_ICE, SOUL_SAND, SOUL_SOIL, SLAB, STAIRS, SLIME, HONEY -> true;
+            case AIR, STONE, ICE, BLUE_ICE, PACKED_ICE, SOUL_SAND, SOUL_SOIL, SLAB, STAIRS, SLIME, HONEY, FENCE, WALL, PANE -> true;
             default -> false;
         };
     }
 
-    private boolean floorNear(double x, double z, double y) {
+    boolean floorNear(double x, double z, double y) {
         for (int h=block(y+1); h>=block(y-MAX_DROP-1e-5); h--) {
             Material m=world.at(block(x),h,block(z));
             if (!dry(m)) return false;
@@ -226,9 +259,12 @@ public final class MotionGuard {
             if (world.at(ix+dx,h,iz)==HONEY && world.at(ix,h,iz+dz)==HONEY) return true;
         }
         world.boxes(ix,h,iz,boxes);
+        // Thin supports need actual footprint overlap, not support under a
+        // point on either side of a 2/16 pane. Keep 0.1 blocks of overlap.
+        double reach=world.at(ix,h,iz).thin() ? 0.2 : 0;
         for (int i=0; i<boxes.size(); i++) {
-            if (boxes.get(i,4) >= min && boxes.get(i,4) <= max && boxes.get(i,0) <= x
-                    && boxes.get(i,3) > x && boxes.get(i,2) <= z && boxes.get(i,5) > z) return true;
+            if (boxes.get(i,4) >= min && boxes.get(i,4) <= max && boxes.get(i,0) <= x+reach
+                    && boxes.get(i,3) > x-reach && boxes.get(i,2) <= z+reach && boxes.get(i,5) > z-reach) return true;
         }
         return false;
     }
@@ -236,6 +272,33 @@ public final class MotionGuard {
     private static boolean launching(Guide guide) {
         int i=guide.index();
         return Math.abs(guide.x(i+1)-guide.x(i))>1.5 || Math.abs(guide.z(i+1)-guide.z(i))>1.5;
+    }
+
+    // The planner can request a two- or three-block walk-off. Never infer
+    // one from a missing support. Limit the landing to the named lower
+    // ledge and its level runout, and check the air column before launch.
+    private boolean plannedDrop(Guide route, Body b, double floor) {
+        if (plannedDropLimit<2) return false;
+        int ix=block(b.x), iz=block(b.z);
+        for (int i=Math.max(1,route.index()-5);i<=Math.min(route.last(),route.index()+2);i++) {
+            double y=route.y(i), drop=floor-y;
+            if (route.y(i-1)!=floor || drop<2 || drop>plannedDropLimit || Math.floor(y)!=y) continue;
+            int h=block(y);
+            if (b.y<y-1e-5 || world.at(ix,h-1,iz)!=STONE) continue;
+            for (int j=i;j<=Math.min(route.last(),i+5) && route.y(j)==y;j++) {
+                if (block(route.x(j))!=ix || block(route.z(j))!=iz) continue;
+                for (int x=block(b.x-HALF);x<=block(b.x+HALF);x++) {
+                    for (int z=block(b.z-HALF);z<=block(b.z+HALF);z++) {
+                        for (int k=h-1;k<floor;k++) {
+                            Material m=world.at(x,k,z);
+                            if (!dry(m) || x==ix && z==iz && k>=h && m!=AIR) return false;
+                        }
+                    }
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     // At a run, two adjacent descents can be one continuous fall. Only
@@ -258,6 +321,7 @@ public final class MotionGuard {
     private static boolean crossing(Guide guide, double x, double z) {
         // The executor adds only straight, level, pre-approved gaps.
         for (int i=Math.max(0,guide.index()-1); i<Math.min(guide.index()+Frame.LOOK,guide.last()); i++) {
+            if (guide.shallow(i+1)) continue; // a removed lower floor is never a permitted gap
             double dx=guide.x(i+1)-guide.x(i), dz=guide.z(i+1)-guide.z(i);
             double u=x-guide.x(i), v=z-guide.z(i);
             if (Math.abs(dx)>1.5 && dz==0 && Math.abs(v)<0.32 && u/dx>=0 && u/dx<=1

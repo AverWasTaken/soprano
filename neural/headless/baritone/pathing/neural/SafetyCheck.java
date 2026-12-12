@@ -296,7 +296,107 @@ public final class SafetyCheck {
         checks+=5;
     }
 
+    private void plannedDrops() {
+        for (int depth=2;depth<=3;depth++) {
+            world.clear();
+            route.start(0.5,0,0.5);
+            world.put(0,-1,0,STONE);
+            for (int i=1;i<=12;i++) {
+                world.put(0,-1-depth,i,STONE);
+                route.add(0.5,-depth,i+0.5);
+            }
+            Body b=new Body();
+            b.ground=true;
+            b.x=0.5;
+            b.z=0.99;
+            b.vz=0.153;
+            b.vy=-0.0784;
+            MotionGuard permitted=new MotionGuard(world,true,route,depth);
+            Body lip=b.copy();
+            lip.z=0.776;
+            lip.vz=0;
+            Keys walk=new Keys(1,0,false,false,false,0,0);
+            if (permitted.assess(lip,walk,0,0,route)!=MotionGuard.Exit.STEP) throw new AssertionError("stuck above "+depth);
+            MotionSim sim=new MotionSim(world);
+            sim.reset(lip);
+            for (int t=0;t<32;t++) {
+                Keys k=lip.ground && lip.y==0 ? walk : Keys.NONE;
+                if (permitted.assess(lip,k,0,0,route)==REJECT) throw new AssertionError("walk-off lost at tick "+t);
+                sim.step(k,0);
+            }
+            if (!lip.ground || lip.y!=-depth || lip.z<=1) throw new AssertionError("missed walk-off");
+            checks+=2;
+            if (permitted.assess(b,run,0,0,route)==REJECT) throw new AssertionError("planned walk-off "+depth);
+            if (new MotionGuard(world,true,route,depth-1).assess(b,run,0,0,route)!=REJECT) {
+                throw new AssertionError("fall exceeds limit");
+            }
+            if (permitted.assess(b,jump,0,0,route)!=REJECT) throw new AssertionError("jump above fall limit");
+            for (Material surface:new Material[]{AIR, LAVA, WATER, UNKNOWN, SLIME, FENCE}) {
+                world.put(0,-depth-1,1,surface);
+                if (permitted.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("changed ledge "+surface);
+                Body rest=b.copy();
+                rest.z=0.776;
+                rest.vz=0;
+                if (permitted.assess(rest,walk,0,0,route)!=REJECT) throw new AssertionError("step over "+surface);
+                checks++;
+            }
+            world.put(0,-depth-1,1,STONE);
+            world.put(0,-depth,1,LAVA);
+            if (permitted.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("lava in landing");
+            checks+=10;
+        }
+    }
+
+    // Reproduce the three narrow, two-block drops at the forest ravine.
+    private void cascade() {
+        GridWorld stairs=new GridWorld(-3,-9,-3,7,16,16);
+        Guide line=new Guide(9);
+        line.start(0.5,0,0.5);
+        for (int i=0;i<=7;i++) {
+            int y=-2*Math.min(i,3);
+            for (int j=-8;j<y;j++) stairs.put(0,j,i,STONE);
+            if (i>0) line.add(0.5,y,i+0.5);
+        }
+        MotionGuard safety=new MotionGuard(stairs,true,line,3);
+        MotionSim sim=new MotionSim(stairs);
+        for (int s=0;s<10;s++) {
+            Body b=new Body();
+            b.x=0.5;
+            b.z=0.7+s*0.02;
+            b.ground=true;
+            b.vy=-0.0784;
+            Guide path=line.fork();
+            sim.reset(b);
+            Frame frame=new Frame();
+            int ledges=0;
+            double floor=0;
+            for (int tick=0;tick<75 && ledges!=3;tick++) {
+                path.update(b,stairs,frame,true);
+                Keys step=null;
+                for (Action a:new Action[]{Action.WALK,Action.SPRINT,Action.COAST,Action.BRAKE}) {
+                    Keys candidate=a.keys(frame,b);
+                    if (safety.assess(b,candidate,0,floor,path)!=REJECT) {
+                        step=candidate;
+                        break;
+                    }
+                }
+                if (step==null) throw new AssertionError("no exit on descent "+s+" at "+b.z);
+                if (!step.sprint()) b.sprint=false;
+                sim.step(step,0);
+                if (b.ground && b.y<floor) {
+                    if (b.y!=floor-2) throw new AssertionError("skipped ledge");
+                    floor=b.y;
+                    ledges++;
+                }
+            }
+            if (ledges!=3) throw new AssertionError("stalled on descent "+s+" at "+b.z);
+            checks++;
+        }
+    }
+
     private void runAll() {
+        cascade();
+        plannedDrops();
         raisedCorner(1);
         raisedCorner(-1);
         slowIceDrift();

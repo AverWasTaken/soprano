@@ -1,0 +1,130 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+/**
+ * Disposable model forecast. The first key uses measured aim, and the
+ * current maneuver uses its verified input sequence. Once per jump, on
+ * an otherwise idle tick, ask the policies what comes after touchdown.
+ * No output from this class can be sent to the player.
+ */
+public final class Trajectory {
+    private static final int AHEAD=24;
+    private final MotionWorld world;
+    private final MotionSim sim;
+    private final MotionGuard guard;
+    private final Flight jump;
+    private final Flight.Plan following=new Flight.Plan();
+    private final Frame frame=new Frame();
+    private final CadenceModel.Session ground, air;
+    private boolean queried;
+    private Action next;
+    private final double[] x=new double[Flight.HORIZON+AHEAD+1];
+    private final double[] y=new double[x.length],z=new double[x.length];
+    private int count;
+
+    public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch) {
+        this.world=world;
+        sim=new MotionSim(world);
+        guard=new MotionGuard(world,true,advice);
+        jump=new Flight(world,advice);
+        ground=actor.new Session();
+        air=launch.new Session();
+    }
+
+    public int size() { return count; }
+    public double x(int i) { return x[i]; }
+    public double y(int i) { return y[i]; }
+    public double z(int i) { return z[i]; }
+
+    private void add(Body b) {
+        x[count]=b.x;
+        y[count]=b.y;
+        z[count]=b.z;
+        count++;
+    }
+
+    private void decide(Body b,Guide line,boolean jumps,boolean parkour,boolean diagonal) {
+        queried=true;
+        if (jumps) {
+            // Speculate at most one takeoff. The controller can consider
+            // additional, nearer landings at the actual decision point.
+            boolean attempted=jump.targets(b,line,parkour,target -> {
+                jump.choose(b,target,air.logits(jump.observe(b,target)),diagonal,following);
+                return true;
+            });
+            if (attempted) return;
+        }
+        Action pick=ground.choose(frame);
+        Keys move=pick.keys(frame,b);
+        if (move.forward()>0 && pick!=Action.SURFACE && pick!=Action.DIVE && pick!=Action.CLIMB
+                && (!move.jump() || jumps && (!move.sprint() || diagonal
+                || Math.abs(Math.IEEEremainder(move.yaw(),90))<=10))) {
+            next=pick;
+        }
+    }
+
+    private boolean step(Body b,Keys k,float camera,double floor,Guide line,boolean committed) {
+        double px=b.x,py=b.y,pz=b.z;
+        if (!k.sprint()) b.sprint=false;
+        sim.step(k,camera);
+        if (b.y<floor-3.01 || b.water || b.lava || b.climbing || !guard.clear(px,py,pz,b,floor)) return false;
+        if (!committed && !b.ground && !guard.floorNear(b.x,b.z,floor)) return false;
+        double dx=px-b.x,dy=py-b.y,dz=pz-b.z;
+        if (dx*dx+dy*dy+dz*dz<1e-8 && b.ground && !committed) return false;
+        add(b);
+        return !(b.horizontal && !b.minor) && !(b.ground && Math.abs(b.y-line.y(line.last()))<0.1
+                && Math.hypot(b.x-line.x(line.last()),b.z-line.z(line.last()))<0.28);
+    }
+
+    public void predict(Body actual, Keys first, float camera, double floor, Guide route, boolean goal,
+                        Flight.Plan plan, int at, boolean jumps, boolean parkour, boolean diagonal) {
+        Body b=actual.copy();
+        sim.reset(b);
+        count=0;
+        add(b);
+        if (at<=0) {
+            queried=false;
+            next=null;
+            following.length=0;
+        }
+        if (at<0) {
+            // A single ground decision has no future launch scheduled.
+            // Continue its steering until the next landing, wall, or goal.
+            Keys carry=first.forward()>0 ? new Keys(first.forward(),first.left(),false,first.sprint(),first.sneak(),first.yaw(),0)
+                    : Keys.NONE;
+            for (int i=0;i<AHEAD;i++) {
+                if (!step(b,i==0 ? first : carry,camera,floor,route,false)) return;
+            }
+            return;
+        }
+        for (int i=at;i<plan.length;i++) {
+            if (!step(b,i==at ? first : plan.inputs[i],camera,floor,route,true)) return;
+        }
+        // The first tick already paid for takeoff inference. Cache only
+        // key intentions for the rest. Re-simulate their geometry from
+        // the live player on every frame, including changed obstacles.
+        if (!b.ground || at==0 || count>AHEAD || plan.target.terminal()) return;
+        Guide line=route.fork();
+        line.update(b,world,frame,goal);
+        if (frame.settled(b)) return;
+        if (!queried) decide(b,line,jumps,parkour,diagonal);
+        double landing=b.y;
+        if (following.length>0) {
+            if (!jumps || following.target.precise() && !parkour || !diagonal && following.sprintJump
+                    && Math.abs(Math.IEEEremainder(following.inputs[following.approach()].yaw(),90))>10) return;
+            if (!jump.safe(b,following,0,following.inputs[0],camera,landing)) return;
+            for (int i=0;i<following.length && count<=AHEAD;i++) {
+                if (!step(b,following.inputs[i],camera,landing,line,true)) break;
+            }
+        } else if (next!=null) {
+            Keys k=next.keys(frame,b);
+            if (k.jump() && !jumps || guard.assess(b,k,camera,landing,line)==MotionGuard.Exit.REJECT) return;
+            Keys carry=new Keys(k.forward(),k.left(),false,k.sprint(),k.sneak(),k.yaw(),0);
+            for (int i=0;count<=AHEAD;i++) {
+                if (!step(b,i==0 ? k : carry,camera,landing,line,false)) break;
+            }
+        }
+    }
+}

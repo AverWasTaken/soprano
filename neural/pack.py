@@ -14,10 +14,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 MAIN = ROOT / "src/main/java/baritone/pathing"
 SIM = ("BoxList", "CollisionProvider", "SweptCollision")
-MOTION = ("Action", "Body", "CadenceModel", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
-          "MotionGuard", "MotionSim", "MotionWorld")
-SERVER = ("Approach", "Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "GridWorld", "GuardRate",
-          "InferenceCheck", "Lab", "LaunchSearch", "Loadouts", "Pace", "Profiles", "SafetyCheck", "Teacher")
+MOTION = ("Action", "Body", "CadenceModel", "Flight", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
+          "LineTime", "MotionGuard", "MotionSim", "MotionWorld", "RacingLine", "Trajectory")
+SERVER = ("Approach", "Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "FlightLab", "GridWorld", "GuardRate",
+          "InferenceCheck", "Lab", "LaunchSearch", "LineLab", "Loadouts", "Pace", "Profiles", "SafetyCheck", "Teacher")
 
 
 def jar_bytes(caves=False, *, desktop=False):
@@ -55,10 +55,12 @@ def jar_bytes(caves=False, *, desktop=False):
     return jar.getvalue()
 
 
-def build_bundle(output, caves=False):
+def build_bundle(output, caves=False, flight=False):
     # Keep the transfer allowlist short. In particular it contains no checkout,
     # client, world, game artifacts, reference recordings or credentials.
     contents = {"cadence.jar": jar_bytes(caves), "learn.py": (HERE / "learn.py").read_bytes()}
+    if flight:
+        contents["flight.py"] = (HERE / "flight.py").read_bytes()
     checksum = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in contents.items())
     contents["SHA256SUMS"] = checksum.encode()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +77,7 @@ def build_bundle(output, caves=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--caves", action="store_true", help="Include the stripped terrain masks for the cave curricula")
+    parser.add_argument("--flight", action="store_true", help="Also include the jump-policy trainer")
     parser.add_argument("--desktop", action="store_true", help="Build an executable offline replay lab with all course sets")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
@@ -90,4 +93,4 @@ if __name__ == "__main__":
         output = args.out or HERE / "build/cadence.tar"
         if output.suffix != ".tar":
             parser.error("Use a .tar output file")
-        build_bundle(output, args.caves)
+        build_bundle(output, args.caves, args.flight)
