@@ -9,6 +9,19 @@ public enum Action {
 
     static final Action[] ALL = values();
 
+    private static float takeoffYaw(Frame f, Body b) {
+        // For two consecutive steps around a corner, aim the initial
+        // sprint impulse at the first landing. Spending it on the old
+        // heading can strand us below the second step's outside wall.
+        // Cancel up to three ticks of incoming drift as in Frame.observe.
+        if (b.ground && f.count>=3 && f.riseIn<=2.1 && Math.abs(f.turn)>0.5 && f.y[1]==f.y[0]
+                && f.y[2] > f.y[1]+b.step && f.y[3] > f.y[2]+b.step
+                && f.gapIn>2.1 && f.dropIn>2.1) {
+            return Frame.angle(f.x[2]-b.x-3*b.vx,f.z[2]-b.z-3*b.vz,f.ux,f.uz);
+        }
+        return f.yaw;
+    }
+
     public Keys keys(Frame frame, Body body) {
         int forward = switch (this) {
             case BRAKE -> -1;
@@ -18,6 +31,7 @@ public enum Action {
         float yaw = switch (this) {
             case BRAKE -> Frame.angle(body.vx,body.vz,frame.ux,frame.uz);
             case LINE, BOUND -> frame.lineYaw;
+            case LEAP -> takeoffYaw(frame,body);
             case CENTER -> Frame.angle(frame.x[0]-body.x,frame.z[0]-body.z,frame.ux,frame.uz);
             case LEFT -> frame.yaw - 24;
             case RIGHT -> frame.yaw + 24;

@@ -156,12 +156,37 @@ public final class SafetyCheck {
         corner.z=0.7;
         route.update(corner,world,observation,false);
         if (route.index()!=0) throw new AssertionError("Lost the lower stair");
+        corner.y=1.15;
+        corner.ground=false;
+        route.update(corner,world,observation,false);
+        if (route.index()!=0) throw new AssertionError("Skipped a stair before crossing its edge");
         corner.x=0.5;
         corner.y=1;
         corner.z=1.5;
+        corner.ground=true;
         route.update(corner,world,observation,false);
         if (route.index()!=1) throw new AssertionError("Did not advance after climbing");
-        checks+=2;
+        checks+=3;
+        // An elbow with two rises needs the boost toward the landing.
+        // On level corners and in midair LEAP keeps its normal bearing.
+        for (int sign : new int[]{-1,1}) {
+            reset(0,STONE);
+            world.put(sign,0,1,STONE);
+            world.put(sign*2,1,1,STONE);
+            observation.point(0,0.5,0,0.5);
+            observation.point(1,0.5,0,1.5);
+            observation.point(2,0.5+sign,1,1.5);
+            observation.point(3,0.5+sign*2,2,1.5);
+            observation.observe(body,world,3,true);
+            if (Action.LEAP.keys(observation,body).yaw()*sign > -45) throw new AssertionError("Missed stair turn");
+            body.ground=false;
+            if (Action.LEAP.keys(observation,body).yaw()!=observation.yaw) throw new AssertionError("Turned boost in flight");
+            body.ground=true;
+            observation.point(3,0.5+sign*2,1,1.5);
+            observation.observe(body,world,3,true);
+            if (Action.LEAP.keys(observation,body).yaw()!=observation.yaw) throw new AssertionError("Unexpected single-rise turn");
+            checks+=3;
+        }
         System.out.println(checks+" landing and hazard checks passed");
     }
 }
