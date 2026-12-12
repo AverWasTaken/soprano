@@ -56,6 +56,21 @@ class InstallTest(unittest.TestCase):
             build(self.jar, self.root, self.archive)
         self.assertFalse(self.archive.exists())
 
+    def test_explicit_offline_galleries(self):
+        pages = [self.root / name for name in ("demo.html", "real.html")]
+        for i, page in enumerate(pages):
+            page.write_text('<script id="bundle">[{"sample":' + str(i) + '}]</script>')
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, pages)
+        with zipfile.ZipFile(self.archive) as kit:
+            for page, dest in zip(pages, ("Watch/Simulator.html", "Watch/Minecraft.html")):
+                self.assertEqual(kit.read(dest), page.read_bytes())
+                self.assertIn(dest, kit.read("SHA256SUMS").decode())
+                self.assertIn(dest, kit.read("Cadence-1.txt").decode())
+        pages[0].write_text("No recordings")
+        with self.assertRaisesRegex(ValueError, "bundle"):
+            build(self.jar, self.root, self.root / "bad.zip", pages)
+
     def test_bad_weights(self):
         path = self.files["Full"]
         raw = path.read_bytes()

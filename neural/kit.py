@@ -49,7 +49,7 @@ def inspect_actor(path):
         return size, sha.hexdigest()
 
 
-def build(jar, actors, output):
+def build(jar, actors, output, viewers=None):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
     models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in CHOICES}
@@ -91,6 +91,16 @@ jumps. Soprano still plans the trip, handles interactions and takes over for
 unsupported terrain or a rejected maneuver. The controller is experimental.
 Try a disposable single-player world first.
 """
+    if viewers:
+        instructions += """
+Watch the runs without starting Minecraft
+
+Extract the archive and open Watch/Simulator.html for the 3D courses
+and training graphs, or Watch/Minecraft.html for real client movement.
+Choose a course and a ghost to compare. Press Space to play, use the
+arrow keys for individual ticks and drag to rotate the view. Both pages
+work offline. The Watch folder can stay outside your game folder.
+"""
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
         tmp = Path(folder) / "client.zip"
@@ -99,9 +109,15 @@ Try a disposable single-player world first.
         for name, (_, digest) in models.items():
             filename = f"Cadence-1-{name}.bin"
             files["baritone/cadence/"+filename] = (actors / filename, digest)
+        if viewers:
+            for name, page in zip(("Simulator", "Minecraft"), viewers, strict=True):
+                if page.suffix != ".html" or b'id="bundle">[{' not in page.read_bytes():
+                    raise ValueError(f"Expected an offline replay bundle at {page}")
+                with page.open("rb") as stream:
+                    files[f"Watch/{name}.html"] = (page, checksum(stream))
         with zipfile.ZipFile(tmp, "x") as kit:
             for name, (src, _) in files.items():
-                kit.write(src, name)
+                kit.write(src, name, compress_type=zipfile.ZIP_DEFLATED if name.startswith("Watch/") else zipfile.ZIP_STORED)
             kit.writestr("Cadence-1.txt", instructions)
             kit.writestr("SHA256SUMS", "".join(f"{digest}  {name}\n" for name, (_, digest) in files.items()))
         with zipfile.ZipFile(tmp) as kit:
@@ -117,6 +133,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--models", type=Path, required=True, help="Directory containing the three .bin files")
+    parser.add_argument("--viewers", type=Path, nargs=2, metavar=("SIMULATOR", "MINECRAFT"),
+                        help="Include both self-contained replay galleries")
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
-    build(opts.jar, opts.models, opts.out)
+    build(opts.jar, opts.models, opts.out, opts.viewers)
