@@ -21,7 +21,6 @@ final class GetProgress {
     private final List<ItemTarget> completed = new ArrayList<>(2);
 
     List<Row> rows(GatherBillTask goal, List<Task> tasks, List<ItemStack> bag, boolean interrupted) {
-        ItemTarget[] targets = goal.hudTargets();
         Task current = null;
         for (int i = tasks.size() - 1; i >= 0; i--) {
             Task task = tasks.get(i);
@@ -39,6 +38,11 @@ final class GetProgress {
         }
         ItemTarget[] working = current instanceof ResourceTask resource && !interrupted
                 ? resource.getItemTargets() : new ItemTarget[0];
+        return rowsForStep(goal, current, working, bag, interrupted);
+    }
+
+    List<Row> rowsForStep(GatherBillTask goal, Task current, ItemTarget[] working, List<ItemStack> bag, boolean interrupted) {
+        ItemTarget[] targets = goal.hudTargets();
         observe(working, bag);
         List<Row> rows = new ArrayList<>(6);
         String total = Arrays.equals(targets, working) ? "" : count(targets, bag);
