@@ -167,7 +167,9 @@ public final class CadenceModel {
         // Independent outputs in a block are consecutive, so HotSpot can
         // vectorize across them. Each dot product still accumulates its
         // four partial sums in exactly the same order as the scalar path.
-        static final int BLOCK = 64;
+        // A 1 KiB span at a time keeps the four partial sums in L1 while
+        // allowing sequential reads on wide layers. Both 768 and 4096 divide evenly.
+        static final int BLOCK = 256;
         final int inputs, outputs;
         final boolean blocked, parallel;
         final float[] weights, bias;
@@ -180,10 +182,16 @@ public final class CadenceModel {
             parallel = blocked && (long)inputs*outputs >= 8*1024*1024;
             if (blocked) {
                 weights = new float[inputs*outputs];
+                // Transpose eight rows at a time. One row at a time would
+                // touch a fresh cache line on every write.
+                final int tile = 8;
+                float[] rows = new float[inputs*tile];
                 for (int j=0; j<outputs; j+=BLOCK) {
-                    for (int k=0; k<BLOCK; k++) {
+                    for (int k=0; k<BLOCK; k+=tile) {
+                        for (int i=0; i<rows.length; i++) rows[i]=in.readFloat();
                         for (int i=0; i<inputs; i++) {
-                            weights[j*inputs + i*BLOCK + k] = in.readFloat();
+                            int dest = j*inputs + i*BLOCK + k;
+                            for (int r=0; r<tile; r++) weights[dest+r]=rows[r*inputs+i];
                         }
                     }
                 }
