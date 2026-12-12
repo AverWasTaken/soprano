@@ -27,6 +27,8 @@ EVAL_SEEDS = {prefix+split: seed for prefix in ("", "challenge_", "cave_")
               for split, seed in (("validation", 372091), ("test", 842653))}
 EVAL_SEEDS["cave_audit"] = 493127
 EVAL_SEEDS["cave_reserve"] = 632873
+EVAL_SEEDS["runway_validation"] = 410078
+EVAL_SEEDS["runway_test"] = 501289
 MODEL_MAGIC = 0x534E4D31
 RESIDUAL_MAGIC = 0x534E4D32
 BATCH_MAGIC = 0x534E4231
@@ -146,8 +148,9 @@ def java_command(classpath, batch, seed, split, mode):
 
 
 class Batch:
-    def __init__(self, process, size, teacher, expected):
+    def __init__(self, process, size, teacher, expected, lookahead=False):
         self.process, self.size, self.teacher = process, size, teacher
+        self.lookahead = lookahead
         header = process.stdout.read(16)
         if len(header) != 16:
             raise EOFError("Batch exited before sending its header")
@@ -165,7 +168,7 @@ class Batch:
             raise EOFError("Batch exited during state transfer")
         self.obs, self.labels, self.rewards, self.codes, self.courses = (
             frame[:, :-4], *frame[:, -4:].T)
-        if self.teacher:
+        if self.teacher or self.lookahead:
             if not ((self.labels >= 0) & (self.labels < self.spec[2])
                     & (self.labels == np.floor(self.labels))).all():
                 raise ValueError("Invalid teacher action")
@@ -173,14 +176,22 @@ class Batch:
             raise ValueError("Expected a teacher-free Batch")
 
     def step(self, actions):
+        if actions.size != self.size * (2 if self.lookahead else 1):
+            raise ValueError("Wrong number of actions in batch")
         self.process.stdin.write(actions.astype(np.uint8, copy=False).tobytes())
         self.process.stdin.flush()
         self.read()
 
 
 @contextmanager
-def simulator(classpath, size, seed, split, teacher, expected=None, offset=0, report=None):
-    cmd = java_command(classpath, size, seed, split, "teacher" if teacher else "policy")
+def simulator(classpath, size, seed, split, teacher, expected=None, offset=0, report=None, *,
+              lookahead=False, runways=False):
+    mode = "teacher" if teacher else "policy"
+    if lookahead or runways:
+        if split != "mixed_caves" or teacher or report:
+            raise ValueError("Launch training requires mixed_caves and a frozen actor")
+        mode = "lookahead" if lookahead else "runways"
+    cmd = java_command(classpath, size, seed, split, mode)
     if offset or report is not None:
         cmd.append(str(offset))
     if report is not None:
@@ -188,7 +199,7 @@ def simulator(classpath, size, seed, split, teacher, expected=None, offset=0, re
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           start_new_session=True) as process:
         try:
-            yield Batch(process, size, teacher, expected)
+            yield Batch(process, size, teacher, expected, lookahead)
         finally:
             process.stdin.close()
             process.stdout.close()
@@ -318,7 +329,7 @@ def precision(args):
 def distill_rollout(env, model, teacher, phase, ticks, args):
     if env.teacher:
         raise ValueError("Distillation must run without scripted expert labels")
-    frames, targets = [], []
+    frames, targets, feedback = [], [], []
     # Always ask the frozen teacher about the state actually visited. After
     # pretraining, most states result from the student's own actions.
     with precision(args):
@@ -327,7 +338,10 @@ def distill_rollout(env, model, teacher, phase, ticks, args):
             scores = teacher(x)[0]
             frames.append(x)
             targets.append(scores)
-            chosen = scores.argmax(-1)
+            proposal = scores.argmax(-1)
+            # In lookahead mode the second vector can ask Java to apply
+            # the improved label. Otherwise send the actual student action.
+            chosen = torch.full_like(proposal, 255) if env.lookahead else proposal
             if phase == "dagger":
                 proposed = model(x)[0].argmax(-1)
                 use_teacher = torch.rand(env.size, device=x.device) < args.teacher_mix
@@ -335,8 +349,38 @@ def distill_rollout(env, model, teacher, phase, ticks, args):
                 if args.explore:
                     perturb = torch.rand(env.size, device=x.device) < args.explore
                     chosen = torch.where(perturb, torch.randint(env.spec[2], (env.size,), device=x.device), chosen)
-            env.step(chosen.cpu().numpy())
-    return torch.cat(frames), torch.cat(targets), None
+            if env.lookahead:
+                env.step(torch.stack((proposal, chosen)).cpu().numpy())
+                # Feedback belongs to x, even if this action ended the episode.
+                feedback.append(np.stack((env.labels, env.rewards), 1))
+            else:
+                env.step(chosen.cpu().numpy())
+    y = torch.cat(targets)
+    if env.lookahead:
+        y = (y, torch.from_numpy(np.concatenate(feedback)).to(args.device))
+    return torch.cat(frames), y, None
+
+
+def timing_loss(logits, reference, feedback, args):
+    """Promote improvements while preserving close decisions elsewhere."""
+    choices, gains = feedback[:, 0].long(), feedback[:, 1]
+    changed = gains > 0
+    best, top = reference.topk(2, dim=1)
+    margin = 2 + .6 * gains.clamp_max(3)
+    adjusted = reference.scatter(1, choices[:, None], (best[:, 0] + margin)[:, None])
+    target = torch.where(changed[:, None], adjusted, reference)
+    temperature = args.temperature
+    kd = F.kl_div((logits / temperature).log_softmax(-1), (target / temperature).softmax(-1),
+                  reduction="none").sum(1) * temperature ** 2
+    hard = F.cross_entropy(logits, choices, reduction="none")
+    improve = args.lookahead_weight * (args.distill_weight * kd + (1 - args.distill_weight) * hard)
+    # Keep a fraction of the original lead over the runner-up. The loss
+    # vanishes at the original scores on unchanged states.
+    winner = top[:, :1]
+    gap = (best[:, 0] - best[:, 1]).clamp_max(2)
+    other = logits.scatter(1, winner, -torch.inf).amax(1)
+    preserve = F.relu(other - logits.gather(1, winner).flatten() + .75 * gap).square()
+    return torch.where(changed, improve, kd + .45 * preserve).mean()
 
 
 @torch.no_grad()
@@ -394,7 +438,10 @@ def update(model, optimizer, rollout, args, anchor=None):
     x, y, ppo = rollout
     reference = None
     soft = None
-    if y.ndim == 2:
+    feedback = None
+    if isinstance(y, tuple):
+        y, feedback = y
+    elif y.ndim == 2:
         soft = (y / args.temperature).softmax(-1)
         y = y.argmax(-1)
     if ppo is not None and anchor is not None:
@@ -405,7 +452,9 @@ def update(model, optimizer, rollout, args, anchor=None):
         for idx in torch.randperm(len(y), device=args.device).split(args.minibatch):
             with precision(args):
                 logits, value = model(x[idx])
-            if ppo is None:
+            if feedback is not None:
+                loss = timing_loss(logits, y[idx], feedback[idx], args)
+            elif ppo is None:
                 loss = F.cross_entropy(logits, y[idx])
                 if soft is not None:
                     # Match the relative probability of alternatives as well
@@ -469,7 +518,8 @@ def train(args, stop):
         vars(args).update(saved["config"])
         for key, default in dict(explore=0., ppo_anchor=0., ppo_lr=0., blocks=0, curriculum="train",
                                  bf16=False, warmup_steps=0, temperature=2., distill_weight=0.75,
-                                 teacher_sha256=None, init_sha256=None, keep_actors=False).items():
+                                 teacher_sha256=None, init_sha256=None, keep_actors=False,
+                                 lookahead=False, runways=False, lookahead_weight=2.5).items():
             vars(args).setdefault(key, default)
     elif any((args.out / name).exists() for name in ("latest.pt", "best.pt", "progress.jsonl")):
         raise FileExistsError(f"{args.out} contains a training run, use resume or a new directory")
@@ -526,6 +576,9 @@ def train(args, stop):
                    lr=optimizer.param_groups[0]["lr"], device=args.device,
                    sps=round((step - initial) / elapsed, 2),
                    elapsed=round(elapsed, 3), env_seed=seed, best_step=best_step)
+        if args.lookahead and phase != "ppo":
+            row["phase"] = "lookahead_" + phase
+            row["changed_labels"] = int((rollout[1][1][:, 1] > 0).sum())
         row.update(metrics or {})
         line = json.dumps(row, allow_nan=False, separators=(",", ":"))
         print(line, file=progress, flush=True)
@@ -537,7 +590,9 @@ def train(args, stop):
             end = min(t for t in (target, (step // interval + 1) * interval,
                                   pretrain_end, ppo_start) if t > step)
             labels = phase != "ppo" and teacher is None
-            with simulator(args.classpath, args.batch, seed, args.curriculum, labels, spec) as env:
+            with simulator(args.classpath, args.batch, seed, args.curriculum, labels, spec,
+                           lookahead=args.lookahead and phase != "ppo",
+                           runways=args.runways and phase != "ppo") as env:
                 if model is None:
                     spec = env.spec
                     if teacher is not None and teacher.spec != spec:
@@ -650,6 +705,10 @@ def parse_args(argv):
     new.add_argument("--init-actor", type=Path, help="initialize from actor weights with the same architecture")
     new.add_argument("--warmup-steps", type=int, default=0, help="transitions for linear learning rate warmup")
     new.add_argument("--distill", type=Path, help="use a frozen teacher actor in place of the scripted expert")
+    new.add_argument("--lookahead", action="store_true",
+                     help="compare launch timings in training, including longer approaches")
+    new.add_argument("--lookahead-weight", type=float, default=2.5, help="loss weight on improved actions")
+    new.add_argument("--runways", action="store_true", help="include longer approaches in ordinary distillation")
     new.add_argument("--temperature", type=float, default=2.0, help="soft target temperature")
     new.add_argument("--distill-weight", type=float, default=0.75, help="weight of soft vs greedy teacher targets")
     new.add_argument("--rollout", type=positive, default=32, help="ticks per update")
@@ -672,6 +731,10 @@ def parse_args(argv):
     if args.command in ("train", "eval") and args.eval_episodes is None:
         args.eval_episodes = 192 if getattr(args, "curriculum", None) == "mixed_caves" else 128
     if args.command == "train":
+        if (args.lookahead or args.runways) and (not args.distill or args.curriculum != "mixed_caves"):
+            parser.error("--lookahead and --runways require --distill and --curriculum mixed_caves")
+        if not 0 < args.lookahead_weight < float("inf"):
+            parser.error("require a positive finite lookahead weight")
         if args.batch > 2048 or args.hidden > (4096 if args.blocks else 2048):
             parser.error("maximum batch is 2048, maximum width is 2048 or 4096 with residual blocks")
         if args.warmup_steps < 0 or not 0 < args.temperature < float("inf") or not 0 <= args.distill_weight <= 1:

@@ -111,6 +111,51 @@ Add `--check-reports` to check the split, seed, simulator digest, attempt
 count and outcome totals. The output preserves both the simulator digest
 and each actor's digest.
 
+### Practice takeoff timing
+
+`--lookahead` is an optional training experiment. It requires a frozen actor
+and the `mixed_caves` curriculum. Before a possible takeoff, the trainer
+tries several first inputs on copies of the player. All alternatives use
+the same scripted controls afterward. The search keeps the actor's original
+choice unless another input passes the movement guard and gains enough
+progress. It skips nearby drops and gaps. On slippery approaches it checks
+up to 96 ticks for a controlled stop. The live mod pays no search cost.
+
+The trainer keeps the original scores on unchanged examples. It raises the
+preferred action's score on improved examples. `--lookahead-weight` sets
+the weight of those examples. The `changed_labels` field in each log row
+counts corrections in that update. During DAgger the label describes the
+state the student visited, even if a different key was sent to the simulator.
+The episode reset and the correction for the last state can arrive together.
+
+The example starts from the bundled actor. Use a fresh directory. Keep the
+original actor for comparison, since learning new launches can also change
+braking and landings.
+
+```sh
+neural/run compile
+actor=src/main/resources/assets/soprano/cadence/Cadence-1.bin
+out=neural/runs/launch
+CADENCE_SIM_THREADS=2 python neural/learn.py train --out "$out" --threads 2 \
+  --steps 524288 --batch 512 --rollout 32 --hidden 768 --blocks 3 \
+  --minibatch 2048 --epochs 2 --seed 26490 --init-actor "$actor" --distill "$actor" \
+  --lookahead --curriculum mixed_caves --temperature 1.7 --distill-weight .85 \
+  --lookahead-weight 3 --lr .000035 --warmup-steps 32768 --pretrain-steps 32768 \
+  --teacher-mix .12 --explore .01 --eval-every 262144 --eval-episodes 384 --keep-actors
+python neural/learn.py eval --model "$out/latest.bin" --split runway_validation \
+  --eval-episodes 1024 --details "$out/approaches.tsv"
+```
+
+Both `--lookahead` and `--runways` draw one eighth of episode starts from
+16 additional approach types. Use `--runways` alone for ordinary distillation
+on the same training mix. The lengths are 18 to 33 blocks in steps of three.
+Validation adds one block to each length. Test adds two. The
+`runway_validation` and `runway_test` evaluations use the raw policy alone.
+`checkpoint_ticks` records the first crossing of a line eleven blocks before
+the goal. A zero means the player never crossed it. Score full stops and
+failure rates before comparing times. Also check the original validation
+sets, including bends, descents and short stops.
+
 ### Checkpoint selection
 
 To choose a deployment candidate, evaluate the frozen exports on the same

@@ -541,6 +541,8 @@ final class Course {
         b.efficiency=soulActive ? 1 : 0;
     }
 
+    boolean pendingSpeedChange() { return speedChange>0; }
+
     void point(int x, double y, int z) { guide.add(x+0.5,y,z+0.5); }
 
     void fill(int x0,int y0,int z0,int x1,int y1,int z1,Material m) {

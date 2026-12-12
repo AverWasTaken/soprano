@@ -16,8 +16,8 @@ MAIN = ROOT / "src/main/java/baritone/pathing"
 SIM = ("BoxList", "CollisionProvider", "SweptCollision")
 MOTION = ("Action", "Body", "CadenceModel", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
           "MotionGuard", "MotionSim", "MotionWorld")
-SERVER = ("Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "GridWorld", "GuardRate", "InferenceCheck",
-          "Lab", "Loadouts", "Pace", "Profiles", "SafetyCheck", "Teacher")
+SERVER = ("Approach", "Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "GridWorld", "GuardRate",
+          "InferenceCheck", "Lab", "LaunchSearch", "Loadouts", "Pace", "Profiles", "SafetyCheck", "Teacher")
 
 
 def jar_bytes(caves=False, *, desktop=False):
