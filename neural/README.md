@@ -138,6 +138,13 @@ two chosen models at the same point in a real run.
 
 `neural/run profiles "$model"` runs the same straightaway with eight different
 player profiles so jump choices can be compared with the same starting speed.
+`neural/run pace "$model"` measures a 64-block sprint from rest across
+ten surfaces and player conditions. It also times three fixed inputs.
+All three hold forward and sprint. One stays grounded, one holds jump,
+and one taps jump on every landing. The finish is the first tick across
+the line, even in the air. The suggested path continues another 16 blocks.
+This separates sprint speed from braking accuracy. The fixed inputs are
+repeatable keyboard strategies. Human play has yet to be timed.
 `neural/run latency "$model"` measures loading and the time for a single player's
 decision after warmup. It excludes observation and collision checks.
 `neural/run eval "$model" 100 validation` prints per-course counts, timings

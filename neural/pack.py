@@ -17,7 +17,7 @@ SIM = ("BoxList", "CollisionProvider", "SweptCollision")
 MOTION = ("Action", "Body", "CadenceModel", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
           "MotionGuard", "MotionSim", "MotionWorld")
 SERVER = ("Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "GridWorld", "GuardRate", "InferenceCheck",
-          "Lab", "Loadouts", "SafetyCheck", "Teacher")
+          "Lab", "Loadouts", "Pace", "Profiles", "SafetyCheck", "Teacher")
 
 
 def jar_bytes(caves=False):

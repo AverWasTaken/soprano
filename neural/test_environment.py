@@ -1,5 +1,6 @@
 """End-to-end checks for the compiled, dependency-free simulator."""
 
+import csv
 import hashlib
 import json
 import os
@@ -83,6 +84,19 @@ def stream(threads, n=80, split="validation", steps=100, policy=False, offset=0,
 
 
 class EnvironmentTest(unittest.TestCase):
+    def test_flying_finish(self):
+        text = subprocess.check_output([*JAVA, PREFIX + "Pace"], timeout=10, text=True)
+        trials = {(r["course"], r["controller"]): r for r in csv.DictReader(text.splitlines(), delimiter="\t")}
+        self.assertEqual(len(trials), 30)
+        for (course, strategy), row in trials.items():
+            ticks = int(row["ticks"])
+            self.assertAlmostEqual(64 * 20 / ticks, float(row["blocks_per_second"]), places=3)
+            self.assertEqual(int(row["sprint_ticks"]), 0 if course == "HUNGRY" else ticks)
+            self.assertEqual(int(row["jumps"]) == 0, strategy == "RUN")
+        for course, quicker, slower in [("STONE", "HOLD_JUMP", "RUN"), ("SPEED_II", "RUN", "HOLD_JUMP"),
+                                       ("TUNNEL", "JUMP_ON_LANDING", "HOLD_JUMP")]:
+            self.assertLess(int(trials[course, quicker]["ticks"]), int(trials[course, slower]["ticks"]))
+
     def test_schedule_independence(self):
         serial = stream(1)
         self.assertGreater(serial[1], 40)
