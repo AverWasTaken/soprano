@@ -105,6 +105,10 @@ td.miss { color:var(--bad) }
   <div id="bars"></div>
 </div>
 <p id="note"></p>
+<nav id="runoutTests" hidden aria-label="Slow drift through the ice goal">
+  <a href="Physics.html#course=ice-stop-runout-coast">Slow drift past the goal</a>
+  <a href="Physics.html#course=ice-stop-runout-brake">Same start with one brake</a>
+</nav>
 <nav id="iceTests" hidden aria-label="Recorded ice approaches">
   <a id="braking" href="Physics.html#course=ice-stop-medium-brake">One-tick brake</a>
   <a href="Physics.html#course=ice-stop-offset-align">Sideways correction</a>
@@ -236,6 +240,7 @@ function detail(lab,group,actors,baseline) {
   $("role").hidden=lab;
   $("role").textContent=roles[player]||"";
   $("iceTests").hidden=!data.physics || mode!=="landings";
+  $("runoutTests").hidden=!data.physics || mode!=="runways";
   const sample=["Distilled","Medium","Direct","Baseline"].includes(player)?player.toLowerCase():"medium";
   $("braking").href="Physics.html#course=ice-stop-"+sample+"-brake";
   $("braking").textContent="One-tick brake · "+sample[0].toUpperCase()+sample.slice(1);

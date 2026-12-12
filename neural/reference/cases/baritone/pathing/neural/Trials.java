@@ -79,6 +79,13 @@ public final class Trials {
                 64,input,0.023320279911416535,0.7215820872632152);
     }
 
+    // Stone to blue ice, client tick 3783. The feet have reached the last
+    // block but there is another block of ice beyond the goal.
+    static Trial slowApproach(String name, IntFunction<Keys> input) {
+        return new Trial("ice-stop-runout-"+name,p -> p.fill(-1,-1,-1,1,-1,6,BLUE_ICE),
+                Loadout.NORMAL,0.4783294990568,0,2.7374455333248,64,input,2.805508185591332E-4,0.029878712694568283);
+    }
+
     private static Keys run(boolean jump) {
         return new Keys(1, 0, jump, true, false, 0, 0);
     }
@@ -238,6 +245,9 @@ public final class Trials {
         list.add(roofApproach("align", t -> t==0 ? roofAlign : Keys.NONE));
         list.add(roofApproach("twice", t -> t<2 ? roofAlign : Keys.NONE));
         list.add(roofApproach("press", t -> t<5 ? run(false) : Keys.NONE));
+        list.add(slowApproach("coast", t -> Keys.NONE));
+        float drift=(float)Math.toDegrees(Math.atan2(-2.805508185591332E-4,0.029878712694568283));
+        list.add(slowApproach("brake", t -> t==0 ? new Keys(-1,0,false,false,false,drift,0) : Keys.NONE));
         return List.copyOf(list);
     }
 

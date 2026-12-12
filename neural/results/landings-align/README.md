@@ -1,4 +1,4 @@
-# Cadence-1 ice and slime retest
+# Ice and slime retest before the slow drift correction
 
 Minecraft 26.4 loaded the [same packaged Fabric build](runs.tsv) for all
 seven models. Each run paired an attempt by Soprano alone with an attempt
@@ -35,8 +35,8 @@ used it twice at player ticks 3139 and 3140 under the low ceiling. The
 movement appears in replay ticks 121 and 122, after each input took
 effect. Both leave a supported stop. The camera yaw stayed at zero
 while the steering yaw changed to −122.57° and −121.73°. The player
-finished 0.09 blocks from center on that run. Look for **Steering on ice**
-in **Medium → Low ice return**.
+finished 0.09 blocks from center on that run. On this revision the event
+is **Steering on ice** in **Medium → Low ice return**.
 
 There were 5,118 [timed network decisions](latency.tsv.gz). Three complete
 controller calls exceeded the 50 ms tick budget, one for Full and two

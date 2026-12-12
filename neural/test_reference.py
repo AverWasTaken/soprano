@@ -68,6 +68,8 @@ class ReferenceTest(unittest.TestCase):
             self.assertEqual(last["y"], 0)
             self.assertEqual(math.hypot(last["x"] - .5, last["z"] - 2.5) <= .32, action == "twice")
         self.assertEqual(ice["ice-stop-roof-press"]["ticks"][-1]["y"], -40)
+        self.assertAlmostEqual(ice["ice-stop-runout-coast"]["ticks"][-1]["z"], 3.006789, places=5)
+        self.assertTrue(2 <= ice["ice-stop-runout-brake"]["ticks"][-1]["z"] < 3)
 
 
 if __name__ == "__main__":

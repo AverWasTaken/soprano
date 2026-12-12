@@ -397,8 +397,10 @@ final class CadenceDriver {
         // ticks before momentum is gone. Try a single brake before sending
         // any inputs, and only keep it when the predicted stop improves.
         if (finalApproach && b.ground && !keys.jump() && keys.forward()>=0
-                && frame.distance()<1.3 && guard.overshoots(b,route) && b.vx*b.vx+b.vz*b.vz>0.0016
-                && apply(b,Action.BRAKE.keys(frame,b),"goal-brake",error,requireGoal)) return true;
+                && frame.distance()<1.3) {
+            Keys brake = guard.goalBrake(b,route);
+            if (brake!=null && apply(b,brake,"goal-brake",error,requireGoal)) return true;
+        }
         exit = plan;
         sent = effective;
         safe = b.ground && !keys.jump() && plan == MotionGuard.Exit.RELEASE;

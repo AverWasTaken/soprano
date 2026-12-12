@@ -74,9 +74,17 @@ public final class MotionGuard {
         return new Keys(1,0,false,actual.canSprint(),false,Frame.angle(dx,dz,0,1),0);
     }
 
-    public boolean overshoots(Body actual, Guide guide) {
+    public Keys goalBrake(Body actual, Guide guide) {
         double x = stopX-guide.x(guide.last()), z = stopZ-guide.z(guide.last());
-        return actual.vx*x + actual.vz*z > 0.34*Math.hypot(actual.vx,actual.vz);
+        double speed = Math.hypot(actual.vx,actual.vz);
+        // On blue ice even 0.03 blocks/tick can carry a player out of a
+        // goal they have already entered. Skip small corrections only when
+        // the projected stop stays on the destination block.
+        boolean outside = block(stopX)!=block(guide.x(guide.last())) || block(stopZ)!=block(guide.z(guide.last()));
+        if (speed<=0.04 && !outside || actual.vx*x + actual.vz*z <= 0.34*speed) return null;
+        // Even at low speed the drift may be sideways or backwards.
+        float yaw=(float)Math.toDegrees(Math.atan2(-actual.vx,actual.vz));
+        return new Keys(-1,0,false,false,false,yaw,0);
     }
 
     /**

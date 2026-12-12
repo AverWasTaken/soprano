@@ -216,7 +216,44 @@ public final class SafetyCheck {
         checks+=8;
     }
 
+    private void slowIceDrift() {
+        Trials.Trial trial=Trials.slowApproach("coast", t -> Keys.NONE);
+        world.clear();
+        trial.terrain().build((x,y,z,m,level) -> world.put(x,y,z,m,level));
+        Body b=new Body();
+        b.ground=b.vertical=true;
+        b.x=trial.x();
+        b.z=trial.z();
+        b.vx=trial.initialVx();
+        b.vy=trial.initialVy();
+        b.vz=trial.initialVz();
+        route.start(0.5,0,1.5);
+        route.add(0.5,0,2.5);
+        Frame frame=new Frame();
+        route.update(b,world,frame,true);
+        if (!frame.finalEdge() || reachesGoal(b,Keys.NONE)
+                || guard.stopError(route)<0.5) throw new AssertionError("Slow drift out of the goal");
+        Keys brake=guard.goalBrake(b,route);
+        if (brake==null || !reachesGoal(b,brake)) throw new AssertionError("Missed the last safe brake");
+        b.z-=0.1;
+        guard.assess(b,Keys.NONE,0,0,route);
+        if (guard.goalBrake(b,route)!=null) throw new AssertionError("Unnecessary slow correction inside the goal");
+        b.z=2.1;
+        b.vz=-0.03;
+        guard.assess(b,Keys.NONE,0,0,route);
+        brake=guard.goalBrake(b,route);
+        if (brake==null || guard.assess(b,brake,0,0,route)==REJECT || guard.stopError(route)>=0.5) {
+            throw new AssertionError("Reverse slide");
+        }
+        b.z=1.5;
+        b.vz=0.03;
+        guard.assess(b,Keys.NONE,0,0,route);
+        if (guard.goalBrake(b,route)!=null) throw new AssertionError("Still approaching the goal");
+        checks+=5;
+    }
+
     private void runAll() {
+        slowIceDrift();
         for (Trials.IceStart start : Trials.ICE_STOPS) iceTurn(start);
         iceDrift(1);
         iceDrift(-1);
@@ -265,7 +302,7 @@ public final class SafetyCheck {
         body.vz=0.125;
         check("entering a goal while sliding",Keys.NONE,true);
         double drift=guard.stopError(route);
-        if (!guard.overshoots(body,route) || drift<=0.5) throw new AssertionError("Missed a slide through the goal");
+        if (guard.goalBrake(body,route)==null || drift<=0.5) throw new AssertionError("Missed a slide through the goal");
         check("blue ice goal brake",new Keys(-1,0,false,false,false,0,0),true);
         if (guard.stopError(route)>=drift) throw new AssertionError("Brake should reduce the slide");
         reset(0,STONE);
