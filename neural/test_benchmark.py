@@ -47,6 +47,8 @@ class BenchmarkTest(unittest.TestCase):
             self.assertIsNone(groups[model, "off"]["cadence_offset_max"])
             self.assertEqual(groups[model, "off"]["decisions"], 0)
         self.assertEqual(category("grotto"), "caves")
+        self.assertEqual(category("glacierwide"), "landings")
+        self.assertEqual(category("turnleft"), "turns")
         self.assertEqual(category("slope"), "unseen")
         self.assertEqual(category("outcrop"), "expedition")
 

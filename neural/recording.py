@@ -26,6 +26,8 @@ TITLES = {
     "blueroof": "Low ceiling over blue ice", "freezing": "Stone to blue ice", "melting": "Packed ice to stone",
     "icebend": "Ice bridge turns", "iceedge": "Ice edge", "endurance": "Endurance turns",
     "slimegaps": "Two slime landings", "glacier": "Narrow ice return", "glacierwide": "Wide ice return",
+    "turnleft": "Blue ice return west", "turnright": "Blue ice return east", "turnpack": "Short packed ice return",
+    "turnspeed": "Ice turn with Speed II", "turnboost": "Ice turn with Jump Boost II", "turnlow": "Low ice return",
     "barrier": "New wall", "sinkhole": "Collapsing floor", "surge": "Speed boost before ice",
     "slowzone": "Slowness in a tunnel", "sprintlock": "Sprint disabled mid-jump",
     "pausegap": "Pause over gap", "cancelgap": "Cancel over gap",

@@ -16,14 +16,27 @@ a different actor once at first use. Add `-Dsoprano.cadence.trace=true` for
 per-tick diagnostic logs.
 
 The **Cadence Model** menu and `#cadenceModel` command choose the actor.
-`bundled` loads [Distilled](results/student/README.md), a 3.90M-parameter
-model trained on the decisions of the [102.59M-parameter Full model](results/full/README.md).
-To use an external model, put its
-binary in the current game's `baritone/cadence/` folder, then select
-`full`, `distilled` or `baseline` for `Cadence-1-Full.bin`,
-`Cadence-1-Distilled.bin` or `Cadence-1-Baseline.bin`. The JVM override
-takes priority over this menu. To measure decision times, start the client
-with `-Dsoprano.cadence.profile=true`.
+The mod runs on its own with the [Distilled](results/student/README.md)
+student. The full kit also has the [original teacher](results/full/README.md)
+and the [takeoff experiment](results/launch/README.md). The second teacher
+used simulated alternatives to learn when to keep running and when to jump.
+Its two students learned from those decisions.
+
+| Command | Parameters | File in the game's `baritone/cadence/` folder |
+| --- | ---: | --- |
+| `#cadenceModel bundled` | 3,899,919 | Included in the mod |
+| `#cadenceModel distilled` | 3,899,919 | `Cadence-1-Distilled.bin` |
+| `#cadenceModel full` | 102,588,431 | `Cadence-1-Full.bin` |
+| `#cadenceModel medium` | 26,128,399 | `Cadence-1-Medium.bin` |
+| `#cadenceModel takeoff` | 3,899,919 | `Cadence-1-Takeoff.bin` |
+| `#cadenceModel takeoff_full` | 102,588,431 | `Cadence-1-Takeoff-Full.bin` |
+| `#cadenceModel baseline` | 5,146,639 | `Cadence-1-Baseline.bin` |
+
+Model loading happens in the background. Each teacher needs about 391 MiB
+for weights alone and makes a decision on the client thread. Try a
+student if the game stutters. The JVM override takes priority over this
+menu. To measure decision times, start the client with
+`-Dsoprano.cadence.profile=true`.
 
 A route can suggest a bend while the model chooses a straight line through the
 room. The route cursor follows the player's projected progress. The endpoint,
@@ -75,10 +88,11 @@ neural/run eval teacher 100 validation
 `verify` reads the versioned client trace twice. The first pass restores the
 observed player after each tick. The second never corrects drift. Both compare
 position, velocity, collision flags, sprint, pose, fluid contact, jump delay and
-relevant attributes. The 217 scripts cover 25,889 ticks, including 126 fixed
+relevant attributes. The 229 scripts cover 26,657 ticks, including 126 fixed
 randomized input sequences on mixed block geometry, crosscurrents with Depth
-Strider and both directions of bubble columns. Passing this corpus is evidence for the measured
-cases. It cannot certify every arrangement of blocks or every server.
+Strider, both directions of bubble columns and twelve [ice stops](results/landings-coast/README.md)
+starting with measured momentum. Passing this corpus is evidence for the
+measured cases. It cannot certify every arrangement of blocks or every server.
 
 The trace was recorded with the test-only mixin in `reference`. It creates a
 separate LocalPlayer in a real 26.4 client connected to a disposable loopback
@@ -110,7 +124,8 @@ Normal or Fast Mode to compare the models with Soprano, or Simulator to
 see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
 The stock ghost switches to the run recorded alongside the selected model.
-**Speed & stops** shows the extra high-speed approaches. **Handoffs** covers
+**Speed & stops** shows the extra high-speed approaches. **Landings** shows
+the original ice and slime failures and six additional icy turns. **Handoffs** covers
 tasks, interruptions and changing terrain. Each group has its own scores.
 
 The lab plays raw decisions. Its **Script** option is the scripted expert,
@@ -124,13 +139,13 @@ opening a browser. Run them next to the extracted lab jar.
 
 ```sh
 java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Full cave.html
-java -jar Cadence-1-Lab.jar runway blue_ice speed_ii 32 open Distilled Baseline ice.html
+java -jar Cadence-1-Lab.jar runway blue_ice speed_ii 32 open Medium Takeoff-Full ice.html
 java -jar Cadence-1-Lab.jar --help
 ```
 
 To build the launcher from source, run `python3 neural/pack.py --desktop`
 with JDK 25. The resulting `neural/build/Cadence-1-Lab.jar` also looks in
-`neural/build/models` for the three named binaries. The launcher has no
+`neural/build/models` for the external binaries. The launcher has no
 Minecraft dependency and contains no model weights.
 
 ### Try the same route

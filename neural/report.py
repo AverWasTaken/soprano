@@ -138,7 +138,8 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
             raise ValueError(f"Different jar or models in {key}")
         if set(separate["modes"]) != {"normal"} or key in data["modes"]:
             raise ValueError(f"Expected a distinct normal-mode group for {key}")
-        data["modes"][key] = {"all": separate["modes"]["normal"]["all"]}
+        groups = separate["modes"]["normal"]
+        data["modes"][key] = groups if key == "landings" and "turns" in groups else {"all": groups["all"]}
         data["courses"].extend(dict(c, preset=key) for c in separate["courses"])
     return data
 
@@ -179,7 +180,7 @@ def render(game, matched, output, inline=False, *, runways=None, interactions=No
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", type=Path, default=HERE / "results/minecraft")
-    parser.add_argument("--matched", type=Path, default=HERE / "results/simulator/matched.tsv")
+    parser.add_argument("--matched", type=Path, help="Simulator comparison table. Defaults to seven.tsv for the current models")
     parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
     parser.add_argument("--landings", type=Path, help="Add a separate comparison for ice and slime regressions")
@@ -190,6 +191,8 @@ def main():
     parser.add_argument("--inline", action="store_true", help="Render the comparison alone without gallery links")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
+    if not args.matched:
+        args.matched = HERE / "results/simulator" / ("matched.tsv" if args.recount else "seven.tsv")
     if args.recount:
         simulator(args.recount, args.matched)
     if args.recount_seven:

@@ -61,6 +61,10 @@ enum Course {
     // Diagnostic shapes from challenge_validation. Keep them out of the
     // regular suite and the independent straightaway measurements.
     SLIMEGAPS(0,0,23), GLACIER(0,0,32), GLACIERWIDE(0,0,23),
+    // Transfer checks for the last turn. The runout, first turn direction,
+    // friction, headroom and effects vary separately from the regressions.
+    TURNLEFT(0,0,29), TURNRIGHT(0,0,29), TURNPACK(0,0,22),
+    TURNSPEED(0,0,32), TURNBOOST(0,0,37), TURNLOW(0,0,38),
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
@@ -121,11 +125,15 @@ enum Course {
 
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
-                && !task() && !expedition() && !runway() && !landing();
+                && !task() && !expedition() && !runway() && !landing() && !iceTurn();
     }
 
     boolean landing() {
         return this == SLIMEGAPS || this == GLACIER || this == GLACIERWIDE;
+    }
+
+    boolean iceTurn() {
+        return ordinal() >= TURNLEFT.ordinal() && ordinal() <= TURNLOW.ordinal();
     }
 
     boolean runway() {
@@ -236,20 +244,24 @@ enum Course {
             l.fill(-2,-1,12,2,-1,15,Blocks.STONE);
             l.fill(-2,-1,17,2,-1,19,Blocks.SLIME_BLOCK);
             l.fill(-2,-1,20,2,-1,26,Blocks.STONE);
-        } else if (this == GLACIER || this == GLACIERWIDE) {
+        } else if (this == GLACIER || this == GLACIERWIDE || iceTurn()) {
             // Lanes 4727/8823 and 5623. The turn extends beyond the west
             // side of the standard arena. The last icy cell is the goal.
             l.commands.append("fill 302 274 302 306 289 342 minecraft:air\n")
                     .append("fill 302 274 302 306 274 342 minecraft:stone\n");
             boolean wide = this == GLACIERWIDE;
             int half = wide ? 2 : 1;
-            int west = -7-half;
+            int outer = this == TURNRIGHT || this == TURNPACK || this == TURNBOOST ? 7 : -7;
+            int west = Math.min(0,outer)-half, east = Math.max(0,outer)+half;
+            int finish = goal.getZ()-start.getZ();
+            Block ice = this == TURNPACK ? Blocks.PACKED_ICE : Blocks.BLUE_ICE;
             l.fill(-half,-1,-3,half,-1,4,Blocks.STONE);
-            l.fill(west,-1,5,half,-1,wide ? 9 : 7,Blocks.STONE);
-            l.fill(west,-1,wide ? 10 : 8,-7+half,-1,13,Blocks.STONE);
+            l.fill(west,-1,5,east,-1,wide ? 9 : 7,Blocks.STONE);
+            l.fill(outer-half,-1,wide ? 10 : 8,outer+half,-1,13,Blocks.STONE);
             if (wide) l.fill(west,-1,13,half,-1,13,Blocks.STONE);
-            l.fill(west,-1,14,half,-1,15+half,Blocks.BLUE_ICE);
-            l.fill(-half,-1,16+half,half,-1,wide ? 23 : 32,Blocks.BLUE_ICE);
+            l.fill(west,-1,14,east,-1,15+half,ice);
+            l.fill(-half,-1,16+half,half,-1,finish,ice);
+            if (this == TURNLOW) l.fill(-half,2,18,half,2,finish,Blocks.STONE);
         } else if (this == ENDURANCE) {
             // Four 3-wide lanes, linked at alternating ends. One goal requires
             // repeated route-window changes and three tight turns. Parkour is off.
@@ -316,8 +328,8 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED, BLUEBOOST -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
-            case SLIMEGAPS -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+            case SPEED, BLUEBOOST, TURNSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SLIMEGAPS, TURNBOOST -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             case SLOWNESS -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
@@ -423,9 +435,9 @@ enum Course {
                 return false;
             }
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
-            if ((Course.this == SPEED || Course.this == BLUEBOOST || kit.equals("SPEED_II")) != (speed > 0.13)
+            if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
-                    || (Course.this == BOOST || Course.this == SLIMEGAPS || kit.equals("JUMP_II"))
+                    || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)
                     || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)
                     != p.hasEffect(MobEffects.SLOW_FALLING)

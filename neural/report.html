@@ -31,6 +31,12 @@ button,select { cursor:pointer }
 button { border-color:transparent; background:transparent }
 button[aria-pressed=true] { background:var(--face); box-shadow:0 1px 4px #18334522; font-weight:600 }
 button:hover { color:var(--blue) }
+.select-model { padding:0; min-height:0; text-align:left; font-weight:640; border:0; color:var(--blue);
+  text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line) }
+.select-model:hover { text-decoration-color:currentColor }
+.select-model[aria-pressed=true] { color:var(--ink); background:none; box-shadow:none; text-decoration:none }
+.grid.active { background:var(--soft); border-radius:5px; box-shadow:0 0 0 4px var(--soft) }
+.active .meter { background:var(--face) }
 :focus-visible { outline:2px solid var(--ring,#1a79ae); outline-offset:2px }
 select { font-size:13px }
 option { background:var(--face); color:var(--ink) }
@@ -39,6 +45,7 @@ option { background:var(--face); color:var(--ink) }
 .grid { display:grid; grid-template-columns:1.15fr 1.15fr 2.15fr 1.6fr; gap:12px; align-items:center;
   border-bottom:1px solid var(--line); min-height:54px; padding:8px 0 }
 .grid>div { min-width:0 }
+.grid>div:first-child,.grid>div:nth-child(2) { overflow-wrap:anywhere }
 .grid small,.sub { font-size:12px; color:var(--muted-text); display:block; line-height:1.35 }
 #head { padding:6px 0; min-height:32px; font-size:12px; font-weight:550; color:var(--muted-text) }
 #head span { align-self:end }
@@ -52,6 +59,8 @@ strong { font-weight:640 }
 #note { font-size:13px; color:var(--muted-text); margin-top:10px }
 #detail { margin-top:24px }
 #detail p { margin:10px 0 16px; max-width:84ch; color:var(--muted-text) }
+#detail #role { color:var(--ink); margin-bottom:4px }
+#detail #role + p { margin-top:5px }
 .scroll { overflow:auto; border-block:1px solid var(--line) }
 table { border-spacing:0; width:100%; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
 th,td { border-bottom:1px solid var(--line); padding:9px 11px; font-size:13px }
@@ -110,6 +119,7 @@ td.miss { color:var(--bad) }
       </select>
     </div>
   </div>
+  <p id="role" hidden></p>
   <p id="explain"></p>
   <div class="scroll"><table><thead id="labels"></thead><tbody id="table"></tbody></table></div>
   <footer id="guide"></footer>
@@ -121,8 +131,17 @@ const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
 const modeNames={normal:"Normal",fast:"Fast Mode",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
-                unseen:"Unseen caves",expedition:"Long caves"};
+                unseen:"Unseen caves",expedition:"Long caves",landings:"Original regressions",turns:"New ice turns"};
 const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
+const roles={
+  Distilled:"Distilled is the compact student bundled with the mod. It learned from Full.",
+  Full:"Full is the original large teacher. Its in-game setting is full.",
+  Medium:"Medium is the larger student of Takeoff-Full. Its in-game setting is medium.",
+  Takeoff:"Takeoff is the compact student of Takeoff-Full. Its in-game setting is takeoff.",
+  "Takeoff-Full":"Takeoff-Full learned from simulated alternatives for when to run or jump. Its in-game setting is takeoff_full.",
+  Baseline:"Baseline is the earlier neural model. Each control run uses Soprano with Cadence turned off.",
+  Direct:"Direct learned from the scripted pilot without a neural teacher. It is a research control available in the replays."
+};
 let mode=data.modes.normal?"normal":Object.keys(data.modes)[0];
 const n=value=>value==null?"—":value.toLocaleString("en-US");
 const delta=value=>value==null?"—":(value>0?"+":"")+value.toFixed(1)+"%";
@@ -176,7 +195,20 @@ function paint() {
   for (const {name,on,off,saved,value} of rows) {
     const tr=add($("bars"),"div",null,"grid");
     const title=add(tr,"div");
-    add(title,"strong",name);
+    if (lab || data.inline) add(title,"strong",name);
+    else {
+      const button=add(title,"button",name,"select-model");
+      const active=$("player").value===name;
+      tr.classList.toggle("active",active);
+      button.setAttribute("aria-pressed",active);
+      button.title="View "+name+" course results";
+      button.onclick=()=>{
+        $("player").value=name;
+        paint();
+        $("player").focus({preventScroll:true});
+        $("detail").scrollIntoView({block:"start"});
+      };
+    }
     add(title,"small",(data.sizes[name]/1e6).toFixed(data.sizes[name]<1e7?2:1)+"M");
     const finished=add(tr,"div");
     add(finished,"strong",n(on.success)+" / "+n(on.attempts));
@@ -185,7 +217,7 @@ function paint() {
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
   const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
-    mode==="landings"?"Three difficult landings from validation. Jump Boost II on slime and two blue ice turns test when to stop accelerating. ":
+    mode==="landings"?"The three original landings come from validation. The new turns vary direction, runout, ice, ceiling height and effects. All finish at an edge except the slime course. ":
     mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";
   $("note").textContent=lab?
     "Positive values mean fewer total ticks than Baseline on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
@@ -196,6 +228,8 @@ function detail(lab,group,actors,baseline) {
   const player=$("player").value, sort=$("order").value;
   const {on,off}=actors[player];
   $("player").hidden=$("order").hidden=lab;
+  $("role").hidden=lab;
+  $("role").textContent=roles[player]||"";
   $("labels").replaceChildren();
   $("table").replaceChildren();
   const th=add($("labels"),"tr");
@@ -234,7 +268,8 @@ function detail(lab,group,actors,baseline) {
     +"Cadence sent "+n(on.cadence_actions)+" inputs across "+n(ticks)+" ticks, including "
     +n(on.cadence_exit_actions)+" safety overrides. It made "+n(on.cadence_sprint_jumps)
     +" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs. "
-    +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms.";
+    +(on.decisions?"The network alone took "+on.actor_p95.toFixed(2)+" ms at p95. "
+    +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms.":"No network calls were timed on these courses.");
   const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
   const time=c=>Math.max(c.off.ticks,c.on.ticks);
   const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,delta:diff}[sort];

@@ -118,6 +118,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
             case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();
             case "landings" -> Arrays.stream(Course.values()).filter(Course::landing).toList();
+            case "turns" -> Arrays.stream(Course.values()).filter(Course::iceTurn).toList();
+            case "icecheck" -> Arrays.stream(Course.values()).filter(c -> c.landing() || c.iceTurn()).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
@@ -149,7 +151,8 @@ public final class CourseLab implements AbstractGameEventListener {
         course = courses.get(trial / 2);
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
-            boolean open = !course.natural && course != Course.CAVE && course != Course.TUNNEL && course != Course.BLUEROOF;
+            boolean open = !course.natural && course != Course.CAVE && course != Course.TUNNEL
+                    && course != Course.BLUEROOF && course != Course.TURNLOW;
             Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
         }
         enabled = trial % 2 == (FIRST ? 0 : 1);

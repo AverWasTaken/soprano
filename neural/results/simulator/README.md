@@ -110,6 +110,48 @@ of related descents can move the finish counts. For example, lanes
 18827 and 39307 have the same start and goal with different entry states.
 The gaps here do not establish that larger networks always move better.
 
+## Compare all seven models
+
+The original evaluations used different simulator revisions and different
+numbers of lanes. To include all seven, use the same takeoff bundle and
+seed per group for every actor. The [takeoff training notes](../launch/TRAINING.md)
+identify that bundle. The exported actor files stay local. Direct is the
+comparison student trained from the scripted pilot. It is excluded from
+the game's model selector.
+
+The commands below use a fresh directory for the lane files. Set
+`actors` to the directory holding the seven named exports and `bundle`
+to the extracted training bundle. On a CPU use `--device cpu` and
+reduce `CADENCE_SIM_THREADS` to fit the machine.
+
+```sh
+set -eu
+out=neural/runs/seven
+mkdir "$out"
+export CADENCE_SIM_THREADS=8 OMP_NUM_THREADS=1
+for actor in Distilled Medium Full Takeoff Takeoff-Full Baseline Direct; do
+  for part in std hard runway reserve; do
+    case "$part" in
+      std) split=test; size=12288 ;;
+      hard) split=challenge_test; size=12288 ;;
+      runway) split=runway_test; size=8192 ;;
+      reserve) split=cave_reserve; size=40960 ;;
+    esac
+    stem="$out/$actor-$part"
+    python "$bundle/learn.py" eval --device cuda --classpath "$bundle/cadence.jar" \
+      --model "$actors/Cadence-1-$actor.bin" --split "$split" --eval-episodes "$size" \
+      --details "$stem.tsv" > "$stem.json"
+  done
+done
+python3 neural/report.py --recount-seven "$out" --matched "$out/summary.tsv"
+```
+
+The comparison rejects mismatched simulator digests, lane identities,
+route lengths and inconsistent totals. Each model's success count uses
+all attempts. Speed uses only lanes finished by every model. For the
+runway group the split is the first crossing 11 blocks before the goal.
+The remaining time includes the final approach and settling.
+
 ## Reading and reproducing the tables
 
 The [terrain notes](../../CAVES.md) specify layout counts and seeds.

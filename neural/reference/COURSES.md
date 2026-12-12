@@ -12,6 +12,8 @@ neural/reference/hp.sh courses unseen
 neural/reference/hp.sh courses expedition
 neural/reference/hp.sh courses changes
 neural/reference/hp.sh courses landings
+neural/reference/hp.sh courses turns
+neural/reference/hp.sh courses icecheck
 neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
@@ -179,6 +181,14 @@ Jump Boost II, two gaps and a three-block slime landing after each one.
 uses the wider, shorter approach of lane 5623. Both ice tracks end
 exactly at the goal, with no floor beyond it.
 
+The `turns` group tests six additional approaches that use the same
+three-block width. Two routes mirror a 29-block return left and right.
+The others try a shorter packed ice return, Speed II, Jump Boost II and
+a low ceiling on the last stretch. Every finish sits at the edge.
+`icecheck` runs `landings` and `turns` in the same client. The summary
+reports them separately so that a repeat of the known problem can be
+distinguished from the six additional cases.
+
 The server resets each player to the center of the start block. Soprano
 plans its own route. The raw validation lanes also vary starting position
 and velocity. A successful game run shows how the controllers handle the
@@ -201,7 +211,9 @@ after the run. `CADENCE_JAR` and `CADENCE_MODEL` are mutually exclusive.
 
 To test the model selector, place the external actor under
 `fabric/run/client/baritone/cadence/` with the name expected by the mod.
-`CADENCE_CHOICE=FULL`, `DISTILLED` or `BASELINE` uses the corresponding setting.
+`CADENCE_CHOICE=FULL`, `DISTILLED`, `BASELINE`, `MEDIUM`, `TAKEOFF` or
+`TAKEOFF_FULL` uses the corresponding setting. The last one reads
+`Cadence-1-Takeoff-Full.bin`.
 The runner checks the actor file's SHA-256 and the choice logged by Soprano.
 The default is `BUNDLED`. The model starts loading on the staging pad.
 
@@ -339,8 +351,9 @@ simulator summaries to generate a single offline file.
 
 ```sh
 python3 neural/report.py --game neural/results/minecraft \
-  --matched neural/results/simulator/matched.tsv \
+  --matched neural/results/simulator/seven.tsv \
   --runways neural/results/runways --interactions neural/results/interactions \
+  --landings neural/results/landings \
   --embed neural/build/Watch --out neural/build/Cadence-1-Results.html
 ```
 

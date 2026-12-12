@@ -22,9 +22,15 @@ DEVELOPMENT = set("grotto ravine karst vein deepslate basin crawl gallery switch
 MODIFIERS = set("speed slowness boost float nosprint soulsand slime honey water depth".split())
 UNSEEN = set("rift spine shelf fold limestone rise passage slope chute vault chimney room cleft descent scree arch".split())
 EXPEDITION = set("outcrop fault squeeze horseshoe traverse crosscut undulation narrows".split())
+LANDINGS = {"slimegaps", "glacier", "glacierwide"}
+TURNS = set("turnleft turnright turnpack turnspeed turnboost turnlow".split())
 
 
 def category(name):
+    if name in LANDINGS:
+        return "landings"
+    if name in TURNS:
+        return "turns"
     if name in EXPEDITION:
         return "expedition"
     if name in UNSEEN:
@@ -220,7 +226,7 @@ def summarize(rows, timings):
         for model in models:
             if {c for p, m, c in pairs if p == preset and m == model} != names:
                 raise ValueError(f"Different routes for {preset} {model}")
-        for group in ("all", "tracks", "modifiers", "caves", "unseen", "expedition"):
+        for group in ("all", "tracks", "modifiers", "caves", "unseen", "expedition", "landings", "turns"):
             courses = sorted(c for c in names if group == "all" or category(c) == group)
             if not courses:
                 continue
