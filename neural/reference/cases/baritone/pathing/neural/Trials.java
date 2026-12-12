@@ -145,7 +145,37 @@ public final class Trials {
         }, NORMAL, t -> run(t==20)));
         // Broader motion scripts are generated independently of the simulator
         // and policy. Keep these seeds fixed to make client captures comparable.
-        for (int i=0; i<18; i++) list.add(mixed(i));
+        for (int i=0; i<126; i++) list.add(mixed(i));
+
+        // Enter still water at a run, swim under a lintel, surface and
+        // clamber onto the bank. Test both wading and deep water.
+        for (Loadout kit : new Loadout[]{NORMAL,Loadout.DEPTH_STRIDER_III,Loadout.DOLPHIN}) {
+            for (int depth=1; depth<=3; depth++) {
+                int d = depth;
+                list.add(new Trial("bank-"+kit.name()+"-"+d, p -> {
+                    p.fill(-2,-1,-3,2,-1,27,STONE);
+                    p.fill(-2,-d-1,3,2,-d-1,10,STONE);
+                    p.fill(-2,-d,3,2,-1,10,WATER);
+                    p.fill(-2,1,6,2,1,7,STONE);
+                    p.fill(-2,-1,11,2,-1,14,SLAB);
+                },kit,0.5,0,0.5,126,t -> new Keys(t<110 ? 1 : 0,0,
+                        t>35 && t<86,t<83,t>=12 && t<25,0,t<29 ? 35 : -20)));
+            }
+        }
+        for (Loadout kit : new Loadout[]{NORMAL,Loadout.JUMP_II,Loadout.SPEED_II,Loadout.SLOWNESS,
+                Loadout.SLOW_FALL,Loadout.SWIFT_SNEAK_III,Loadout.USE_ITEM}) {
+            list.add(new Trial("chamber-"+kit.name(), p -> {
+                p.fill(-4,-1,-3,4,-1,30,STONE);
+                p.fill(-4,-1,3,4,-1,6,ICE);
+                p.fill(-4,2,1,4,2,6,STONE);
+                p.fill(-4,0,9,4,0,10,SLAB);
+                p.fill(-4,-1,11,4,-1,16,SLIME);
+                p.fill(-4,3,14,4,3,19,STONE);
+                p.fill(-4,-1,17,4,-1,22,BLUE_ICE);
+                p.fill(-4,0,24,4,3,24,STONE);
+            },kit,0.5,0,0.5,110,t -> new Keys(t<92 ? 1 : -1,t>=20 && t<26 ? 1 : 0,
+                    t%6==1,t<85,t>=53 && t<=57,t>=25 && t<42 ? 12 : 0,0)));
+        }
         return List.copyOf(list);
     }
 
