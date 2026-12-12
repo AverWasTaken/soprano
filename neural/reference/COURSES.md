@@ -213,6 +213,10 @@ that model and its control. `common_ticks` uses only courses completed by
 all models and their controls in that preset. All attempts count toward
 reliability. Timing percentiles use the nearest rank across individual calls,
 in milliseconds. An empty timing means no neural decision was made.
+The summary separates missing the goal (`miss`), failure to find a path
+(`no_path`), losing health (`damage`), falling below the course (`falls`),
+lava or fire (`lava`) and exceeding the time limit (`timeouts`). A Fast Mode
+drop that costs health fails even when the planner allowed the drop.
 
 The `faster`, `ties`, `slower` and `median_saved_pct` columns compare each
 side with its own partner on the common courses. Positive savings mean
@@ -287,8 +291,10 @@ python3 neural/recording.py "$distilled" "$full" "$baseline" --compare --out neu
 
 The two dropdowns above the scene choose the player and the ghost. The
 clock and camera stay fixed when switching, up to the last available tick.
-Each course keeps the stock attempt from the first directory that contains
-it. The remaining choices use the measured Cadence attempt from each run.
+When either player is Soprano, the viewer selects its measured attempt from
+the same run as the other player. Swapping the two keeps that pair. With
+two neural players selected, the course table shows the Soprano time paired
+with the first player.
 Use matching starts, goals, world seeds and Fast Mode settings.
 With `--compare --both-presets`, each Fast Mode race gets a separate
 entry prefixed with **Fast**. Its ghost is Soprano with Fast Mode enabled.

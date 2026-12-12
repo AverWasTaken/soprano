@@ -150,7 +150,7 @@ def models(run):
 
 
 def combined(runs, selected, both_presets=False):
-    """Keep one measured stock attempt and all distinct models for each course."""
+    """Retain the actual control recorded alongside each model for every course."""
     library = {}
     presets = {}
     seeds = {}
@@ -166,11 +166,11 @@ def combined(runs, selected, both_presets=False):
                 raise ValueError(f"Different world seeds on {name}")
             key = "fast-" + name if both_presets and fast == "true" else name
             data["policy"] = "Direct control" if model == "Direct" else "Cadence-1 " + model
+            if fast == "true":
+                data["comparison"]["policy"] = "Soprano Fast"
+                data["profile"] = "Fast Mode"
             if key not in library:
                 data["alternatives"] = []
-                if fast == "true":
-                    data["comparison"]["policy"] = "Soprano Fast"
-                    data["profile"] = "Fast Mode"
                 library[key], presets[key] = data, fast
                 continue
             first = library[key]
@@ -183,6 +183,7 @@ def combined(runs, selected, both_presets=False):
             seen = set(map(tuple, first["boxes"]))
             first["boxes"].extend(b for b in data["boxes"] if tuple(b) not in seen)
             first["alternatives"].append({k: data[k] for k in ("policy", "ticks", "route", "outcome")})
+            first.setdefault("paired", {})[data["policy"]] = data["comparison"]
     yield from library.items()
 
 

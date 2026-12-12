@@ -109,8 +109,9 @@ In the full kit, **Course results** opens the offline comparison. Choose
 Normal or Fast Mode to compare the models with Soprano, or Simulator to
 see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
-The comparison pairs every model with its own stock run. In the viewer
-the stock ghost comes from the Distilled pair.
+The stock ghost switches to the run recorded alongside the selected model.
+**Speed & stops** shows the extra high-speed approaches. **Handoffs** covers
+tasks, interruptions and changing terrain. Each group has its own scores.
 
 The lab plays raw decisions. Its **Script** option is the scripted expert,
 distinct from both Soprano's normal executor and the Full neural teacher.

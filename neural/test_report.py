@@ -44,10 +44,27 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(data["courses"][0]["on"]["cadence_sprint_jumps"], 1)
         self.assertIsNone(data["courses"][0]["off"]["cadence_offset_max"])
         self.assertEqual(data["modes"]["normal"]["all"]["Distilled"]["off"]["common_ticks"], 60)
+        for key in ("falls", "damage", "no_path", "miss", "timeouts", "lava"):
+            self.assertEqual(data["modes"]["normal"]["all"]["Distilled"]["on"][key], 0)
         self.assertEqual(data["modes"]["sim"]["Caves"]["Baseline"]["on"]["timeouts"], 1)
         self.assertEqual(records(self.root, self.file, True)["courses"], [])
         with self.assertRaisesRegex(ValueError, "new HTML"):
             render(self.root, self.file, self.page)
+
+    def test_stress_tests_use_separate_denominators_and_identical_weights(self):
+        import shutil
+        separate = self.root / "extra"
+        separate.mkdir()
+        for name in ("runs", "summary", "courses"):
+            shutil.copy(self.root / f"{name}.tsv", separate)
+        data = records(self.root, self.file, False, runways=separate, interactions=separate)
+        for mode in ("normal", "runways", "interactions"):
+            self.assertEqual(data["modes"][mode]["all"]["Distilled"]["on"]["attempts"], 1)
+            self.assertEqual(sum(c["preset"] == mode for c in data["courses"]), 2)
+        path = separate / "runs.tsv"
+        path.write_text(path.read_text().replace("release", "different"))
+        with self.assertRaisesRegex(ValueError, "Different jar or models"):
+            records(self.root, self.file, True, runways=separate)
 
     def test_wrong_model(self):
         self.file.write_text(self.file.read_text().replace("DISTILLED", "OTHER"))

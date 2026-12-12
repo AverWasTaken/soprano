@@ -50,6 +50,14 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(category("slope"), "unseen")
         self.assertEqual(category("outcrop"), "expedition")
 
+    def test_distinguish_planned_damage_from_falling_off_course(self):
+        for row, reason in zip(self.rows[:6:2], ("damage", "miss", "no_path")):
+            row["result"] = reason
+        rows = [r for r in summarize(self.rows, self.times)
+                if r["group"] == "all" and r["model"] == "FULL" and r["mode"] == "off"]
+        self.assertEqual([(r["success"], r["falls"], r["damage"], r["miss"], r["no_path"], r["lava"])
+                          for r in rows], [(0, 0, 1, 1, 1, 0)])
+
     def test_match_takeoff_to_live_command(self):
         key = ("grotto","on")
         inputs, vetoes = actions(["SOPRANO_COURSE_BEGIN course=grotto mode=on",

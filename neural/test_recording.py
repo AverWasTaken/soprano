@@ -163,6 +163,8 @@ class RecordingTest(unittest.TestCase):
             self.assertEqual(result["policy"], "Cadence-1 Full")
             self.assertEqual(result["comparison"]["policy"], "Stock Soprano")
             self.assertEqual(result["alternatives"][0]["policy"], "Cadence-1 Distilled")
+            self.assertEqual(result["paired"]["Cadence-1 Distilled"]["policy"], "Stock Soprano")
+            self.assertIsNot(result["paired"]["Cadence-1 Distilled"]["ticks"], result["comparison"]["ticks"])
             self.assertEqual(len(result["boxes"]), 2)
             (second / "gradle.log").write_text(marker.replace("FULL", "DISTILLED").replace("false", "true"))
             with self.assertRaisesRegex(ValueError, "Fast Mode"):
@@ -175,6 +177,7 @@ class RecordingTest(unittest.TestCase):
             self.assertEqual(gallery["fast-flat"]["profile"], "Fast Mode")
             self.assertEqual(gallery["fast-flat"]["comparison"]["policy"], "Soprano Fast")
             self.assertEqual(gallery["fast-flat"]["alternatives"][0]["policy"], "Direct control")
+            self.assertEqual(gallery["fast-flat"]["paired"]["Direct control"]["policy"], "Soprano Fast")
             self.assertFalse(gallery["flat"]["alternatives"])
             (second / "summary.md").write_text("- seed: `264`")
             (fast / "summary.md").write_text("- seed: `13`")

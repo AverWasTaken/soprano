@@ -860,13 +860,27 @@ function validateReplay(data) {
   if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
   if (data.alternatives && (!Array.isArray(data.alternatives) || !data.comparison))
     throw Error("Extra runs need a paired replay.");
-  if (data.comparison) for (const {route,ticks} of [data.comparison,...(data.alternatives||[])]) {
+  if (data.paired && (!data.comparison || typeof data.paired!=="object" || Array.isArray(data.paired)))
+    throw Error("Missing the initial stock replay.");
+  if (data.comparison) for (const {route,ticks} of [data.comparison,...(data.alternatives||[]),...Object.values(data.paired||{})]) {
     validateReplay({version:1,tps:data.tps,route,ticks,boxes:[]});
   }
 }
+function matchControl(data) {
+  if (!data?.paired) return data;
+  // A stock run can occupy either slot, including after a swap. Keep
+  // model-vs-model races independent of the selected stock recording.
+  const {paired,policy,comparison}=data;
+  const stock = p=>p==="Stock Soprano" || p==="Soprano Fast";
+  if (stock(comparison.policy) && Object.hasOwn(paired,policy))
+    return {...data,comparison:paired[policy]};
+  if (stock(policy) && Object.hasOwn(paired,comparison.policy))
+    return {...data,...paired[comparison.policy]};
+  return data;
+}
 function setReplay(data,name) {
   play(false);
-  run=data;
+  run=matchControl(data);
   view=null;
   tick=0;
   $("replay").hidden=!run;
@@ -906,7 +920,7 @@ function setReplay(data,name) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
       const cut=$("cut").getAttribute("aria-pressed");
       setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,source:run.source,profile:run.profile,
-        lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,...choices[a],
+        lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,paired:run.paired,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
       if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
@@ -1011,7 +1025,9 @@ function scoreTable() {
   const cols=new Set();
   const rows=library.map(({name,data},index)=>{
     const scores=new Map();
-    for (const [i,p] of players(data).entries()) {
+    const reference=data.paired && [run?.policy,run?.comparison?.policy].find(k=>Object.hasOwn(data.paired,k));
+    const race=reference ? {...data,comparison:data.paired[reference]} : data;
+    for (const [i,p] of players(race).entries()) {
       let label=p.policy||"Player";
       if (scores.has(label)) label+=" "+(i+1);
       cols.add(label);
@@ -1106,6 +1122,7 @@ function loadRecord(name,data,live=null) {
     chooseLog(i);
   } else {
     validateReplay(data);
+    if (data.paired) data.paired[data.policy]=data.comparison;
     library.push({name,data});
     const label=courseLabel(data,name);
     const option=new Option(data.comparison ? label : label+"  ·  "+(data.ticks.length-1)+" ticks",

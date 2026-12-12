@@ -249,6 +249,8 @@ def summarize(rows, timings):
                     counts.update({k: sum(int(r[k]) for r in selected) for k in (
                         "sprint_jumps","cadence_sprint_jumps","cadence_vetoes","cadence_exit_actions",
                         "cadence_offset_over_one")})
+                    counts.update({k: sum(r["result"] == k for r in selected)
+                                   for k in ("damage", "no_path", "miss", "lava")})
                     counts["cadence_offset_max"] = max((r["cadence_offset_max"] for r in selected
                                                         if r["cadence_offset_max"] is not None), default=None)
                     yield dict(preset=preset, group=group, model=model, mode=mode, attempts=len(courses),

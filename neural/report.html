@@ -24,7 +24,7 @@ header { justify-content:space-between; padding-bottom:16px; border-bottom:1px s
 nav { gap:20px }
 .row { justify-content:space-between }
 .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-#choices { display:flex; align-items:center; gap:2px; padding:3px; background:var(--soft); border-radius:var(--round) }
+#choices { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:3px; background:var(--soft); border-radius:var(--round) }
 button,select,input { font:inherit; border:1px solid var(--line); background:var(--face); color:inherit;
   min-height:34px; border-radius:calc(var(--round) * .72); padding:5px 10px; max-width:100% }
 button,select { cursor:pointer }
@@ -119,7 +119,7 @@ td.miss { color:var(--bad) }
 "use strict";
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
-const modeNames={normal:"Normal",fast:"Fast Mode",sim:"Simulator"};
+const modeNames={normal:"Normal",fast:"Fast Mode",runways:"Speed & stops",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
                 unseen:"Unseen caves",expedition:"Long caves"};
 const models=["Distilled","Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
@@ -149,6 +149,7 @@ function choose(next) {
   for (const button of $("choices").children) button.setAttribute("aria-pressed",button.value===mode);
   const options=Object.keys(data.modes[mode]);
   $("group").replaceChildren(...options.map(k=>new Option(headings[k]||k,k)));
+  $("group").hidden=options.length===1;
   if (options.includes(previous)) $("group").value=previous;
   $("metric").hidden=mode==="sim";
   paint();
@@ -183,9 +184,11 @@ function paint() {
     bar(tr,saved,delta(saved),extent,true);
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
+  const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
+    mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancelling safely counts as a finish on Cancelgap. ":"";
   $("note").textContent=lab?
     "Positive values mean fewer total ticks than Baseline on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
-    "Positive values mean less "+(metric==="elapsed_ms"?"elapsed time":"time in ticks")+" than each model’s paired "+baseline+" run. Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
+    context+"Positive values mean less "+(metric==="elapsed_ms"?"elapsed time":"time in ticks")+" than each model’s paired "+baseline+" run. Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
   if (!data.inline) detail(lab,group,actors,baseline);
 }
 function detail(lab,group,actors,baseline) {
@@ -210,8 +213,17 @@ function detail(lab,group,actors,baseline) {
     return;
   }
   $("detailTitle").textContent="Minecraft courses";
+  function failures(t) {
+    const reasons=[["falls","below the course"],["damage","with damage"],["lava","in lava or on fire"],
+      ["miss","outside the goal"],["timeouts","over time"],["no_path","without a path"]];
+    const parts=reasons.filter(([k])=>t[k]).map(([k,title])=>n(t[k])+" "+title);
+    const other=t.attempts-t.success-reasons.reduce((s,[k])=>s+t[k],0);
+    if (other>0) parts.push(n(other)+" other");
+    return parts.length?parts.join(", "):"none";
+  }
   $("explain").textContent=player+" finished "+n(on.faster)+" faster, tied "+n(on.ties)+" and finished "+n(on.slower)
-    +" slower than "+baseline+" on common finishes. "+player+" recorded "+n(on.falls)+" falls, "+n(on.stalls)
+    +" slower than "+baseline+" on common finishes. Failed attempts for "+player+" ("+failures(on)+") and "
+    +baseline+" ("+failures(off)+") include any damage, even on planned drops. "+player+" recorded "+n(on.stalls)
     +" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots across all attempts. "
     +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms. Cadence made "
     +n(on.cadence_sprint_jumps)+" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs.";
@@ -224,7 +236,7 @@ function detail(lab,group,actors,baseline) {
   for (const {name,on,off} of selected) {
     const tr=add($("table"),"tr");
     const link=add(add(tr,"td"),"a",name[0].toUpperCase()+name.slice(1));
-    link.href="Minecraft.html#"+new URLSearchParams({course:name,preset:mode,player});
+    link.href="Minecraft.html#"+new URLSearchParams({course:name,preset:mode==="fast"?"fast":"normal",player});
     for (const t of [off,on]) {
       const won=t.result==="success";
       const cell=add(tr,"td",won?n(t.ticks):t.result,won?"":"miss");
@@ -235,7 +247,7 @@ function detail(lab,group,actors,baseline) {
       on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl",
       on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
   }
-  $("guide").textContent="Select a course to watch the recorded player. The replay uses the stock ghost from the Distilled pair. The table uses each model’s own paired control. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip.";
+  $("guide").textContent="Select a course to watch the model race the Soprano run recorded alongside it. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip.";
 }
 if (data) {
   $("detail").hidden=$("page").hidden=data.inline;

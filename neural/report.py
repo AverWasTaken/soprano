@@ -38,7 +38,7 @@ def measures(row, fields):
     return {key: float(row[key]) if row[key] != "" else None for key in fields.split()}
 
 
-def records(game, matched, inline):
+def records(game, matched, inline, *, runways=None, interactions=None):
     runs = read(game / "runs.tsv")
     jar = runs[0]["jar_sha256"]
     models = {}
@@ -55,7 +55,8 @@ def records(game, matched, inline):
         if model not in models:
             raise ValueError("Missing game model")
         values = measures(row, "attempts success common common_ticks clocked elapsed_ms timed travel_ticks "
-                               "stalls falls overshoots replans jumps decisions actor_p95 control_p95 control_over50 "
+                               "stalls falls damage no_path miss lava timeouts overshoots replans jumps decisions "
+                               "actor_p95 control_p95 control_over50 "
                                "faster ties slower median_saved_pct cadence_sprint_jumps cadence_vetoes")
         entry = data["modes"].setdefault(mode, {}).setdefault(group, {}).setdefault(model, {})
         if row["mode"] in entry:
@@ -93,13 +94,25 @@ def records(game, matched, inline):
         if any("off" not in p or "on" not in p for p in pairs.values()):
             raise ValueError("Missing trial")
         data["courses"] = list(pairs.values())
+    for key, folder in (("runways", runways), ("interactions", interactions)):
+        if not folder:
+            continue
+        # These stress tests had their own selection rules. Never fold them
+        # into either main preset's completion or speed figures.
+        separate = records(folder, None, inline)
+        if any(data[k] != separate[k] for k in ("jar", "sizes", "weights")):
+            raise ValueError(f"Different jar or models in {key}")
+        if set(separate["modes"]) != {"normal"} or key in data["modes"]:
+            raise ValueError(f"Expected a distinct normal-mode group for {key}")
+        data["modes"][key] = {"all": separate["modes"]["normal"]["all"]}
+        data["courses"].extend(dict(c, preset=key) for c in separate["courses"])
     return data
 
 
-def render(game, matched, output, inline=False):
+def render(game, matched, output, inline=False, *, runways=None, interactions=None):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
-    data = records(game, matched, inline)
+    data = records(game, matched, inline, runways=runways, interactions=interactions)
     template = (HERE / "report.html").read_text()
     marker = 'id="scores">null</script>'
     if marker not in template:
@@ -115,6 +128,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", type=Path, default=HERE / "results/minecraft")
     parser.add_argument("--matched", type=Path, default=HERE / "results/simulator/matched.tsv")
+    parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
+    parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
     parser.add_argument("--recount", type=Path, help="Create a new --matched table from this learner runs directory")
     parser.add_argument("--inline", action="store_true", help="Render the comparison alone without gallery links")
     parser.add_argument("--out", type=Path)
@@ -122,7 +137,7 @@ def main():
     if args.recount:
         simulator(args.recount, args.matched)
     if args.out:
-        render(args.game, args.matched, args.out, args.inline)
+        render(args.game, args.matched, args.out, args.inline, runways=args.runways, interactions=args.interactions)
     if not args.out and not args.recount:
         parser.error("Provide --out or --recount")
 
