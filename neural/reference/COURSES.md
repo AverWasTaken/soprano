@@ -11,6 +11,7 @@ neural/reference/hp.sh courses modifiers
 neural/reference/hp.sh courses unseen
 neural/reference/hp.sh courses changes
 neural/reference/hp.sh courses endurance
+neural/reference/hp.sh courses tasks
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_FIRST=1 CADENCE_FAST=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
@@ -33,6 +34,15 @@ long lanes joined at alternating ends. Parkour stays off. Both controllers
 must handle three turns, packed and blue ice, low clearance, lower slabs
 and a raised platform within 1,600 ticks. This tests how movement hands
 off between successive route segments. It is excluded from `all`.
+
+The separate `tasks` group checks whether Cadence gives control back
+when the path requires work. Each route allows 460 ticks. On `mine` a
+diamond pickaxe is provided and only breaking is enabled. Both stones in
+a bedrock doorway must be gone at the end. On `bridge` only placing is
+enabled and the player receives dirt. All five rows of the gap must
+have new support. On `ladder` the destination is four blocks higher.
+The original executor handles the climb. The block changes are checked
+in the connected client before accepting a successful finish.
 
 The separate `changes` group tests recovery after the first path is active.
 Keep these attempts separate from speed comparisons because the server

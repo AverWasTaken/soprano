@@ -43,6 +43,7 @@ enum Course {
     CLEFT(347,-31,316,362,-29,315,-32), DESCENT(303,-30,338,311,-35,357,-35),
     SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23),
     ENDURANCE(12,0,0),
+    MINE(0,0,31), BRIDGE(0,0,31), LADDER(0,4,31),
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
@@ -83,7 +84,28 @@ enum Course {
     }
 
     boolean standard() {
-        return !unseen() && !changing() && this != ENDURANCE;
+        return !unseen() && !changing() && this != ENDURANCE && !task();
+    }
+
+    boolean task() {
+        return this == MINE || this == BRIDGE || this == LADDER;
+    }
+
+    boolean taskComplete(ClientLevel level) {
+        if (this == MINE) {
+            return level.getBlockState(START.offset(0,0,14)).isAir()
+                    && level.getBlockState(START.offset(0,1,14)).isAir();
+        }
+        if (this == BRIDGE) {
+            for (int z = 12; z <= 16; z++) {
+                boolean supported = false;
+                for (int x = -3; x <= 3; x++) {
+                    if (level.getBlockState(START.offset(x,-1,z)).is(Blocks.DIRT)) supported = true;
+                }
+                if (!supported) return false;
+            }
+        }
+        return true;
     }
 
     boolean changing() {
@@ -161,6 +183,19 @@ enum Course {
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
+            case MINE -> {
+                l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
+                l.fill(0,0,14,0,1,14,Blocks.STONE);
+                l.commands.append("item replace entity Dev hotbar.0 with minecraft:diamond_pickaxe\n");
+            }
+            case BRIDGE -> {
+                l.fill(-3,-1,12,3,-1,16,Blocks.AIR);
+                l.commands.append("item replace entity Dev hotbar.0 with minecraft:dirt 16\n");
+            }
+            case LADDER -> {
+                l.fill(-3,0,14,3,3,35,Blocks.STONE);
+                l.fill(0,0,13,0,3,13,Blocks.LADDER);
+            }
             case CAVE -> {
                 l.fill(-3, 0, 1, -3, 3, 28, Blocks.STONE);
                 l.fill(3, 0, 1, 3, 3, 28, Blocks.STONE);
@@ -254,6 +289,7 @@ enum Course {
                     .append(' ').append(coords(endX, endY, endZ))
                     .append(' ').append(BuiltInRegistries.BLOCK.getKey(block));
             if (block == Blocks.STONE_STAIRS) commands.append("[facing=south]");
+            if (block == Blocks.LADDER) commands.append("[facing=north]");
             if (block == Blocks.STONE_SLAB) commands.append("[type=bottom]");
             commands.append('\n');
             for (int i = x; i <= endX; i++) {
@@ -265,6 +301,8 @@ enum Course {
 
         boolean ready(ClientLevel level, LocalPlayer p) {
             if (!level.hasChunkAt(goal) || !level.hasChunkAt(start)) return false;
+            if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
+            if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
             if (Course.this == BOOTS || Course.this == DEPTH
                     ? !boots.is(Items.DIAMOND_BOOTS) || !boots.isEnchanted() : !boots.isEmpty()) {

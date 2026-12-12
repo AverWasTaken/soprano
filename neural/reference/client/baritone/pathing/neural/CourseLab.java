@@ -110,6 +110,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
+            case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
@@ -140,8 +141,8 @@ public final class CourseLab implements AbstractGameEventListener {
     private void begin(Minecraft mc, LocalPlayer player) throws IOException {
         Settings settings = BaritoneAPI.getSettings();
         settings.fastMode.value = FAST;
-        settings.allowBreak.value = false;
-        settings.allowPlace.value = false;
+        settings.allowBreak.value = course == Course.MINE;
+        settings.allowPlace.value = course == Course.BRIDGE;
         settings.allowSprint.value = course != Course.NOSPRINT;
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP || course.gapControl();
@@ -246,9 +247,10 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (course==Course.CANCELGAP) result = "success";
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
+            else if (course.task() && !course.taskComplete(mc.level)) result = "work_bypass";
             else result = "success";
         }
-        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.natural ? 460 : 260)) result = "timeout";
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.natural || course.task() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
