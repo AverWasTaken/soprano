@@ -154,10 +154,11 @@ def run_data(path):
     else:
         model, filename = (path / "model.sha256").read_text().split()
         if choice == "override":
+            overrides = {"Cadence-1-Direct.bin": "DIRECT", "Cadence-1-Candidate.bin": "CANDIDATE"}
             with (path / "cadence.bin").open("rb") as stream:
-                if filename != "Cadence-1-Direct.bin" or hashlib.file_digest(stream, "sha256").hexdigest() != model:
-                    raise ValueError("Unverified direct-training control")
-            choice = "DIRECT"
+                if filename not in overrides or hashlib.file_digest(stream, "sha256").hexdigest() != model:
+                    raise ValueError("Unverified override actor")
+            choice = overrides[filename]
         elif filename != f"Cadence-1-{choice.title()}.bin":
             raise ValueError("Wrong model file")
     latency = read(path / "latency.tsv")

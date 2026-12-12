@@ -89,6 +89,18 @@ have new support. On `ladder` the destination is four blocks higher.
 The original executor handles the climb. The block changes are checked
 in the connected client before accepting a successful finish.
 
+The `runways` group times high-speed approaches and accurate stops. Run
+`neural/reference/hp.sh courses runways` separately from the original courses.
+The first ten goals are 52 blocks ahead. `longstone`, `longpack`, `longblue`
+and `longfrost` cover stone, packed ice, blue ice and ordinary ice.
+`longfloat` and `bluefloat` apply Slow Falling on stone and blue ice.
+`blueboost` adds Speed II. `blueroof` leaves two blocks of headroom.
+`freezing` changes from stone to blue ice after 20 blocks, and `melting`
+changes from packed ice to stone after 28. `icebend` has two right-angle
+turns across a raised three-block-wide bridge. `iceedge` ends at the last
+blue ice block above a drop. The limit is 460 ticks including planning
+and settling. As with the main suite, both players have to stop at the goal.
+
 The separate `changes` group tests recovery after the first path is active.
 Keep these attempts separate from speed comparisons because the server
 console introduces a variable delay. The tick log records both the request
@@ -170,8 +182,10 @@ The default is `BUNDLED`. The model starts loading on the staging pad.
 The lab also accepts `CADENCE_CHOICE=DIRECT` for a same-size actor trained
 from scripted actions. This uses `Cadence-1-Direct.bin` in the same folder
 and passes a copy through the JVM override. The analyzer verifies the copy's
-digest and requires a matching selection in the client trace. Direct stays
-out of the in-game selector.
+digest and requires a matching selection in the client trace. For a new
+candidate, use `CADENCE_CHOICE=CANDIDATE` with `Cadence-1-Candidate.bin`.
+It goes through the same verification. Both options stay outside the
+in-game selector.
 
 The test client enables `-Dsoprano.cadence.profile=true`. On builds with
 profiling support, `latency.tsv` gives the raw nanoseconds per decision and

@@ -57,9 +57,10 @@ grep -q 'scenario passed' "$run/summary.md"
 if test "$mode" = courses; then
     if test -f "$run/model.sha256"; then
         expected=${CADENCE_CHOICE^^}
-        if [ "$expected" = DIRECT ]; then
+        if [ "$expected" = DIRECT ] || [ "$expected" = CANDIDATE ]; then
+            choice=${expected,,}
+            cmp "$run/cadence.bin" "fabric/run/client/baritone/cadence/Cadence-1-${choice^}.bin"
             expected=override
-            cmp "$run/cadence.bin" fabric/run/client/baritone/cadence/Cadence-1-Direct.bin
         fi
         grep -q "CADENCE loaded parameters=.* choice=$expected " "$run/gradle.log"
         (cd fabric/run/client/baritone/cadence && sha256sum -c "$run/model.sha256")

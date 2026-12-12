@@ -53,6 +53,11 @@ enum Course {
     SQUEEZE(330,-37,337,334,-44,390,-44), HORSESHOE(377,32,365,404,30,392,23),
     TRAVERSE(306,-4,405,292,5,302,-7), CROSSCUT(335,-24,336,387,-21,347,-33),
     UNDULATION(324,-35,342,340,-40,281,-53), NARROWS(420,-34,401,367,-41,368,-44),
+    // Separate high-speed tests. Long approaches, surface changes, a turn
+    // on a narrow bridge and a precise stop with no floor past the finish.
+    LONGSTONE(0,0,52), LONGFLOAT(0,0,52), LONGPACK(0,0,52), LONGBLUE(0,0,52),
+    LONGFROST(0,0,52), BLUEBOOST(0,0,52), BLUEFLOAT(0,0,52), BLUEROOF(0,0,52),
+    FREEZING(0,0,52), MELTING(0,0,52), ICEBEND(10,0,39), ICEEDGE(0,0,42),
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
@@ -112,7 +117,12 @@ enum Course {
     }
 
     boolean standard() {
-        return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE && !task() && !expedition();
+        return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+                && !task() && !expedition() && !runway();
+    }
+
+    boolean runway() {
+        return ordinal() >= LONGSTONE.ordinal() && ordinal() <= ICEEDGE.ordinal();
     }
 
     boolean task() {
@@ -226,6 +236,21 @@ enum Course {
             l.fill(3, -1, 17, 5, -1, 24, Blocks.STONE_SLAB);
             l.fill(7, 0, 10, 9, 0, 16, Blocks.STONE);
             l.fill(11, -1, 28, 13, -1, 43, Blocks.BLUE_ICE);
+        } else if (this == ICEBEND) {
+            l.fill(-1,-1,-3,1,-1,25,Blocks.PACKED_ICE);
+            l.fill(2,-1,23,8,-1,25,Blocks.BLUE_ICE);
+            l.fill(9,-1,23,11,-1,45,Blocks.STONE);
+        } else if (runway()) {
+            Block ground = switch (this) {
+                case LONGPACK, MELTING -> Blocks.PACKED_ICE;
+                case LONGFROST -> Blocks.ICE;
+                case LONGSTONE, LONGFLOAT, FREEZING -> Blocks.STONE;
+                default -> Blocks.BLUE_ICE;
+            };
+            l.fill(-3,-1,-3,3,-1,this == ICEEDGE ? 42 : 62,ground);
+            if (this == FREEZING) l.fill(-3,-1,20,3,-1,62,Blocks.BLUE_ICE);
+            if (this == MELTING) l.fill(-3,-1,28,3,-1,62,Blocks.STONE);
+            if (this == BLUEROOF) l.fill(-3,2,-3,3,2,62,Blocks.STONE);
         } else if (this == BEND) {
             l.fill(-1, -1, -3, 1, -1, 10, Blocks.STONE);
             l.fill(0, -1, 8, 9, -1, 10, Blocks.STONE);
@@ -263,7 +288,8 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SPEED, BLUEBOOST -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             case SLOWNESS -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
             // The route planner excludes honey as support. Give it a dry bypass.
@@ -368,10 +394,11 @@ enum Course {
                 return false;
             }
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
-            if ((Course.this == SPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+            if ((Course.this == SPEED || Course.this == BLUEBOOST || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || kit.equals("JUMP_II")) != p.hasEffect(MobEffects.JUMP_BOOST)
-                    || (Course.this == FLOAT) != p.hasEffect(MobEffects.SLOW_FALLING)
+                    || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)
+                    != p.hasEffect(MobEffects.SLOW_FALLING)
                     || (Course.this == DEPTH) != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {
                 return false;
             }

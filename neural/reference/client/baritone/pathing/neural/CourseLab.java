@@ -116,6 +116,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
             case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
+            case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
@@ -135,9 +136,9 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns\n");
         bot.getGameEventHandler().registerEventListener(this);
         // Start the asynchronous load during course setup. No movement goal is active.
-        // Direct is supplied through the JVM model override, never a game setting.
+        // Research actors use the JVM model override.
         BaritoneAPI.getSettings().cadenceModel.value = Settings.CadenceModelChoice.valueOf(
-                MODEL.equals("DIRECT") ? "BUNDLED" : MODEL);
+                MODEL.equals("DIRECT") || MODEL.equals("CANDIDATE") ? "BUNDLED" : MODEL);
         BaritoneAPI.getSettings().cadenceMovement.value = true;
     }
 
@@ -147,7 +148,7 @@ public final class CourseLab implements AbstractGameEventListener {
         course = courses.get(trial / 2);
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
-            boolean open = !course.natural && course != Course.CAVE && course != Course.TUNNEL;
+            boolean open = !course.natural && course != Course.CAVE && course != Course.TUNNEL && course != Course.BLUEROOF;
             Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
         }
         enabled = trial % 2 == (FIRST ? 0 : 1);
@@ -269,7 +270,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else result = "success";
         }
         else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200
-                : course.natural || course.task() ? 460 : 260)) result = "timeout";
+                : course.natural || course.task() || course.runway() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
