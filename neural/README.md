@@ -84,8 +84,9 @@ mod source sets.
 ## Train and watch
 
 Run `python3 neural/demo.py` from the worktree root with a JDK and Python.
-Open `neural/build/Cadence-1.html` to switch between 26 simulator
-courses and inspect the training history of the bundled model. The file works
+Open `neural/build/Cadence-1.html` to switch between 30 simulator
+courses, including [four natural cave routes](CAVES.md), and inspect the
+training history of the bundled model. The file works
 offline. To view another training run, add
 `--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
 

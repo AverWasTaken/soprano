@@ -23,7 +23,8 @@ from torch.nn import functional as F
 
 CLASSES = Path(__file__).resolve().parent / "build/classes"
 MODEL_NAME = "Cadence-1"
-EVAL_SEEDS = {"validation": 372091, "test": 842653, "challenge_validation": 372091, "challenge_test": 842653}
+EVAL_SEEDS = {prefix+split: seed for prefix in ("", "challenge_", "cave_")
+              for split, seed in (("validation", 372091), ("test", 842653))}
 MODEL_MAGIC = 0x534E4D31
 RESIDUAL_MAGIC = 0x534E4D32
 BATCH_MAGIC = 0x534E4231
@@ -279,26 +280,29 @@ def evaluate_details(model, args):
 
 
 def validate(model, args, stop):
-    if args.curriculum != "mixed":
-        split = "challenge_validation" if args.curriculum == "challenge_train" else "validation"
+    if args.curriculum not in ("mixed", "mixed_caves"):
+        split = args.curriculum.removesuffix("train") + "validation"
         return evaluate(model, args, split, stop)
-    # The challenge set gets half the votes even though it has fewer families.
-    # Keep the older and harder suites separate so regressions are visible.
-    n = args.eval_episodes // 2
-    base = evaluate(model, args, "validation", stop, n)
-    if base is None:
-        return None
-    hard = evaluate(model, args, "challenge_validation", stop, n)
-    if hard is None:
-        return None
-    if base["by_course"].keys() & hard["by_course"].keys():
-        raise ValueError("Challenge and legacy course IDs overlap")
-    metrics = dict(split="mixed_validation", base_success=base["success"], challenge_success=hard["success"],
-                   by_course={**base["by_course"], **hard["by_course"]})
+    # Equal weight per set, independent of its number of families.
+    splits = [("base", "validation"), ("challenge", "challenge_validation")]
+    if args.curriculum == "mixed_caves":
+        splits.append(("cave", "cave_validation"))
+    scores = []
+    metrics = dict(split=args.curriculum+"_validation", by_course={}, failures=[])
+    for name, split in splits:
+        score = evaluate(model, args, split, stop, args.eval_episodes // len(splits))
+        if score is None:
+            return None
+        if metrics["by_course"].keys() & score["by_course"].keys():
+            raise ValueError("Overlapping evaluation course IDs")
+        metrics[name+"_success"] = score["success"]
+        metrics["by_course"].update(score["by_course"])
+        metrics["failures"].extend(score["failures"])
+        scores.append(score)
     for key in ("success", "return_mean", "length_mean"):
-        metrics[key] = (base[key] + hard[key]) / 2
-    for key in ("episodes", "falls", "timeouts", "off_course", "failures"):
-        metrics[key] = base[key] + hard[key]
+        metrics[key] = sum(s[key] for s in scores) / len(scores)
+    for key in ("episodes", "falls", "timeouts", "off_course"):
+        metrics[key] = sum(s[key] for s in scores)
     return metrics
 
 
@@ -624,7 +628,7 @@ def parse_args(argv):
         cmd.add_argument("--steps", type=positive, required=True, help="total training transitions")
         cmd.add_argument("--seconds", type=positive, help="wall time budget for this invocation")
     for cmd in (new, evaluate_cmd):
-        cmd.add_argument("--eval-episodes", type=positive, default=128)
+        cmd.add_argument("--eval-episodes", type=positive, default=None)
         cmd.add_argument("--eval-max-ticks", type=positive, default=4096)
     for cmd in (evaluate_cmd, verify):
         cmd.add_argument("--model", type=Path, required=True)
@@ -634,7 +638,8 @@ def parse_args(argv):
     new.add_argument("--blocks", type=int, choices=range(5), default=0,
                      help="0 for the original two-layer model, 1..4 for residual blocks")
     new.add_argument("--bf16", action="store_true", help="use bfloat16 for CUDA training and rollouts")
-    new.add_argument("--curriculum", choices=("train", "challenge_train", "mixed"), default="train")
+    new.add_argument("--curriculum", choices=("train", "challenge_train", "mixed", "cave_train", "mixed_caves"),
+                     default="train")
     new.add_argument("--init-actor", type=Path, help="initialize from actor weights with the same architecture")
     new.add_argument("--warmup-steps", type=int, default=0, help="transitions for linear learning rate warmup")
     new.add_argument("--distill", type=Path, help="use a frozen teacher actor in place of the scripted expert")
@@ -657,6 +662,8 @@ def parse_args(argv):
     verify.add_argument("--samples", type=positive, default=16)
     verify.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.command in ("train", "eval") and args.eval_episodes is None:
+        args.eval_episodes = 192 if getattr(args, "curriculum", None) == "mixed_caves" else 128
     if args.command == "train":
         if args.batch > 2048 or args.hidden > (4096 if args.blocks else 2048):
             parser.error("maximum batch is 2048, maximum width is 2048 or 4096 with residual blocks")
@@ -664,6 +671,8 @@ def parse_args(argv):
             parser.error("require nonnegative warmup, positive temperature and distill weight in [0,1]")
         if args.curriculum == "mixed" and args.eval_episodes % 2:
             parser.error("mixed curriculum needs an even validation episode count")
+        if args.curriculum == "mixed_caves" and args.eval_episodes % 3:
+            parser.error("mixed_caves needs a validation episode count divisible by three")
         if args.pretrain_steps < 0 or (args.ppo_start is not None
                                       and args.ppo_start < args.pretrain_steps):
             parser.error("require 0 <= --pretrain-steps <= --ppo-start")

@@ -49,6 +49,12 @@ final class Teacher {
             return WALK;
         }
 
+        // On a steep staircase a sprint (especially Speed II) can clear
+        // three steps without ever making contact. Leave the rim slower,
+        // then return to normal steering in the air.
+        if (b.ground && f.dropIn<2.2 && f.count>=3 && f.y[3]<=b.y-2.01 && f.gapIn>2.2) {
+            return f.forwardSpeed>0.14 && f.dropIn<1.25 ? COAST : WALK;
+        }
         if (b.ground && b.jumpDelay == 0) {
             // Three empty cells need a running takeoff near the front
             // half of the launch block. Short gaps need less runway.
@@ -98,6 +104,9 @@ final class Teacher {
             return LINE;
         }
         if (f.distance < 0.88 && b.ground && Math.abs(f.turn) > 0.25 && !b.climbing) {
+            // A diagonal approach can touch the side of a descending
+            // doorway. Finish entering it before steering into the turn.
+            if (b.horizontal && f.dropIn<1.1) return WALK;
             return f.turn > 0 ? LEFT : RIGHT;
         }
         return b.canSprint() ? SPRINT : WALK;

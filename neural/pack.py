@@ -16,11 +16,11 @@ MAIN = ROOT / "src/main/java/baritone/pathing"
 SIM = ("BoxList", "CollisionProvider", "SweptCollision")
 MOTION = ("Action", "Body", "CadenceModel", "Frame", "Guide", "Keys", "Material",
           "MotionGuard", "MotionSim", "MotionWorld")
-SERVER = ("Batch", "Course", "Challenge", "ChallengeCheck", "Episode", "GridWorld", "GuardRate", "InferenceCheck",
+SERVER = ("Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "GridWorld", "GuardRate", "InferenceCheck",
           "Lab", "Loadouts", "SafetyCheck", "Teacher")
 
 
-def jar_bytes():
+def jar_bytes(caves=False):
     sources = [
         *(MAIN / "sim" / f"{name}.java" for name in SIM),
         *(MAIN / "neural" / f"{name}.java" for name in MOTION),
@@ -40,13 +40,18 @@ def jar_bytes():
                 if b"net/minecraft/" in content:
                     raise ValueError(f"Game dependency in headless class: {name}")
                 z.writestr(zipfile.ZipInfo(name), content)
+            if caves:
+                for split in ("train", "validation", "test"):
+                    name = f"terrain/{split}.scv.gz"
+                    content = (HERE / name).read_bytes()
+                    z.writestr(zipfile.ZipInfo(name), content)
     return jar.getvalue()
 
 
-def build_bundle(output):
+def build_bundle(output, caves=False):
     # Keep the transfer allowlist short. In particular it contains no checkout,
     # client, world, game artifacts, reference recordings or credentials.
-    contents = {"cadence.jar": jar_bytes(), "learn.py": (HERE / "learn.py").read_bytes()}
+    contents = {"cadence.jar": jar_bytes(caves), "learn.py": (HERE / "learn.py").read_bytes()}
     checksum = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in contents.items())
     contents["SHA256SUMS"] = checksum.encode()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -62,8 +67,9 @@ def build_bundle(output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--caves", action="store_true", help="Include the stripped terrain masks for the cave curricula")
     parser.add_argument("--out", type=Path, default=HERE / "build/cadence.tar")
     args = parser.parse_args()
     if args.out.suffix != ".tar":
         parser.error("Use a .tar output file")
-    build_bundle(args.out)
+    build_bundle(args.out, args.caves)

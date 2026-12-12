@@ -91,6 +91,15 @@ overshoot, deviation and horizontal distances. The learner stops simulating
 each finished lane. The changing batch size can affect near-tied floating-point
 decisions. Use the same mode on all models.
 
+Compare two or more TSVs from the same split, seed and simulator build with
+the command below. It accepts gzip files too. Counts cover every attempt.
+Speed and distance use only lanes completed by all of the chosen actors.
+
+```sh
+python3 neural/compare.py --model Full full.tsv --model Distilled distilled.tsv \
+  --model Baseline baseline.tsv --out comparison.tsv
+```
+
 Evaluation also records up to 32 failing lane IDs under `failures`. Replay
 one with `neural/run replay "$model" auto neural/build/miss.json 123 test`.
 Use the recorded lane number and split, and the same weights and curriculum.
@@ -105,6 +114,12 @@ compilation and an explicit list of sources. It includes only `cadence.jar`,
 and `java -cp cadence.jar baritone.pathing.neural.SafetyCheck`. Use
 `python learn.py train --classpath cadence.jar` with the training arguments.
 The default package excludes the game, recordings, client mod and credentials.
+Use `python3 neural/pack.py --caves` for the [natural cave sets](CAVES.md).
+It adds three compressed terrain masks to the standalone jar. The option
+`--curriculum mixed_caves` samples each of the three training sets equally.
+For validation, 3,840 episodes cover 1,280 routes from each set including
+every natural cave validation route once. Use a multiple of 192 to give
+each family in a set the same number of attempts.
 
 ## Logs and recovery
 

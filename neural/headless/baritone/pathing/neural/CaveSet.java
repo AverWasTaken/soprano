@@ -1,0 +1,158 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import java.io.*;
+import java.util.*;
+import java.util.zip.GZIPInputStream;
+
+import static baritone.pathing.neural.Trials.Loadout.*;
+
+/** Static, dry floor masks from generated 26.4 terrain. No game code or world files are needed. */
+final class CaveSet {
+    private static final int WIDTH = 192;
+    private static final int HEIGHT = 128;
+    private static final int FAMILIES = 4;
+    private static final Material[] BLOCK = {Material.AIR, Material.STONE, Material.UNKNOWN};
+    private static final Map<Course.Split, List<List<Layout>>> SETS = new EnumMap<>(Course.Split.class);
+
+    // Store one copy of the terrain per world. Keep the route in local grid
+    // coordinates so a lane can take an arbitrary heading in the same cave.
+    private record Layout(byte[] cells, byte[] path, int dx, int dz, int dy) {
+        private int source(int x, int z, int y) {
+            return ((x+dx)*WIDTH + z+dz)*HEIGHT + y+dy;
+        }
+
+        void place(Course c, boolean flip) {
+            for (int x=-18; x<22; x++) for (int z=-5; z<40; z++) {
+                int index = source(x,z,-5);
+                for (int y=-5; y<11; y++) {
+                    int value = cells[index++];
+                    if (value != 0) c.world.put(flip ? 3-x : x,y,z,BLOCK[value]);
+                }
+            }
+            for (int i=0; i<path.length; i+=3) {
+                int x=(path[i]&255)-dx, z=(path[i+1]&255)-dz, y=(path[i+2]&255)-dy;
+                if (flip) x=3-x;
+                if (i==0) {
+                    c.guide.start(x+0.5,y,z+0.5);
+                    c.low=y;
+                } else {
+                    c.point(x,y,z);
+                    c.low=Math.min(c.low,y);
+                }
+            }
+        }
+    }
+
+    private static Layout layout(byte[] cells, DataInputStream input) throws IOException {
+        int n = input.readUnsignedByte();
+        if (n < 12 || n > 33) throw new IOException("Invalid cave route length");
+        byte[] path = new byte[3*n];
+        input.readFully(path);
+        int minX=WIDTH, maxX=0, minZ=WIDTH, maxZ=0, minY=HEIGHT, maxY=0;
+        for (int i=0; i<path.length; i+=3) {
+            int x=path[i]&255, z=path[i+1]&255, y=path[i+2]&255;
+            if (x<22 || x>=WIDTH-22 || z<23 || z>=WIDTH-23 || y<10 || y>=113) {
+                throw new IOException("Cave route beyond the captured terrain");
+            }
+            int here=(x*WIDTH+z)*HEIGHT+y;
+            if (cells[here-1]!=1 || cells[here]!=0 || cells[here+1]!=0) {
+                throw new IOException("Cave route without standing clearance");
+            }
+            if (i!=0) {
+                int x0=path[i-3]&255, z0=path[i-2]&255, y0=path[i-1]&255;
+                int width=Math.abs(x-x0), depth=Math.abs(z-z0);
+                if (Math.max(width,depth)!=1 || Math.abs(y-y0)>1 || (width+depth==2 && y!=y0)) {
+                    throw new IOException("Discontinuous cave route");
+                }
+                if (y>y0 && cells[(x0*WIDTH+z0)*HEIGHT+y0+2]!=0 || y<y0 && cells[here+2]!=0) {
+                    throw new IOException("Blocked step");
+                }
+                if (width+depth==2) {
+                    int a=(x0*WIDTH+z)*HEIGHT+y, b=(x*WIDTH+z0)*HEIGHT+y;
+                    if (cells[a]!=0 || cells[a+1]!=0 || cells[b]!=0 || cells[b+1]!=0
+                            || cells[a-1]!=1 || cells[b-1]!=1) throw new IOException("Clipped corner");
+                }
+            }
+            minX=Math.min(minX,x); maxX=Math.max(maxX,x);
+            minZ=Math.min(minZ,z); maxZ=Math.max(maxZ,z);
+            minY=Math.min(minY,y); maxY=Math.max(maxY,y);
+        }
+        if (maxY-minY>8) throw new IOException("Cave too tall for the simulator window");
+        return new Layout(cells,path,(minX+maxX)/2-1,(minZ+maxZ)/2-17,(minY+maxY)/2-2);
+    }
+
+    private static List<List<Layout>> read(Course.Split split) {
+        String resource="/terrain/"+split+".scv.gz";
+        InputStream bytes=CaveSet.class.getResourceAsStream(resource);
+        if (bytes==null) throw new IllegalStateException("Missing "+resource+". Build the bundle with --caves.");
+        var groups=new ArrayList<List<Layout>>();
+        for (int i=0; i<FAMILIES; i++) groups.add(new ArrayList<>());
+        try (var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(bytes)))) {
+            if (in.readInt()!=0x53435631 || in.readUnsignedByte()!=split.ordinal()) {
+                throw new IOException("Wrong mask format or split");
+            }
+            int worlds=in.readUnsignedByte();
+            if (worlds<1 || worlds>8) throw new IOException("Invalid number of masks");
+            for (int i=0; i<worlds; i++) {
+                byte[] cells=new byte[WIDTH*WIDTH*HEIGHT];
+                in.readFully(cells);
+                for (byte v:cells) if (v<0 || v>=BLOCK.length) throw new IOException("Invalid material");
+                for (var group:groups) {
+                    int count=in.readInt();
+                    if (count<0 || count>4096) throw new IOException("Invalid number of paths");
+                    for (int j=0; j<count; j++) group.add(layout(cells,in));
+                }
+            }
+            if (in.read()!=-1 || groups.stream().anyMatch(List::isEmpty)) throw new IOException("Invalid cave set");
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to load "+resource,e);
+        }
+        // Small evaluation batches still cover several worlds.
+        Random order=new Random(26412);
+        for (var group:groups) Collections.shuffle(group,order);
+        return groups;
+    }
+
+    private static synchronized List<List<Layout>> get(Course.Split split) {
+        return SETS.computeIfAbsent(split,CaveSet::read);
+    }
+
+    static Body build(Course c, SplittableRandom rng, Course.Split split, int lane) {
+        var family = get(split).get(c.kind.ordinal()-Course.FIRST_CAVE);
+        boolean train=split==Course.Split.train;
+        int index=train ? rng.nextInt(family.size()) : (lane/FAMILIES)%family.size();
+        family.get(index).place(c,train && rng.nextBoolean());
+        c.kit = switch (rng.nextInt(16)) {
+            case 0 -> SPEED_II;
+            case 1 -> SLOWNESS;
+            case 2 -> HUNGRY;
+            case 3 -> JUMP_II;
+            default -> NORMAL;
+        };
+        Body b = new Body();
+        Loadouts.apply(b,c.kit);
+        Guide g=c.guide;
+        b.x=g.x(0)+rng.nextDouble(-0.185,0.185);
+        b.y=g.y(0);
+        b.z=g.z(0)+rng.nextDouble(-0.185,0.185);
+        double forward=rng.nextDouble(0,0.135), side=rng.nextDouble(-0.035,0.035);
+        double x=g.x(1)-g.x(0), z=g.z(1)-g.z(0), length=Math.hypot(x,z);
+        b.vx=(x*forward+z*side)/length;
+        b.vz=(z*forward-x*side)/length;
+        b.vy=-b.gravity*b.airDrag(0.98f);
+        b.ground=b.vertical=true;
+        b.sprintAllowed=rng.nextInt(16)!=0;
+        c.limit=(int)(g.length()*14+90);
+        return b;
+    }
+
+    public static void main(String[] args) {
+        for (var split:List.of(Course.Split.train,Course.Split.validation,Course.Split.test)) {
+            var groups=get(split);
+            System.out.println(split+" cave paths checked: "+groups.stream().map(List::size).toList());
+        }
+    }
+}

@@ -23,7 +23,8 @@ final class Course {
         FOLDED_GALLERY, TALUS_SPINE, LOW_ARCHES, SLAB_FAULTS, ICE_GROTTO, SOUL_VAULT, SUNKEN_STEPS, PINCHED_RIDGE,
         NEEDLE_GATES, DOUBLE_BAFFLE, LOW_BAFFLE, ICE_WEAVE, HONEY_SLOTS, PILLAR_FIELD, DRY_TRENCH, STEP_GATES,
         KEYHOLE, RISING_ELBOWS, DOWNHILL_HOOK, CLIFF_WALK, ICE_HAIRPIN, ROCK_GARDEN, QUARRY_RIM, GLACIER_STOP,
-        RECOVERY_DITCH, SLIME_LANDING, VAULT_JUMP, OFFSET_LANDING, ICE_LIP, SOUL_LEAP, PIT_ISLANDS, BROKEN_SPAN;
+        RECOVERY_DITCH, SLIME_LANDING, VAULT_JUMP, OFFSET_LANDING, ICE_LIP, SOUL_LEAP, PIT_ISLANDS, BROKEN_SPAN,
+        NATURAL_OPEN, NATURAL_TUNNEL, NATURAL_ASCENT, NATURAL_DESCENT;
 
         boolean modifierLane() {
             return switch (this) {
@@ -35,21 +36,37 @@ final class Course {
     }
     static final Kind[] KINDS = Kind.values();
     static final int BASE_COUNT = Kind.OVERHANG.ordinal()+1;
+    static final int FIRST_CAVE = Kind.NATURAL_OPEN.ordinal();
     // The ordinal is also a salt in Episode's per-lane RNG. Keep the legacy salts.
     enum Split {
-        train, validation, test, challenge_train, challenge_validation, challenge_test, mixed;
+        train, validation, test, challenge_train, challenge_validation, challenge_test, mixed,
+        cave_train, cave_validation, cave_test, mixed_caves;
 
         Split fold() {
             return switch (this) {
-                case train, challenge_train, mixed -> train;
-                case validation, challenge_validation -> validation;
-                case test, challenge_test -> test;
+                case train, challenge_train, mixed, cave_train, mixed_caves -> train;
+                case validation, challenge_validation, cave_validation -> validation;
+                case test, challenge_test, cave_test -> test;
             };
         }
 
         long seed() { return fold()==validation ? 372091 : 842653; }
-        int first() { return this==mixed || this==fold() ? 0 : BASE_COUNT; }
-        int count() { return this==mixed ? KINDS.length : first()==0 ? BASE_COUNT : KINDS.length-BASE_COUNT; }
+        int first() {
+            return switch (this) {
+                case challenge_train, challenge_validation, challenge_test -> BASE_COUNT;
+                case cave_train, cave_validation, cave_test -> FIRST_CAVE;
+                default -> 0;
+            };
+        }
+        int count() {
+            return switch (this) {
+                case train, validation, test -> BASE_COUNT;
+                case challenge_train, challenge_validation, challenge_test -> FIRST_CAVE-BASE_COUNT;
+                case cave_train, cave_validation, cave_test -> KINDS.length-FIRST_CAVE;
+                case mixed -> FIRST_CAVE;
+                case mixed_caves -> KINDS.length;
+            };
+        }
         Kind kind(int lane) { return KINDS[first()+lane%count()]; }
 
         int lane(Kind kind, int round) {
@@ -61,6 +78,7 @@ final class Course {
         Kind sample(SplittableRandom rng) {
             // Equal probability per curriculum, then uniform within that curriculum.
             if (this==mixed) return (rng.nextBoolean() ? train : challenge_train).sample(rng);
+            if (this==mixed_caves) return (rng.nextInt(3)==0 ? cave_train : mixed).sample(rng);
             return KINDS[first()+rng.nextInt(count())];
         }
     }
@@ -78,6 +96,10 @@ final class Course {
     private int speedChange;
 
     Body build(Kind type, SplittableRandom rnd, Split split) {
+        return build(type,rnd,split,0);
+    }
+
+    Body build(Kind type, SplittableRandom rnd, Split split, int episodeLane) {
         kind = type;
         kit = NORMAL;
         soulLevel = 0;
@@ -86,6 +108,9 @@ final class Course {
         world.clear();
         low = 0;
         split = split.fold();
+        if (type.ordinal() >= FIRST_CAVE) {
+            return CaveSet.build(this, rnd, split, episodeLane);
+        }
         if (type.ordinal() >= BASE_COUNT) {
             Body b = new Challenge(this,rnd,split).build();
             soulLevel = b.soulSpeed;

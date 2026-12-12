@@ -107,6 +107,7 @@ public final class Lab {
                 .append("\",\"tps\":20,\"boxes\":[");
         BoxList box=new BoxList();
         e.course.world.visit((x,y,z,m)->{
+            if (kind.ordinal()>=Course.FIRST_CAVE && !visibleCaveBlock(e,x,y,z)) return;
             box.clear();
             e.course.world.boxes(x,y,z,box);
             if (box.size()==0) box.add(x,y,z,x+1,y+(m.liquid()?8f/9:1),z+1);
@@ -138,6 +139,21 @@ public final class Lab {
         Files.writeString(target,out);
         System.out.printf("%s: %s in %d ticks, %.2f blocks travelled on a %.2f block route, %d jumps%n",
                 kind,Episode.OUTCOMES[e.code],e.ticks,e.travelled,g.length(),e.jumps);
+    }
+
+    // Keep nearby surfaces in the portable view. The simulation always sees
+    // all 28,800 cells, including rock far behind the walls of the tunnel.
+    private static boolean visibleCaveBlock(Episode e,int x,int y,int z) {
+        GridWorld w=e.course.world;
+        if (w.at(x-1,y,z)!=Material.AIR && w.at(x+1,y,z)!=Material.AIR
+                && w.at(x,y-1,z)!=Material.AIR && w.at(x,y+1,z)!=Material.AIR
+                && w.at(x,y,z-1)!=Material.AIR && w.at(x,y,z+1)!=Material.AIR) return false;
+        Guide g=e.guide;
+        for (int i=0; i<=g.last(); i++) {
+            if (Math.abs(g.x(i)-x-0.5)<=4 && Math.abs(g.z(i)-z-0.5)<=4
+                    && y>=g.y(i)-3 && y<=g.y(i)+4) return true;
+        }
+        return false;
     }
 
     private static void sample(StringBuilder out, Episode e, Keys keys, String action, int target) {

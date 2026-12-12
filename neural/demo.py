@@ -22,6 +22,7 @@ COURSES = ("CAVE_CHICANE", "SPRINT_CHAIN", "OFFSET_ROUTE", "CAVE_ASCENT", "CAVE_
 # the gallery never needs the held-out test set.
 CHALLENGES = {"FOLDED_GALLERY": 0, "LOW_ARCHES": 2, "PINCHED_RIDGE": 7, "NEEDLE_GATES": 8,
               "PILLAR_FIELD": 13, "ICE_HAIRPIN": 20, "SLIME_LANDING": 25, "BROKEN_SPAN": 31}
+CAVES = {"NATURAL_OPEN": 0, "NATURAL_TUNNEL": 1, "NATURAL_ASCENT": 2, "NATURAL_DESCENT": 791}
 
 
 def main():
@@ -44,9 +45,11 @@ def main():
            "baritone.pathing.neural.Lab", "replay", args.model.resolve()]
     with tempfile.TemporaryDirectory() as folder:
         replays = []
-        for course in (*COURSES, *CHALLENGES):
+        for course in (*COURSES, *CHALLENGES, *CAVES):
             output = Path(folder) / (course.lower() + ".json")
             lane = [str(CHALLENGES[course]), "challenge_validation"] if course in CHALLENGES else []
+            if course in CAVES:
+                lane = [str(CAVES[course]), "cave_validation"]
             subprocess.run([*lab, course, output, *lane], cwd=ROOT, check=True)
             replays.append(output)
         bundle(replays, args.metrics, args.out)

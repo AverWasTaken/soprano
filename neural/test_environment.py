@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import zipfile
 import struct
 import subprocess
 import tempfile
@@ -16,9 +17,20 @@ JAVA = ["java", "-XX:ActiveProcessorCount=2", "-Xmx256m", "-cp", CLASSES]
 PREFIX = "baritone.pathing.neural."
 
 
+def includes_caves():
+    if Path(CLASSES).is_dir():
+        return (Path(CLASSES) / "terrain/train.scv.gz").is_file()
+    with zipfile.ZipFile(CLASSES) as bundle:
+        return "terrain/train.scv.gz" in bundle.namelist()
+
+
 def stream(threads, n=80, split="validation", steps=100, policy=False, offset=0, seed=372091):
     h = hashlib.sha256()
     first, count = (64, 32) if split.startswith("challenge_") else (0, 96 if split == "mixed" else 64)
+    if split.startswith("cave_"):
+        first, count = 96, 4
+    if split == "mixed_caves":
+        first, count = 0, 100
     ordered = split.endswith(("validation", "test"))
     courses = [None] * n
     with subprocess.Popen([*JAVA, PREFIX + "Batch", str(n), str(seed), split,
@@ -90,6 +102,32 @@ class EnvironmentTest(unittest.TestCase):
     def test_mixed_training(self):
         _, _, courses = stream(1, n=512, split="mixed", steps=0, policy=True)
         self.assertAlmostEqual(sum(k >= 64 for k in courses) / len(courses), 0.5, delta=0.08)
+
+    def test_cave_streams(self):
+        if not includes_caves():
+            self.skipTest("Mask-free simulator bundle")
+        subprocess.run([*JAVA, PREFIX + "CaveSet"], check=True, timeout=30)
+        _, _, courses = stream(2, n=512, split="mixed_caves", steps=2, policy=True)
+        for lo, hi in [(0, 64), (64, 96), (96, 100)]:
+            self.assertAlmostEqual(sum(lo <= k < hi for k in courses) / len(courses), 1/3, delta=0.08)
+        serial = stream(1, split="cave_validation", steps=140, offset=209)
+        self.assertEqual(serial, stream(2, split="cave_validation", steps=140, offset=209))
+        self.assertGreater(serial[1], 0)
+
+    def test_cave_descents(self):
+        if not includes_caves():
+            self.skipTest("Mask-free simulator bundle")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            target = Path(directory) / "descent.json"
+            # Three consecutive drops with Speed II, then two tight turns
+            # where steering into the next hallway too early clips the jamb.
+            for seed, lane in [(372091, 791), (372091, 915), (901371, 335)]:
+                subprocess.run([*JAVA, PREFIX + "Lab", "replay", "teacher", "auto",
+                                str(target), str(lane), "cave_validation", str(seed)],
+                               check=True, timeout=15, stdout=subprocess.DEVNULL)
+                data = json.loads(target.read_bytes())
+                self.assertEqual(data["outcome"], "success", (seed, lane))
+                self.assertEqual(data["course"], "natural descent")
 
     def test_replay_by_lane(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
