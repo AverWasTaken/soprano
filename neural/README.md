@@ -15,6 +15,14 @@ override, `-Dsoprano.cadence.model=/absolute/path/to/Cadence-1.bin`, loads
 a different actor once at first use. Add `-Dsoprano.cadence.trace=true` for
 per-tick diagnostic logs.
 
+The **Cadence Model** menu and `#cadenceModel` command choose the actor.
+`bundled` loads the copy inside the mod. To use an external model, put its
+binary in the current game's `baritone/cadence/` folder, then select
+`full`, `distilled` or `baseline` for `Cadence-1-Full.bin`,
+`Cadence-1-Distilled.bin` or `Cadence-1-Baseline.bin`. The JVM override
+takes priority over this menu. To measure decision times, start the client
+with `-Dsoprano.cadence.profile=true`.
+
 A route can suggest a bend while the model chooses a straight line through the
 room. The route cursor follows the player's projected progress. The endpoint,
 clearance and landing still matter. Before sending an action the executor
@@ -76,7 +84,7 @@ mod source sets.
 ## Train and watch
 
 Run `python3 neural/demo.py` from the worktree root with a JDK and Python.
-Open `neural/build/Cadence-1.html` to switch between 18 simulator
+Open `neural/build/Cadence-1.html` to switch between 26 simulator
 courses and inspect the training history of the bundled model. The file works
 offline. To view another training run, add
 `--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
@@ -96,6 +104,13 @@ Open the generated HTML in a browser, or open `viewer.html` and drop in one or
 more replay JSON files or a training JSONL. Drag to orbit, scroll to zoom,
 press Space to play, and step with the arrow keys. The dashed line is the suggested route. The
 orange track is the actual movement. Cutaway hides roofs and upper walls.
+
+In browsers that support a local file picker, **Follow log** rereads a
+selected `progress.jsonl` every 2.5 seconds while the page is visible. It
+keeps the selected metric and ignores a partially written last line. Choose
+**Stop following** to freeze the chart. All files stay on the viewing device.
+The [Minecraft recording tool](reference/COURSES.md) also lets you compare
+two chosen models at the same point in a real run.
 
 `neural/run profiles "$model"` runs the same straightaway with eight different
 player profiles so jump choices can be compared with the same starting speed.

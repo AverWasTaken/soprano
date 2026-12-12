@@ -19,6 +19,9 @@
   .brand,h1,h2 { font-family:"Trebuchet MS","Segoe UI",sans-serif; letter-spacing:-.035em }
   .brand { font-weight:bold; font-size:23px }
   .lab { color:var(--muted); border-left:1px solid #bdcdd7; padding-left:14px; margin-left:4px }
+  header { flex-wrap:wrap }
+  #follow:not([hidden]) + #open { margin-left:0 }
+  #follow[aria-pressed=true] { color:var(--teal); background:#def3ee }
   .push { margin-left:auto }
   button,select {
     font:600 14px/1.2 "Segoe UI",system-ui,sans-serif;
@@ -53,7 +56,8 @@
   .heading { padding:14px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 14px }
   #library { max-width:min(390px,68vw); font-size:17px; letter-spacing:-.015em }
   #pairBar { padding:8px 16px; background:#f7f9fc; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 12px }
-  #pairBar button { min-height:32px; font-size:13px }
+  #pairBar button,#pairBar select { min-height:32px; font-size:13px }
+  #pairBar select { max-width:min(310px,75vw) }
   #peer[aria-pressed=false] { opacity:.65; text-decoration:line-through }
   #peer .swatch { border-top:3px dashed #6945bd }
   #watched { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:600 }
@@ -168,6 +172,7 @@
     <circle cx="7" cy="8" r="4" fill="#e94920"/>
   </svg>
   <span class="brand">Cadence-1</span><span class="lab">Soprano movement lab</span>
+  <button class="push" id="follow" aria-pressed="false" title="Refresh a local training JSONL while this page is open" hidden>Follow log</button>
   <button class="primary push" id="open" hidden>
     <svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11zM3 11h18"/></svg>Open files
   </button>
@@ -208,10 +213,13 @@
         <button class="plain icon push" id="closeReplay" title="Close replay" aria-label="Close replay">✕</button>
       </div>
       <div class="row" id="pairBar" hidden>
-        <span id="watched"><span class="swatch"></span><span id="watchLabel"></span></span>
+        <span id="watched"><span class="swatch"></span><span id="watchLabel"></span>
+          <select id="watchPolicy" hidden aria-label="Choose the player to inspect"></select>
+        </span>
         <button id="peer" aria-pressed="true" title="Toggle the other run at the same tick">
           <span class="swatch"></span><span id="peerLabel"></span>
         </button>
+        <select id="peerPolicy" hidden aria-label="Choose the comparison player"></select>
         <button id="swap" class="push">Swap runs</button>
       </div>
       <div class="workspace">
@@ -575,6 +583,7 @@ const movementMeasures = {
 const trainingMeasures = {
   length_mean:["Mean route time"," ticks"], success:["Success","%"],
   challenge_success:["Challenge success","%"], base_success:["Base success","%"],
+  cave_success:["Natural cave success","%"],
   sps:["Steps per second"," steps/s"], loss:["Loss",""], return_mean:["Mean return",""],
   falls:["Falls",""], timeouts:["Timeouts",""], off_course:["Off course",""]
 };
@@ -595,10 +604,12 @@ function chart(id, measures, color) {
       series=coords=null;
       return;
     }
+    const selected=select.value;
     select.replaceChildren();
     for (const [key,[name]] of Object.entries(measures)) {
       if (replay || rows.some(row=>finite(row[key]))) select.add(new Option(name,key));
     }
+    if (selected && Array.from(select.options).some(o=>o.value===selected)) select.value=selected;
     change();
   }
   function change() {
@@ -777,8 +788,9 @@ function validateReplay(data) {
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
     (t.target!=null && !Number.isInteger(t.target)));
   if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
-  if (data.comparison) {
-    const {route,ticks}=data.comparison;
+  if (data.alternatives && (!Array.isArray(data.alternatives) || !data.comparison))
+    throw Error("Extra runs need a paired replay.");
+  if (data.comparison) for (const {route,ticks} of [data.comparison,...(data.alternatives||[])]) {
     validateReplay({version:1,tps:data.tps,route,ticks,boxes:[]});
   }
 }
@@ -807,18 +819,38 @@ function setReplay(data,name) {
   $("distanceLabel").textContent=other ? "To goal" : "To target";
   if (other) {
     const title=r=>r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
+    const {policy,ticks,route,outcome}=run;
+    const choices=[{policy,ticks,route,outcome},other,...(run.alternatives||[])];
+    const multi=choices.length>2;
+    $("watchLabel").hidden=multi;
     $("watchLabel").textContent=title(run);
-    $("peerLabel").textContent=title(other);
-    $("swap").onclick=()=>{
+    $("peerLabel").textContent=multi ? "Ghost" : title(other);
+    function compare(a,b) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
-      const {policy,ticks,route,outcome}=run;
-      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,...other,
-        comparison:{policy,ticks,route,outcome}},name);
+      const cut=$("cut").getAttribute("aria-pressed");
+      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,...choices[a],
+        comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
+      if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
       rebuild();
       seek(Math.min(current,run.ticks.length-1));
       if (wasPlaying && tick<run.ticks.length-1) play(true);
-    };
+    }
+    for (const [slot,id] of ["watchPolicy","peerPolicy"].entries()) {
+      const picker=$(id);
+      picker.hidden=!multi;
+      picker.replaceChildren();
+      if (!multi) continue;
+      choices.forEach((x,i)=>picker.add(new Option(title(x),String(i))));
+      picker.selectedIndex=slot;
+      picker.onchange=()=>{
+        const i=picker.selectedIndex;
+        if (i===slot) return;
+        if (i<2) compare(1,0);
+        else compare(slot===0?i:0,slot===1?i:1);
+      };
+    }
+    $("swap").onclick=()=>compare(1,0);
   } else $("swap").onclick=null;
   run.terrain=run.boxes.map(boxGeometry);
   // Follow the local floor through changes in elevation. A global cut
@@ -881,7 +913,8 @@ function loadRecord(name,data) {
     validateReplay(data);
     library.push({name,data});
     const label=String(data.course||name).replaceAll("_"," ").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
-    const option=new Option(label+"  ·  "+(data.ticks.length-1)+" ticks",String(library.length-1));
+    const option=new Option(data.alternatives?.length ? label : label+"  ·  "+(data.ticks.length-1)+" ticks",
+      String(library.length-1));
     option.title=name;
     $("library").add(option);
   }
@@ -910,6 +943,7 @@ async function openFiles(files) {
   for (const file of files) {
     try {
       const data=file.text ? parseFile(file.name,await file.text()) : file.data;
+      if (Array.isArray(data)) stopFollowing();
       loadRecord(file.name,data);
     } catch (e) { errors.push(file.name+" — "+e.message); }
   }
@@ -917,6 +951,61 @@ async function openFiles(files) {
   $("notice").hidden=!errors.length;
   $("error").textContent=errors.join("\n");
 }
+// Use only an explicitly chosen, read-only handle. A restart can truncate
+// the log to a previous checkpoint, so refresh from the last complete file.
+let following=null;
+function stopFollowing() {
+  clearTimeout(following?.timer);
+  following=null;
+  $("follow").textContent="Follow log";
+  $("follow").setAttribute("aria-pressed","false");
+  $("source").textContent=$("source").textContent.replace(/^Live · /,"");
+}
+function reportLogError(error) {
+  if (error.name==="AbortError") return;
+  stopFollowing();
+  $("error").textContent=error.message+" You can also open a saved JSONL with Open files.";
+  $("notice").hidden=false;
+}
+async function refreshLog(state) {
+  if (following!==state) return;
+  try {
+    const file=await state.handle.getFile();
+    const key=file.lastModified+"-"+file.size;
+    if (state.key!==key && !document.hidden) {
+      const text=await file.text();
+      if (following!==state) return;
+      // A writer may have flushed only part of the final record.
+      const complete=text.slice(0,text.lastIndexOf("\n")+1);
+      if (complete.trim()) {
+        loadRecord(file.name,parseFile(file.name,complete));
+        $("source").textContent="Live · "+$("source").textContent;
+        state.key=key;
+      }
+    }
+    state.errors=0;
+  } catch (error) {
+    if (following!==state) return;
+    // A browser can invalidate a snapshot if it was appended to mid-read.
+    if (error.name!=="NotReadableError" || ++state.errors>3) return reportLogError(error);
+  }
+  if (following===state) state.timer=setTimeout(()=>refreshLog(state),2500);
+}
+$("follow").hidden=typeof window.showOpenFilePicker!=="function";
+$("follow").onclick=async()=>{
+  if (following) return stopFollowing();
+  try {
+    const [handle]=await window.showOpenFilePicker({
+      types:[{description:"Training log",accept:{"application/json":[".jsonl"]}}]
+    });
+    if (!handle.name.toLowerCase().endsWith(".jsonl")) throw Error("Choose a training log ending in .jsonl.");
+    $("notice").hidden=true;
+    $("follow").setAttribute("aria-pressed","true");
+    $("follow").textContent="Stop following";
+    following={handle,errors:0};
+    await refreshLog(following);
+  } catch (error) { reportLogError(error); }
+};
 $("open").onclick=$("choose").onclick=()=>$("files").click();
 $("files").onchange=e=>{
   openFiles([...e.target.files]);
@@ -928,7 +1017,7 @@ $("closeReplay").onclick=()=>{
   $("library").remove(index);
   chooseCourse(Math.min(index,library.length-1));
 };
-$("closeMetrics").onclick=()=>{ training.load(null); present(); };
+$("closeMetrics").onclick=()=>{ stopFollowing(); training.load(null); present(); };
 $("dismiss").onclick=()=>{ $("notice").hidden=true; };
 document.addEventListener("dragover",e=>{
   e.preventDefault();

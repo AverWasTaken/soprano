@@ -97,6 +97,20 @@ its marker stays at its last measured position. Both clocks start at the
 goal request. The teal line shows the first planned route. The goal marker
 is fixed even when the planner recalculates.
 
+To compare several model choices on the same courses, include the run
+directories in one file. For example, from the repository root, with the
+three paths stored in shell variables, run
+
+```sh
+python3 neural/recording.py "$distilled" "$full" "$baseline" --compare --out neural/build/compare.html
+```
+
+The two dropdowns above the scene choose the player and the ghost. The
+clock and camera stay fixed when switching, up to the last available tick.
+Each course keeps the stock attempt from the first directory that contains
+it. The remaining choices use the measured Cadence attempt from each run.
+Use matching starts, goals, world seeds and Fast Mode settings.
+
 ## Results
 
 The runner prints the paired outcomes and total client ticks. A negative difference means the Cadence run finished sooner. Compare travel and settling separately in the saved report. Each row represents one attempt.

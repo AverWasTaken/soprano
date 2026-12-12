@@ -5,10 +5,11 @@ from contextlib import redirect_stdout
 import io
 import json
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import unittest
 
-from neural.recording import replays
+from neural.recording import combined, replays
 from neural.reference.courses import measure_latency
 from neural.view import bundle
 
@@ -53,6 +54,26 @@ class RecordingTest(unittest.TestCase):
             self.samples.write_text("".join(records))
             with self.assertRaises(ValueError):
                 list(replays(self.run_dir, []))
+
+    def test_compare_actual_model_choices(self):
+        marker = "SOPRANO_COURSE_BEGIN course=flat mode=on tick=0 playerTick=53 model=FULL fastMode=false"
+        log = self.run_dir / "gradle.log"
+        log.write_text(marker + "\n" + log.read_text())
+        with TemporaryDirectory() as temp:
+            second = Path(temp) / "distilled"
+            shutil.copytree(self.run_dir, second)
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                list(combined([self.run_dir, second], []))
+            (second / "gradle.log").write_text(marker.replace("FULL", "DISTILLED"))
+            [(name, result)] = list(combined([self.run_dir, second], []))
+            self.assertEqual(name, "flat")
+            self.assertEqual(result["policy"], "Cadence-1 Full")
+            self.assertEqual(result["comparison"]["policy"], "Stock Soprano")
+            self.assertEqual(result["alternatives"][0]["policy"], "Cadence-1 Distilled")
+            self.assertEqual(len(result["boxes"]), 2)
+            (second / "gradle.log").write_text(marker.replace("FULL", "DISTILLED").replace("false", "true"))
+            with self.assertRaisesRegex(ValueError, "Fast Mode"):
+                list(combined([self.run_dir, second], []))
 
     def test_real_tick_latency(self):
         log = self.run_dir / "gradle.log"
