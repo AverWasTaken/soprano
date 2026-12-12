@@ -11,6 +11,7 @@ import zipfile
 
 LOCATION = "assets/soprano/cadence/Cadence-1.bin"
 CHOICES = ("Full", "Distilled", "Baseline")
+TAKEOFFS = ("Medium", "Takeoff", "Takeoff-Full")
 
 
 def checksum(stream):
@@ -49,12 +50,13 @@ def inspect_actor(path):
         return size, sha.hexdigest()
 
 
-def build(jar, actors, output, viewers=None, lab=None, report=None):
+def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
-    models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in CHOICES}
-    if len({digest for _, digest in models.values()}) != len(CHOICES):
-        raise ValueError("Expected three different models")
+    names = CHOICES + (TAKEOFFS if takeoffs else ())
+    models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in names}
+    if len({digest for _, digest in models.values()}) != len(names):
+        raise ValueError("Expected a different model for each choice")
     with zipfile.ZipFile(jar) as mod:
         manifest = json.loads(mod.read("fabric.mod.json"))
         if manifest["id"] != "baritone" or manifest["depends"]["minecraft"] != "~26.4":
@@ -72,18 +74,28 @@ Experimental build · Fabric Loader {manifest["depends"]["fabricloader"]}
    mods folder. Only one copy should be installed.
 3. Copy the mods and baritone folders from this archive into the profile's
    game folder. Keep your existing settings. The only files supplied in
-   baritone/cadence are the three movement models.
+   baritone/cadence are the movement models.
 4. Start the game. In chat, type #cadenceMovement true or turn on
    Cadence Movement in Movement settings. Enter #goto with a destination
    as usual. To turn it off, use #cadenceMovement false.
 
-#cadenceModel full       {models["Full"][0]:,} parameters. Highest CPU and memory use.
-#cadenceModel bundled    {models["Distilled"][0]:,} parameters. Built into the mod.
-#cadenceModel distilled  The same distilled weights loaded from the folder.
-#cadenceModel baseline   {models["Baseline"][0]:,} parameters. Earlier model for comparison.
+#cadenceModel bundled       {models["Distilled"][0]:,} parameters. Built into the mod.
+#cadenceModel full          {models["Full"][0]:,} parameters. Large teacher.
+#cadenceModel distilled     The same bundled weights loaded from the folder.
+#cadenceModel baseline      {models["Baseline"][0]:,} parameters. Earlier model for comparison.
+"""
+    if takeoffs:
+        instructions += f"""
+The takeoff models trained on extra examples of when to sprint and jump.
+
+#cadenceModel medium        {models["Medium"][0]:,} parameters. Larger student.
+#cadenceModel takeoff       {models["Takeoff"][0]:,} parameters. Compact student.
+#cadenceModel takeoff_full  {models["Takeoff-Full"][0]:,} parameters. Takeoff teacher.
+"""
+    instructions += """
 
 The first load runs in the background. Soprano can move normally during it.
-If the full model affects frame rate, switch to bundled. On a lower-power
+If a large model affects frame rate, switch to bundled. On a lower-power
 computer the mod jar alone is enough to run the bundled model.
 
 Cadence steers eligible walking routes and can take shortcuts and sprint
@@ -181,11 +193,12 @@ Esc returns to the lab. The timer measures simulation ticks.
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, required=True)
-    parser.add_argument("--models", type=Path, required=True, help="Directory containing the three .bin files")
+    parser.add_argument("--models", type=Path, required=True, help="Directory containing the .bin files")
+    parser.add_argument("--takeoffs", action="store_true", help="Also include Medium, Takeoff and Takeoff-Full")
     parser.add_argument("--viewers", type=Path, nargs=2, metavar=("SIMULATOR", "MINECRAFT"),
                         help="Include both self-contained replay galleries")
     parser.add_argument("--lab", type=Path, help="Include the executable desktop simulator outside mods")
     parser.add_argument("--report", type=Path, help="Include a matched comparison with links to both galleries")
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
-    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report)
+    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report, opts.takeoffs)

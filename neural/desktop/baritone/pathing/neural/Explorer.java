@@ -23,13 +23,15 @@ public final class Explorer {
             Material.BLUE_ICE,Material.SLIME,Material.HONEY,Material.SOUL_SAND,Material.SOUL_SOIL);
     private static final List<Loadout> KITS = List.of(Loadout.NORMAL,Loadout.SPEED_II,Loadout.SLOWNESS,
             Loadout.JUMP_II,Loadout.SLOW_FALL,Loadout.SOUL_SPEED_III,Loadout.HUNGRY,Loadout.USE_ITEM);
-    private static final List<String> PLAYERS = List.of("Distilled","Full","Baseline","Script");
+    private static final List<String> PLAYERS = List.of(
+            "Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Script");
     private static final String HELP = """
             Cadence-1 movement lab
             Double-click this jar to choose a course, or run one of these examples
               java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Full cave.html
               java -jar Cadence-1-Lab.jar runway packed_ice speed_ii 32 open Distilled None ice.html
-            Players   Distilled, Full, Baseline, Script. Use None for no ghost.
+            Players   Distilled, Medium, Full, Takeoff, Takeoff-Full, Baseline, Script.
+                      Use None for no ghost.
             Runways   8 to 32 blocks, open or tunnel. Use a new HTML filename.
             """;
 

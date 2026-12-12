@@ -10,7 +10,7 @@ import tempfile
 import unittest
 import zipfile
 
-from .kit import CHOICES, LOCATION, build, inspect_actor
+from .kit import CHOICES, LOCATION, TAKEOFFS, build, inspect_actor
 
 
 def actor(w, residual):
@@ -49,6 +49,18 @@ class InstallTest(unittest.TestCase):
                 self.assertEqual(sha, hashlib.sha256(bundle.read(name)).hexdigest())
         with self.assertRaises(ValueError):
             build(self.jar, self.root, self.archive)
+
+    def test_takeoff_model_names_and_commands(self):
+        for i, name in enumerate(TAKEOFFS):
+            (self.root / f"Cadence-1-{name}.bin").write_bytes(actor(i+5, True))
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, takeoffs=True)
+        with zipfile.ZipFile(self.archive) as kit:
+            instructions = kit.read("Cadence-1.txt").decode()
+            for name in CHOICES + TAKEOFFS:
+                self.assertIn(f"baritone/cadence/Cadence-1-{name}.bin", kit.namelist())
+                self.assertIn("#cadenceModel " + name.lower().replace("-", "_"), instructions)
+            self.assertEqual(6, instructions.count("parameters."))
 
     def test_model_mismatch(self):
         self.files["Distilled"].write_bytes(actor(17, True))

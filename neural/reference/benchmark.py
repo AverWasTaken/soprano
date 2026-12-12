@@ -159,7 +159,7 @@ def run_data(path):
                 if filename not in overrides or hashlib.file_digest(stream, "sha256").hexdigest() != model:
                     raise ValueError("Unverified override actor")
             choice = overrides[filename]
-        elif filename != f"Cadence-1-{choice.title()}.bin":
+        elif filename != f"Cadence-1-{choice.title().replace('_', '-')}.bin":
             raise ValueError("Wrong model file")
     latency = read(path / "latency.tsv")
     if not latency:

@@ -53,11 +53,12 @@ if courses:
     model = os.getenv('CADENCE_MODEL')
     choice = os.getenv('CADENCE_CHOICE', 'BUNDLED').upper()
     override = choice in ('DIRECT', 'CANDIDATE')
-    if not override and choice not in ('BUNDLED', 'FULL', 'DISTILLED', 'BASELINE'):
-        raise SystemExit('Expected BUNDLED, FULL, DISTILLED, BASELINE, DIRECT or CANDIDATE for CADENCE_CHOICE')
+    if not override and choice not in ('BUNDLED', 'FULL', 'DISTILLED', 'BASELINE', 'MEDIUM', 'TAKEOFF', 'TAKEOFF_FULL'):
+        raise SystemExit('Unknown CADENCE_CHOICE. Use a Cadence setting name, DIRECT or CANDIDATE')
     if choice != 'BUNDLED' and model:
         raise SystemExit('Use CADENCE_CHOICE or a development CADENCE_MODEL override')
-    installed = Path(pt.CLIENT_RUN) / 'baritone/cadence' / f'Cadence-1-{choice.title()}.bin'
+    suffix = choice.title().replace('_', '-')
+    installed = Path(pt.CLIENT_RUN) / 'baritone/cadence' / f'Cadence-1-{suffix}.bin'
     if choice != 'BUNDLED' and not installed.is_file():
         raise SystemExit(f'Install the model at {installed}')
     if model and (not Path(model).is_absolute() or not Path(model).is_file()):

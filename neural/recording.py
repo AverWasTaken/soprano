@@ -210,7 +210,7 @@ def models(run):
         for line in log:
             match = re.search(r"SOPRANO_COURSE_BEGIN course=(\w+) mode=on .*?model=(\w+) fastMode=(\w+)", line)
             if match:
-                choices[match[1]] = (match[2].title(), match[3])
+                choices[match[1]] = (match[2].title().replace("_", "-"), match[3])
     return choices
 
 

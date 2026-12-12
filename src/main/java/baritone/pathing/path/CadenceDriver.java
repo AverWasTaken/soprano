@@ -82,6 +82,9 @@ final class CadenceDriver {
                 case FULL -> "Full";
                 case DISTILLED -> "Distilled";
                 case BASELINE -> "Baseline";
+                case MEDIUM -> "Medium";
+                case TAKEOFF -> "Takeoff";
+                case TAKEOFF_FULL -> "Takeoff-Full";
                 default -> throw new IOException("Unknown model");
             };
             return Files.newInputStream(mc.gameDirectory.toPath().resolve("baritone/cadence/Cadence-1-" + suffix + ".bin"));
