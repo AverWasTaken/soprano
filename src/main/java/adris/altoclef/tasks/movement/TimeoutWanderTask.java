@@ -52,6 +52,8 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
     //private DistanceProgressChecker _distanceProgressChecker = new DistanceProgressChecker(10, 0.1f);
     private boolean _forceExplore;
     private Task _unstuckTask = null;
+    private final CalcFailureWatch _exploreSearch = new CalcFailureWatch();
+    private int _retryTicks;
     private int _failCounter;
     private double _wanderDistanceExtension;
 
@@ -237,6 +239,7 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
     private void startExplore(AltoClef mod) {
         LandMemory land = mod.getLandMemory();
         land.sweep();
+        _exploreSearch.arm(mod.getClientBaritone().getPathingBehavior().calcFailures());
         mod.getClientBaritone().getExploreProcess().explore((int) _exploreFrom.x(), (int) _exploreFrom.z(), land);
     }
 
@@ -259,6 +262,8 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
         mod.getClientBaritone().getPathingBehavior().cancelWhenSafe();
         _origin = mod.getPlayer().position();
         _exploreFrom = _origin;
+        _exploreSearch.disarm();
+        _retryTicks = 0;
         // a swim back from before an interrupt may have nothing to do with where the interrupt left us
         _turnBack = null;
         // built here and not in the field initializers because the checkers read the game clock, and a wander has to be
@@ -303,6 +308,18 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
                 mod.getInputControls().release(Input.SNEAK);
                 mod.getInputControls().release(Input.MOVE_BACK);
                 mod.getInputControls().release(Input.MOVE_FORWARD);
+            }
+        }
+        // A failed search in a sealed pocket can finish in one tick. Give a meal or
+        // the next block scan a chance to finish before trying the same route again.
+        if (!mod.getClientBaritone().getExploreProcess().isActive()) {
+            if (_exploreSearch.failed(mod.getClientBaritone().getPathingBehavior().calcFailures())) {
+                _exploreSearch.disarm();
+                _retryTicks = 20;
+            }
+            if (_retryTicks > 0) {
+                _retryTicks--;
+                return null;
             }
         }
         Task back = landStep(mod);

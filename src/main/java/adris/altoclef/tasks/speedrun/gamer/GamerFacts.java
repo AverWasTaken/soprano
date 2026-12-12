@@ -28,6 +28,11 @@ public interface GamerFacts {
         return count(item) > 0;
     }
 
+    // The boat we launched is out of the bag until we finish the crossing and pick it up.
+    default boolean boatInUse() {
+        return false;
+    }
+
     // how many of this we carry but left out of count() because they are about to break (see KitPlanner.wornOut). the
     // planner needs them to size its targets, since the catalogue counts everything in the bag
     default int spent(Item item) {

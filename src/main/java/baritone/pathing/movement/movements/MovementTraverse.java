@@ -267,8 +267,8 @@ public class MovementTraverse extends Movement {
         BlockState pb0 = BlockStateInterface.get(ctx, positionsToBreak[0]);
         BlockState pb1 = BlockStateInterface.get(ctx, positionsToBreak[1]);
         if (state.getStatus() != MovementStatus.RUNNING) {
-            // if the setting is enabled
-            if (!Baritone.settings().walkWhileBreaking.value) {
+            // Walking into the bank hops us out of the water and the fixed pitch below loses the mining face.
+            if (shoreBreakTarget != null || !Baritone.settings().walkWhileBreaking.value) {
                 return state;
             }
             // and if we're prepping (aka mining the block in front)

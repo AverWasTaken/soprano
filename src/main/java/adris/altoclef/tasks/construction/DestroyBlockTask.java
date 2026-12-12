@@ -153,6 +153,7 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
 
     // the reach ray flickers on a corner, this keeps us swinging (or walking) through the flicker. see ReachHold
     private final ReachHold _reachHold = new ReachHold();
+    private final MiningPosition _miningPosition = new MiningPosition();
     // where we last had a clean ray, and at what (the vine counts). the hold keeps looking there
     private Rotation _lastReach;
     private BlockPos _lastSwingAt;
@@ -595,6 +596,7 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
         stuckCheck.newTarget();
         _stepOffs.reset();
         _reachHold.reset();
+        _miningPosition.reset();
         _lastReach = null;
         _lastSwingAt = null;
         _triedFeet.clear();
@@ -927,10 +929,31 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
             _sidesOnly = true;
             mod.getClientBaritone().getCustomGoalProcess().onLostControl();
         }
-        // buried skips the ground and water patience too: in the air, on a ladder or wet, the head still has to come out
-        if (inRange && (mayBreak || buried) && !dropsOnUs
+        // When a corner keeps cancelling the break, commit to a step before trusting that ray again.
+        // Never override the special approaches for water, falling blocks or a dangerous floor.
+        boolean canSwing = inRange && (mayBreak || buried) && !dropsOnUs
                 && (buried || !mod.getFoodChain().needsToEat()) && !WorldHelper.isInNetherPortal(mod)
-                && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
+                && mod.getClientBaritone().getPathingBehavior().isSafeToCancel();
+        if (!buried && !soaked && !looseColumn && !_fromSide && !mod.getExtraBaritoneSettings().isInteractionPaused()) {
+            BlockPos feet = mod.getClientBaritone().getPlayerContext().playerFeet();
+            double progress = crackingThis(mod) ? mod.getControllerExtras().getBreakingBlockProgress() : 0;
+            if (_miningPosition.move(feet, canSwing && swingAt.equals(_pos), progress, Baritone.settings().blockBreakSpeed.value)) {
+                if (isMining) {
+                    mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_LEFT, false);
+                    mod.getClientBaritone().getCustomGoalProcess().onLostControl();
+                }
+                isMining = false;
+                _reachHold.reset();
+                letGoOfOurKeys(mod);
+                if (!mod.getClientBaritone().getCustomGoalProcess().isActive()) {
+                    Goal goal = pickGoal(mod.getWorld(), _pos, true, triedFeet(feet), mustMineFromSide(mod), digRules(mod));
+                    mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(goal);
+                }
+                setDebugState("Moving for a clearer swing");
+                return null;
+            }
+        }
+        if (canSwing) {
             setDebugState("Block in range, mining...");
             // swinging for real, not a glimpse of a ray on the way past: the spots we gave up on can be tried again
             _triedFeet.clear();
@@ -1049,9 +1072,9 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
                     mod.getClientBaritone().getInventoryBehavior().selectHotbar(other, "destroy");
                 }
             }
-            // holding on an old look: the crosshair might be on the dirt in front now, and cracking that is the exact thing
-            // this is here to stop. no click until it's back on the block
-            boolean click = !holding || LookHelper.isLookingAt(mod, swingAt);
+            // A reachable rotation is a prediction. The actual crosshair may still be on the bed
+            // beside the smoker, even on the first tick of a fresh ray.
+            boolean click = buried || LookHelper.isLookingAt(mod, swingAt);
             mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_LEFT, click);
         } else {
             boolean fromSide = mustMineFromSide(mod);
