@@ -91,6 +91,22 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
 
+    def test_partial_path_preserves_the_requested_goal(self):
+        lines = self.samples.read_text().splitlines()
+        lines[0] += "\tgoal_x\tgoal_y\tgoal_z"
+        self.samples.write_text(lines[0]+"\n"+"".join(line+"\t0\t7\t4\n" for line in lines[1:]))
+        [(_, data)] = list(replays(self.run_dir, []))
+        self.assertEqual(data["goal"], [0,7,4])
+        self.assertEqual(data["route"][-1], [0,1,1])
+        self.assertNotIn("target", data["ticks"][0])
+        (self.run_dir / "scenes/flat-on.txt").unlink()
+        [(_, lost)] = list(replays(self.run_dir, []))
+        self.assertEqual(lost["route"], [])
+        self.assertEqual(lost["goal"], data["goal"])
+        self.samples.write_text(self.samples.read_text().replace("\t7\t4\n","\t6\t4\n",2))
+        with self.assertRaisesRegex(ValueError, "Different requested goals"):
+            list(replays(self.run_dir, []))
+
     def test_numbered_cave_replay(self):
         self.samples.write_text(self.samples.read_text().replace("flat", "audit7023"))
         for path in (self.run_dir / "scenes").glob("flat-*.txt"):

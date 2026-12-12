@@ -86,7 +86,8 @@ def trial(rows, actions, timings, vetoes):
         ticks.append(frame)
     if not ticks or not row["result"]:
         raise ValueError("Incomplete course")
-    return ticks, row["result"]
+    goal = [float(row["goal_"+axis]) for axis in "xyz"] if "goal_x" in row else None
+    return ticks, row["result"], goal
 
 
 def replays(run, selected):
@@ -108,24 +109,30 @@ def replays(run, selected):
         pair = pairs.get(course, {})
         if set(pair) != {"on", "off"}:
             raise ValueError(f"Missing paired attempts for {course}")
+        ticks, outcome, goal = pair["on"]
+        control, reference_result, other_goal = pair["off"]
+        if goal != other_goal:
+            raise ValueError(f"Different requested goals on {course}")
         scene = run / "scenes" / f"{course}-on.txt"
-        if not scene.exists() and not selected:
-            print(f"Skipped {course} because the planner supplied no route")
-            continue
-        route, boxes = layout(scene)
+        route, boxes = layout(scene) if scene.exists() else ([], [])
         other_scene = run / "scenes" / f"{course}-off.txt"
         other_route, other_boxes = layout(other_scene) if other_scene.exists() else ([], [])
         seen = set(map(tuple, boxes))
         boxes.extend(b for b in other_boxes if tuple(b) not in seen)
-        ticks, outcome = pair["on"]
-        control, reference_result = pair["off"]
-        for t in ticks:
-            t["target"] = len(route)-1
-        for t in control:
-            t["target"] = len(other_route)-1
+        # Soprano can return a partial plan when the goal is unreachable.
+        # Preserve that plan and its true endpoint. The pin and distance
+        # readout still refer to the goal that was actually requested.
+        if goal is None:
+            if not route:
+                raise ValueError(f"No plan or goal on {course}")
+            goal = route[-1]
+        for states, plan in ((ticks,route),(control,other_route)):
+            if plan and plan[-1] == goal:
+                for t in states:
+                    t["target"] = len(plan)-1
         yield course, {
             "version": 1, "course": course, "policy": "Cadence-1",
-            "tps": 20, "route": route, "boxes": boxes, "ticks": ticks, "outcome": outcome,
+            "tps": 20, "route": route, "goal": goal, "boxes": boxes, "ticks": ticks, "outcome": outcome,
             "comparison": {"policy": "Stock Soprano", "ticks": control,
                            "route": other_route, "outcome": reference_result},
         }
@@ -170,7 +177,7 @@ def combined(runs, selected, both_presets=False):
             if any(item["policy"] == data["policy"] for item in [first, *first["alternatives"]]):
                 raise ValueError(f"Duplicate {model} run for {name}")
             start, previous = data["ticks"][0], first["ticks"][0]
-            if (presets[key] != fast or data["route"][-1] != first["route"][-1]
+            if (presets[key] != fast or data["goal"] != first["goal"]
                     or any(abs(start[k]-previous[k]) > .05 for k in "xyz")):
                 raise ValueError(f"Different start, goal or Fast Mode setting on {name}")
             seen = set(map(tuple, first["boxes"]))

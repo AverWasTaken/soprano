@@ -445,6 +445,7 @@ function rebuild() {
   const visibleBoxes=cut ? run.terrain.filter(box=>!box.overhead) : run.terrain;
   for (const box of visibleBoxes) box.corners.forEach(include);
   run.route.forEach(include);
+  if (run.goal) include(run.goal);
   run.positions.forEach(include);
   run.other?.forEach(include);
   const scale = camera.zoom * Math.min((w-68)/Math.max(1,right-left),(h-115)/Math.max(1,bottom-top));
@@ -531,8 +532,9 @@ function drawTick() {
     dot(ctx,view.peer[i],7,"#6945bd");
   }
   if (actual) path(ctx,points,orange,3.2,null,tick+1);
-  if (view.planned && route[state.target]) {
-    const [x,y]=route[state.target];
+  const marker=run.goal ? view.screen(run.goal) : route[state.target];
+  if (view.planned && marker) {
+    const [x,y]=marker;
     path(ctx,[[x,y-10],[x+10,y],[x,y+10],[x-10,y]],"#fff",2,teal);
     dot(ctx,[x,y],3,"#fff",teal);
   }
@@ -788,8 +790,8 @@ function showTick(i) {
   $("sprint").classList.toggle("active",t.sprint);
   for (const key of axes) $(key).textContent=t[key].toFixed(4);
   $("look").textContent=t.yaw.toFixed(1)+"° / "+t.pitch.toFixed(1)+"°";
-  const goal=run.route[t.target];
-  $("target").textContent=goal ? t.target : "—";
+  const goal=run.goal || run.route[t.target];
+  $("target").textContent=run.route[t.target] ? t.target : "—";
   $("distance").textContent=goal ? Math.hypot(t.x-goal[0],t.y-goal[1],t.z-goal[2]).toFixed(3)+" blocks" : "—";
   $("pace").textContent=t.speed.toFixed(2)+" blocks/s";
   $("travel").textContent=t.traveled.toFixed(2)+" blocks";
@@ -850,6 +852,7 @@ function validateReplay(data) {
     throw Error("Each collision box needs six coordinates and a material.");
   if (!Array.isArray(data.route) || data.route.some(p=>!point(p,3)))
     throw Error("Route points must contain X, Y and Z.");
+  if (data.goal!=null && !point(data.goal,3)) throw Error("The goal needs X, Y and Z.");
   const fields=[...axes,"yaw","pitch"];
   const bad=data.ticks.findIndex(t=>!t || fields.some(k=>!finite(t[k])) ||
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
@@ -903,7 +906,7 @@ function setReplay(data,name) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
       const cut=$("cut").getAttribute("aria-pressed");
       setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,source:run.source,profile:run.profile,
-        lane:run.lane,split:run.split,seed:run.seed,...choices[a],
+        lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
       if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);

@@ -270,6 +270,10 @@ Use matching starts, goals, world seeds and Fast Mode settings.
 With `--compare --both-presets`, each Fast Mode race gets a separate
 entry prefixed with **Fast**. Its ghost is Soprano with Fast Mode enabled.
 Filter the course table by name to see both versions of a route together.
+The diamond marks the requested goal, even when Soprano could only plan
+part of the trip. The dashed line ends at the last point of the first plan.
+If the requested goal is outside that plan, the goal index stays blank and
+the distance readout still measures the remaining distance to the goal.
 
 ### Check an input against the connected player
 
