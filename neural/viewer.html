@@ -307,7 +307,8 @@
             </tbody>
           </table>
           <dl>
-            <dt>Yaw / pitch</dt><dd id="look"></dd>
+            <dt id="lookLabel">Yaw / pitch</dt><dd id="look"></dd>
+            <dt id="steerLabel" hidden>Steering yaw</dt><dd id="steer" hidden></dd>
             <dt id="indexLabel">Target index</dt><dd id="target"></dd>
             <dt id="distanceLabel">To target</dt><dd id="distance"></dd>
             <dt>Ground speed</dt><dd id="pace"></dd>
@@ -544,8 +545,8 @@ function drawTick() {
     path(ctx,[[x,y-10],[x+10,y],[x,y+10],[x-10,y]],"#fff",2,teal);
     dot(ctx,[x,y],3,"#fff",teal);
   }
-  // The pin tip is the recorded position. Yaw 0 faces +Z, 90 faces -X.
-  const [x,y]=points[tick], yaw=state.yaw*Math.PI/180;
+  // Show the direction of the controls even when the camera uses free look.
+  const [x,y]=points[tick], yaw=(state.steeringYaw ?? state.yaw)*Math.PI/180;
   const [dx,dy]=project([-Math.sin(yaw),0,Math.cos(yaw)]);
   // Draw the actual collision volume and mark its travel bearing.
   const height=finite(state.height) ? state.height : 1.8;
@@ -802,6 +803,7 @@ function showTick(i) {
   $("sprint").classList.toggle("active",t.sprint);
   for (const key of axes) $(key).textContent=t[key].toFixed(4);
   $("look").textContent=t.yaw.toFixed(1)+"° / "+t.pitch.toFixed(1)+"°";
+  $("steer").textContent=finite(t.steeringYaw)?t.steeringYaw.toFixed(2)+"°":"—";
   const goal=run.goal || run.route[t.target];
   if (run.source==="reference") {
     const error=x=>i===0?"—":x===0?"0":x.toExponential(2);
@@ -812,6 +814,7 @@ function showTick(i) {
     $("distance").textContent=goal ? Math.hypot(t.x-goal[0],t.y-goal[1],t.z-goal[2]).toFixed(3)+" blocks" : "—";
   }
   $("pace").textContent=t.speed.toFixed(2)+" blocks/s";
+  $("pace").title=i===0?"Starting horizontal velocity":"Horizontal displacement over this tick";
   $("travel").textContent=t.traveled.toFixed(2)+" blocks";
   movement.mark(tick);
   if (view && changed) rebuild();
@@ -875,7 +878,7 @@ function validateReplay(data) {
   const fields=[...axes,"yaw","pitch"];
   const bad=data.ticks.findIndex(t=>!t || fields.some(k=>!finite(t[k])) ||
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
-    (t.target!=null && !Number.isInteger(t.target)));
+    (t.target!=null && !Number.isInteger(t.target)) || (t.steeringYaw!=null && !finite(t.steeringYaw)));
   if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
   if (data.source==="reference" && data.ticks.some(t=>!finite(t.positionError)||!finite(t.velocityError)))
     throw Error("Incomplete reference comparison.");
@@ -907,11 +910,13 @@ function setReplay(data,name) {
   $("replay").hidden=!run;
   // Velocity after a tick already includes drag. Plot displacement between
   // samples so sprinting and the takeoff/landing ticks have the right speed.
+  // The initial state has no preceding sample. Use its incoming velocity
+  // without adding that motion to the distance traveled on the course.
   if (run) run.ticks.forEach((t,i)=>{
     const before=run.ticks[i-1] || t;
     const step=Math.hypot(t.x-before.x,t.z-before.z);
-    t.speed=step*run.tps;
-    t.verticalSpeed=(t.y-before.y)*run.tps;
+    t.speed=(i ? step : Math.hypot(t.vx,t.vz))*run.tps;
+    t.verticalSpeed=(i ? t.y-before.y : t.ground ? 0 : t.vy)*run.tps;
     t.traveled=(i ? before.traveled : 0)+step;
   });
   movement.load(run?.ticks);
@@ -933,6 +938,10 @@ function setReplay(data,name) {
   $("pairBar").hidden=!other;
   const recorded=other && run.source!=="simulator";
   const physics=run.source==="reference";
+  const separateAim=run.ticks.some(t=>finite(t.steeringYaw));
+  $("lookLabel").textContent=separateAim?"Camera angles":"Yaw / pitch";
+  $("steer").hidden=$("steerLabel").hidden=!separateAim;
+  $("steer").title="Direction of the controls, shown by the orange arrow. Pressing back reverses the input.";
   $("indexLabel").textContent=physics?"Position error":recorded?"Goal index":"Target index";
   $("distanceLabel").textContent=physics?"Velocity error":recorded?"To goal":"To target";
   $("target").title=physics?"Distance to the recorded player in blocks":"";

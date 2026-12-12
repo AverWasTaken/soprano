@@ -90,7 +90,7 @@ def layout(path):
 def trace(run):
     # PathExecutor sets the keys before LocalPlayer ticks. The client records
     # the resulting state at the end of that same Minecraft tick.
-    actions, timings, vetoes = {}, {}, {}
+    actions, timings, vetoes, steering = {}, {}, {}, {}
     pending = None
     with (run / "gradle.log").open(errors="replace") as log:
         for line in log:
@@ -103,7 +103,13 @@ def trace(run):
                 pending = veto[1], tuple(map(float,veto[2].split(",")))
             m = re.search(r"CADENCE tick=\d+ action=(\S+) .* playerTick=(\d+)", line)
             if m:
-                actions[int(m[2])+1] = m[1]
+                tick = int(m[2])+1
+                actions[tick] = m[1]
+                # Free look leaves the camera facing a different direction.
+                # Only use the angle of an input sent by the controller.
+                turn = re.search(r" yaw=(-?[0-9]+(?:\.[0-9]+)?) ", line)
+                if turn:
+                    steering[tick] = float(turn[1])
             m = re.search(r"CADENCE profile actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)", line)
             if m:
                 # A veto may hand control back to Soprano in the same tick.
@@ -114,10 +120,10 @@ def trace(run):
                 if pending is not None:
                     vetoes[tick] = pending
                     pending = None
-    return actions, timings, vetoes
+    return actions, timings, vetoes, steering
 
 
-def trial(rows, actions, timings, vetoes):
+def trial(rows, actions, timings, vetoes, steering=None):
     ticks = []
     for i, row in enumerate(rows):
         if int(row["tick"]) != i:
@@ -139,6 +145,10 @@ def trial(rows, actions, timings, vetoes):
             frame["event"] = f"Health fell to {float(row['health']):g}"
         if actions:
             frame["controller"] = "Cadence · " + selected if selected else "Soprano"
+        if steering and tick in steering:
+            frame["steeringYaw"] = steering[tick]
+        if selected == "goal-align" and actions.get(tick-1) != selected:
+            frame.setdefault("event", "Steering on ice")
         if tick in timings:
             actor, control = timings[tick]
             frame.update(actorMs=actor/1e6, controlMs=control/1e6)
@@ -157,7 +167,7 @@ def trial(rows, actions, timings, vetoes):
 
 
 def replays(run, selected):
-    actions, timings, vetoes = trace(run)
+    actions, timings, vetoes, steering = trace(run)
     with (run / "course-ticks.tsv").open(newline="") as data:
         pairs = {}
         rows = csv.DictReader(data, delimiter="\t")
@@ -170,7 +180,7 @@ def replays(run, selected):
                 pair = pairs.setdefault(course, {})
                 if mode in pair:
                     raise ValueError(f"Duplicate attempt for {course} {mode}")
-                pair[mode] = trial(group, actions, timings, vetoes)
+                pair[mode] = trial(group, actions, timings, vetoes, steering)
     for course in selected or pairs:
         pair = pairs.get(course, {})
         if set(pair) != {"on", "off"}:

@@ -68,7 +68,7 @@ class RecordingTest(unittest.TestCase):
         (scenes / "flat-off.txt").write_text(common + "B 2 0 0 3 1 1 ICE\n")
         (scenes / "flat-on.txt").write_text(common)
         (self.run_dir / "gradle.log").write_text(
-            "[STDOUT] CADENCE tick=1 action=BOUND index=0 jump=true playerTick=53\n")
+            "[STDOUT] CADENCE tick=1 action=BOUND index=0 yaw=-122.57 jump=true playerTick=53\n")
         self.samples = self.run_dir / "course-ticks.tsv"
         with self.samples.open("w", newline="") as stream:
             writer = csv.writer(stream, delimiter="\t")
@@ -86,10 +86,24 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(len(data["boxes"]), 2)
         self.assertEqual(data["ticks"][0]["controller"], "Soprano")
         self.assertEqual(data["ticks"][1]["controller"], "Cadence · BOUND")
+        self.assertEqual(data["ticks"][1]["steeringYaw"], -122.57)
+        self.assertEqual(data["ticks"][1]["yaw"], 0)
+        self.assertNotIn("steeringYaw", data["comparison"]["ticks"][1])
         self.assertFalse(data["ticks"][1]["ground"])
         self.assertEqual(data["comparison"]["ticks"][1]["action"], "W")
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
+
+    def test_first_ice_correction_is_marked(self):
+        with self.samples.open() as source:
+            template = next(csv.DictReader(source, delimiter="\t"))
+        rows = [dict(template, course="turnlow", tick=i, player_tick=100+i,
+                     result="success" if i==5 else "") for i in range(6)]
+        actions = {101:"LINE", 102:"goal-align", 103:"goal-align", 104:"goal-coast"}
+        frames, *_ = trial(rows, actions, {}, {})
+        self.assertEqual([(i,t["event"]) for i,t in enumerate(frames) if "event" in t],
+                         [(2,"Steering on ice")])
+        self.assertEqual(frames[3]["controller"], "Cadence · goal-align")
 
     def test_live_changes_follow_the_watched_player(self):
         with self.samples.open() as source:

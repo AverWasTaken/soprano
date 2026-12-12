@@ -243,6 +243,12 @@ keeps the selected metric and ignores a partially written last line. Choose
 **Stop following** to freeze the chart. All files stay on the viewing device.
 The [Minecraft recording tool](reference/COURSES.md) also lets you compare
 two chosen models at the same point in a real run.
+The orange arrow follows the steering angle while Cadence is controlling
+the player. Free look can keep the camera facing another way. In **Landings**,
+choose **Medium**, open **Low ice return**, and select **Steering on ice**
+to inspect ticks 121 and 122. At the start of a replay the speed graph
+uses the initial velocity. Later samples use the ground distance covered
+in that tick.
 
 `neural/run profiles "$model"` runs the same straightaway with eight different
 player profiles so jump choices can be compared with the same starting speed.
