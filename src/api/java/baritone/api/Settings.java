@@ -1646,7 +1646,7 @@ public final class Settings {
      * placing blocks you don't have, or when a path that needs blocks (or a stone pickaxe) is a lot faster, see
      * {@link #fasterPathMinPercent} and {@link #fasterPathMinSeconds}.
      * <p>
-     * The question has clickable Yes and No buttons in chat (typing {@code #gather yes} or {@code #gather no} works
+     * Press Y or N on the question card, or open chat to click (typing {@code #gather yes} or {@code #gather no} works
      * too) and is asked at most once per trip. The answer holds until the trip ends: arriving, {@code stop}, a new
      * trip, dying or changing dimension. Yes collects about what the path needs (through Soprano) and carries on to the
      * goal.
@@ -2151,6 +2151,21 @@ public final class Settings {
      */
     public final Setting<Boolean> guiAnimations = new Setting<>(true);
 
+    /** Mark jumps, placements, drops and the destination on the route. */
+    public final Setting<Boolean> pathCues = new Setting<>(true);
+
+    /** Follow an active task in third person. Use the perspective key to leave the camera. */
+    public final Setting<Boolean> cinematicCamera = new Setting<>(false);
+
+    /** Show the first-use controls and preset picker until dismissed. */
+    public final Setting<Boolean> showWelcome = new Setting<>(true);
+
+    /** Show task results on the HUD. Turn off to keep status messages in chat. */
+    public final Setting<Boolean> taskNotifications = new Setting<>(true);
+
+    /** Task and question chimes, from 0 (silent) to 1, relative to the game's interface volume. */
+    public final Setting<Float> taskSoundVolume = new Setting<>(0.7f);
+
     /**
      * Draw Soprano's own boot screen and title screen instead of the vanilla ones. Turn this off if another mod
      * restyles those screens, or to get the vanilla look back. The switch in the bottom right corner of the title
@@ -2211,7 +2226,7 @@ public final class Settings {
     /**
      * Show how long the current task has been running in the task list. Needs {@link #altoShowTaskChains}.
      */
-    public final Setting<Boolean> altoShowTimer = new Setting<>(false);
+    public final Setting<Boolean> altoShowTimer = new Setting<>(true);
 
     /**
      * Show the task list the way the developers see it: class names, item id lists and the raw task states, the same
@@ -2265,7 +2280,7 @@ public final class Settings {
     public final Setting<Integer> altoFoodUnitsToCollect = new Setting<>(0);
 
     /**
-     * While a task runs (anything but #gamer) and you have no food left and are getting hungry, ask in chat whether to
+     * While a task runs (anything but #gamer) and you have no food left and are getting hungry, ask whether to
      * go and get food for you. Yes gets some food and then carries on with the task, no leaves you alone. It asks once
      * each time you run out, and never more than once in ten minutes.
      */
@@ -2273,7 +2288,7 @@ public final class Settings {
 
     /**
      * What to do when rotten flesh is the only food in the inventory (#gamer is left alone, it decides for itself).
-     * ASK asks in chat the first time it comes up and saves the answer here. YES eats it whenever the bot would
+     * ASK shows a question card the first time it comes up and saves the answer here. YES eats it whenever the bot would
      * normally eat and there is nothing better. NO never eats it, not even when starving. Until it is answered, rotten
      * flesh is only eaten when nearly starving.
      */

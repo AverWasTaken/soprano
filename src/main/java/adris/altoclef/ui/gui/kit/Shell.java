@@ -31,6 +31,7 @@ public class Shell extends Widget implements ShellContext {
     private final SearchField search;
     private final KeyCapture keyCapture;
     private final Segmented appearance;
+    private final Button pause;
     private final Button stop;
     private final CommandBar commandBar;
     private final Toast toast;
@@ -150,6 +151,8 @@ public class Shell extends Widget implements ShellContext {
                 Safe.run("appearance", () -> onAppearanceChanged.accept(theme.dark()));
             }
         });
+        pause = new Button(theme, "Pause", this::pauseClicked);
+        pause.setEnabled(false);
         stop = new Button(theme, "Stop", Button.Kind.GHOST, Icon.STOP, this::stopClicked);
         toast = new Toast(theme);
         commandBar = new CommandBar(theme, r -> toast.show(r));
@@ -158,6 +161,7 @@ public class Shell extends Widget implements ShellContext {
         kids.add(search);
         kids.add(keyCapture);
         kids.add(appearance);
+        kids.add(pause);
         kids.add(stop);
         kids.add(commandBar);
 
@@ -195,6 +199,10 @@ public class Shell extends Widget implements ShellContext {
 
     public Button stopButton() {
         return stop;
+    }
+
+    public Button pauseButton() {
+        return pause;
     }
 
     public KeyCapture keyCapture() {
@@ -294,7 +302,7 @@ public class Shell extends Widget implements ShellContext {
     private String group(int i) {
         return switch (tabs.get(i).id()) {
             case "get", "goto", "follow" -> "Actions";
-            case "waypoints", "schematics" -> "Library";
+            case "waypoints", "schematics", "history" -> "Library";
             case "settings" -> "Preferences";
             default -> "";
         };
@@ -470,6 +478,8 @@ public class Shell extends Widget implements ShellContext {
         int sh = theme.px(28);
         int sbw = stop.preferredWidth();
         stop.setBounds(x + w - theme.px(Theme.PAD + Theme.SPACE_3) - sbw, y + h - statusH + (statusH - sh) / 2, sbw, sh);
+        int pw = theme.px(24) + (int) Math.ceil(theme.measurer.measure("Resume", theme.label));
+        pause.setBounds(stop.x() - theme.px(Theme.GAP) - pw, stop.y(), pw, sh);
         barY.snap(tabRowY(active) + tabRowH() / 2f);
     }
 
@@ -567,6 +577,17 @@ public class Shell extends Widget implements ShellContext {
 
     // ----- status
 
+    private void pauseClicked() {
+        boolean target = !activity.paused();
+        try {
+            toast.show(status.setPaused(target));
+        } catch (Throwable e) {
+            Safe.report("status pause", e);
+            toast.show(Result.fail(target ? "Could not pause. Try #pause in chat." : "Could not resume. Try #resume in chat."));
+        }
+        pollStatus();
+    }
+
     private void stopClicked() {
         Result r = null;
         try {
@@ -578,6 +599,7 @@ public class Shell extends Widget implements ShellContext {
         if (r != null) {
             toast.show(r);
         }
+        pollStatus();
     }
 
     private void pollStatus() {
@@ -593,7 +615,13 @@ public class Shell extends Widget implements ShellContext {
         }
         activity = a;
         // red only means something when there is something to stop
-        stop.setKind(a.busy() ? Button.Kind.DANGER : Button.Kind.GHOST);
+        boolean canStop = a.busy() || a.paused();
+        stop.setKind(canStop ? Button.Kind.DANGER : Button.Kind.GHOST);
+        pause.setEnabled(canStop);
+        pause.setText(a.paused() ? "Resume" : "Pause");
+        if (!canStop && focused == pause) {
+            blur();
+        }
         TextMeasurer m = theme.measurer;
         lineW = a.line() == null || a.line().isEmpty() ? 0f : m.measure(a.line(), theme.body);
         detailW = a.detail() == null || a.detail().isEmpty() ? 0f : m.measure(a.detail(), theme.small);
@@ -914,16 +942,17 @@ public class Shell extends Widget implements ShellContext {
         int top = y + h - statusH;
         g.fillRect(x, top, w, 1, theme.color(Theme.HAIRLINE));
         int pad = theme.px(Theme.PAD);
-        busyAnim.set(activity.busy() ? 1f : 0f, now, Theme.ANIM);
+        busyAnim.set(activity.busy() && !activity.paused() ? 1f : 0f, now, Theme.ANIM);
         float bv = busyAnim.value(now);
         int is = theme.px(12);
         float iy = top + 1 + (statusH - 1 - is) / 2f;
         g.icon(Icon.RING, x + pad, iy, is, Theme.fade(theme.color(Theme.HAIRLINE_STRONG), 1f - bv));
         g.icon(Icon.DOT, x + pad, iy, is, Theme.fade(theme.color(Theme.ACCENT), bv));
 
-        float right = stop.x() - theme.px(Theme.GAP);
+        float right = pause.x() - theme.px(Theme.GAP);
+        float tx = x + pad + is + theme.px(10);
         String phase = activity.gamerPhase();
-        if (phase != null) {
+        if (phase != null && right - tx >= phaseW + theme.px(104)) {
             float pw = phaseW + theme.px(16);
             float ph = theme.px(22);
             float px = right - pw;
@@ -932,7 +961,6 @@ public class Shell extends Widget implements ShellContext {
             right = px - theme.px(Theme.GAP);
         }
 
-        float tx = x + pad + is + theme.px(10);
         float room = Math.max(0f, right - tx);
         String line = activity.line() == null ? "" : activity.line();
         float base = baselineIn(g, theme.body, top + 1, statusH - 1);
@@ -950,6 +978,7 @@ public class Shell extends Widget implements ShellContext {
                 g.text(d, dx + dotW + theme.px(6), baselineIn(g, theme.small, top + 1, statusH - 1), theme.small, theme.color(Theme.TEXT_2));
             }
         }
+        pause.draw(g, f);
         stop.draw(g, f);
     }
 
@@ -1177,6 +1206,7 @@ public class Shell extends Widget implements ShellContext {
         kids.get(0).collectFocusable(out);
         commandBar.collectFocusable(out);
         appearance.collectFocusable(out);
+        pause.collectFocusable(out);
         stop.collectFocusable(out);
     }
 
@@ -1275,8 +1305,8 @@ public class Shell extends Widget implements ShellContext {
         if (focused != null) {
             Widget f = focused;
             if (Safe.test("key", () -> f.keyDown(key, mods))) {
-                if (f instanceof KeyCapture || overlay instanceof Popover) {
-                    // enter or space just started a capture, or opened a popover: the repeat must not land in it
+                if (f instanceof KeyCapture || overlay instanceof Popover || f == pause) {
+                    // don't send repeats into a new capture or popover, or undo the pause we just requested
                     suppressedKey = key;
                 }
                 return true;

@@ -19,6 +19,10 @@ public interface BotFacade {
 
     Clipboard clipboard();
 
+    default HistoryAccess history() {
+        return HistoryAccess.NONE;
+    }
+
     // the schematics tab's folder, costs and import buttons. the default keeps older fakes compiling until they bother
     default SchematicsAccess schematics() {
         return SchematicsAccess.NONE;

@@ -17,6 +17,8 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskSounds;
+
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.IBaritone;
@@ -96,6 +98,7 @@ public class ExecutionControlCommands {
                     throw new CommandInvalidStateException("Already paused.");
                 }
                 paused[0] = true;
+                TaskSounds.pause(true);
                 logDirect("Paused. Use " + Baritone.settings().prefix.value + "resume to carry on.");
             }
 
@@ -130,6 +133,7 @@ public class ExecutionControlCommands {
                 }
                 baritone.getBuilderProcess().resume();
                 paused[0] = false;
+                TaskSounds.pause(false);
                 logDirect("Resumed.");
             }
 

@@ -1,5 +1,7 @@
 package adris.altoclef.ui.gui.facade;
 
+import adris.altoclef.ui.gui.model.MovementProfiles.Profile;
+
 import java.util.List;
 
 // the settings tab's view of baritone.api.Settings. java-only settings are never in here. every change goes the
@@ -27,6 +29,19 @@ public interface SettingsAccess {
 
     // every changed setting back to its default, each one the way reset does it, one save at the end
     Result resetAll();
+
+    // Only named, user-saved profiles. The four built-ins are always available.
+    List<Profile> customProfiles();
+
+    Result applyProfile(Profile profile);
+
+    Result saveProfile(String name, boolean replace);
+
+    Result deleteProfile(String name);
+
+    default boolean temporarilyOverridden(String name) {
+        return false;
+    }
 
     // null when the real parser takes the text, else a sentence saying why not. nothing changes either way
     String check(String name, String text);

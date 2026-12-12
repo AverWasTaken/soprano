@@ -67,6 +67,10 @@ public final class MenuSounds {
         play(sounds, CLICK, 1f, CLICK_VOLUME);
     }
 
+    static void chime(int step, float volume) {
+        play(Minecraft.getInstance().getSoundManager(), HOVER, note(step), HOVER_VOLUME * volume);
+    }
+
     // MixinSoundBufferLibrary asks this before vanilla goes looking in the resource packs
     public static boolean owns(Identifier path) {
         return NAMESPACE.equals(path.getNamespace());

@@ -84,6 +84,8 @@ Don't want it? `#set checkForUpdates false`.
 
 ## Quick start
 
+Press **Right Shift** in a world to open Soprano. Choose **Get** for items or **Go to** to preview a route before you move. The bottom bar has **Pause**, **Resume** and **Stop**. Open **History** to see recent results and repeat a task.
+
 Commands start with `#`.
 
 ```

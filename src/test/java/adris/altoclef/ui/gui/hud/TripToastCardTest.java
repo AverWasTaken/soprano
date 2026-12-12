@@ -16,22 +16,22 @@ import static org.junit.Assert.*;
 // any gui scale and hud size
 public class TripToastCardTest {
 
-    private static TripToast.View ask(Trip.Ask kind, int blocks, boolean pickaxe, double saved) {
+    private static ToastView ask(Trip.Ask kind, int blocks, boolean pickaxe, double saved) {
         TripToast t = new TripToast();
         t.ask(9, new GatherPlan(kind, blocks, blocks, pickaxe), saved);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
-    private static TripToast.View collecting(int have, int need, boolean pickaxe, TripToast.Phase phase) {
+    private static ToastView collecting(int have, int need, boolean pickaxe, TripToast.Phase phase) {
         TripToast t = new TripToast();
         t.collecting(9, pickaxe, have, need, phase);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
-    private static TripToast.View done(int got, boolean pickaxe) {
+    private static ToastView done(int got, boolean pickaxe) {
         TripToast t = new TripToast();
         t.done(9, pickaxe, got, 0);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
     private static TripToastCard card(float scale) throws Exception {
@@ -40,43 +40,43 @@ public class TripToastCardTest {
 
     @Test
     public void wordsMatchTheMock() {
-        TripToast.View stuck = ask(Trip.Ask.STUCK, 24, false, 0);
-        assertEquals("Path needs blocks", TripToastCard.title(stuck));
-        assertEquals("I need 24 blocks for this path.\nCollect them?", TripToastCard.body(stuck));
-        assertNull(TripToastCard.meta(stuck));
-        assertEquals("minecraft:dirt", TripToastCard.itemFor(stuck));
+        ToastView stuck = ask(Trip.Ask.STUCK, 24, false, 0);
+        assertEquals("Path needs blocks", stuck.title());
+        assertEquals("I need 24 blocks for this path.\nCollect them?", stuck.body());
+        assertNull(stuck.meta());
+        assertEquals("minecraft:dirt", stuck.item());
 
-        TripToast.View faster = ask(Trip.Ask.FASTER, 24, true, 1600);
-        assertEquals("Faster path found", TripToastCard.title(faster));
-        assertEquals("saves 1m 20s", TripToastCard.meta(faster));
-        assertEquals("It needs 24 blocks and a stone pickaxe.\nGet them first?", TripToastCard.body(faster));
-        assertEquals("minecraft:stone_pickaxe", TripToastCard.itemFor(faster));
-        assertEquals("It needs a stone pickaxe.\nMake one first?", TripToastCard.body(ask(Trip.Ask.FASTER, 0, true, 1600)));
-        assertEquals("I need 1 block for this path.\nCollect them?", TripToastCard.body(ask(Trip.Ask.STUCK, 1, false, 0)));
+        ToastView faster = ask(Trip.Ask.FASTER, 24, true, 1600);
+        assertEquals("Faster path found", faster.title());
+        assertEquals("saves 1m 20s", faster.meta());
+        assertEquals("It needs 24 blocks and a stone pickaxe.\nGet them first?", faster.body());
+        assertEquals("minecraft:stone_pickaxe", faster.item());
+        assertEquals("It needs a stone pickaxe.\nMake one first?", ask(Trip.Ask.FASTER, 0, true, 1600).body());
+        assertEquals("I need 1 block for this path.\nCollect them?", ask(Trip.Ask.STUCK, 1, false, 0).body());
     }
 
     @Test
     public void followUpStates() {
-        TripToast.View c = collecting(12, 24, false, TripToast.Phase.BY_HAND);
-        assertEquals("Collecting blocks", TripToastCard.title(c));
-        assertEquals("12/24", TripToastCard.meta(c));
-        assertEquals("Digging nearby, then back on the path.", TripToastCard.body(c));
-        assertEquals("Mining nearby, then back on the path.", TripToastCard.body(collecting(12, 24, false, TripToast.Phase.MINING)));
-        TripToast.View pick = collecting(0, 0, true, TripToast.Phase.PICKAXE);
-        assertEquals("Making a stone pickaxe", TripToastCard.title(pick));
-        assertNull("nothing to count", TripToastCard.meta(pick));
-        assertEquals("minecraft:stone_pickaxe", TripToastCard.itemFor(pick));
+        ToastView c = collecting(12, 24, false, TripToast.Phase.BY_HAND);
+        assertEquals("Collecting blocks", c.title());
+        assertEquals("12/24", c.meta());
+        assertEquals("Digging nearby, then back on the path.", c.body());
+        assertEquals("Mining nearby, then back on the path.", collecting(12, 24, false, TripToast.Phase.MINING).body());
+        ToastView pick = collecting(0, 0, true, TripToast.Phase.PICKAXE);
+        assertEquals("Making a stone pickaxe", pick.title());
+        assertNull("nothing to count", pick.meta());
+        assertEquals("minecraft:stone_pickaxe", pick.item());
 
-        assertEquals("Got 24 blocks", TripToastCard.title(done(24, false)));
-        assertEquals("Got 24 blocks and a stone pickaxe", TripToastCard.title(done(24, true)));
-        assertEquals("Got a stone pickaxe", TripToastCard.title(done(0, true)));
-        assertEquals("Carrying on with the path.", TripToastCard.body(done(24, false)));
+        assertEquals("Got 24 blocks", done(24, false).title());
+        assertEquals("Got 24 blocks and a stone pickaxe", done(24, true).title());
+        assertEquals("Got a stone pickaxe", done(0, true).title());
+        assertEquals("Carrying on with the path.", done(24, false).body());
     }
 
     @Test
     public void buttonsPerState() throws Exception {
         TripToastCard card = card(1f);
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         card.show(a, 0);
         card.place(a, 2560, 1369, 16, 16);
         assertNotNull(card.bounds(TripToastCard.Hit.YES));
@@ -90,17 +90,45 @@ public class TripToastCardTest {
         assertEquals(380, card.w(), 0.01f);
         assertEquals(28, yes[3], 0.01f);
 
-        TripToast.View c = collecting(3, 24, false, TripToast.Phase.BY_HAND);
+        ToastView c = collecting(3, 24, false, TripToast.Phase.BY_HAND);
         card.show(c, 1);
         card.place(c, 2560, 1369, 16, 16);
         assertNotNull(card.bounds(TripToastCard.Hit.STOP));
         assertNull(card.bounds(TripToastCard.Hit.YES));
 
-        TripToast.View d = done(24, false);
+        ToastView d = done(24, false);
         card.show(d, 2);
         card.place(d, 2560, 1369, 16, 16);
         assertNull(card.bounds(TripToastCard.Hit.STOP));
         assertTrue("done has no buttons, so it's shorter", card.h() < card.heightFor(a));
+    }
+
+    @Test
+    public void sameNumberDifferentQuestionsAndClickOnlyRetry() throws Exception {
+        TripToastCard card = card(1f);
+        for (ToastView question : new ToastView[]{ToastView.food(1), ToastView.rotten(1), ToastView.nether(1, "Quartz")}) {
+            assertTrue(card.show(question, 0));
+            card.place(question, 1920, 1080, 16, 16);
+            assertNotNull(card.bounds(TripToastCard.Hit.YES));
+            assertNotNull(card.bounds(TripToastCard.Hit.NO));
+            assertNull(card.bounds(TripToastCard.Hit.RETRY));
+        }
+        assertTrue(ToastView.rotten(1).body().contains("remember"));
+        assertTrue(card.view().body().contains("Quartz"));
+        ToastView failure = ToastView.result(1, false, "Collect iron", "No pickaxe", true);
+        assertTrue(card.show(failure, 1));
+        card.place(failure, 1920, 1080, 16, 16);
+        assertEquals("No pickaxe", failure.body());
+        float[] retry = card.bounds(TripToastCard.Hit.RETRY);
+        assertEquals(TripToastCard.Hit.RETRY, card.hit(retry[0] + 4, retry[1] + 4));
+        assertNull(card.bounds(TripToastCard.Hit.YES));
+        for (ToastView info : new ToastView[]{ToastView.result(2, false, "Build", "No materials", false),
+                ToastView.result(3, true, "Build", "Done", true)}) {
+            card.show(info, 2);
+            card.place(info, 1920, 1080, 16, 16);
+            assertNull(card.bounds(TripToastCard.Hit.RETRY));
+            assertTrue(card.h() < card.heightFor(failure));
+        }
     }
 
     @Test
@@ -110,7 +138,7 @@ public class TripToastCardTest {
         float scale = ToastPlacement.scale(1.5f, 1.5f);
         assertEquals(2.25f, scale, 0f);
         TripToastCard card = card(scale);
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         card.show(a, 0);
         float[] at = ToastPlacement.place(2560, 1440, guiScale, card.width(), card.heightFor(a), card.theme().pxf(TripToastCard.MARGIN), 0, true, null);
         card.place(a, 2560, 1440, at[0], at[1]);
@@ -132,7 +160,7 @@ public class TripToastCardTest {
     @Test
     public void aRebuiltCardIsTheSameToast() throws Exception {
         TripToastCard old = card(1f);
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         assertTrue(old.show(a, 0));
         TripToastCard bigger = card(1.5f);
         bigger.adopt(old);
@@ -153,7 +181,7 @@ public class TripToastCardTest {
     @Test
     public void goneMeansNoHits() throws Exception {
         TripToastCard card = card(1f);
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         card.show(a, 0);
         card.place(a, 1920, 1080, 16, 16);
         float[] yes = card.bounds(TripToastCard.Hit.YES);
@@ -179,7 +207,7 @@ public class TripToastCardTest {
             }
         };
         TripToastCard card = new TripToastCard(new Theme(1f, wide));
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         java.util.List<String> lines = card.bodyLines(a);
         assertEquals(3, lines.size());
         assertTrue(lines.get(2), lines.get(2).endsWith("…"));
@@ -192,7 +220,7 @@ public class TripToastCardTest {
     @Test
     public void dimmedButtonsKeepTheirPlace() throws Exception {
         TripToastCard card = card(1f);
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         card.show(a, 0);
         card.place(a, 1920, 1080, 16, 16);
         card.setButtonsLive(false);
@@ -207,7 +235,7 @@ public class TripToastCardTest {
     @Test
     public void unboundKeyLosesItsChip() throws Exception {
         TripToastCard card = card(1f);
-        TripToast.View a = ask(Trip.Ask.STUCK, 24, false, 0);
+        ToastView a = ask(Trip.Ask.STUCK, 24, false, 0);
         card.show(a, 0);
         card.place(a, 1920, 1080, 16, 16);
         float withChip = card.bounds(TripToastCard.Hit.YES)[2];

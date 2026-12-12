@@ -15,6 +15,10 @@ import adris.altoclef.trackers.storage.ContainerSubTracker;
 import adris.altoclef.trackers.storage.ItemStorageTracker;
 import adris.altoclef.ui.CommandStatusOverlay;
 import adris.altoclef.ui.gui.mc.StatusPanelHud;
+import adris.altoclef.ui.gui.kit.Safe;
+import adris.altoclef.ui.gui.mc.CinematicCamera;
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.ui.gui.mc.WelcomeHud;
 import adris.altoclef.ui.GamerHudOverlay;
 import adris.altoclef.ui.MessagePriority;
 import adris.altoclef.ui.MessageSender;
@@ -178,6 +182,8 @@ public class AltoClef {
     // same spot the old Minecraft.tick HEAD mixin ran from.
     public void onClientTick() {
         runEnqueuedPostInits();
+        Safe.run("task history", TaskActivity::tick);
+        Safe.run("welcome", WelcomeHud::tick);
         // its watchdog and the death cancel, before anything else gets to start or drop a task this tick
         RoutineRunner.get().tick();
         _userTaskChain.runOwedIdle();
@@ -269,6 +275,9 @@ public class AltoClef {
 
     // Called from Soprano's hud extract mixin at the end of every frame
     public void onClientRenderOverlay(GuiGraphicsExtractor graphics) {
+        if (CinematicCamera.active()) {
+            return;
+        }
         // not behind the check: after a win the runner is idle and the card is still up for a while. it works out for itself when
         // there is nothing to draw. first, so the status panel knows where it went (HudObstacles)
         _gamerHudOverlay.render(this, graphics);
@@ -324,6 +333,10 @@ public class AltoClef {
     // world comes next, and its overrides would sit on the title screen, so it is cancelled and everything is put back.
     // the trackers go too: what they know belongs to a world that is gone
     public void onWorldLeft() {
+        TaskActivity.clear();
+        _gamerHudOverlay.clear();
+        _foodOffer.reset();
+        _rottenFleshOffer.reset();
         try {
             if (_taskRunner.isActive()) {
                 _userTaskChain.cancel(this);

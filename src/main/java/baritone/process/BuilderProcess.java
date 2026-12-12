@@ -17,6 +17,8 @@
 
 package baritone.process;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.altoclef.AltoClefSettings;
 import baritone.api.event.events.BlockChangeEvent;
@@ -201,6 +203,8 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     private Object pathCellsOf;
     // the last build that got all the way to "Done building", cleanup and all
     private long finishedSerial;
+    // A survival build still needs a final recount. A later standalone build gets a different serial.
+    private long recountSerial;
 
     private enum CleanStage {
         NONE,
@@ -427,6 +431,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
 
         this.numRepeats = 0;
         this.observedCompleted = new LongOpenHashSet();
+        TaskActivity.requested(this, "Build " + name);
         this.incorrectPositions = null;
         forgetStalls();
         forgetCreative();
@@ -1136,12 +1141,17 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             int max = Baritone.settings().buildRepeatCount.value;
             numRepeats++;
             if (repeat.equals(new Vec3i(0, 0, 0)) || (max != -1 && numRepeats >= max)) {
-                logDirect("Done building");
-                if (Baritone.settings().notificationOnBuildFinished.value) {
-                    logNotification("Done building", false);
+                if (buildSerial != recountSerial) {
+                    if (!TaskActivity.tracked(this)) {
+                        logDirect("Done building");
+                    }
+                    if (Baritone.settings().notificationOnBuildFinished.value) {
+                        logNotification("Done building", false);
+                    }
                 }
                 // altoclef asks this to tell done from knocked off, onLostControl takes the serial with it
                 finishedSerial = buildSerial;
+                TaskActivity.completed(this);
                 onLostControl();
                 return null;
             }
@@ -2027,6 +2037,10 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         }
         workChanged();
         return true;
+    }
+
+    public void deferCompletionUntilRecount() {
+        recountSerial = buildSerial;
     }
 
     // altoclef's way to tell a build that got to the end (cleanup and all) from one that got knocked off
@@ -3340,6 +3354,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
 
     @Override
     public void onLostControl() {
+        TaskActivity.stopped(this);
         if (forcedClicks) {
             // whoever has the wheel now may never touch the clicks, and a left click left down mines whatever's under
             // the crosshair until somebody does

@@ -211,7 +211,9 @@ public final class AltoClefBridge implements AbstractGameEventListener {
 
     // called from MixinAltoClefGui at the end of the hud extract, every frame
     public static void renderHud(GuiGraphicsExtractor graphics) {
-        if (hudBroken || !isRunning()) {
+        // The runner stops as soon as the task finishes. Its win card and the
+        // task panel's closing transition still need the next few HUD frames.
+        if (hudBroken || !isAlive()) {
             return;
         }
         try {

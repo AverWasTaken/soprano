@@ -1,26 +1,28 @@
 package adris.altoclef.ui;
 
 import adris.altoclef.AltoClef;
+import adris.altoclef.chains.UserTaskChain;
+import adris.altoclef.tasks.ResourceTask;
+import adris.altoclef.tasks.squashed.GatherBillTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskChain;
 import adris.altoclef.ui.gui.hud.StatusPanel;
 import adris.altoclef.ui.gui.hud.StatusRows;
+import adris.altoclef.ui.gui.hud.TaskIcons;
 import adris.altoclef.ui.gui.mc.StatusPanelHud;
+import adris.altoclef.ui.gui.mc.TaskActivity;
 import baritone.Baritone;
 import baritone.api.Settings;
+import baritone.command.defaults.ExecutionControlCommands;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
 
-// the task tree in the top left. the lines are the same ones altoclef always had (one per task, the chain name on top,
-// plumbing hidden, twins merged, StatusRows has that now), the look is the kit's glass panel from gui-mock/hud, drawn by
-// StatusPanelHud. this half only reads the task runner and the settings, once a tick
+// The goal and active chain in the top left. Project the planner and inventory once a tick, never per frame.
 public class CommandStatusOverlay {
-
-    // how long with no task before the timer starts over (the old 10 s)
-    private static final long TIMER_RESET_MS = 10_000;
 
     // laid out once per tick, drawn every frame
     private List<StatusPanel.Row> _rows = List.of();
@@ -29,17 +31,20 @@ public class CommandStatusOverlay {
     private long _layoutTick = -1;
     private boolean _layoutActive;
 
-    private long _timeRunning;
-    private long _lastTime;
+    private Task _root;
+    private long _started;
+    private GetProgress _progress;
 
-    // every frame, from AltoClef inside StatusPanelHud.guard. active is the task runner: off means no rows, and the
-    // panel shows its idle pill for a moment if it had some
+    // Every frame, from AltoClef inside StatusPanelHud.guard. Direct travel and
+    // mining commands can still have a goal when the task runner is idle.
     public void render(AltoClef mod, GuiGraphicsExtractor graphics, boolean active) {
         Minecraft mc = Minecraft.getInstance();
         // off is off: no task strings get built for a panel nobody sees
-        if (mc.level == null || !Baritone.settings().altoShowTaskChains.value) {
+        if (mc.level == null || mc.player == null || !Baritone.settings().altoShowTaskChains.value) {
             StatusPanelHud.render(graphics, null, 1, null, true);
             _layoutTick = -1;
+            _root = null;
+            _progress = null;
             return;
         }
         long now = System.currentTimeMillis();
@@ -47,45 +52,83 @@ public class CommandStatusOverlay {
         if (tick != _layoutTick || active != _layoutActive) {
             _layoutTick = tick;
             _layoutActive = active;
-            layout(mod, active, now);
+            layout(mod, active, now, mc.player.getInventory().getNonEquipmentItems());
         }
         // f1 hides the hud and f3 lives in the same corner, it was there first
         boolean hidden = mc.gui.hud.isHidden() || mc.getDebugOverlay().showDebugScreen();
         StatusPanelHud.render(graphics, shownRows(), _keepTop, _timer, hidden);
     }
 
-    private void layout(AltoClef mod, boolean active, long now) {
+    private void layout(AltoClef mod, boolean active, long now, List<ItemStack> bag) {
         TaskChain chain = active ? mod.getTaskRunner().getCurrentTaskChain() : null;
         List<Task> tasks = chain == null ? List.of() : chain.getTasks();
+        UserTaskChain user = mod.getUserTaskChain();
+        Task goal = active && !user.isRunningIdleTask() ? user.getCurrentTask() : null;
+        // The chain caches the last tick. A replacement command can already own the goal before its first tick.
+        if (chain == user && !tasks.isEmpty() && tasks.get(0) != user.getCurrentTask()) {
+            tasks = List.of();
+        }
+        Task root = goal != null ? goal : tasks.isEmpty() ? null : tasks.get(0);
+        if (root != _root) {
+            _root = root;
+            _started = now;
+            _progress = root instanceof GatherBillTask ? new GetProgress() : null;
+        }
+        long elapsed = goal == null ? now - _started : (long) (user.elapsedSeconds() * 1000);
         boolean detailed = Baritone.settings().altoHudDetailed.value;
+        if (root == null) {
+            TaskActivity.Current current = TaskActivity.current();
+            if (current != null) {
+                _rows = List.of(new StatusPanel.Row(current.title(), current.progress(),
+                        StatusPanel.Role.ONLY, TaskIcons.forName(current.title())));
+                _keepTop = 1;
+                _timer = timerFor(current.millis());
+                return;
+            }
+        }
+        if (!detailed && goal instanceof GatherBillTask get) {
+            _rows = _progress.rows(get, tasks, bag, chain != null && chain != user);
+            _keepTop = 1;
+            _timer = timerFor(elapsed);
+            return;
+        }
         List<StatusRows.TaskLine> lines = new ArrayList<>(tasks.size());
+        if (!detailed && goal != null && (chain != user || tasks.isEmpty())) {
+            // Keep the player's goal above an interruption such as eating or mob defense.
+            lines.add(new StatusRows.TaskLine(goal.getHudName(), goal.getHudState(), null, null, false));
+        }
         for (Task task : tasks) {
             // the debug strings are only worth building when somebody is going to read them
-            lines.add(new StatusRows.TaskLine(task.getHudName(), task.getHudState(),
+            String state = task.getHudState();
+            if (!detailed && state.isBlank() && task instanceof ResourceTask resource) {
+                state = GetProgress.count(resource.getItemTargets(), bag);
+            }
+            lines.add(new StatusRows.TaskLine(task.getHudName(), state,
                     detailed ? name(task) : null, detailed ? task.getDebugState() : null, task.hudPlumbing()));
         }
         String chainName = chain == null ? null : chain.getName();
-        layoutLines(chainName, chain == null ? null : hudName(chain), lines, now);
+        layoutLines(chainName, chain == null || (!detailed && goal != null) ? null : hudName(chain), lines, elapsed);
     }
 
     // the settings half of the line building, apart from the task runner so a test can hand it lines. the developer view
     // (altoHudDetailed) is the old hud exactly: class names, raw states, nothing hidden
-    void layoutLines(String chainName, String chainHud, List<StatusRows.TaskLine> lines, long now) {
+    void layoutLines(String chainName, String chainHud, List<StatusRows.TaskLine> lines, long elapsed) {
         Settings s = Baritone.settings();
         if (lines.isEmpty()) {
-            if (_lastTime + TIMER_RESET_MS < now) {
-                _timeRunning = now;
-            }
             _rows = List.of();
             _timer = null;
             return;
         }
-        _lastTime = now;
-        _timer = s.altoShowTimer.value ? formatElapsed(now - _timeRunning) : null;
+        _timer = timerFor(elapsed);
         boolean detailed = s.altoHudDetailed.value;
         String header = detailed ? chainName : chainHud;
         _rows = StatusRows.build(header, chainHud, lines, detailed);
         _keepTop = StatusRows.keepTop(header);
+    }
+
+    private static String timerFor(long elapsed) {
+        String time = Baritone.settings().altoShowTimer.value ? formatElapsed(Math.max(0, elapsed)) : null;
+        return ExecutionControlCommands.isPaused() ? (time == null ? "Pathing paused" : time + "  Pathing paused") : time;
     }
 
     // null is "switched off", which is not the same as "nothing running": off forgets the idle pill too

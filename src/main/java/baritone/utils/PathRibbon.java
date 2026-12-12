@@ -39,6 +39,7 @@ import java.util.List;
 final class PathRibbon implements IRenderer {
 
     private static final float ALPHA = 0.5F;
+    private static final float[] AMBER = PathCues.AMBER.getColorComponents(null);
     // pixels. the fade to nothing starts this far inside the nominal edge of the line and ends this far outside it
     private static final float FEATHER_IN = 0.5F;
     private static final float FEATHER_OUT = 1.0F;
@@ -112,11 +113,11 @@ final class PathRibbon implements IRenderer {
     // walked means it's a path made of movements, which get their steps drawn properly, see load
     // movements (movement i is positions i to i + 1, or null) is for the ones that aren't straight, see CurvedMovement
     // fadeTail is for when startIndex is the player. when it's a fork off some other line, fading in would leave a gap right where it's meant to be attached
-    static void draw(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, float fadeStart0, float fadeEnd0, double offset, double arcOffset, float opacity, float width, boolean animated, boolean walked, boolean fadeTail) {
+    static void draw(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, float fadeStart0, float fadeEnd0, double offset, double arcOffset, float opacity, float width, boolean animated, boolean walked, boolean fadeTail, PathCues cues) {
         boolean ignoreDepth = settings.renderPathIgnoreDepth.value;
         BufferBuilder buffer = IRenderer.startQuads();
         try {
-            drawInto(buffer, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, arcOffset, opacity, width, animated, walked, fadeTail);
+            drawInto(buffer, stack, positions, movements, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, arcOffset, opacity, width, animated, walked, fadeTail, cues);
         } finally {
             IRenderer.endQuads(buffer, ignoreDepth);
         }
@@ -124,7 +125,7 @@ final class PathRibbon implements IRenderer {
 
     // every draw is a render pass, and SearchGlow does dozens of these a frame. it opens one buffer
     // with startQuads and puts all of them in it. the same depth setting applies to all of them, endQuads with renderPathIgnoreDepth
-    static void drawInto(BufferBuilder buffer, PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, float fadeStart0, float fadeEnd0, double offset, double arcOffset, float opacity, float width, boolean animated, boolean walked, boolean fadeTail) {
+    static void drawInto(BufferBuilder buffer, PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, float fadeStart0, float fadeEnd0, double offset, double arcOffset, float opacity, float width, boolean animated, boolean walked, boolean fadeTail, PathCues cues) {
         // floats, so that SearchGlow can slide the fade along smoothly. everybody else passes whole numbers
         float fadeStart = fadeStart0 + startIndex;
         float fadeEnd = fadeEnd0 + startIndex;
@@ -135,14 +136,14 @@ final class PathRibbon implements IRenderer {
 
         // measuring from the real start of the path and not from startIndex, otherwise the shimmer
         // would jump a block backwards whenever the executor moves on to the next movement
-        load(positions, movements, startIndex, end, offset, arcOffset + length(positions, movements, 0, startIndex, walked), walked);
+        load(positions, movements, startIndex, end, offset, arcOffset + length(positions, movements, 0, startIndex, walked), walked, cues);
         roundCorners();
         roundCorners();
 
         float[] rgb = color.getColorComponents(null);
         // wrapped to one cycle so that floats don't get crunchy after the game has been open for a week
         long cycleNanos = (long) (SHIMMER_SPACING / SHIMMER_SPEED * 1.0E9);
-        double time = animated && settings.renderPathAnimated.value ? (double) (System.nanoTime() % cycleNanos) / cycleNanos : Double.NaN;
+        double time = animated && settings.renderPathAnimated.value && settings.guiAnimations.value ? (double) (System.nanoTime() % cycleNanos) / cycleNanos : Double.NaN;
         float tailStart = points[ARC];
 
         // how many blocks wide a pixel is, one block in front of the camera. m11 is 1 / tan(fov / 2), and it already knows about sprinting and speed potions
@@ -155,6 +156,9 @@ final class PathRibbon implements IRenderer {
         unitSide[2] = 0;
 
         PoseStack.Pose pose = stack.last();
+        int movement = -1;
+        boolean dotted = false;
+        float[] tint = rgb;
         for (int i = 0; i < count; i++) {
             float alpha = 1;
             if (fadeOut) {
@@ -164,11 +168,26 @@ final class PathRibbon implements IRenderer {
                 // the bit we already walked
                 alpha = Math.min(alpha, (points[i * STRIDE + ARC] - tailStart) / TAIL_LENGTH);
             }
-            section(buffer, pose, i, rgb, blocksPerPixel, pixels, height, Math.max(0, Math.min(1, alpha)) * opacity, time);
+            boolean connect = i > 0;
+            if (connect && cues != PathCues.NONE) {
+                // Corners have already been rounded. Colour each strip by the movement under its midpoint.
+                int cur = i * STRIDE;
+                int index = (int) ((points[cur - STRIDE + INDEX] + points[cur + INDEX]) * 0.5f);
+                if (index != movement) {
+                    movement = index;
+                    dotted = cues.placing(index);
+                    tint = cues.drop(index) ? AMBER : rgb;
+                }
+                if (dotted) {
+                    float arc = (points[cur - STRIDE + ARC] + points[cur + ARC]) * 0.5f;
+                    connect = ((int) (arc * PathCues.DOTS_PER_BLOCK * 2) & 1) == 0;
+                }
+            }
+            section(buffer, pose, i, tint, blocksPerPixel, pixels, height, Math.max(0, Math.min(1, alpha)) * opacity, time, connect);
         }
     }
 
-    private static void load(List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int start, int end, double offset, double arc, boolean walked) {
+    private static void load(List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int start, int end, double offset, double arc, boolean walked, PathCues cues) {
         double vpX = renderManager.renderPosX() - offset;
         double vpY = renderManager.renderPosY() - offset;
         double vpZ = renderManager.renderPosZ() - offset;
@@ -177,6 +196,8 @@ final class PathRibbon implements IRenderer {
         for (int i = start; i < end; i++) {
             BetterBlockPos pos = positions.get(i);
             Vec3[] curve = prev == null ? null : CurvedMovement.of(movements, i - 1);
+            // Leave ordinary segments coarse. One sample per dot becomes four after the two rounding passes.
+            double spacing = prev != null && cues.placing(i - 1) ? 1.0 / PathCues.DOTS_PER_BLOCK : 1.5;
             if (prev == null) {
                 add(pos.x - vpX, pos.y - vpY, pos.z - vpZ, i, arc);
             } else if (curve != null) {
@@ -185,7 +206,7 @@ final class PathRibbon implements IRenderer {
                 for (int k = 1; k < curve.length; k++) {
                     Vec3 a = curve[k - 1];
                     Vec3 b = curve[k];
-                    arc = lineTo(b.x - vpX, b.y - vpY, b.z - vpZ, i - 1 + (double) k / (curve.length - 1), arc, b.distanceTo(a));
+                    arc = lineTo(b.x - vpX, b.y - vpY, b.z - vpZ, i - 1 + (double) k / (curve.length - 1), arc, b.distanceTo(a), spacing);
                 }
             } else if (walked && isStep(prev, pos)) {
                 // a straight line from the bottom of a step to the top goes clean through the corner of the block you're stepping onto
@@ -195,18 +216,18 @@ final class PathRibbon implements IRenderer {
                 double riserX = prev.x + (pos.x - prev.x) * t - vpX;
                 double riserZ = prev.z + (pos.z - prev.z) * t - vpZ;
                 double flat = horizontal(prev, pos);
-                arc = lineTo(riserX, prev.y - vpY, riserZ, i - 0.67, arc, flat * t);
-                arc = lineTo(riserX, pos.y - vpY, riserZ, i - 0.33, arc, Math.abs(pos.y - prev.y));
-                arc = lineTo(pos.x - vpX, pos.y - vpY, pos.z - vpZ, i, arc, flat * (1 - t));
+                arc = lineTo(riserX, prev.y - vpY, riserZ, i - 0.67, arc, flat * t, spacing);
+                arc = lineTo(riserX, pos.y - vpY, riserZ, i - 0.33, arc, Math.abs(pos.y - prev.y), spacing);
+                arc = lineTo(pos.x - vpX, pos.y - vpY, pos.z - vpZ, i, arc, flat * (1 - t), spacing);
             } else {
-                arc = lineTo(pos.x - vpX, pos.y - vpY, pos.z - vpZ, i, arc, Math.sqrt(pos.distanceSq(prev)));
+                arc = lineTo(pos.x - vpX, pos.y - vpY, pos.z - vpZ, i, arc, Math.sqrt(pos.distanceSq(prev)), spacing);
             }
             prev = pos;
         }
     }
 
     // from wherever the last point was. returns the arc length at the far end
-    private static double lineTo(double x, double y, double z, double index, double arc, double dist) {
+    private static double lineTo(double x, double y, double z, double index, double arc, double dist, double spacing) {
         int last = (count - 1) * STRIDE;
         float fromX = points[last + X];
         float fromY = points[last + Y];
@@ -214,7 +235,7 @@ final class PathRibbon implements IRenderer {
         float fromIndex = points[last + INDEX];
         // long falls and parkour (and the entire elytra path) have big gaps. the shimmer can't show up between two vertices,
         // and a long riser would get a long lazy corner that leans into the cliff it's next to
-        int pieces = (int) Math.min(Math.ceil(dist / 1.5), 64);
+        int pieces = (int) Math.min(Math.ceil(dist / spacing), 64);
         for (int j = 1; j < pieces; j++) {
             double t = (double) j / pieces;
             add(fromX + (x - fromX) * t, fromY + (y - fromY) * t, fromZ + (z - fromZ) * t, fromIndex + (index - fromIndex) * t, arc + dist * t);
@@ -263,7 +284,7 @@ final class PathRibbon implements IRenderer {
         count = out;
     }
 
-    private static void section(BufferBuilder buffer, PoseStack.Pose pose, int i, float[] rgb, float blocksPerPixel, float pixels, float height, float fade, double time) {
+    private static void section(BufferBuilder buffer, PoseStack.Pose pose, int i, float[] rgb, float blocksPerPixel, float pixels, float height, float fade, double time, boolean connect) {
         int cur = i * STRIDE;
         int before = Math.max(i - 1, 0) * STRIDE;
         int after = Math.min(i + 1, count - 1) * STRIDE;
@@ -302,7 +323,7 @@ final class PathRibbon implements IRenderer {
 
         float a = fade * ALPHA * (1 + SHIMMER_STRENGTH * shimmer(points[cur + ARC], time));
 
-        if (i > 0) {
+        if (connect) {
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, -1, -1, 0, 0, -lastPlateau, -plateau, lastAlpha, a);
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, -lastPlateau, -plateau, lastAlpha, a, lastPlateau, plateau, lastAlpha, a);
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, lastPlateau, plateau, lastAlpha, a, 1, 1, 0, 0);

@@ -6,9 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// the first page of the settings tab: the 40 settings people actually touch, in six sections laid out four to a row, most used
+// the first page of the settings tab: common settings in six sections laid out four to a row, most used
 // first. travel leads because fast mode and boats are the two switches people go looking for. the sentences are the
-// tooltips for these 40, written so a kid can read them; everything else uses the generated javadoc description.
+// tooltips for these settings. Everything else uses the generated javadoc description.
 // all the hand written words live here and nowhere else
 public final class SettingsHome {
 
@@ -20,7 +20,7 @@ public final class SettingsHome {
 
     public static final List<Section> SECTIONS = List.of(
             new Section("Travel", List.of(
-                    e("fastMode", Icon.BOLT, "Moves like a fast player: diagonal jumps, swimming, boats and other quick tricks all switch on. Takes more risks."),
+                    e("fastMode", Icon.BOLT, "Enables risky jumps, boats, swimming and falls that can cost health. Switches marked On (Fast) return to their saved values when you turn it off."),
                     e("allowBoats", Icon.BOAT, "Rows across long stretches of water in a boat. Needs a boat in your inventory."),
                     e("fastModeMinHealth", Icon.WARNING, "With fast mode on it may take a fall that hurts, but never one that leaves you below this. Counted in half hearts, so 12 is six hearts."),
                     e("boatPickup", Icon.BACKPACK, "Breaks the boat and picks it back up on the far side, so you keep it."),
@@ -53,20 +53,25 @@ public final class SettingsHome {
                     e("altoDodgeProjectiles", Icon.MOVE, "Steps out of the way of arrows and fireballs. Needs Mob Defense."),
                     e("avoidance", Icon.PEOPLE, "Walks around mobs instead of past them. Can make the game stutter for a moment."),
                     e("altoMinimumFoodAllowed", Icon.BACKPACK, "Keeps at least this much food in the inventory and goes to get more when it runs low. 0 means it never goes looking on its own."),
-                    e("altoOfferFoodWhenHungry", Icon.BACKPACK, "When you run out of food in the middle of a task, it asks in chat if it should go get you some, then carries on."),
-                    e("altoRottenFleshPolicy", Icon.BACKPACK, "What to do when rotten flesh is the only food you have. Ask asks in chat once and saves your answer here. Yes eats it when you get hungry, No never eats it. #gamer keeps its own rule."),
+                    e("altoOfferFoodWhenHungry", Icon.BACKPACK, "If you run out of food during a task, a card offers to gather more. The task continues afterwards."),
+                    e("altoRottenFleshPolicy", Icon.BACKPACK, "When rotten flesh is the only food left, Ask shows a card and remembers your answer. Yes allows eating it. No rules it out. #gamer keeps its own rule."),
                     e("altoCommitCombat", Icon.PIN, "Once it starts a fight it keeps going until the mob is dead. Once it runs away, it runs far enough to be safe."),
                     e("mobAvoidanceRadius", Icon.PEOPLE, "How many blocks it stays away from mobs when Avoidance is on."))),
             new Section("Rendering", List.of(
                     e("renderPath", Icon.EYE, "Draws a line on the ground where it plans to walk."),
                     e("renderGoal", Icon.PIN, "Draws a box where it's trying to get to."),
                     e("colorCurrentPath", Icon.EYE, "The colour of the line it's walking on right now."),
-                    e("colorNextPath", Icon.EYE, "The colour of the line it will walk on next."))),
+                    e("colorNextPath", Icon.EYE, "The colour of the line it will walk on next."),
+                    e("pathCues", Icon.GOTO, "Marks jumps, drops, block placements and the destination along your route."),
+                    e("cinematicCamera", Icon.PLAYER, "Follows the task in third person. Move the mouse to orbit. Press your perspective key (F5 by default) to exit for this task."))),
             new Section("Chat and HUD", List.of(
                     e("chatControl", Icon.HELP, "Lets you type commands in chat without the # in front. Off means only # commands run."),
                     e("prefix", Icon.PUZZLE, "The symbol you type in front of a chat command, like #goto."),
                     e("altoShowTaskChains", Icon.STATS, "Shows what it is doing in the top left corner while a task runs."),
-                    e("altoHudScale", Icon.ACCESSIBILITY, "How big the task list in the corner is. 1 is normal, 0.75 is small.")))
+                    e("altoHudScale", Icon.ACCESSIBILITY, "How big the task list in the corner is. 1 is normal, 0.75 is small."),
+                    e("taskNotifications", Icon.CHECK, "Show result cards when a task finishes. Turn this off to see the results in chat."),
+                    e("taskSoundVolume", Icon.SPEAKER, "Volume for task and question chimes, from 0 (silent) to 1 (full volume)."),
+                    e("showWelcome", Icon.HELP, "Show the welcome card with menu controls and movement profiles. Open chat to click its buttons.")))
     );
 
     private static final Map<String, Entry> BY_NAME = new HashMap<>();

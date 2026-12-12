@@ -61,14 +61,19 @@ public class GuiScreen extends Screen {
     private int badFrames;
 
     public GuiScreen() {
+        this(null);
+    }
+
+    // Welcome actions open the same menu on the requested tab. They never submit a command.
+    GuiScreen(String firstTab) {
         super(Component.literal("soprano"));
-        build(mc.getWindow().getHeight());
+        build(mc.getWindow().getHeight(), firstTab);
     }
 
     // ----- building
 
     // the fields only change once the whole set exists, so a throw half way leaves the old screen as it was
-    private void build(int windowHeight) {
+    private void build(int windowHeight, String firstTab) {
         McAtlases at = plainOnly ? null : McAtlases.get();
         McCanvas ac = null;
         FallbackCanvas pc = null;
@@ -92,11 +97,29 @@ public class GuiScreen extends Screen {
         // the tabs go in the shell's constructor but want the shell for toasts, so they get a context that is
         // pointed at it right after
         DeferredContext ctx = new DeferredContext(t, f.clipboard());
-        Shell sh = new Shell(t, makeTabs(f, t, ctx), f.status(), f.keyNames(), s.guiKey.value, this::rebind,
+        List<Tab> tabs = makeTabs(f, t, ctx);
+        Shell sh = new Shell(t, tabs, f.status(), f.keyNames(), s.guiKey.value, this::rebind,
                 f.clipboard(), this::closeRequested);
         ctx.attach(sh);
-        sh.setCommandRunner(line -> f.commands().run(line));
+        sh.setCommandRunner(line -> {
+            Result result = f.commands().run(line);
+            // The inline command bar accepts both "set fastMode true" and the "fastMode"
+            // shortcut. Refresh an open Settings tab before the next click on a movement tile.
+            int active = sh.activeIndex();
+            if (result.ok() && active >= 0 && active < tabs.size() && "settings".equals(tabs.get(active).id())) {
+                Safe.run("refresh settings", tabs.get(active)::onShown);
+            }
+            return result;
+        });
         sh.setOpenKeyEnabled(s.guiKeyEnabled.value);
+        if (firstTab != null) {
+            for (int i = 0; i < tabs.size(); i++) {
+                if (firstTab.equals(tabs.get(i).id())) {
+                    sh.switchTab(i);
+                    break;
+                }
+            }
+        }
         sh.setOnAppearanceChanged(dark -> {
             Result result = f.settings().set("guiDarkMode", Boolean.toString(dark));
             if (result != null && !result.ok()) {
@@ -132,7 +155,7 @@ public class GuiScreen extends Screen {
         int tab = old.activeIndex();
         boolean wasClosing = old.closing();
         try {
-            build(windowHeight);
+            build(windowHeight, null);
         } catch (Throwable t) {
             // keep drawing the old one, and do not try this size again every frame
             Safe.report("gui rebuild", t);

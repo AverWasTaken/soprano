@@ -17,6 +17,8 @@
 
 package baritone.process;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.KeepName;
 import baritone.altoclef.AltoClefSettings;
@@ -63,7 +65,7 @@ import static baritone.api.pathing.movement.ActionCosts.COST_INF;
 @KeepName
 public final class MineProcess extends BaritoneProcessHelper implements IMineProcess {
 
-    private BlockOptionalMetaLookup filter;
+    private volatile BlockOptionalMetaLookup filter;
     private List<BlockPos> knownOreLocations;
     private List<BlockPos> blacklist; // inaccessible
     // ore in our own column with a stack of sand or gravel on it: swinging up at it from below puts the stack on our head.
@@ -95,8 +97,12 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
             int curr = ctx.player().getInventory().getNonEquipmentItems().stream()
                     .filter(stack -> filter.has(stack))
                     .mapToInt(ItemStack::getCount).sum();
+            TaskActivity.progress(filter, curr, desiredQuantity);
             if (curr >= desiredQuantity) {
-                logDirect("Have " + curr + " valid items");
+                if (!TaskActivity.tracked(filter)) {
+                    logDirect("Have " + curr + " valid items");
+                }
+                TaskActivity.completed(filter);
                 cancel();
                 return null;
             }
@@ -110,7 +116,9 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
                 knownOreLocations.stream().min(Comparator.comparingDouble(ctx.playerFeet()::distSqr)).ifPresent(blacklist::add);
                 knownOreLocations.removeIf(blacklist::contains);
             } else {
-                logDirect("Unable to find any path to " + filter + ", canceling mine");
+                if (!TaskActivity.failed(filter, "Can't reach the remaining blocks.")) {
+                    logDirect("Unable to find any path to " + filter + ", canceling mine");
+                }
                 if (Baritone.settings().notificationOnMineFail.value) {
                     logNotification("Unable to find any path to " + filter + ", canceling mine", true);
                 }
@@ -128,10 +136,16 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         // rescan does nothing in legit mode, so don't copy the chunk provider and spin up a thread for it to do nothing
         if (mineGoalUpdateInterval != 0 && tickCount++ % mineGoalUpdateInterval == 0 && !Baritone.settings().legitMine.value) { // big brain
             CalculationContext context = new CalculationContext(baritone, true);
-            Baritone.getExecutor().execute(() -> rescan(curr, context));
+            BlockOptionalMetaLookup request = filter;
+            Baritone.getExecutor().execute(() -> {
+                if (request == filter) {
+                    rescan(curr, context);
+                }
+            });
         }
         if (Baritone.settings().legitMine.value) {
             if (!addNearby()) {
+                TaskActivity.failed(filter, "No matching blocks in sight.");
                 cancel();
                 return null;
             }
@@ -160,8 +174,7 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         }
         PathingCommand command = updateGoal();
         if (command == null) {
-            // none in range
-            // maybe say something in chat? (ahem impact)
+            TaskActivity.failed(filter, "No matching blocks in range.");
             cancel();
             return null;
         }
@@ -200,6 +213,11 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
 
     @Override
     public void onLostControl() {
+        BlockOptionalMetaLookup previous = filter;
+        if (previous != null) {
+            // Inventory and UI belong to the client even for an external cancellation.
+            ctx.minecraft().execute(() -> TaskActivity.stopped(previous));
+        }
         mine(0, (BlockOptionalMetaLookup) null);
     }
 
@@ -261,6 +279,7 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
     // nora-tweaks injects into this method by name, and keeping the class doesn't keep a private member
     @KeepName
     private void rescan(List<BlockPos> already, CalculationContext context) {
+        BlockOptionalMetaLookup requested = this.filter;
         BlockOptionalMetaLookup filter = filterFilter();
         if (filter == null) {
             return;
@@ -271,15 +290,29 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         List<BlockPos> dropped = droppedItemsScan();
         List<BlockPos> locs = searchWorld(context, filter, Baritone.settings().mineMaxOreLocationsCount.value, already, blacklist, dropped);
         locs.addAll(dropped);
-        if (locs.isEmpty() && !Baritone.settings().exploreForBlocks.value) {
-            logDirect("No locations for " + filter + " known, cancelling");
-            if (Baritone.settings().notificationOnMineFail.value) {
-                logNotification("No locations for " + filter + " known, cancelling", true);
+        // A previous scan can return after a stop or a new mine command. Apply its
+        // targets and cancellation together on the client, only to the original job.
+        Runnable applyScan = () -> {
+            if (requested != this.filter) {
+                return;
             }
-            cancel();
-            return;
+            if (locs.isEmpty() && !Baritone.settings().exploreForBlocks.value) {
+                if (!TaskActivity.failed(requested, "No matching blocks found nearby.")) {
+                    logDirect("No locations for " + filter + " known, cancelling");
+                }
+                if (Baritone.settings().notificationOnMineFail.value) {
+                    logNotification("No locations for " + filter + " known, cancelling", true);
+                }
+                cancel();
+            } else {
+                knownOreLocations = locs;
+            }
+        };
+        if (ctx.minecraft().isSameThread()) {
+            applyScan.run();
+        } else {
+            ctx.minecraft().execute(applyScan);
         }
-        knownOreLocations = locs;
     }
 
     private boolean internalMiningGoal(BlockPos pos, CalculationContext context, List<BlockPos> locs) {
@@ -588,11 +621,12 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
     }
 
     private BlockOptionalMetaLookup filterFilter() {
-        if (this.filter == null) {
+        BlockOptionalMetaLookup current = filter;
+        if (current == null) {
             return null;
         }
         if (!Baritone.settings().allowBreak.value) {
-            BlockOptionalMetaLookup f = new BlockOptionalMetaLookup(this.filter.blocks()
+            BlockOptionalMetaLookup f = new BlockOptionalMetaLookup(current.blocks()
                     .stream()
                     .filter(e -> Baritone.settings().allowBreakAnyway.value.contains(e.getBlock()))
                     .toArray(BlockOptionalMeta[]::new));
@@ -602,6 +636,6 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
             }
             return f;
         }
-        return filter;
+        return current;
     }
 }

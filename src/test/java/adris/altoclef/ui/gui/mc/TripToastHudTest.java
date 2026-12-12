@@ -1,5 +1,6 @@
 package adris.altoclef.ui.gui.mc;
 
+import adris.altoclef.ui.gui.hud.ToastView;
 import adris.altoclef.ui.gui.hud.TripToastCard;
 import baritone.altoclef.AltoClefBridge;
 import baritone.behavior.trip.GatherPlan;
@@ -19,22 +20,22 @@ import static org.junit.Assert.*;
 // that a toast that throws turns itself off without touching altoclef's hud
 public class TripToastHudTest {
 
-    private static TripToast.View asking() {
+    private static ToastView asking() {
         TripToast t = new TripToast();
         t.ask(4, new GatherPlan(Trip.Ask.STUCK, 20, 24, false), 0);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
-    private static TripToast.View collecting() {
+    private static ToastView collecting() {
         TripToast t = new TripToast();
         t.collecting(4, false, 3, 24, TripToast.Phase.BY_HAND);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
-    private static TripToast.View done() {
+    private static ToastView done() {
         TripToast t = new TripToast();
         t.done(4, false, 24, 0);
-        return t.view(0);
+        return ToastView.trip(t.view(0));
     }
 
     @Test
@@ -93,10 +94,104 @@ public class TripToastHudTest {
     }
 
     @Test
-    public void answersRunTheGatherCommand() {
-        assertEquals("gather yes 17", TripToastHud.command(TripToastCard.Hit.YES, 17));
-        assertEquals("gather no 17", TripToastHud.command(TripToastCard.Hit.NO, 17));
-        assertEquals("gather stop 17", TripToastHud.command(TripToastCard.Hit.STOP, 17));
+    public void commandsUseTheDisplayedSourceAndFullId() {
+        ToastView.Key trip = new ToastView.Key(ToastView.Source.TRIP, 17, 1);
+        assertEquals("gather yes 17", TripToastHud.command(TripToastCard.Hit.YES, trip));
+        assertEquals("gather no 17", TripToastHud.command(TripToastCard.Hit.NO, trip));
+        assertEquals("gather stop 17", TripToastHud.command(TripToastCard.Hit.STOP, trip));
+        assertEquals("hungry yes 17", TripToastHud.command(TripToastCard.Hit.YES, ToastView.food(17).key()));
+        assertEquals("hungry rotten no 17", TripToastHud.command(TripToastCard.Hit.NO, ToastView.rotten(17).key()));
+        assertEquals("schem nether yes 4000000000", TripToastHud.command(TripToastCard.Hit.YES, ToastView.nether(4_000_000_000L, "quartz").key()));
+        for (ToastView question : new ToastView[]{ToastView.food(1), ToastView.rotten(1), ToastView.nether(1, "quartz")}) {
+            assertEquals(TripToastCard.Hit.YES, TripToastHud.keyHit(question, true, InputConstants.PRESS, true, false));
+            assertEquals(TripToastCard.Hit.NO, TripToastHud.keyHit(question, true, InputConstants.PRESS, false, true));
+        }
+        ToastView failure = ToastView.result(1, false, "Mine", "No pickaxe", true);
+        assertNull("Retry needs an explicit click", TripToastHud.keyHit(failure, true, InputConstants.PRESS, true, true));
+    }
+
+    @Test
+    public void matchingNumberAloneCannotAnswerAChangedOrUndrawnCard() {
+        Object session = new Object();
+        ToastDelivery d = new ToastDelivery(session);
+        ToastView food = ToastView.food(1);
+        assertFalse(d.ready(session, food));
+        d.displayed(food, 0);
+        assertTrue(d.ready(session, ToastView.food(1)));
+        assertFalse(d.ready(session, ToastView.rotten(1)));
+        assertFalse(d.ready(session, ToastView.nether(1, "quartz")));
+        assertFalse(d.ready(session, ToastView.food(2)));
+        assertFalse(d.ready(new Object(), food));
+        d.hide();
+        assertFalse("second press before the next frame", d.ready(session, food));
+        TripToast trip = new TripToast();
+        trip.ask(1, new GatherPlan(Trip.Ask.STUCK, 4, 4, false), 0);
+        d.displayed(ToastView.trip(trip.view(0)), 1);
+        trip.collecting(1, false, 0, 4, TripToast.Phase.BY_HAND);
+        assertFalse("a stale No cannot become Stop", d.ready(session, ToastView.trip(trip.view(0))));
+    }
+
+    @Test
+    public void questionsTakePriorityOverProgressAndTaskResults() {
+        TaskActivity.Notice result = new TaskActivity.Notice(1, true, "Mine", "Done", false);
+        assertEquals(ToastView.Source.NETHER, ToastDelivery.choose(1, "quartz", asking(), 1, 1, result).key().source());
+        assertEquals(ToastView.Source.TRIP, ToastDelivery.choose(0, null, asking(), 1, 1, result).key().source());
+        assertEquals(ToastView.Source.ROTTEN, ToastDelivery.choose(0, null, collecting(), 1, 1, result).key().source());
+        assertEquals(ToastView.Source.FOOD, ToastDelivery.choose(0, null, done(), 0, 1, result).key().source());
+        assertTrue(ToastDelivery.choose(0, null, collecting(), 0, 0, result).collecting());
+        assertEquals(ToastView.Kind.SUCCESS, ToastDelivery.choose(0, null, null, 0, 0, result).kind());
+        assertNull(ToastDelivery.choose(0, null, null, 0, 0, null));
+    }
+
+    @Test
+    public void questionChimesAndChatFallbackAreOncePerQuestion() {
+        ToastDelivery d = new ToastDelivery(new Object());
+        ToastView food = ToastView.food(1);
+        ToastView nether = ToastView.nether(1, "quartz");
+        assertTrue(d.firstQuestion(food));
+        assertFalse(d.fallback(food, false, 0));
+        d.displayed(food, 1);
+        assertFalse("no routine chat", d.fallback(food, false, 3_000_000_000L));
+        assertTrue("HUD hidden mid-question", d.fallback(food, true, 3_000_000_001L));
+        assertFalse("no invisible shortcuts", d.ready(d.connection, food));
+        assertTrue(d.firstQuestion(nether));
+        assertTrue(d.fallback(nether, true, 3_000_000_002L));
+        assertFalse(d.firstQuestion(food));
+        assertFalse(d.fallback(food, true, 3_000_000_003L));
+        assertFalse("progress is silent", d.firstQuestion(collecting()));
+        ToastView next = ToastView.food(2);
+        assertFalse(d.fallback(next, false, 4_000_000_000L));
+        assertTrue("no HUD frame arrived", d.fallback(next, false, 7_000_000_000L));
+    }
+
+    @Test
+    public void menusDoNotTimeOutAResultOrTriggerChatBehindTheScreen() {
+        ToastDelivery d = new ToastDelivery(new Object());
+        ToastView result = ToastView.result(1, false, "Build", "No materials", true);
+        for (TripToastHud.Cover c : TripToastHud.Cover.values()) {
+            assertEquals(c != TripToastHud.Cover.NONE && c != TripToastHud.Cover.CHAT, TripToastHud.deferResult(result, c));
+        }
+        assertFalse(TripToastHud.deferResult(ToastView.food(1), TripToastHud.Cover.CONTAINER));
+        assertFalse(d.fallback(result, false, 0));
+        d.hide();
+        assertFalse("first tick after closing the menu", d.fallback(result, false, 60_000_000_000L));
+        assertFalse("still has its full lifetime", d.displayed(result, 60_000_000_001L));
+    }
+
+    @Test
+    public void resultLifetimeCountsOnlyDisplayedTime() {
+        ToastDelivery d = new ToastDelivery(new Object());
+        ToastView success = ToastView.result(1, true, "Mine", "Done", false);
+        ToastView failure = ToastView.result(2, false, "Travel", "No route", true);
+        long step = 250_000_000L;
+        for (int i = 0; i <= 8; i++) assertFalse(d.displayed(success, i * step));
+        d.displayed(ToastView.food(1), 9 * step);
+        for (int i = 0; i < 4; i++) assertFalse(d.displayed(success, (100 + i) * step));
+        assertTrue(d.displayed(success, 104 * step));
+        for (int i = 0; i <= 16; i++) assertFalse(d.displayed(failure, (105 + i) * step));
+        d.hide();
+        for (int i = 0; i < 16; i++) assertFalse(d.displayed(failure, (200 + i) * step));
+        assertTrue(d.displayed(failure, 216 * step));
     }
 
     @Test

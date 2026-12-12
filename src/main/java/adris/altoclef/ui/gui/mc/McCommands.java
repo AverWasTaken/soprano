@@ -44,7 +44,7 @@ final class McCommands implements CommandsAccess {
                 }
                 return Result.fail("No command called " + label + ". Try help.");
             }
-            try {
+            try (TaskActivity.Request ignored = TaskActivity.command(trimmed)) {
                 command.execute(label, new ArgConsumer(manager, pair.second()));
             } catch (CommandException e) {
                 return Result.fail(e.getMessage() == null ? "That did not work." : Wording.soprano(e.getMessage()), trimmed);

@@ -8,6 +8,7 @@ import adris.altoclef.chains.RottenFleshPrompt;
 import adris.altoclef.chains.UserTaskChain;
 import adris.altoclef.tasks.resources.CollectFoodTask;
 import adris.altoclef.tasks.speedrun.gamer.GamerTask;
+import adris.altoclef.ui.gui.mc.TripToastHud;
 import baritone.api.IBaritone;
 import baritone.api.command.argument.IArgConsumer;
 import baritone.api.command.exception.CommandException;
@@ -44,7 +45,8 @@ public class HungryCommand extends AltoClefCommand {
             done();
             return;
         }
-        switch (mod.getFoodOffer().take(id)) {
+        FoodOffer offer = mod.getFoodOffer();
+        switch (offer.pendingId(user.getCurrentTask()) == 0 ? FoodOffer.Answer.NONE_OPEN : offer.take(id)) {
             case NONE_OPEN -> {
                 mod.log("I'm not asking about food right now.");
                 done();
@@ -59,14 +61,14 @@ public class HungryCommand extends AltoClefCommand {
             }
         }
         if (!yes) {
-            mod.log("Okay, I won't get food.");
+            if (!TripToastHud.answering()) mod.log("Okay, I won't get food.");
             done();
             return;
         }
         if (user.isActive() && !user.isRunningIdleTask()) {
             // a new user task would replace the one running. the food chain outranks it instead and hands it back after
             mod.getFoodChain().requestCollect(FoodOffer.UNITS);
-            mod.log("Okay, getting some food first, then back to the task.");
+            if (!TripToastHud.answering()) mod.log("Okay, getting some food first, then back to the task.");
             done();
             return;
         }
@@ -83,7 +85,9 @@ public class HungryCommand extends AltoClefCommand {
         args.requireMax(2);
         boolean yes = yesOrNo(args);
         Long id = questionId(args);
-        switch (mod.getRottenFleshOffer().take(id)) {
+        RottenFleshOffer offer = mod.getRottenFleshOffer();
+        switch (id != null && offer.pendingId(mod.getUserTaskChain().getCurrentTask()) == 0
+                ? RottenFleshOffer.Answer.NONE_OPEN : offer.take(id)) {
             case NONE_OPEN -> {
                 mod.log("I'm not asking about rotten flesh right now. You can change it in settings.");
                 done();
@@ -98,7 +102,7 @@ public class HungryCommand extends AltoClefCommand {
             }
         }
         RottenFleshOffer.remember(yes);
-        mod.log(yes ? RottenFleshOffer.YES_REPLY : RottenFleshOffer.NO_REPLY);
+        if (!TripToastHud.answering()) mod.log(yes ? RottenFleshOffer.YES_REPLY : RottenFleshOffer.NO_REPLY);
         done();
     }
 
@@ -140,9 +144,8 @@ public class HungryCommand extends AltoClefCommand {
     @Override
     public List<String> getLongDesc() {
         return Arrays.asList(
-                "While a task runs (not #gamer) and you are hungry with no food left, Soprano asks in chat if it",
-                "should get food for you (see the altoOfferFoodWhenHungry setting). Click [Yes] or [No] there,",
-                "or answer with this command.",
+                "When you're hungry with no food left during a task (except #gamer), Soprano can offer to get food.",
+                "Press Y or N, open chat to click an answer, or use this command.",
                 "",
                 "Usage:",
                 "> hungry yes - Get some food, then carry on with the task",

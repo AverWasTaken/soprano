@@ -41,11 +41,15 @@ public final class GotoTab implements Tab {
     private final Button clear;
     private final Button setGoal;
     private final Button go;
+    private final Button preview;
     private final VirtualList<GotoRecent.Entry> recent;
     private final Map<Integer, int[]> goZones = new HashMap<>();
     private final View view;
 
     private Coords.Resolved resolved = new Coords.Resolved(null, null, null, null, -1);
+    private WorldAccess.Preview request;
+    private Coords.Resolved previewGoal;
+    private WorldAccess.Route route;
     private String submitError;
     private int submitField = -1;
     private String submitTexts = "";
@@ -74,6 +78,8 @@ public final class GotoTab implements Tab {
         clear = new Button(theme, "Clear", Button.Kind.GHOST, null, this::clearAll);
         setGoal = new Button(theme, "Set goal only", Button.Kind.SECONDARY, null, () -> run(false));
         go = new Button(theme, "Go", Button.Kind.PRIMARY, null, () -> run(true));
+        preview = new Button(theme, "Preview", Button.Kind.SECONDARY, null, this::togglePreview);
+        preview.setEnabled(false);
         recent = new VirtualList<>(theme, theme.px(Theme.ROW_H), this::drawRecent);
         recent.setSelectable(true);
         recent.setKeyFunction(e -> e);
@@ -106,6 +112,11 @@ public final class GotoTab implements Tab {
     public void onShown() {
         motifStart = -1;
         refresh();
+    }
+
+    @Override
+    public void onHidden() {
+        cancelPreview();
     }
 
     // ----- data
@@ -145,6 +156,18 @@ public final class GotoTab implements Tab {
             submitField = -1;
         }
         resolved = resolveNow();
+        preview.setEnabled(resolved.complete());
+        if (request != null) {
+            if (!resolved.equals(previewGoal)) {
+                cancelPreview();
+            } else {
+                route = request.snapshot();
+                if (route != null && route.points().isEmpty()) {
+                    ctx.toast(route.message(), null);
+                    cancelPreview();
+                }
+            }
+        }
         WorldAccess.Position p = pos();
         int missing = submitField >= 0 ? submitField : -1;
         for (int i = 0; i < 3; i++) {
@@ -159,7 +182,44 @@ public final class GotoTab implements Tab {
             recent.setItems(now);
         }
         // the motif takes its place when empty, an invisible list must not be a tab stop
-        recent.setVisible(!now.isEmpty());
+        recent.setVisible(!now.isEmpty() && !showingMap());
+    }
+
+    private boolean showingMap() {
+        return route != null && route.points().size() > 1;
+    }
+
+    private void cancelPreview() {
+        if (request != null) {
+            request.cancel();
+            request = null;
+        }
+        route = null;
+        previewGoal = null;
+        preview.setText("Preview");
+        recent.setVisible(!shownRecent.isEmpty());
+    }
+
+    private void togglePreview() {
+        if (request != null) {
+            cancelPreview();
+            return;
+        }
+        Coords.Resolved r = resolveNow();
+        if (!r.complete()) {
+            refresh();
+            return;
+        }
+        try {
+            request = facade.world().previewRoute(r.x(), r.y(), r.z());
+            previewGoal = r;
+            preview.setText("Hide");
+            refresh();
+        } catch (Throwable t) {
+            Safe.report("goto preview", t);
+            cancelPreview();
+            ctx.toast(Result.fail("Could not preview this route."));
+        }
     }
 
     private void fill(GotoRecent.Entry e) {
@@ -196,6 +256,7 @@ public final class GotoTab implements Tab {
     }
 
     private void run(boolean walk) {
+        cancelPreview();
         Coords.Resolved r = resolveNow();
         if (!r.ok()) {
             submitError = r.error();
@@ -234,6 +295,9 @@ public final class GotoTab implements Tab {
             return liveError();
         }
         if (resolved.complete()) {
+            if (request != null) {
+                return route == null ? "Finding a route…" : route.message();
+            }
             double d = Coords.distance(resolved, pos());
             String dim = Coords.dimensionName(dimension());
             return d < 0 ? "Ready to go" : "Straight line " + Coords.blocks(d) + (dim.isEmpty() ? "" : " · " + dim);
@@ -377,7 +441,7 @@ public final class GotoTab implements Tab {
 
         View() {
             super(GotoTab.this.theme);
-            kids = List.of(fields[0], fields[1], fields[2], go, setGoal, here, clear, recent);
+            kids = List.of(fields[0], fields[1], fields[2], go, preview, setGoal, here, clear, recent);
         }
 
         @Override
@@ -398,8 +462,15 @@ public final class GotoTab implements Tab {
             int by = statusTop + theme.px(16) + theme.px(Theme.SPACE_3);
             int gw = Math.max(go.preferredWidth(), theme.px(72));
             go.setBounds(left, by, gw, ch);
-            setGoal.setBounds(go.x() + gw + gap, by, setGoal.preferredWidth(), ch);
-            here.setBounds(setGoal.x() + setGoal.w() + gap, by, here.preferredWidth(), ch);
+            int pw = theme.px(24) + (int) Math.ceil(theme.measurer.measure("Preview", theme.label));
+            preview.setBounds(go.x() + gw + gap, by, pw, ch);
+            setGoal.setBounds(preview.x() + pw + gap, by, setGoal.preferredWidth(), ch);
+            int hx = setGoal.x() + setGoal.w() + gap;
+            if (hx + here.preferredWidth() + gap + clear.preferredWidth() > left + inner) {
+                hx = left;
+                by += ch + gap;
+            }
+            here.setBounds(hx, by, here.preferredWidth(), ch);
             clear.setBounds(here.x() + here.w() + gap, by, clear.preferredWidth(), ch);
             cardBottom = by + ch + cardPad;
             headerTop = cardBottom + theme.px(Theme.SECTION);
@@ -434,6 +505,12 @@ public final class GotoTab implements Tab {
                 }
             }
             drawStatus(c);
+            if (showingMap()) {
+                int room = y + h - cardBottom;
+                int margin = room < theme.px(120) ? theme.px(6) : pad;
+                drawPreview(c, x + pad, cardBottom + margin, w - 2 * pad, room - 2 * margin);
+                return;
+            }
             if (shownRecent.isEmpty()) {
                 drawMotif(c, f, x + pad, cardBottom, w - 2 * pad, y + h - cardBottom - pad);
                 return;
@@ -451,6 +528,64 @@ public final class GotoTab implements Tab {
             int left = fields[0].x();
             String shown = c.ellipsize(line, theme.small.asTabular(), w - 2 * (left - x));
             c.text(shown, left, mid(c, theme.small, statusTop, theme.px(16)), theme.small.asTabular(), col);
+        }
+
+        // North is up. For vertical trips plot the height of each step so a pillar is visible too.
+        private void drawPreview(Canvas c, int left, int top, int width, int height) {
+            boolean compact = height < theme.px(88);
+            int pad = theme.px(compact ? 10 : Theme.PAD);
+            int head = compact ? 0 : theme.px(32);
+            if (height <= 2 * pad || width <= 2 * pad) {
+                return;
+            }
+            List<WorldAccess.Position> pts = route.points();
+            var start = pts.get(0);
+            var end = pts.get(pts.size() - 1);
+            boolean profile = previewGoal.x() == null || start.x() == end.x() && start.z() == end.z();
+            theme.card(c, left, top, width, height, theme.pxf(Theme.CARD_RADIUS), false);
+            float label = c.text(profile ? "Elevation" : "North up", left + pad, mid(c, theme.smallLabel, top, compact ? height : head),
+                    theme.smallLabel, theme.color(Theme.TEXT_3));
+            if (compact) {
+                // At the minimum panel height the label fits beside the route instead of above it.
+                int inset = pad + (int) Math.ceil(label);
+                left += inset;
+                width -= inset;
+            }
+            double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY;
+            double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < pts.size(); i++) {
+                var p = pts.get(i);
+                double u = profile ? i : p.x();
+                double v = profile ? -p.y() : p.z();
+                minX = Math.min(minX, u);
+                maxX = Math.max(maxX, u);
+                minY = Math.min(minY, v);
+                maxY = Math.max(maxY, v);
+            }
+            double scale = Math.min((width - 2 * pad) / Math.max(1, maxX - minX),
+                    (height - head - 2 * pad) / Math.max(1, maxY - minY));
+            float stroke = theme.px(3);
+            float ax = 0, ay = 0, firstX = 0, firstY = 0;
+            for (int i = 0; i < pts.size(); i++) {
+                var p = pts.get(i);
+                float bx = left + width / 2f + (float) (((profile ? i : p.x()) - (minX + maxX) / 2) * scale);
+                float by = top + (height + head) / 2f + (float) (((profile ? -p.y() : p.z()) - (minY + maxY) / 2) * scale);
+                if (i == 0) {
+                    firstX = bx;
+                    firstY = by;
+                } else {
+                    int n = (int) Math.ceil(Math.hypot(bx - ax, by - ay) / (stroke / 2));
+                    for (int j = 0; j < n; j++) {
+                        float t = j / (float) n;
+                        c.fillRoundRect(ax + (bx - ax) * t - stroke / 2, ay + (by - ay) * t - stroke / 2,
+                                stroke, stroke, stroke / 2, theme.color(Theme.ACCENT_TEXT));
+                    }
+                }
+                ax = bx;
+                ay = by;
+            }
+            dot(c, firstX, firstY, theme.px(5), theme.color(Theme.PATH_START), 1);
+            dot(c, ax, ay, theme.px(5), theme.color(Theme.PATH_END), 1);
         }
 
         // a path drawn from above, start to end, once. it is the empty state, so it stays calm
@@ -545,6 +680,10 @@ public final class GotoTab implements Tab {
 
     Button goButton() {
         return go;
+    }
+
+    Button previewButton() {
+        return preview;
     }
 
     Button hereButton() {
