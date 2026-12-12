@@ -35,6 +35,7 @@ import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.FailedMoves;
 import baritone.pathing.movement.SwimStalls;
+import baritone.pathing.path.BoatLaunch;
 import baritone.pathing.path.PathExecutor;
 import baritone.pathing.path.SprintTelemetry;
 import baritone.pathing.sim.AscendHop;
@@ -98,6 +99,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     private long tickCount;
 
     private final SwimStalls swimStalls = new SwimStalls();
+    private final BoatLaunch boatLaunch = new BoatLaunch();
     private final FailedMoves failedMoves = new FailedMoves();
 
     // the cancel-and-ask-again-every-tick guard (SearchHold). everything that touches it holds pathCalcLock
@@ -130,6 +132,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         return swimStalls;
     }
 
+    public BoatLaunch boatLaunch() {
+        return boatLaunch;
+    }
+
     public FailedMoves failedMoves() {
         return failedMoves;
     }
@@ -152,6 +158,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         tickCount++;
         dispatchEvents();
         if (event.getType() == TickEvent.Type.OUT) {
+            boatLaunch.clear();
             secretInternalSegmentCancel();
             // left the world: nothing is coming to ask for that search again, and no tickPath is going to settle it
             cancelSearchNow();
@@ -159,6 +166,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             return;
         }
 
+        boatLaunch.tick(ctx);
         expectedSegmentStart = pathStart();
         boolean telemetry = ExperimentalMovement.sprintTelemetry();
         if (telemetry) {

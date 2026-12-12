@@ -1,8 +1,10 @@
 package adris.altoclef.tasks.speedrun.gamer;
 
+import adris.altoclef.tasks.speedrun.gamer.config.OverworldConfig;
 import adris.altoclef.util.helpers.ItemFixture;
 import baritone.altoclef.SettingsOverrides;
 import baritone.api.Settings;
+import net.minecraft.world.item.Items;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -35,6 +37,33 @@ public class GamerTaskBoatsTest {
     @After
     public void clean() {
         SettingsOverrides.restoreAll();
+    }
+
+    @Test
+    public void woolHuntDoesNotStopToCraftTheBoatItJustLaunched() {
+        class Crossing extends FakeFacts {
+            boolean launched;
+
+            @Override
+            public boolean boatInUse() {
+                return launched;
+            }
+        }
+        Crossing bag = new Crossing();
+        bag.foodUnits = 40;
+        bag.give(Items.OAK_BOAT, 1);
+        OverworldConfig config = new OverworldConfig();
+        var before = KitPlanner.plan(bag, config, 8);
+        assertTrue(before.stream().anyMatch(need -> need.catalogueName().equals("wool")));
+        bag.give(Items.OAK_BOAT, -1);
+        bag.launched = true;
+        assertEquals(0, KitPlanner.held(bag, "boat"));
+        assertEquals(1, KitPlanner.have(bag, "boat"));
+        assertEquals(before, KitPlanner.plan(bag, config, 8));
+        bag.launched = false;
+        assertTrue(KitPlanner.plan(bag, config, 8).contains(new KitNeed("boat", 1)));
+        bag.give(Items.OAK_BOAT, 1);
+        assertEquals(before, KitPlanner.plan(bag, config, 8));
     }
 
     @Test

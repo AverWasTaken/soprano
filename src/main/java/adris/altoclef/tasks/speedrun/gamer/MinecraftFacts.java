@@ -49,6 +49,7 @@ public final class MinecraftFacts implements GamerFacts {
     private final Object2IntOpenHashMap<Item> counts = new Object2IntOpenHashMap<>(64);
     private final Object2IntOpenHashMap<Item> spent = new Object2IntOpenHashMap<>(4);
     private int bagBeds;
+    private boolean boatInUse;
     private int wornSwords;
     private final ItemStack[] worn = new ItemStack[5];
     // diagnostics only (PickDiag): every pickaxe the last scan saw, in scan order. nobody carries more than eight on purpose
@@ -205,6 +206,8 @@ public final class MinecraftFacts implements GamerFacts {
             credits = true;
         }
         countItems(player);
+        var baritone = mod.getClientBaritone();
+        boatInUse = baritone.getPathingBehavior().boatLaunch().inUse(baritone.getPlayerContext());
         lookForGold(player);
         lookForPrey();
         // the junk scan only runs with every slot taken, which is rare
@@ -515,6 +518,11 @@ public final class MinecraftFacts implements GamerFacts {
     @Override
     public int count(Item item) {
         return counts.getInt(item);
+    }
+
+    @Override
+    public boolean boatInUse() {
+        return boatInUse;
     }
 
     @Override

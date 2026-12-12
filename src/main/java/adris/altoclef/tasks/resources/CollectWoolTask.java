@@ -3,12 +3,15 @@ package adris.altoclef.tasks.resources;
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasks.ResourceTask;
 import adris.altoclef.tasks.entity.ShearSheepTask;
+import adris.altoclef.tasks.movement.GetToYTask;
+import adris.altoclef.tasks.speedrun.gamer.SmeltSurface;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.trackers.BlockTracker;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.MiningRequirement;
 import adris.altoclef.util.helpers.ItemHelper;
 import adris.altoclef.util.helpers.WorldHelper;
+import baritone.api.utils.Dimension;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -28,6 +31,8 @@ public class CollectWoolTask extends ResourceTask {
 
     private final HashSet<DyeColor> _colors;
     private final Item[] _wools;
+    private final SheepSearch _search = new SheepSearch();
+    private Sheep _sheep;
 
     // the deep dark pass asks for a biome per tracked wool, a second apart is plenty (DangerFilter does 2 s)
     private static final int DEEP_DARK_EVERY = 20;
@@ -112,11 +117,23 @@ public class CollectWoolTask extends ResourceTask {
             return getToCorrectDimensionTask(mod);
         }
 
-        // (shears and no sheep ready to shear used to park us in a shear task that can only wander, so the kill task below
-        // never got its turn)
-        if (mod.getItemStorage().hasItem(Items.SHEARS) && mod.getEntityTracker().entityFound(ShearSheepTask::readyToShear, Sheep.class)) {
-            // Shear sheep.
-            return new ShearSheepTask();
+        var entities = mod.getEntityTracker();
+        boolean shears = mod.getItemStorage().hasItem(Items.SHEARS);
+        _sheep = SheepSearch.choose(entities.getTrackedEntities(Sheep.class), _sheep,
+                s -> s.isAlive() && !s.isSheared() && !s.isBaby() && _colors.contains(s.getColor())
+                        && entities.isEntityReachable(s) && (!shears || ShearSheepTask.readyToShear(s)),
+                s -> s.distanceToSqr(mod.getPlayer()));
+        if (WorldHelper.getCurrentDimension() == Dimension.OVERWORLD) {
+            int y = mod.getPlayer().getBlockY();
+            boolean nearby = _sheep != null && _sheep.closerThan(mod.getPlayer(), SheepSearch.NEARBY);
+            int climb = _search.climb(y, SmeltSurface.depthBelowSky(mod), nearby);
+            if (climb > y) {
+                setDebugState("Heading to the surface for sheep");
+                return new GetToYTask(climb);
+            }
+        }
+        if (shears && _sheep != null) {
+            return new ShearSheepTask(_sheep);
         }
 
         // Only option left is to Kill la Kill.
