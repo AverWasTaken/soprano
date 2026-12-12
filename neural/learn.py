@@ -167,7 +167,12 @@ def evaluate(model, args, split, stop):
                     off_course=int((codes == 4).sum()), return_mean=float(returns[mask].mean()),
                     length_mean=float(lengths[mask].mean()))
 
-    return dict(split=split, **summary(slice(None)),
+    # Save coordinates for deterministic replay. Keep a bad early checkpoint
+    # from adding thousands of lines of failures to the training log.
+    failures = [dict(lane=int(i), course=int(courses[i]), ticks=int(lengths[i]),
+                     result={2: "fall", 3: "timeout", 4: "off_course"}[int(result[i])])
+                for i in np.flatnonzero(result != 1)[:32]]
+    return dict(split=split, failures=failures, **summary(slice(None)),
                 by_course={str(k): summary(courses == k) for k in np.unique(courses)})
 
 

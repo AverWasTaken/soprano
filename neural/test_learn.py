@@ -107,6 +107,8 @@ class TrainingTest(unittest.TestCase):
         self.assertEqual(result["success"], 0.5)
         self.assertEqual(result["return_mean"], 0.5)
         self.assertEqual(result["by_course"]["10"]["falls"], 2)
+        self.assertEqual(result["failures"], [
+            dict(lane=i, course=10, ticks=1, result="fall") for i in (0, 2)])
         self.assertEqual(result["by_course"]["11"]["length_mean"], 2)
         path = self.root / "zero.bin"
         path.write_bytes(learn.export(model))
@@ -147,6 +149,7 @@ class TrainingTest(unittest.TestCase):
         result = learn.evaluate(model, args, "validation", lambda: False)
         self.assertEqual(result["success"], 0.5)
         self.assertEqual(result["by_course"]["10"]["episodes"], 1005)
+        self.assertEqual(len(result["failures"]), 32)
 
     def test_export_and_verify(self):
         model = learn.Network((7, 3, 2), 8)

@@ -9,6 +9,11 @@ Override it with `--classpath`. Use `neural/run compile` before training locally
 Set `CADENCE_SIM_THREADS` to parallelize the Java lanes for large GPU batches.
 The default is one. The same seed generates the same frames at any thread count.
 
+To check the bundled actor, run `neural/run compile` followed by
+`python -B -m unittest -v neural.test_actor neural.test_learn`.
+The actor test runs 64 lanes without human or teacher inputs. It compares
+the Java and PyTorch decisions for 960 observations across those lanes.
+
 The fixture test requires no Java classes. The remaining commands use Batch.
 Choose a fresh output directory for each experiment.
 
@@ -47,6 +52,12 @@ fewer falls, then higher mean return. Use `eval --min-success 0.9` for an exampl
 gate that exits with status 1 below 90%. Keep the test split for final comparisons.
 Evaluations above 2,000 episodes use consecutive groups of lane IDs with the
 same seed. Multiples of 64 give each course equal representation.
+
+Evaluation also records up to 32 failing lane IDs under `failures`. Replay
+one with `neural/run replay "$model" auto neural/build/miss.json 123 test`.
+Use the recorded lane number and split, and the same weights and curriculum.
+The runner infers the course type from the lane. An evaluation of the raw
+policy excludes the live controller's safety checks and recovery.
 
 ## Portable training
 

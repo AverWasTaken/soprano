@@ -89,7 +89,10 @@ public final class Lab {
 
     private static void replay(String[] args) throws IOException {
         var policy=load(args[1]);
-        Course.Kind kind=Course.Kind.valueOf(args[2].toUpperCase(Locale.ROOT));
+        boolean fromLane=args[2].equalsIgnoreCase("auto");
+        if (fromLane && args.length<=4) throw new IllegalArgumentException("auto needs a numeric lane");
+        Course.Kind kind=fromLane ? Course.KINDS[Integer.parseInt(args[4]) % Course.KINDS.length]
+                : Course.Kind.valueOf(args[2].toUpperCase(Locale.ROOT));
         int lane = args.length>4 ? Integer.parseInt(args[4]) : kind.ordinal();
         Course.Split split = args.length>5 ? Course.Split.valueOf(args[5]) : Course.Split.validation;
         Episode e=new Episode(split==Course.Split.validation ? 372091 : 842653,split,lane);
