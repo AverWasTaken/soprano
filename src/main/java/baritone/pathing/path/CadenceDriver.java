@@ -19,6 +19,7 @@ import baritone.utils.BlockStateInterface;
 import baritone.utils.ExperimentalMovement;
 import baritone.utils.InputOverrideHandler;
 import baritone.utils.accessor.ILivingEntity;
+import baritone.utils.accessor.ILocalPlayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
@@ -319,7 +320,8 @@ final class CadenceDriver {
         if (selected == Action.CLIMB || selected == Action.SURFACE || selected == Action.DIVE) {
             stopping=true;
         }
-        if (proposed.jump() && b.ground && (!jumpsAllowed(behavior) || proposed.sprint()
+        boolean doubleTap = !b.previousForward && b.sprintTriggerTime>1 && b.canSprint();
+        if (proposed.jump() && b.ground && (!jumpsAllowed(behavior) || (proposed.sprint() || doubleTap)
                 && !Baritone.settings().sprintJumpingDiagonals.value && diagonal(proposed.yaw()))) {
             proposed = new Keys(proposed.forward(),0,false,proposed.sprint(),false,proposed.yaw(),0);
         }
@@ -395,6 +397,11 @@ final class CadenceDriver {
         out.setInputForceState(Input.SPRINT,false);
         sprint = keys.sprint();
         if (!sprint) behavior.ctx.player().setSprinting(false);
+        // Vanilla can turn a second forward press into a sprint even when
+        // the sprint key is up. Respect the user's no-sprint setting.
+        if (!b.sprintAllowed && b.sprintTriggerTime>0 && behavior.ctx.player() instanceof ILocalPlayer local) {
+            local.baritone$clearSprintTriggerTime();
+        }
         look.updateTarget(desired,false);
         if (TRACE) System.out.printf(Locale.ROOT,
                 "CADENCE tick=%d action=%s index=%d offset=%.3f yaw=%.2f jump=%b sprint=%b exit=%s playerTick=%d%n",
@@ -429,6 +436,10 @@ final class CadenceDriver {
         b.climbing=player.onClimbable();
         b.height=player.getBbHeight();
         if (player instanceof ILivingEntity living) b.jumpDelay=living.getNoJumpDelay();
+        b.previousForward=player.input.hasForwardImpulse();
+        b.previousSneak=player.input.keyPresses.shift();
+        if (player instanceof ILocalPlayer local) b.sprintTriggerTime=local.baritone$getSprintTriggerTime();
+        b.sprintWindow=Minecraft.getInstance().options.sprintWindow().get();
         b.walkSpeed=player.getAttributeValue(Attributes.MOVEMENT_SPEED)/(b.sprint ? 1+(double)0.3f : 1);
         b.gravity=player.getAttributeValue(Attributes.GRAVITY);
         b.bounce=player.getAttributeValue(Attributes.BOUNCINESS);

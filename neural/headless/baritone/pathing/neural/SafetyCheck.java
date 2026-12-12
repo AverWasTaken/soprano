@@ -44,7 +44,55 @@ public final class SafetyCheck {
         checks++;
     }
 
+    private void inputEdges() {
+        reset(0,STONE);
+        Keys walk = new Keys(1,0,false,false,false,0,0);
+        for (int window : new int[]{0,2,3,7}) {
+            Body b = body.copy();
+            b.sprint = false;
+            b.sprintWindow = window;
+            MotionSim live = new MotionSim(world);
+            live.reset(b);
+            live.step(walk);
+            live.step(Keys.NONE);
+            Body restored = b.copy();
+            MotionSim forecast = new MotionSim(world);
+            forecast.reset(restored);
+            forecast.step(walk);
+            live.step(walk);
+            if (restored.sprint != (window>2) || restored.z!=b.z || restored.vz!=b.vz) {
+                throw new AssertionError("Double tap window "+window);
+            }
+            checks++;
+        }
+        Body held = body.copy();
+        held.sprint=false;
+        held.previousForward=true;
+        held.sprintTriggerTime=5;
+        MotionSim forecast = new MotionSim(world);
+        forecast.reset(held);
+        forecast.step(walk);
+        if (held.sprint) throw new AssertionError("Held forward is not a second tap");
+        checks++;
+
+        reset(0,SLIME);
+        Body landing = body.copy();
+        landing.sprint=false;
+        landing.previousSneak=true;
+        landing.height=1.5f;
+        landing.sprintTriggerTime=5;
+        forecast.reset(landing);
+        forecast.step(jump);
+        if (landing.ground || landing.sprint || !landing.crouch || landing.sprintTriggerTime!=0
+                || landing.vz>=0.2) throw new AssertionError("First jump after a cushioned landing");
+        forecast.reset(landing);
+        forecast.step(run);
+        if (!landing.sprint || landing.crouch) throw new AssertionError("Sprint after releasing sneak");
+        checks+=2;
+    }
+
     private void runAll() {
+        inputEdges();
         reset(0,STONE);
         check("sprint jump with clear landing",jump,true);
         check("normal walking",run,true);

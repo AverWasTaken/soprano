@@ -9,6 +9,10 @@ public final class Body implements Cloneable {
     public boolean ground, horizontal, vertical, minor, sprint, crouch, swim, water, lava, climbing;
     public float height = 1.8f;
     public int jumpDelay;
+    // LocalPlayer samples the old input before polling the new one. Keep
+    // these at the tick boundary so a fresh guard can reproduce the edge.
+    public boolean previousForward, previousSneak;
+    public int sprintTriggerTime, sprintWindow = 7;
     public double walkSpeed = 0.1f, gravity = 0.08, bounce;
     public float step = 0.6f, jumpStrength = 0.42f, sneakSpeed = 0.3f, useSpeed = 1,
             frictionModifier = 1, airDragModifier = 1, efficiency, waterEfficiency;

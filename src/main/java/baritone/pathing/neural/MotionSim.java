@@ -27,8 +27,7 @@ public final class MotionSim {
     private final BoxList supportBoxes = new BoxList();
     private final FluidCurrent waterCurrent = new FluidCurrent(), lavaCurrent = new FluidCurrent();
     private Body b;
-    private Keys previous = Keys.NONE;
-    private int sprintTimer, supportX, supportZ;
+    private int supportX, supportZ;
     private boolean supported, eyesWet;
     private double liquidHeight;
     private Material stuck = AIR;
@@ -42,10 +41,8 @@ public final class MotionSim {
     public void reset(Body body) {
         b = body;
         liquidHeight = 0;
-        world.pose(b.y,b.fallDistance,b.leatherBoots,false);
+        world.pose(b.y,b.fallDistance,b.leatherBoots,b.previousSneak);
         b.climbing = feet().climbable();
-        previous = Keys.NONE;
-        sprintTimer = 0;
         stuck = AIR;
         eyesWet = false;
         supported = b.ground && findSupport(b.x, b.z);
@@ -71,20 +68,20 @@ public final class MotionSim {
 
     /** Soprano may override movement yaw while view yaw still controls the glancing-collision test. */
     public void step(Keys k, float viewYaw) {
-        world.pose(b.y,b.fallDistance,b.leatherBoots,previous.sneak());
+        world.pose(b.y,b.fallDistance,b.leatherBoots,b.previousSneak);
         boolean wasUnderwater = eyesWet;
         if (world.hasEffects()) sampleFluids();
         b.swim = b.sprint && (b.swim ? b.water : eyesWet && feet() == WATER);
         boolean forcedLow = b.height < 1.8f && !fits(1.8f);
-        b.crouch = !b.swim && (previous.sneak() || forcedLow) && fits(1.5f);
+        b.crouch = !b.swim && (b.previousSneak || forcedLow) && fits(1.5f);
         boolean slow = b.crouch || b.height == 0.6f && !b.water;
         boolean canRun = b.food > 6 && !b.blind && b.sprintAllowed && (!b.water || wasUnderwater);
-        if (sprintTimer > 0) sprintTimer--;
-        if (previous.sneak() || b.itemBlocksSprint || k.forward() < 0) sprintTimer = 0;
+        if (b.sprintTriggerTime > 0) b.sprintTriggerTime--;
+        if (b.previousSneak || b.itemBlocksSprint || k.forward() < 0) b.sprintTriggerTime = 0;
         if (!b.sprint && k.forward() > 0 && canRun && !b.itemBlocksSprint && (!slow || eyesWet)) {
-            if (previous.forward() <= 0) {
-                if (sprintTimer > 0) b.sprint = true;
-                else sprintTimer = 7;
+            if (!b.previousForward) {
+                if (b.sprintTriggerTime > 0) b.sprint = true;
+                else b.sprintTriggerTime = b.sprintWindow;
             }
             if (k.sprint()) b.sprint = true;
         }
@@ -136,7 +133,8 @@ public final class MotionSim {
         float desired = b.swim ? 0.6f : k.sneak() ? 1.5f : 1.8f;
         if (desired > b.height && !fits(desired)) desired = fits(1.5f) ? 1.5f : 0.6f;
         b.height = desired;
-        previous = k;
+        b.previousSneak = k.sneak();
+        b.previousForward = k.forward() > 0;
     }
 
     private boolean fits(float height) {
