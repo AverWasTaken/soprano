@@ -298,6 +298,12 @@ function detail(lab,group,actors,baseline) {
       const won=t.result==="success";
       const cell=add(tr,"td",won?n(t.ticks):t.result,won?"":"miss");
       if (t.elapsed_ms!=null) cell.title=(t.elapsed_ms/1000).toFixed(2)+" s elapsed";
+      if (t===on && (t.since!=null || !t.cadence_actions)) {
+        const detail=!t.cadence_actions?"Soprano only":t.since===0?"On a Cadence input":
+          n(t.since)+(t.since===1?" tick":" ticks")+" after Cadence";
+        cell.title=[cell.title,detail+(t.last?" ("+t.last+")":"")].filter(Boolean).join(" · ");
+        if (!won) add(cell,"small",detail,"sub");
+      }
     }
     const saved=off.result==="success" && on.result==="success"?off.ticks-on.ticks:null;
     cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),n(on.cadence_actions)+" / "+n(on.ticks),on.cadence_sprint_jumps,on.cadence_vetoes,

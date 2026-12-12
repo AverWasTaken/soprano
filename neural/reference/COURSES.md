@@ -256,6 +256,13 @@ The summary separates missing the goal (`miss`), failure to find a path
 lava or fire (`lava`) and exceeding the time limit (`timeouts`). A Fast Mode
 drop that costs health fails even when the planner allowed the drop.
 
+The `cadence_last_action` field gives the last input from the policy or
+its safety check. `ticks_since_cadence` counts player ticks between that
+input taking effect and the trial ending. Zero means the last input
+coincided with the result. A blank means Soprano handled the whole trial.
+Timing alone cannot identify the cause of a failure. Check the replay for
+momentum carried over from a previous jump or a subsequent change of path.
+
 The `faster`, `ties`, `slower` and `median_saved_pct` columns compare each
 side with its own partner on the common courses. Positive savings mean
 fewer client ticks. The recorder also measures wall time with the client's

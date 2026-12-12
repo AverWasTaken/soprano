@@ -124,7 +124,9 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
             pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, label=title(name), model=model))
             if row["mode"] in pair:
                 raise ValueError("Duplicate trial")
-            pair[row["mode"]] = dict(result=row["result"], **measures(
+            gap = row.get("ticks_since_cadence")
+            pair[row["mode"]] = dict(result=row["result"], last=row.get("cadence_last_action"),
+                                      since=int(gap) if gap else None, **measures(
                 row, "ticks travel_ticks elapsed_ms cadence_actions cadence_resumes jumps replans shortcut_blocks "
                      "cadence_sprint_jumps cadence_offset_max cadence_vetoes"))
         if any("off" not in p or "on" not in p for p in pairs.values()):

@@ -75,7 +75,10 @@ class BenchmarkTest(unittest.TestCase):
                 dict(hop, player_tick=10, deviation="2.3")]
         self.assertEqual(movement(rows, inputs[key]),
                          dict(jumps=2, sprint_jumps=2, cadence_sprint_jumps=1, cadence_offset_max=1.3,
-                              cadence_offset_over_one=1, cadence_exit_actions=1))
+                              cadence_offset_over_one=1, cadence_exit_actions=1, cadence_last_action="landing",
+                              ticks_since_cadence=1))
+        self.assertIsNone(movement(rows, {})["ticks_since_cadence"])
+        self.assertEqual(movement(rows[:3], inputs[key])["ticks_since_cadence"], 0)
         with self.assertRaisesRegex(ValueError, "No recorded"):
             movement(rows[:2], inputs[key])
 

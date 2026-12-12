@@ -30,7 +30,8 @@ class ReportTest(unittest.TestCase):
                     timeouts=0, jumps=1, sprint_ticks=24, overshoots=0, goal_exits=0, replans=0,
                     sprint_jumps=1, cadence_sprint_jumps=int(mode=="on"), cadence_vetoes=0, cadence_exit_actions=0,
                     cadence_offset_over_one=0, cadence_offset_max=.7 if mode=="on" else None,
-                    cadence_actions=24 if mode=="on" else 0, cadence_resumes=0, cadence_yields=0, shortcut_blocks=.4))
+                    cadence_actions=24 if mode=="on" else 0, cadence_resumes=0, cadence_yields=0, shortcut_blocks=.4,
+                    cadence_last_action="SPRINT" if mode=="on" else None, ticks_since_cadence=12 if mode=="on" else None))
         write(self.root / "runs.tsv", runs)
         write(self.root / "courses.tsv", courses)
         write(self.root / "summary.tsv", list(summarize(courses, [])))
@@ -43,6 +44,9 @@ class ReportTest(unittest.TestCase):
         data = json.loads(page.partition('id="scores">')[2].partition('</script>')[0])
         self.assertEqual(len(data["courses"]), 2)
         self.assertEqual(data["courses"][0]["on"]["cadence_sprint_jumps"], 1)
+        self.assertEqual(data["courses"][0]["on"]["since"], 12)
+        self.assertEqual(data["courses"][0]["on"]["last"], "SPRINT")
+        self.assertIsNone(data["courses"][0]["off"]["since"])
         self.assertIsNone(data["courses"][0]["off"]["cadence_offset_max"])
         self.assertEqual(data["modes"]["normal"]["all"]["Distilled"]["off"]["common_ticks"], 60)
         for key in ("falls", "damage", "no_path", "miss", "timeouts", "lava"):

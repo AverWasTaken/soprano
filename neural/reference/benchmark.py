@@ -121,10 +121,13 @@ def movement(samples, controls):
     offsets = [float(row["deviation"]) for row in issued if row["deviation"]]
     jumps = [b for a,b in zip(samples,samples[1:]) if takeoff(a,b)]
     sprint = [r for r in jumps if r["sprint"] == "true"]
+    last = int(issued[-1]["player_tick"]) if issued else None
     return dict(jumps=len(jumps), sprint_jumps=len(sprint),
                 cadence_sprint_jumps=sum(int(r["player_tick"]) in controls for r in sprint),
                 cadence_offset_max=round(max(offsets),3) if offsets else None,
                 cadence_offset_over_one=sum(d>1 for d in offsets),
+                cadence_last_action=controls.get(last),
+                ticks_since_cadence=int(samples[-1]["player_tick"])-last if issued else None,
                 cadence_exit_actions=sum(action.islower() for action in controls.values()))
 
 
