@@ -75,14 +75,19 @@ public class AiModeTabTest {
     }
 
     @Test
-    public void compactSidebarKeepsTheLastTabSeparateFromAppearance() throws Exception {
+    public void aiModeIsPinnedAboveGetAndKeepsItsShortcut() throws Exception {
         Preview p = new Preview(1100, 667, 1f, game, pv -> Tabs.create(pv.facade, pv.theme, pv.ctx));
         p.settle();
-        assertTrue(p.shell.tabRowY(8) + p.shell.tabRowH() < p.shell.appearance().y());
+        assertEquals(0, p.shell.activeIndex());
+        assertTrue(p.shell.tabRowY(8) + p.shell.tabRowH() < p.shell.tabRowY(0));
         p.click(p.shell.x() + 28, p.shell.tabRowY(8) + p.shell.tabRowH() / 2f);
         p.settle();
         assertTrue(p.shell.children().get(0) instanceof AiModeTab);
         assertNull(p.shell.overlay());
+        p.shell.keyDown(Keys.ONE, Keys.MOD_CTRL);
+        assertEquals(0, p.shell.activeIndex());
+        p.shell.keyDown(Keys.ONE + 8, Keys.MOD_CTRL);
+        assertTrue(p.shell.children().get(0) instanceof AiModeTab);
     }
 
     @Test

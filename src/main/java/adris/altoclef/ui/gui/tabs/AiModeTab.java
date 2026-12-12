@@ -35,7 +35,7 @@ public final class AiModeTab extends Widget implements Tab {
         if (!running) return "AI Mode";
         return access.approval() == null ? "AI Mode · On" : "AI Mode · Review";
     }
-    public Icon icon() { return Icon.NODES; }
+    public Icon icon() { return Icon.SPARKLES; }
     public Widget content() { return this; }
 
     @Override
@@ -234,7 +234,7 @@ public final class AiModeTab extends Widget implements Tab {
             c.fillRoundRect(x, y, w, h, r, theme.color(Theme.SURFACE));
             c.strokeRoundRect(x, y, w, h, r, theme.color(Theme.HAIRLINE));
             c.fillRoundRect(left, y + pad, theme.px(32), theme.px(32), theme.px(9), theme.color(Theme.ACCENT_SOFT));
-            c.icon(running ? Icon.CHECK : Icon.NODES, left + theme.px(7), y + theme.px(27),
+            c.icon(running ? Icon.CHECK : Icon.SPARKLES, left + theme.px(7), y + theme.px(27),
                     theme.px(18), theme.color(running ? Theme.PATH_START : Theme.ACCENT_TEXT));
             c.text(c.ellipsize(heading, theme.title, Math.max(0, w - theme.px(84))),
                     left + theme.px(44), y + theme.px(43), theme.title, theme.color(Theme.TEXT));

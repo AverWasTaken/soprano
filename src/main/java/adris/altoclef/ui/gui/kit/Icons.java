@@ -517,7 +517,22 @@ public final class Icons {
                 wire.curveTo(15, 7, 9, 17, 13, 17);
                 g.draw(wire);
             }
+            case SPARKLES -> {
+                sparkle(g, 10, 13.5f, 8.5f);
+                sparkle(g, 18.5f, 5.5f, 4);
+            }
         }
+    }
+
+    private static void sparkle(Graphics2D g, float x, float y, float r) {
+        Path2D.Float star = new Path2D.Float();
+        float a = r * 0.16f;
+        star.moveTo(x, y - r);
+        star.quadTo(x + a, y - a, x + r, y);
+        star.quadTo(x + a, y + a, x, y + r);
+        star.quadTo(x - a, y + a, x - r, y);
+        star.quadTo(x - a, y - a, x, y - r);
+        g.fill(star);
     }
 
     // a box and a cone, flat side left. the art is shifted left of centre so the waves have room on the right

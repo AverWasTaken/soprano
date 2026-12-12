@@ -21,6 +21,7 @@ public class Shell extends Widget implements ShellContext {
     private static final int LOGO = 26;
 
     private final List<Tab> tabs;
+    private final int aiTab;
     private final Widget[] contents;
     private final StatusAccess status;
     private final KeyNames keyNames;
@@ -108,6 +109,8 @@ public class Shell extends Widget implements ShellContext {
                  IntConsumer onRebind, Clipboard clipboard, Runnable onCloseRequest) {
         super(theme);
         this.tabs = List.copyOf(tabs);
+        // Pin AI Mode visually while keeping Get as the default and Ctrl+1..9 unchanged.
+        aiTab = this.tabs.stream().map(Tab::id).toList().indexOf("ai");
         this.status = status;
         this.keyNames = keyNames;
         this.openKey = new KeyBind(currentOpenKey);
@@ -278,19 +281,23 @@ public class Shell extends Widget implements ShellContext {
     }
 
     private int tabsTop() {
-        // with group labels the first section's room above its label is partly the header's own bottom margin;
-        // without them the rows start under the header strip, not inside it
-        return y + headerH + (groupStart(0) ? -theme.px(Theme.SPACE_2) : theme.px(Theme.SPACE_1));
+        // Use the logo's bottom margin for the first heading or for extra room at minimum height.
+        boolean compact = aiTab >= 0 ? h < theme.px(440) : groupStart(0);
+        return y + headerH + (compact ? -theme.px(Theme.SPACE_2) : theme.px(Theme.SPACE_1));
     }
 
     public int tabRowY(int i) {
         int top = tabsTop();
+        if (i == aiTab) return top;
+        int stride = tabRowH() + tabGap();
+        if (aiTab >= 0) top += stride;
         for (int n = 0; n <= i; n++) {
+            if (n == aiTab) continue;
             if (groupStart(n)) {
                 top += groupH();
             }
             if (n < i) {
-                top += tabRowH() + tabGap();
+                top += stride;
             }
         }
         return top;
@@ -313,15 +320,15 @@ public class Shell extends Widget implements ShellContext {
         return switch (tabs.get(i).id()) {
             case "get", "goto", "follow" -> "Actions";
             case "waypoints", "schematics", "history" -> "Library";
-            case "settings", "ai" -> "Preferences";
+            case "settings" -> "Preferences";
             default -> "";
         };
     }
 
-    // Drop the headings before the bottom row can overlap the appearance switch.
-    // Leave a minimum row and a gap for each tab after the original eight.
+    // The pinned button needs its own row above Actions. Drop headings before the
+    // remaining rows get too small to click comfortably on a short screen.
     private boolean groupStart(int i) {
-        int minHeight = theme.px(480) + Math.max(0, tabs.size() - 8) * theme.px(24);
+        int minHeight = theme.px(aiTab >= 0 ? 560 : 480);
         return h >= minHeight && i < tabs.size() && !group(i).isEmpty() && (i == 0 || !group(i).equals(group(i - 1)));
     }
 
@@ -864,6 +871,15 @@ public class Shell extends Widget implements ShellContext {
         drawLogo(g, pad);
 
         int rowH = tabRowH();
+        if (aiTab >= 0) {
+            float left = x + rowInset;
+            float top = tabRowY(aiTab);
+            float width = sideW - 2 * rowInset;
+            float radius = theme.pxf(Theme.ROW_RADIUS);
+            int ink = theme.color(Theme.FLOW_INK);
+            g.fillRoundRect(left, top, width, rowH, radius, Theme.fade(theme.color(Theme.FLOW), 0.13f));
+            g.strokeRoundRect(left, top, width, rowH, radius, Theme.fade(ink, 0.38f));
+        }
         // the selected row is the one lit thing in the sidebar, and it follows the same spring as the segment and
         // switch controls
         if (!tabs.isEmpty()) {
@@ -885,14 +901,20 @@ public class Shell extends Widget implements ShellContext {
             if (hv > 0.01f && av < 0.99f) {
                 g.fillRoundRect(rx, ry, rw, rowH, theme.pxf(Theme.ROW_RADIUS), Theme.fade(theme.color(Theme.HOVER), hv * 0.7f * (1f - av)));
             }
-            int col = Theme.lerp(Theme.lerp(theme.color(Theme.TEXT_2), theme.color(Theme.TEXT), hv * 0.7f), theme.color(Theme.ON_ACCENT), av);
+            int ink = theme.color(i == aiTab ? Theme.FLOW_INK : Theme.TEXT_2);
+            int col = Theme.lerp(Theme.lerp(ink, theme.color(Theme.TEXT), hv * 0.7f), theme.color(Theme.ON_ACCENT), av);
             int is = theme.px(Theme.ICON);
             Icon icon = tabIcon(t);
             if (icon != null) {
                 g.icon(icon, x + pad, ry + (rowH - is) / 2f, is, col);
             }
             String title = tabTitle(t);
-            g.text(title, x + pad + is + theme.px(Theme.SPACE_3), baselineIn(g, theme.label, ry, rowH), theme.label, col);
+            float labelX = x + pad + is + theme.px(Theme.SPACE_3);
+            g.text(title, labelX, baselineIn(g, theme.label, ry, rowH), theme.label, col);
+            float arrowX = x + sideW - pad - is;
+            if (i == aiTab && labelX + theme.measurer.measure(title, theme.label) + theme.px(Theme.GAP) <= arrowX) {
+                g.icon(Icon.CHEVRON_RIGHT, arrowX, ry + (rowH - is) / 2f, is, col);
+            }
         }
 
         appearance.draw(g, f);
