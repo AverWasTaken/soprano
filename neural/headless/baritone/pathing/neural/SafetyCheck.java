@@ -8,7 +8,7 @@ import static baritone.pathing.neural.MotionGuard.Exit.REJECT;
 
 /** No game or model required. These checks also exercise the inference-time simulator. */
 public final class SafetyCheck {
-    private final GridWorld world = new GridWorld(-3,-4,-8,7,11,30);
+    private final GridWorld world = new GridWorld(-3,-4,-8,7,14,30);
     private final MotionGuard guard = new MotionGuard(world);
     private final Guide route = new Guide(20);
     private final Keys jump = new Keys(1,0,true,true,false,0,0);
@@ -394,7 +394,99 @@ public final class SafetyCheck {
         }
     }
 
+    private void shallowWater() {
+        world.clear();
+        route.start(0.5,0,0.5);
+        for (int i=-1;i<=16;i++) {
+            boolean wet=i>0 && i<=9;
+            world.put(0,wet ? -2 : -1,i,STONE);
+            if (wet) world.put(0,-1,i,WATER);
+            if (i>0) route.add(0.5,wet ? -1:0,i+0.5);
+        }
+        Body b=new Body();
+        b.x=0.5;
+        b.z=0.8;
+        b.ground=true;
+        b.vy=-0.0784;
+        b.vz=0.14;
+        Passages channel=new Passages(world,route);
+        MotionGuard wade=new MotionGuard(world,true,route,3,channel);
+        if (guard.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("incidental water");
+        if (wade.assess(b,run,0,0,route)==REJECT) throw new AssertionError("shallow crossing");
+        world.put(0,-1,1,WATER,3);
+        if (wade.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("flowing water");
+        world.put(0,-1,1,WATER);
+        for (Material m:new Material[]{WATER,AIR,LAVA,SLIME,UNKNOWN}) {
+            world.put(0,-2,1,m);
+            if (wade.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("lost channel floor "+m);
+            checks++;
+        }
+        world.put(0,-2,1,STONE);
+        world.put(0,0,1,WATER);
+        if (wade.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("flooded");
+        world.put(0,0,1,AIR);
+        world.put(0,1,1,STONE);
+        if (wade.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("water under low roof");
+        checks+=5;
+    }
+
+    private void ladders() {
+        for (int height=2; height<=6; height++) {
+            world.clear();
+            route.start(0.5,0,0.5);
+            world.put(0,-1,0,STONE);
+            world.put(0,-1,1,STONE);
+            for (int i=0;i<height;i++) {
+                world.put(0,i,1,LADDER);
+                world.put(0,i,2,STONE);
+                route.add(0.5,i+1,1.5);
+            }
+            for (int z=2;z<=6;z++) {
+                world.put(0,height-1,z,STONE);
+                route.add(0.5,height,z+0.5);
+            }
+            Passages shaft=new Passages(world,route);
+            MotionGuard climb=new MotionGuard(world,true,route,3,shaft);
+            Body b=new Body();
+            b.x=0.5;
+            b.z=0.82;
+            b.ground=true;
+            b.vy=-0.0784;
+            b.vz=0.11;
+            if (guard.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("unplanned ladder");
+            if (climb.assess(b,run,0,0,route)==REJECT) throw new AssertionError("ladder approach "+height);
+            b.z=1.5;
+            b.y=height-0.55;
+            b.ground=false;
+            b.climbing=true;
+            b.vy=0.1176;
+            if (!climb.onLadder(b) || !shaft.rung(0,height-1,1)
+                    || shaft.rung(0,height,1) || shaft.rung(1,0,1)) throw new AssertionError("rung extent");
+            // Measured at the last rung in 26.4. Releasing the stroke
+            // here leaves the center over the shaft and loses the climb.
+            b.climbing=false;
+            b.z=2-0.1875-0.3f;
+            b.y=height+0.1168;
+            b.vy=0.0368;
+            b.vz=0;
+            if (climb.assess(b,run,0,height-0.0008,route)==REJECT) throw new AssertionError("top exit "+height);
+            checks+=4;
+            for (int[] cell:new int[][]{{1,1},{-1,1},{0,2},{height-1,2},{height,1},{height+1,2}}) {
+                int y=cell[0],z=cell[1];
+                Material before=world.at(0,y,z);
+                world.put(0,y,z,before==AIR ? STONE : AIR);
+                if (climb.onLadder(b) || new Passages(world,route).aboveRung(b)) {
+                    throw new AssertionError("broken ladder at "+y+","+z);
+                }
+                world.put(0,y,z,before);
+                checks++;
+            }
+        }
+    }
+
     private void runAll() {
+        ladders();
+        shallowWater();
         cascade();
         plannedDrops();
         raisedCorner(1);

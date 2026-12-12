@@ -315,7 +315,51 @@ public final class FlightLab {
         System.out.println(n+" matching Flight predictions, max error "+max+", parameters "+model.parameters());
     }
 
+    private void checkHillside(CadenceModel jumps) {
+        // Hollow, first 26.4 client landing at tick 111 of the recorded
+        // route through (304,69,264). The inside corner is a block high
+        // and the outside shoulder is one below the intended landing.
+        grid.clear();
+        String[] heights={"113220000","123222000","233222000","234322222","234333222","234433333","234444444"};
+        for (int z=0;z<heights.length;z++) {
+            for (int x=0;x<heights[z].length();x++) {
+                for (int y=0;y<heights[z].charAt(x)-'0';y++) grid.put(x-2,y-3,z-2,STONE);
+            }
+        }
+        guide.start(0.5,0,0.5);
+        guide.add(1.5,0,1.5);
+        guide.add(2.5,0,2.5);
+        guide.add(3.5,0,2.5);
+        guide.add(4.5,0,3.5);
+        guide.add(5.5,0,3.5);
+        Guide turn=RacingLine.corners(grid,guide);
+        Body b=new Body();
+        b.x=0.08499073523194;
+        b.z=0.5218422484015;
+        b.ground=b.vertical=b.sprint=b.previousForward=true;
+        b.vx=0.25542581586134605;
+        b.vy=-0.0784000015258789;
+        b.vz=-5.396127231793073E-4;
+        turn.update(b,grid,new Frame(),false);
+        var actor=jumps.new Session();
+        var bank=new Flight(grid,guide);
+        if (!bank.targets(b,turn,false,t -> bank.choose(b,t,actor.logits(bank.observe(b,t)),true,plan))) {
+            throw new AssertionError("No takeoff around the hillside");
+        }
+        sim.reset(b);
+        for (int i=0;i<plan.length;i++) {
+            Keys k=plan.inputs[i];
+            if (!bank.safe(b,plan,i,k,-76,0)) throw new AssertionError("Rejected hillside tick "+i);
+            if (!k.sprint()) b.sprint=false;
+            sim.step(k,-76);
+            if (b.horizontal) throw new AssertionError("Caught hillside at "+i);
+        }
+        if (!b.ground || b.y!=0 || b.x<1 || b.z<1) throw new AssertionError("Missed hillside");
+        System.out.println("Hollow corner cleared in "+plan.length+" ticks without wall contact");
+    }
+
     private void checkPreview(CadenceModel movement,CadenceModel jumps) {
+        checkHillside(jumps);
         Trajectory view=new Trajectory(grid,guide,movement,jumps);
         var actor=jumps.new Session();
         for (Material m:new Material[]{FENCE,WALL,PANE,STONE}) {
@@ -436,7 +480,9 @@ public final class FlightLab {
             FlightLab lab=new FlightLab();
             lab.check();
             if (args.length==3) try (InputStream input=Files.newInputStream(Path.of(args[1]))) {
-                lab.checkPreview(CadenceModel.read(input),read(args[2]));
+                CadenceModel movement=CadenceModel.read(input);
+                lab.checkPreview(movement,read(args[2]));
+                PassageCheck.check(movement);
             }
             return;
         }

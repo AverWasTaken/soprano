@@ -52,19 +52,26 @@ public final class RacingLine {
         Guide result=null;
         for (int i=1;i<=line.last();i++) {
             double x=line.x(i),z=line.z(i),y=line.y(i),sx=line.x(i-1),sz=line.z(i-1);
+            boolean hop=line.shallow(i);
             if (Math.abs(x-sx)==1 && Math.abs(z-sz)==1 && y==line.y(i-1) && Math.floor(y)==y
                     && room(world,x,y,z) && room(world,sx,y,sz)) {
                 boolean across=room(world,x,y,sz),along=room(world,sx,y,z);
-                if (across!=along) {
+                // A hillside can leave the shoulder a block below us and
+                // the inside corner a block above us. Give Flight a chance
+                // to clear that corner instead of rubbing against its face.
+                boolean split=!across && !along && (room(world,x,y-1,sz) && room(world,sx,y+1,z)
+                        || room(world,x,y+1,sz) && room(world,sx,y-1,z));
+                if (across!=along || split) {
                     if (result==null) {
                         result=new Guide(2*line.last()+1);
                         result.start(line.x(0),line.y(0),line.z(0));
                         for (int j=1;j<i;j++) result.add(line.x(j),line.y(j),line.z(j),line.shallow(j));
                     }
-                    result.turn(across ? x:sx,y,across ? sz:z);
+                    if (split) hop=true;
+                    else result.turn(across ? x:sx,y,across ? sz:z);
                 }
             }
-            if (result!=null) result.add(x,y,z,line.shallow(i));
+            if (result!=null) result.add(x,y,z,hop);
         }
         return result==null ? line:result;
     }
@@ -75,16 +82,37 @@ public final class RacingLine {
      * and multi-level climbs to the specialized observations.
      */
     public static int window(Guide advice,MotionWorld world) {
-        double base=advice.y(0);
-        if (advice.last()<5 || Math.floor(base)!=base) return 0;
-        int end=0;
-        for (int i=0;i<=advice.last();i++) {
+        return window(advice,world,0);
+    }
+
+    private static int window(Guide advice,MotionWorld world,int start) {
+        double base=advice.y(start);
+        if (advice.last()-start<5 || Math.floor(base)!=base) return 0;
+        int end=start;
+        for (int i=start;i<=advice.last();i++) {
             double y=advice.y(i);
-            if (y!=base && y!=base+1 || Flight.floorAt(world,advice.x(i),y,advice.z(i))!=STONE) break;
-            if (i>0 && Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5) break;
+            if (y!=base && y!=base+1 || !room(world,advice.x(i),y,advice.z(i))) break;
+            if (i>start && Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5) break;
             if (y==base) end=i;
         }
-        return end>=5 ? end : 0;
+        return end-start>=5 ? end : 0;
+    }
+
+    /** A staircase near the start should not hide a field later in the path.
+     * Wait for a real landing on that level before scoring the alternatives. */
+    public static int nextWindow(Guide advice,MotionWorld world,int examined) {
+        for (int i=Math.max(5,examined+1);i+8<=advice.last();i++) {
+            int end=window(advice,world,i);
+            if (end<i+8) continue;
+            double distance=0;
+            for (int j=i+1;j<=end;j++) {
+                if (advice.y(j)!=advice.y(i)) return i;
+                distance+=Math.hypot(advice.x(j)-advice.x(j-1),advice.z(j)-advice.z(j-1));
+            }
+            if (distance>Math.hypot(advice.x(end)-advice.x(i),advice.z(end)-advice.z(i))+0.04) return i;
+            i=end;
+        }
+        return Integer.MAX_VALUE;
     }
 
     private int height(int ix,int iz,boolean steps) {

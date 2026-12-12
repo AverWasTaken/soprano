@@ -22,6 +22,7 @@ public final class MotionGuard {
     private boolean clippedJump;
     private final boolean allowSecondStep;
     private final Guide original;
+    private final Passages passages;
     private final int plannedDropLimit;
     private static final double HALF = 0.3f - 1e-6;
     private static final double MAX_DROP = 1.1251;
@@ -40,9 +41,14 @@ public final class MotionGuard {
     }
 
     public MotionGuard(MotionWorld world, boolean allowSecondStep, Guide original, int plannedDropLimit) {
+        this(world,allowSecondStep,original,plannedDropLimit,null);
+    }
+
+    public MotionGuard(MotionWorld world, boolean allowSecondStep, Guide original, int plannedDropLimit, Passages passages) {
         this.world = world;
         this.allowSecondStep = allowSecondStep;
         this.original = original;
+        this.passages=passages;
         this.plannedDropLimit = Math.min(3,plannedDropLimit);
         sim = new MotionSim(world);
     }
@@ -50,6 +56,18 @@ public final class MotionGuard {
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
         stopX = stopY = stopZ = Double.NaN;
         if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.RELEASE)) return Exit.RELEASE;
+        if (passages!=null && proposed.forward()>0 && !proposed.jump() && !proposed.sneak()) {
+            // The top of a ladder can catch the front of the player's box
+            // before the center clears the shaft. Require enough consecutive
+            // forward input to stop on real floor at the exit height.
+            double top=passages.exitHeight(actual);
+            if (Double.isFinite(top)) {
+                for (int t=2;t<=8;t++) {
+                    if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.STEP,t)
+                            && stopY==top && !onShaft(stopX,stopY,stopZ)) return Exit.STEP;
+                }
+            }
+        }
         if (proposed.jump() || !actual.ground) {
             if (proposed.forward() > 0 && project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CARRY)) return Exit.CARRY;
             if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CUSHION)) return Exit.CUSHION;
@@ -156,8 +174,15 @@ public final class MotionGuard {
             sim.step(k,cameraYaw);
             if (proposed.jump() && actual.ground && b.horizontal && !b.minor) clippedJump=true;
             apex = Math.max(apex,b.y);
-            if (b.y < floor-3.0001 || apex-b.y > 3.0001 || b.water || b.lava || b.climbing
+            boolean ladder=onLadder(b);
+            if (b.y < floor-3.0001 || apex-b.y > 3.0001 || b.water && !wading(b) || b.lava || b.climbing && !ladder
                     || !clear(x,y,z,b,floor)) return false;
+            if (ladder) {
+                // Releasing the controls must slide down to the supported
+                // foot of this same ladder or stand on the top rung.
+                if (b.climbing) floor=apex=b.y;
+                if (!b.ground || exit==Exit.STEP && t<pressTicks && b.y==passages.exitHeight(b)) continue;
+            }
             // The only unsupported crossing we accept is a planned parkour
             // edge. A shortcut can go anywhere else that has a safe floor.
             if ((b.y < floor-MAX_DROP || !floorNear(b.x,b.z,floor))
@@ -191,7 +216,7 @@ public final class MotionGuard {
         for (int i=block(Math.min(x,b.x)-HALF); i<=block(Math.max(x,b.x)+HALF); i++) {
             for (int j=block(Math.min(z,b.z)-HALF); j<=block(Math.max(z,b.z)+HALF); j++) {
                 for (int h=bottom; h<=top; h++) {
-                    if (!dry(world.at(i,h,j))) return false;
+                    if (!allowed(i,h,j)) return false;
                 }
             }
         }
@@ -205,10 +230,55 @@ public final class MotionGuard {
         };
     }
 
+    public boolean wading(Body b) {
+        return passages!=null && passages.contact(b);
+    }
+
+    /**
+     * A bank is too tall to walk up. Favor forward strokes as soon as the
+     * current momentum will carry the player clear of it. An early stroke
+     * can put the player back in the water just before the bank. Rerun
+     * from measured velocity so Depth Strider, slowing and drift all count.
+     */
+    public boolean needsStroke(Body actual, Frame frame) {
+        if (!actual.water || !wading(actual)) return false;
+        if (frame.distance()<2.05 && frame.verticalError(actual)>0.01) return true;
+        if (frame.count<2 || frame.speed<0.02) return false;
+        int shore=1;
+        while (shore<=frame.count && frame.y[shore]==frame.y[0]) shore++;
+        if (shore>frame.count || frame.y[shore]!=frame.y[0]+1 || frame.y[shore]<=actual.y
+                || Math.hypot(frame.x[shore]-actual.x,frame.z[shore]-actual.z)>4) return false;
+        Body b=actual.copy();
+        sim.reset(b);
+        Keys stroke=Action.BOUND.keys(frame,b);
+        Keys coast=new Keys(1,0,false,stroke.sprint(),false,stroke.yaw(),0);
+        for (int t=0;t<18;t++) {
+            sim.step(b.water ? stroke : coast);
+            if (b.horizontal || b.swim || b.lava || b.water && !wading(b)) return false;
+            if (!b.water && b.y>=frame.y[shore] && Math.hypot(frame.x[shore]-b.x,frame.z[shore]-b.z)<0.77) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean onLadder(Body b) {
+        return passages!=null && passages.aboveRung(b);
+    }
+
+    private boolean onShaft(double x,double y,double z) {
+        return world.at(block(x),block(y)-1,block(z))==LADDER;
+    }
+
+    private boolean allowed(int x,int y,int z) {
+        Material m=world.at(x,y,z);
+        return dry(m) || passages!=null && (m==WATER && passages.water(x,y,z) || m==LADDER && passages.rung(x,y,z));
+    }
+
     boolean floorNear(double x, double z, double y) {
         for (int h=block(y+1); h>=block(y-MAX_DROP-1e-5); h--) {
             Material m=world.at(block(x),h,block(z));
-            if (!dry(m)) return false;
+            if (!allowed(block(x),h,block(z))) return false;
             if (m != AIR && surface(x,z,h,y-MAX_DROP,y+1.001)) return true;
         }
         return false;
@@ -242,7 +312,7 @@ public final class MotionGuard {
         // A stair can support the front of the footprint while the center
         // is above the previous tread. A safe step down is sufficient.
         for (int h=block(y-1e-5); h>=block(y-MAX_DROP-1e-5); h--) {
-            if (!dry(world.at(block(x),h,block(z)))) return false;
+            if (!allowed(block(x),h,block(z))) return false;
             if (surface(x,z,h,y-MAX_DROP,y+1e-4)) return true;
         }
         return false;

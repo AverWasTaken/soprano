@@ -25,9 +25,13 @@ public final class Trajectory {
     private int count;
 
     public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch) {
+        this(world,advice,actor,launch,null);
+    }
+
+    public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch,Passages passages) {
         this.world=world;
         sim=new MotionSim(world);
-        guard=new MotionGuard(world,true,advice);
+        guard=new MotionGuard(world,true,advice,0,passages);
         jump=new Flight(world,advice);
         ground=actor.new Session();
         air=launch.new Session();
@@ -69,12 +73,14 @@ public final class Trajectory {
         double px=b.x,py=b.y,pz=b.z;
         if (!k.sprint()) b.sprint=false;
         sim.step(k,camera);
-        if (b.y<floor-3.01 || b.water || b.lava || b.climbing || !guard.clear(px,py,pz,b,floor)) return false;
-        if (!committed && !b.ground && !guard.floorNear(b.x,b.z,floor)) return false;
+        boolean ladder=guard.onLadder(b);
+        if (b.y<floor-3.01 || b.water && !guard.wading(b) || b.lava || b.climbing && !ladder
+                || !guard.clear(px,py,pz,b,floor)) return false;
+        if (!committed && !b.ground && !ladder && !guard.floorNear(b.x,b.z,floor)) return false;
         double dx=px-b.x,dy=py-b.y,dz=pz-b.z;
         if (dx*dx+dy*dy+dz*dz<1e-8 && b.ground && !committed) return false;
         add(b);
-        return !(b.horizontal && !b.minor) && !(b.ground && Math.abs(b.y-line.y(line.last()))<0.1
+        return !(b.horizontal && !b.minor && !ladder) && !(b.ground && Math.abs(b.y-line.y(line.last()))<0.1
                 && Math.hypot(b.x-line.x(line.last()),b.z-line.z(line.last()))<0.28);
     }
 
@@ -95,7 +101,9 @@ public final class Trajectory {
             Keys carry=first.forward()>0 ? new Keys(first.forward(),first.left(),false,first.sprint(),first.sneak(),first.yaw(),0)
                     : Keys.NONE;
             for (int i=0;i<AHEAD;i++) {
-                if (!step(b,i==0 ? first : carry,camera,floor,route,false)) return;
+                Keys k=i==0 || (b.climbing || b.water) && first.jump() ? first : carry;
+                if (!step(b,k,camera,floor,route,false)) return;
+                if (b.climbing) floor=b.y;
             }
             return;
         }

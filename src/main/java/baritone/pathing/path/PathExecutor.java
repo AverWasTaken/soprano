@@ -551,12 +551,14 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         int end = cadence.end;
         int start = cadence.from;
+        int landed = cadence.position();
         cadence = null;
         sprintNextTick = false;
         List<? extends IMovement> moves = path.movements();
         int resume = end;
         if (result != CadenceDriver.Result.ARRIVED) {
-            resume = GroundShortcut.resumeIndex(i -> ((Movement)moves.get(i)).getValidPositions(),
+            resume = result == CadenceDriver.Result.REBASE ? landed
+                    : GroundShortcut.resumeIndex(i -> ((Movement)moves.get(i)).getValidPositions(),
                     start,end,moves.size(),ctx.playerFeet(),path.positions().get(end));
             if (resume < 0) {
                 // The route is guidance, so a safe landing can be off every A* edge.

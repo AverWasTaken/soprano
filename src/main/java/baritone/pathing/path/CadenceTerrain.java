@@ -11,6 +11,7 @@ import baritone.utils.ExperimentalMovement;
 import baritone.pathing.neural.Material;
 import baritone.pathing.neural.MotionGuard;
 import baritone.pathing.neural.MotionWorld;
+import baritone.pathing.neural.Passages;
 import baritone.pathing.sim.BoxList;
 import baritone.pathing.sim.WorldCollision;
 import baritone.utils.BlockStateInterface;
@@ -52,9 +53,11 @@ final class CadenceTerrain implements MotionWorld {
                 || !bsi.worldContainsLoadedChunk(x,z)) return UNKNOWN;
         BlockState s = bsi.get0(x,y,z);
         Block block = s.getBlock();
-        // Preserve liquid identity in the observation. Neither passes the dry guard.
+        // A dry shortcut never grants permission to enter a liquid.
         if (block == Blocks.LAVA) return LAVA;
-        if (block == Blocks.WATER) return WATER;
+        if (block == Blocks.WATER) return Baritone.settings().blocksToAvoid.value.contains(block) ? UNKNOWN : WATER;
+        if (block == Blocks.LADDER && s.getFluidState().isEmpty()
+                && !Baritone.settings().blocksToAvoid.value.contains(block)) return LADDER;
         if (Baritone.settings().blocksToAvoid.value.contains(block) || MovementHelper.avoidWalkingInto(s)
                 || block == Blocks.MAGMA_BLOCK || block == Blocks.POWDER_SNOW || block == Blocks.WITHER_ROSE
                 || block == Blocks.NETHER_PORTAL || block == Blocks.POINTED_DRIPSTONE
@@ -80,6 +83,12 @@ final class CadenceTerrain implements MotionWorld {
     }
 
     @Override
+    public int liquidState(int x,int y,int z) {
+        if (!at(x,y,z).liquid()) return 0;
+        return bsi.get0(x,y,z).getValue(LiquidBlock.LEVEL);
+    }
+
+    @Override
     public void boxes(int x, int y, int z, BoxList out) {
         // Never query the cache for an unloaded chunk. Missing geometry must
         // not grant clearance or provide a landing.
@@ -88,7 +97,10 @@ final class CadenceTerrain implements MotionWorld {
 
     /** The node is an integer feet cell even when standing on a bottom slab. */
     double feet(BetterBlockPos node) {
+        if (Passages.standing(this,node.x,node.y,node.z)) return node.y;
         Material m = at(node.x,node.y-1,node.z);
+        if (m==LADDER && (at(node.x,node.y,node.z)==LADDER
+                || at(node.x,node.y,node.z)==AIR && at(node.x,node.y+1,node.z)==AIR)) return node.y;
         if (!MotionGuard.dry(m) || m == AIR || at(node.x,node.y,node.z) != AIR
                 || at(node.x,node.y+1,node.z) != AIR) return Double.NaN;
         BetterBlockPos floor = node.below();

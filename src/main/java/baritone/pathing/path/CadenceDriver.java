@@ -179,9 +179,11 @@ final class CadenceDriver {
     private final float[] choices=new float[ACTIONS.length];
     private final Frame frame = new Frame();
     private final boolean rolling;
+    private final int reconsiderAt;
     private double lastFloor, high;
     private int ticks, stalled, contacts, airborne, settled, reached;
     private boolean safe, sprint, stopping, settlingGoal;
+    private boolean needsStroke;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
     private Keys sent = Keys.NONE;
 
@@ -195,6 +197,7 @@ final class CadenceDriver {
         this.terrain = terrain;
         this.advice = route;
         int window=RacingLine.window(advice,terrain);
+        reconsiderAt=RacingLine.nextWindow(advice,terrain,window);
         Guide selected=advice;
         if (window>0) {
             RacingLine lines=new RacingLine(terrain,advice,window);
@@ -207,9 +210,10 @@ final class CadenceDriver {
         this.jump = new Flight(terrain,advice);
         this.jumpActor = Weights.jumpModel.new Session();
         this.lastFloor = route.y(0);
+        Passages passages=new Passages(terrain,advice);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2,advice,
-                fallLimit(behavior.ctx.player()));
-        this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel);
+                fallLimit(behavior.ctx.player()),passages);
+        this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel,passages);
         this.model = model;
         this.actor = model.new Session();
         if (TRACE) System.out.println("CADENCE start from=" + from + " end=" + end);
@@ -274,6 +278,8 @@ final class CadenceDriver {
                     || behavior.ctx.player().getFoodData().getFoodLevel() <= 6
                     || dx*dz!=0 && !Baritone.settings().sprintJumpingDiagonals.value || Math.hypot(dx,dz)>4
                     || m.getSrc().y!=m.getDest().y && !ExperimentalMovement.allowParkourAscend()) return false;
+        } else if (m instanceof MovementPillar) {
+            if (!bsi.get0(m.getSrc()).is(net.minecraft.world.level.block.Blocks.LADDER)) return false;
         } else if (m instanceof MovementFall) {
             int drop=m.getSrc().y-m.getDest().y;
             if (drop<2 || drop>fallLimit(behavior.ctx.player())) return false;
@@ -297,8 +303,8 @@ final class CadenceDriver {
         LocalPlayer p = behavior.ctx.player();
         return Baritone.settings().cadenceMovement.value && !Baritone.settings().pathThroughCachedOnly.value
                 && !ExperimentalMovement.inNether(behavior.ctx.world()) && !p.isPassenger() && !p.isFallFlying()
-                && !p.getAbilities().flying && !p.noPhysics && !p.isSleeping() && !p.isSwimming() && !p.isInWater()
-                && !p.isInLava() && !p.onClimbable() && !p.hasEffect(MobEffects.LEVITATION)
+                && !p.getAbilities().flying && !p.noPhysics && !p.isSleeping() && !p.isSwimming()
+                && !p.isInLava() && !p.hasEffect(MobEffects.LEVITATION)
                 && p.getBbWidth()==0.6f && (p.getBbHeight()==1.8f || p.getBbHeight()==1.5f)
                 && !SprintPolicy.careful(false,false,p.getHealth(),false);
     }
@@ -375,10 +381,12 @@ final class CadenceDriver {
         Body b = snapshot(player);
         terrain.refresh(behavior.baritone.bsi);
         offset=Math.sqrt(advice.lateralSquared(b.x,b.z));
-        if (b.ground) {
+        if (b.water && !guard.wading(b)) return done(Result.RESUME,"water-depth");
+        if (b.climbing && !guard.onLadder(b)) return done(Result.RESUME,"ladder-changed");
+        if (b.ground || b.climbing) {
             lastFloor = b.y;
             airborne = 0;
-        } else if (++airborne > 48 || b.water || b.lava || b.climbing || player.isPassenger()) {
+        } else if (++airborne > 48 || b.lava || player.isPassenger()) {
             return done(Result.RESUME,"lost-footing");
         }
         ticks++;
@@ -405,12 +413,13 @@ final class CadenceDriver {
             high=route.progress();
             stalled=0;
         } else stalled++;
-        contacts = b.horizontal && !b.minor ? contacts+1 : 0;
+        contacts = b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
         // Expose real grounded progress for lookahead and the path renderer.
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
         if (onRoute) reached = adviceIndex;
-        if (rolling && onRoute && reached>=WINDOW/2 && !behavior.wantsMovementHandoff()) {
+        if (onRoute && !behavior.wantsMovementHandoff() && (rolling && reached>=WINDOW/2
+                || reached>=reconsiderAt && reached+5<=advice.last() && !busy(behavior) && eligible(behavior))) {
             return done(Result.REBASE,"next-window");
         }
         if (!rolling && end<path.movements().size() && frame.finalEdge() && b.ground
@@ -447,8 +456,17 @@ final class CadenceDriver {
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
             if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
+            needsStroke=guard.needsStroke(b,frame);
             predicted=true;
             if (nextChoice(b)) return Result.ACTIVE;
+            // Feet leave the bottom on the first stroke. Continue ranking
+            // the network's swimming inputs while buoyant. The dry landing
+            // fallback would just release jump and sink again.
+            if ((b.water || guard.onLadder(b)) && !b.ground) {
+                for (int attempt=1;attempt<ACTIONS.length;attempt++) {
+                    if (nextChoice(b)) return Result.ACTIVE;
+                }
+            }
         } else if (!stopping && apply(b,Keys.NONE,"settled")) return Result.ACTIVE;
         if (b.ground) {
             // A veto is local to this tick. Preserve a previously certified
@@ -479,6 +497,7 @@ final class CadenceDriver {
         // A pause or a fresh unsafe choice in the air cannot cancel the
         // landing we committed to. Recheck the previously simulated exit.
         Keys continuation = switch (exit) {
+            case STEP -> guard.onLadder(b) ? sent : Keys.NONE;
             case CARRY -> new Keys(1,0,false,sent.sprint() && b.canSprint(),false,sent.yaw(),0);
             case CUSHION -> new Keys(0,0,false,false,true,sent.yaw(),0);
             default -> Keys.NONE;
@@ -535,15 +554,10 @@ final class CadenceDriver {
     }
 
     private boolean nextChoice(Body b) {
-        int pick=-1;
-        for (int i=0;i<choices.length;i++) {
-            if (Float.isFinite(choices[i]) && (pick<0 || choices[i]>choices[pick])) pick=i;
-        }
-        if (pick<0) return false;
-        Action action=ACTIONS[pick];
-        choices[pick]=Float.NEGATIVE_INFINITY;
-        if (action==Action.SURFACE || action==Action.DIVE || action==Action.CLIMB) return false;
+        Action action=Action.take(choices);
+        if (action==null) return false;
         Keys keys=action.keys(frame,b);
+        if (!action.usable(b,keys,needsStroke)) return false;
         // The sprint trigger can turn a second forward tap into a sprint.
         boolean doubleTap=!b.previousForward && b.sprintTriggerTime>1 && b.canSprint();
         if (keys.jump() && b.ground && (!jumpsAllowed(behavior) || (keys.sprint() || doubleTap)

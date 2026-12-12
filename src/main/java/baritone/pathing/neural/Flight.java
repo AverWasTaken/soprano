@@ -45,6 +45,24 @@ public final class Flight {
             if (d>5) break;
             double span=Math.hypot(x-route.x(i-1),z-route.z(i-1));
             Material surface=floorAt(world,x,y,z);
+            if (route.shallow(i) && span<=1.5) {
+                if (i!=route.index()+1 || Math.abs(b.y-y)>0.1 || surface!=STONE) return false;
+                int n=i+1;
+                if (n<=route.last() && route.y(n)==y && Math.hypot(route.x(n)-x,route.z(n)-z)<=1.5
+                        && Math.hypot(route.x(n)-b.x,route.z(n)-b.z)<3.6
+                        && floorAt(world,route.x(n),y,route.z(n))==STONE
+                        && accept.test(Target.of(route,n,false,world))) return true;
+                // Bias touchdown toward the outside half of the same block.
+                // Aiming for the center can clip the inside face on takeoff.
+                if (n<=route.last()) {
+                    double sx=route.x(i-1),sz=route.z(i-1);
+                    boolean across=floorAt(world,x,y-1,sz)==STONE && world.at((int)Math.floor(x),(int)y-1,(int)Math.floor(sz))==AIR;
+                    double tx=across ? x+0.2*(x-sx) : x;
+                    double tz=across ? z : z+0.2*(z-sz);
+                    if (accept.test(new Target(tx,y,tz,route.x(n),route.y(n),route.z(n),false,STONE))) return true;
+                }
+                return accept.test(Target.of(route,i,false,world));
+            }
             boolean post=surface.thin() || floorAt(world,route.x(i-1),route.y(i-1),route.z(i-1)).thin();
             if (span>1.5 || post && (surface!=footing || Math.abs(y-b.y)>0.1)) {
                 if (!route.shallow(i) && !parkour || !b.canSprint() || surface==Material.SLIME

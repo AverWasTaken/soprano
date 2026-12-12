@@ -88,10 +88,14 @@ The headless world uses a fixed snapshot. Water and lava levels, including
 falling liquid, determine the current at each tick. Liquids do not spread.
 Moving pistons, entity pushes, Nether lava, server corrections and arbitrary
 modded block callbacks are outside its model.
-The live controller is deliberately narrower than the physics lab. It yields
-specialized movement such as swimming, climbing, boats, flight, block placement
-and long falls to Soprano. The Nether and low health also keep ordinary
-movement. Existing sprint and parkour permissions apply. The Cadence switch
+In game, Cadence can wade a planned channel of still, one-block-deep water
+over a solid floor. It checks when a forward stroke can clear the far bank,
+including the speed from Depth Strider. It can also climb a short, continuous
+ladder up to six blocks tall with a solid bottom, backing and open exit.
+These checks run again against the live world. Deep water, currents,
+unsupported climbs, boats, flight, block placement and long falls can return
+control to Soprano. The Nether and low health also keep ordinary movement.
+Existing sprint and parkour permissions apply. The Cadence switch
 independently enables its ordinary sprint jumps, low-ceiling jumps and corner
 cuts on eligible ground.
 
@@ -103,6 +107,9 @@ do not require Minecraft, Gradle, a browser or a network connection.
 ```sh
 neural/run verify
 neural/run safety
+neural/run lines check src/main/resources/assets/soprano/cadence/Cadence-1-Line.bin
+neural/run flight check src/main/resources/assets/soprano/cadence/Cadence-1.bin \
+  src/main/resources/assets/soprano/cadence/Cadence-1-Flight.bin
 python3 -B -m unittest -v neural.test_environment neural.test_recording
 neural/run bench 250000
 neural/run eval teacher 100 validation

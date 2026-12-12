@@ -131,6 +131,21 @@ public final class LineLab {
         corner.update(crossing,world,frame,true);
         require(corner.index()==1,"missed clear exit");
         world.put(0,1,1,AIR);
+        world.put(0,0,1,STONE);
+        world.put(1,-1,0,AIR);
+        world.put(1,-2,0,STONE);
+        Guide split=RacingLine.corners(world,diagonal);
+        require(split.shallow(1) && !diagonal.shallow(1),"separate corner target");
+        Flight flight=new Flight(world,diagonal);
+        Body enter=spawn();
+        enter.x=0.08;
+        enter.vx=0.155;
+        Flight.Plan arc=new Flight.Plan();
+        require(flight.targets(enter,split,false,t -> flight.choose(enter,t,new float[Flight.ACTIONS],true,arc)),
+                "cross a supported bank");
+        world.put(0,0,1,AIR);
+        world.put(1,-1,0,STONE);
+        world.put(1,-2,0,AIR);
         Guide straight=straight(48);
         RacingLine free=new RacingLine(world,straight,straight.last());
         Guide far=free.trace(14.1,5,5,false);
@@ -157,6 +172,10 @@ public final class LineLab {
         world.put(14,1,16,AIR);
         world.put(0,-1,20,ICE);
         require(RacingLine.window(straight,world)==19,"stop the search before ice");
+        require(RacingLine.nextWindow(straight,world,19)==Integer.MAX_VALUE,"avoid rescoring clear ground");
+        world.put(0,0,34,STONE);
+        require(RacingLine.nextWindow(straight(48),world,19)==21,"find bank after surface change");
+        world.put(0,0,34,AIR);
         world.put(0,-1,20,STONE);
         for (int z=6;z<=36;z+=7) {
             for (int j=0;j<2;j++) for (int x=-5;x<=0;x++) world.put(x,0,z+j,STONE);

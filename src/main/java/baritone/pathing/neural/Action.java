@@ -9,6 +9,24 @@ public enum Action {
 
     static final Action[] ALL = values();
 
+    /** Consume one prediction, preserving order for ties and later safety vetoes. */
+    public static Action take(float[] scores) {
+        int pick=-1;
+        for (int i=0;i<scores.length;i++) {
+            if (Float.isFinite(scores[i]) && (pick<0 || scores[i]>scores[pick])) pick=i;
+        }
+        if (pick<0) return null;
+        scores[pick]=Float.NEGATIVE_INFINITY;
+        return ALL[pick];
+    }
+
+    /** Diving needs a separately verified underwater path. On the way
+     * out of a shallow channel only forward strokes can clear the bank. */
+    public boolean usable(Body b,Keys k,boolean needsStroke) {
+        return this!=DIVE && (this!=SURFACE || b.water) && (this!=CLIMB || b.climbing)
+                && (!needsStroke || k.jump() && k.forward()>0);
+    }
+
     private static float takeoffYaw(Frame f, Body b) {
         // For two consecutive steps around a corner, aim the initial
         // sprint impulse at the first landing. Spending it on the old
