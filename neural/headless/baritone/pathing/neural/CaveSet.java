@@ -19,7 +19,7 @@ final class CaveSet {
 
     // Store one copy of the terrain per world. Keep the route in local grid
     // coordinates so a lane can take an arbitrary heading in the same cave.
-    private record Layout(byte[] cells, byte[] path, int dx, int dz, int dy) {
+    private record Layout(byte[] cells, byte[] path, int dx, int dz, int dy, int world) {
         private int source(int x, int z, int y) {
             return ((x+dx)*WIDTH + z+dz)*HEIGHT + y+dy;
         }
@@ -46,7 +46,7 @@ final class CaveSet {
         }
     }
 
-    private static Layout layout(byte[] cells, DataInputStream input) throws IOException {
+    private static Layout layout(byte[] cells, DataInputStream input, int world) throws IOException {
         int n = input.readUnsignedByte();
         if (n < 12 || n > 33) throw new IOException("Invalid cave route length");
         byte[] path = new byte[3*n];
@@ -81,18 +81,25 @@ final class CaveSet {
             minY=Math.min(minY,y); maxY=Math.max(maxY,y);
         }
         if (maxY-minY>8) throw new IOException("Cave too tall for the simulator window");
-        return new Layout(cells,path,(minX+maxX)/2-1,(minZ+maxZ)/2-17,(minY+maxY)/2-2);
+        return new Layout(cells,path,(minX+maxX)/2-1,(minZ+maxZ)/2-17,(minY+maxY)/2-2,world);
     }
 
     private static List<List<Layout>> read(Course.Split split) {
-        boolean audit = split == Course.Split.cave_audit;
-        String resource="/terrain/"+(audit ? "audit" : split)+".scv.gz";
+        // File IDs follow the order in terrain_worlds.SEEDS. They differ
+        // from the split IDs used to seed individual simulated episodes.
+        int id = switch (split) {
+            case train, validation, test -> split.ordinal();
+            case cave_audit -> 3;
+            case cave_reserve -> 4;
+            default -> throw new IllegalArgumentException("Expected a folded cave split");
+        };
+        String resource="/terrain/"+split.name().replace("cave_","")+".scv.gz";
         InputStream bytes=CaveSet.class.getResourceAsStream(resource);
         if (bytes==null) throw new IllegalStateException("Missing "+resource+". Build the bundle with --caves.");
         var groups=new ArrayList<List<Layout>>();
         for (int i=0; i<FAMILIES; i++) groups.add(new ArrayList<>());
         try (var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(bytes)))) {
-            if (in.readInt()!=0x53435631 || in.readUnsignedByte()!=(audit ? 3 : split.ordinal())) {
+            if (in.readInt()!=0x53435631 || in.readUnsignedByte()!=id) {
                 throw new IOException("Wrong mask format or split");
             }
             int worlds=in.readUnsignedByte();
@@ -104,7 +111,7 @@ final class CaveSet {
                 for (var group:groups) {
                     int count=in.readInt();
                     if (count<0 || count>4096) throw new IOException("Invalid number of paths");
-                    for (int j=0; j<count; j++) group.add(layout(cells,in));
+                    for (int j=0; j<count; j++) group.add(layout(cells,in,i));
                 }
             }
             if (in.read()!=-1 || groups.stream().anyMatch(List::isEmpty)) throw new IOException("Invalid cave set");
@@ -150,8 +157,36 @@ final class CaveSet {
         return b;
     }
 
+    // The training mask omits the absolute world coordinates. Restore the
+    // source tile's offset for a manual or automated server regression.
+    private static void locate(Course.Split split, int lane) {
+        int firstSeed = switch (split) {
+            case cave_validation -> 26040201;
+            case cave_test -> 26040301;
+            case cave_audit -> 26040401;
+            case cave_reserve -> 26040501;
+            default -> throw new IllegalArgumentException("Use a cave evaluation split");
+        };
+        Episode e = new Episode(split.seed(),split,lane);
+        e.reset();
+        var group = get(split.fold()).get(lane%FAMILIES);
+        Layout l = group.get((lane/FAMILIES)%group.size());
+        Guide g = e.guide;
+        int end = g.last(), x = l.dx+256, z = l.dz+256, y = l.dy-64;
+        System.out.printf(Locale.ROOT,"%s %d seed=%d start=%d,%d,%d goal=%d,%d,%d low=%d kit=%s%n",
+                split,lane,firstSeed+l.world,(int)Math.floor(g.x(0))+x,(int)g.y(0)+y,(int)Math.floor(g.z(0))+z,
+                (int)Math.floor(g.x(end))+x,(int)g.y(end)+y,(int)Math.floor(g.z(end))+z,(int)e.course.low+y,e.course.kit);
+    }
+
     public static void main(String[] args) {
-        for (var split:List.of(Course.Split.train,Course.Split.validation,Course.Split.test,Course.Split.cave_audit)) {
+        if (args.length>0) {
+            if (args.length<2) throw new IllegalArgumentException("Specify a split and at least one lane");
+            Course.Split split = Course.Split.valueOf(args[0]);
+            for (int i=1; i<args.length; i++) locate(split,Integer.parseInt(args[i]));
+            return;
+        }
+        for (var split:List.of(Course.Split.train,Course.Split.validation,Course.Split.test,
+                Course.Split.cave_audit,Course.Split.cave_reserve)) {
             var groups=get(split);
             System.out.println(split+" cave paths checked: "+groups.stream().map(List::size).toList());
         }

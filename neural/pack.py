@@ -41,7 +41,7 @@ def jar_bytes(caves=False):
                     raise ValueError(f"Game dependency in headless class: {name}")
                 z.writestr(zipfile.ZipInfo(name), content)
             if caves:
-                for split in ("train", "validation", "test", "audit"):
+                for split in ("train", "validation", "test", "audit", "reserve"):
                     name = f"terrain/{split}.scv.gz"
                     content = (HERE / name).read_bytes()
                     z.writestr(zipfile.ZipInfo(name), content)
