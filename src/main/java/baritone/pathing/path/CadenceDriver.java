@@ -338,12 +338,15 @@ final class CadenceDriver {
             }
             // An immediate handoff can run the next movement in this tick.
             // On ice even one more forward press can carry us over the lip.
-            // Prefer just coasting. If that goes too far, test one brake.
+            // Try a coast, then a brake, then a correction for lateral drift.
             if (!stopping && end==path.movements().size() && route.last()-route.index()<=Frame.LOOK
-                    && b.vx*b.vx+b.vz*b.vz>0.0016
-                    && (apply(b,Keys.NONE,"goal-coast",Double.POSITIVE_INFINITY,true)
-                    || apply(b,Action.BRAKE.keys(frame,b),"goal-brake",Double.POSITIVE_INFINITY,true))) {
-                return Result.ACTIVE;
+                    && b.vx*b.vx+b.vz*b.vz>0.0016) {
+                if (apply(b,Keys.NONE,"goal-coast",Double.POSITIVE_INFINITY,true)) return Result.ACTIVE;
+                Keys steer=guard.steerAfterCoast(b,route);
+                if (apply(b,Action.BRAKE.keys(frame,b),"goal-brake",Double.POSITIVE_INFINITY,true)
+                        || steer!=null && apply(b,steer,"goal-align",Double.POSITIVE_INFINITY,true)) {
+                    return Result.ACTIVE;
+                }
             }
             if (!stopping && proposed.jump() && apply(b,Action.WALK.keys(frame,b),"veto-walk")) return Result.ACTIVE;
             return done(Result.RESUME,"veto");
@@ -387,7 +390,9 @@ final class CadenceDriver {
         }
         boolean finalApproach = !stopping && end==path.movements().size() && frame.finalEdge();
         double error = guard.stopError(route);
-        if (error>=improveOn || requireGoal && !guard.stopsAtGoal(plan,route)) return false;
+        if (error>=improveOn) return false;
+        if (requireGoal && !guard.stopsAtGoal(plan,route)
+                && !guard.canAlignTwice(plan,b,effective,behavior.ctx.player().getYRot(),lastFloor,route)) return false;
         // The goal process can see the player's feet enter the block many
         // ticks before momentum is gone. Try a single brake before sending
         // any inputs, and only keep it when the predicted stop improves.

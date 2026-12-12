@@ -61,12 +61,44 @@ public final class MotionGuard {
                 && Math.abs(stopY-guide.y(guide.last())) <= 0.075 && stopError(guide) <= 0.32;
     }
 
+    /**
+     * After assessing a coast, aim one input from the predicted rest point
+     * toward the center. Braking along the velocity cannot remove a sideways
+     * offset. This is a proposal only. Recheck the actual rotation and slide.
+     */
+    public Keys steerAfterCoast(Body actual, Guide guide) {
+        if (!actual.ground || !Double.isFinite(stopX) || Math.abs(stopY-guide.y(guide.last()))>0.075) return null;
+        Material floor=world.at(block(actual.x),block(actual.y-0.500001f),block(actual.z));
+        if (floor!=ICE && floor!=PACKED_ICE && floor!=BLUE_ICE) return null;
+        double dx=guide.x(guide.last())-stopX, dz=guide.z(guide.last())-stopZ;
+        return new Keys(1,0,false,actual.canSprint(),false,Frame.angle(dx,dz,0,1),0);
+    }
+
     public boolean overshoots(Body actual, Guide guide) {
         double x = stopX-guide.x(guide.last()), z = stopZ-guide.z(guide.last());
         return actual.vx*x + actual.vz*z > 0.34*Math.hypot(actual.vx,actual.vz);
     }
 
+    /**
+     * After a fast approach, a second identical input can be necessary.
+     * Releasing immediately must already be safe. This projection does not
+     * commit a future input. The client will reassess the next measured tick.
+     */
+    public boolean canAlignTwice(Exit first, Body actual, Keys steer, float cameraYaw, double floor, Guide guide) {
+        if (first!=Exit.RELEASE || steer.forward()<=0 || steer.jump() || !actual.ground) return false;
+        double x=stopX, y=stopY, z=stopZ;
+        boolean aligned=project(actual,steer,cameraYaw,floor,guide,Exit.RELEASE,2) && stopsAtGoal(Exit.RELEASE,guide);
+        stopX=x;
+        stopY=y;
+        stopZ=z;
+        return aligned;
+    }
+
     private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit) {
+        return project(actual,proposed,cameraYaw,floor,guide,exit,1);
+    }
+
+    private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit, int pressTicks) {
         Body b = actual.copy();
         sim.reset(b);
         Keys airborne = switch (exit) {
@@ -76,7 +108,7 @@ public final class MotionGuard {
         };
         double apex = b.y + Math.max(0,b.fallDistance);
         for (int t=0; t<HORIZON; t++) {
-            Keys k = t == 0 ? proposed : b.ground ? Keys.NONE : airborne;
+            Keys k = t < pressTicks ? proposed : b.ground ? Keys.NONE : airborne;
             if (t==1 && exit==Exit.BRAKE) {
                 if (!b.ground || b.vx*b.vx+b.vz*b.vz < 0.01) return false;
                 k = new Keys(-1,0,false,false,false,Frame.angle(b.vx,b.vz,0,1),0);
@@ -98,11 +130,12 @@ public final class MotionGuard {
             // On ice the final few centimetres of drift still matter. Require
             // support on both sides of the projected rest point.
             if (t >= 1 && b.vx*b.vx + b.vz*b.vz < 9e-6) {
+                if (!stable(b.x-0.1,b.y,b.z-0.1) || !stable(b.x-0.1,b.y,b.z+0.1)
+                        || !stable(b.x+0.1,b.y,b.z-0.1) || !stable(b.x+0.1,b.y,b.z+0.1)) return false;
                 stopX=b.x;
                 stopY=b.y;
                 stopZ=b.z;
-                return stable(b.x-0.1,b.y,b.z-0.1) && stable(b.x-0.1,b.y,b.z+0.1)
-                        && stable(b.x+0.1,b.y,b.z-0.1) && stable(b.x+0.1,b.y,b.z+0.1);
+                return true;
             }
         }
         return false;

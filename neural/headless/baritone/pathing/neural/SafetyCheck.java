@@ -8,7 +8,7 @@ import static baritone.pathing.neural.MotionGuard.Exit.REJECT;
 
 /** No game or model required. These checks also exercise the inference-time simulator. */
 public final class SafetyCheck {
-    private final GridWorld world = new GridWorld(-3,-4,-4,7,11,26);
+    private final GridWorld world = new GridWorld(-3,-4,-8,7,11,30);
     private final MotionGuard guard = new MotionGuard(world);
     private final Guide route = new Guide(20);
     private final Keys jump = new Keys(1,0,true,true,false,0,0);
@@ -143,8 +143,84 @@ public final class SafetyCheck {
         checks+=coast ? 6 : 7;
     }
 
+    // An actual second approach to the narrow ice finish. Also mirror the
+    // lateral offset and velocity to check the opposite turn.
+    private void iceDrift(int side) {
+        Trials.IceStart start=Trials.OFFSET;
+        world.clear();
+        start.floor().build((x,y,z,m,level) -> world.put(x,y,z,m,level));
+        Body b=new Body();
+        b.ground=b.vertical=b.sprint=b.previousForward=true;
+        b.x=0.5+side*(start.x()-0.5);
+        b.z=start.z();
+        b.vx=side*start.vx();
+        b.vy=-0.08*0.98f;
+        b.vz=start.vz();
+        route.start(0.5-side,0,0.5);
+        route.add(0.5-side,0,1.5);
+        route.add(0.5,0,2.5);
+        Frame frame=new Frame();
+        route.update(b,world,frame,true);
+        Keys refused=new Keys(1,0,false,true,false,side*start.yaw(),0);
+        if (guard.assess(b,refused,0,0,route)!=REJECT || reachesGoal(b,Keys.NONE)) {
+            throw new AssertionError("Offset approach should need a correction");
+        }
+        Keys steer=guard.steerAfterCoast(b,route);
+        if (steer==null || Math.abs(side*steer.yaw()+107.01516)>0.001 || reachesGoal(b,Action.BRAKE.keys(frame,b))
+                || !reachesGoal(b,steer)) throw new AssertionError("Failed to correct lateral drift");
+        b.sprintAllowed=false;
+        reachesGoal(b,Keys.NONE);
+        Keys walk=guard.steerAfterCoast(b,route);
+        if (walk==null || walk.sprint() || reachesGoal(b,walk)) throw new AssertionError("Sprint permission");
+        world.put(0,-1,2,AIR);
+        if (reachesGoal(b,steer)) throw new AssertionError("Steering over missing support");
+        checks+=5;
+    }
+
+    private void fastIceDrift() {
+        Trials.Trial trial=Trials.roofApproach("coast", t -> Keys.NONE);
+        world.clear();
+        trial.terrain().build((x,y,z,m,level) -> world.put(x,y,z,m,level));
+        Body b=new Body();
+        b.ground=b.vertical=b.sprint=b.previousForward=true;
+        b.x=trial.x();
+        b.z=trial.z();
+        b.vx=trial.initialVx();
+        b.vy=trial.initialVy();
+        b.vz=trial.initialVz();
+        route.start(-0.5,0,-4.5);
+        for (int z=-4; z<2; z++) route.add(-0.5,0,z+0.5);
+        route.add(0.5,0,2.5);
+        Frame frame=new Frame();
+        route.update(b,world,frame,true);
+        if (guard.assess(b,jump,0,0,route)!=REJECT || reachesGoal(b,Keys.NONE)) {
+            throw new AssertionError("Unsafe jump at tunnel exit");
+        }
+        Keys steer=guard.steerAfterCoast(b,route);
+        if (steer==null || Math.abs(steer.yaw()+105.342)>0.001) throw new AssertionError("Missing steer");
+        MotionGuard.Exit first=guard.assess(b,steer,0,0,route);
+        double error=guard.stopError(route);
+        if (guard.stopsAtGoal(first,route) || !guard.canAlignTwice(first,b,steer,0,0,route)
+                || guard.stopError(route)!=error || guard.canAlignTwice(REJECT,b,steer,0,0,route)) {
+            throw new AssertionError("Each steering input needs its own safe exit");
+        }
+        MotionSim sim=new MotionSim(world);
+        sim.reset(b);
+        sim.step(steer);
+        route.update(b,world,frame,true);
+        if (reachesGoal(b,Keys.NONE)) throw new AssertionError("One correction should stop short");
+        Keys next=guard.steerAfterCoast(b,route);
+        if (next==null || !reachesGoal(b,next)) throw new AssertionError("Second correction missed");
+        world.put(0,-1,2,LAVA);
+        if (guard.assess(b,next,0,0,route)!=REJECT) throw new AssertionError("Missed a changed landing");
+        checks+=8;
+    }
+
     private void runAll() {
         for (Trials.IceStart start : Trials.ICE_STOPS) iceTurn(start);
+        iceDrift(1);
+        iceDrift(-1);
+        fastIceDrift();
         inputEdges();
         reset(0,STONE);
         check("sprint jump with clear landing",jump,true);

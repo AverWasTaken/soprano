@@ -66,6 +66,19 @@ public final class Trials {
             new IceStart("baseline",1,0.44886560876245,0.825202767348,0.0017521258657967984,0.20709017491924395,-1.78f),
             new IceStart("direct",2,-0.1221291380573,0.62851764382185,0.0960750336121123,0.2258838510363518,-17.38f));
 
+    // On a second Baseline approach a straight brake stopped on the adjacent block.
+    static final IceStart OFFSET = new IceStart("offset",1,-0.0139861023567,0.0305100572194,
+            -0.0016224715992270568,0.2660608841050081,-15.26f);
+    static final Terrain ROOF_ICE = p -> {
+        p.fill(-1,-1,-6,1,-1,2,BLUE_ICE);
+        p.fill(-1,2,-6,1,2,2,STONE);
+    };
+
+    static Trial roofApproach(String name, IntFunction<Keys> input) {
+        return new Trial("ice-stop-roof-"+name,ROOF_ICE,Loadout.NORMAL,-0.5628024055684,0,-4.4601561610884,
+                64,input,0.023320279911416535,0.7215820872632152);
+    }
+
     private static Keys run(boolean jump) {
         return new Keys(1, 0, jump, true, false, 0, 0);
     }
@@ -210,6 +223,21 @@ public final class Trials {
             list.add(start.trial("brake", t -> t==0 ? brake : Keys.NONE));
             list.add(start.trial("press", t -> t<5 ? forward : Keys.NONE));
         }
+        float bearing=(float)Math.toDegrees(Math.atan2(-OFFSET.vx,OFFSET.vz));
+        Keys back=new Keys(-1,0,false,false,false,bearing,0);
+        Keys align=new Keys(1,0,false,true,false,-107.01516f,0);
+        Keys forward=new Keys(1,0,false,true,false,OFFSET.yaw,0);
+        list.add(OFFSET.trial("coast", t -> Keys.NONE));
+        list.add(OFFSET.trial("brake", t -> t==0 ? back : Keys.NONE));
+        list.add(OFFSET.trial("align", t -> t==0 ? align : Keys.NONE));
+        list.add(OFFSET.trial("press", t -> t<5 ? forward : Keys.NONE));
+        Keys roofAlign=new Keys(1,0,false,true,false,-105.342f,0);
+        Keys roofBack=new Keys(-1,0,false,false,false,-1.851f,0);
+        list.add(roofApproach("coast", t -> Keys.NONE));
+        list.add(roofApproach("brake", t -> t==0 ? roofBack : Keys.NONE));
+        list.add(roofApproach("align", t -> t==0 ? roofAlign : Keys.NONE));
+        list.add(roofApproach("twice", t -> t<2 ? roofAlign : Keys.NONE));
+        list.add(roofApproach("press", t -> t<5 ? run(false) : Keys.NONE));
         return List.copyOf(list);
     }
 
