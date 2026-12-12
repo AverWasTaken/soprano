@@ -25,6 +25,14 @@
 > [!IMPORTANT]
 > Soprano is a drop-in replacement for Baritone. Don't install both.
 
+### Cadence-1 movement experiment for 26.4
+
+Build this branch and type `#cadenceMovement true` to try the bundled
+neural controller. Use `#cadenceMovement false` to switch back. Soprano
+still plans the route and handles tasks and block interactions.
+The [movement lab](neural/README.md) includes the larger model option,
+an offline simulator, replays and training instructions.
+
 ## Install
 
 | Minecraft | Latest Soprano | Loaders | Download |

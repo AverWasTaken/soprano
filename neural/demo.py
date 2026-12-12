@@ -14,7 +14,7 @@ else:
 
 ROOT = Path(__file__).resolve().parent.parent
 BUNDLED = ROOT / "src/main/resources/assets/soprano/cadence/Cadence-1.bin"
-TRAINING = ROOT / "neural/results/baseline/progress.jsonl"
+TRAINING = ROOT / "neural/results/student/progress.jsonl"
 COURSES = ("CAVE_CHICANE", "SPRINT_CHAIN", "OFFSET_ROUTE", "CAVE_ASCENT", "CAVE_DESCENT",
            "LOW_TUNNEL", "SLIME_RUN", "LONG_GAP", "BLUE_ICE_RUN", "SOUL_TRANSITION",
            "LAVA_RIM", "LOWER_SLAB", "SWITCHBACK", "GALLERY", "SPEED_CHANGE",

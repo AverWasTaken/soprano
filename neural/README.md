@@ -16,7 +16,9 @@ a different actor once at first use. Add `-Dsoprano.cadence.trace=true` for
 per-tick diagnostic logs.
 
 The **Cadence Model** menu and `#cadenceModel` command choose the actor.
-`bundled` loads the copy inside the mod. To use an external model, put its
+`bundled` loads [Distilled](results/student/README.md), a 3.90M-parameter
+model trained on the decisions of the [102.59M-parameter Full model](results/full/README.md).
+To use an external model, put its
 binary in the current game's `baritone/cadence/` folder, then select
 `full`, `distilled` or `baseline` for `Cadence-1-Full.bin`,
 `Cadence-1-Distilled.bin` or `Cadence-1-Baseline.bin`. The JVM override
@@ -28,6 +30,7 @@ room. The route cursor follows the player's projected progress. The endpoint,
 clearance and landing still matter. Before sending an action the executor
 checks movement permissions, loaded geometry and the ability to stop, including
 slide after landing. It can keep the landing controls through a pending pause.
+If you cancel halfway across a gap, it tries to land before releasing the keys.
 The executor resumes at the player's actual feet or replans if they landed
 away from every valid movement.
 
