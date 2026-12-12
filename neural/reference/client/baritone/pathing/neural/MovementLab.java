@@ -21,6 +21,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -37,6 +38,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeSet;
 
 public final class MovementLab {
     private static final String OUTPUT = System.getProperty("soprano.lab.reference");
@@ -64,7 +66,7 @@ public final class MovementLab {
             Files.createDirectories(out.getParent());
             try (BufferedWriter writer = Files.newBufferedWriter(tmp)) {
                 writer.write("# Minecraft " + version + " LocalPlayer.commonTick + tick, sprintWindow="
-                        + mc.options.sprintWindow().get() + "\n");
+                        + mc.options.sprintWindow().get() + Trials.THIN_MARKER + "\n");
                 writer.write("trial\ttick\tx\ty\tz\tvx\tvy\tvz\tground\thorizontal\tvertical\tminor\tsprint\tdelay\tcrouch\tswim\twater\tlava\tclimb\theight\tforward\tleft\tjump\tctrl\tshift\tyaw\tpitch\tspeed\tefficiency\tsneakSpeed\twaterEfficiency\tusing\n");
                 for (Trials.Trial trial : Trials.all()) run(mc, trial, writer);
             }
@@ -80,6 +82,7 @@ public final class MovementLab {
         LocalPlayer primary = mc.player;
         ClientLevel level = mc.level;
         Map<BlockPos, BlockState> undo = new HashMap<>();
+        TreeSet<BlockPos> thin = new TreeSet<>();
         try {
             trial.terrain().build((x,y,z,m,fluid) -> {
                 BlockPos pos = ORIGIN.offset(x,y,z);
@@ -90,7 +93,15 @@ public final class MovementLab {
                             fluid==MotionWorld.BUBBLE_DOWN);
                 } else if (fluid>0) block=block.setValue(LiquidBlock.LEVEL,fluid);
                 level.getChunkAt(pos).setBlockState(pos,block,0);
+                if (m.thin()) thin.add(pos);
+                else if (!thin.isEmpty()) thin.remove(pos);
             });
+            // Chunk writes skip neighbor updates. Let Minecraft resolve the final
+            // layout, highest Y first so stacked walls see the post above.
+            for (BlockPos pos : thin.descendingSet()) {
+                BlockState joined = Block.updateFromNeighbourShapes(level.getBlockState(pos),level,pos);
+                level.getChunkAt(pos).setBlockState(pos,joined,0);
+            }
             LocalPlayer actor = new LocalPlayer(mc, level, primary.connection, primary.getStats(), primary.getRecipeBook(),
                     Input.EMPTY, false, primary.chatAbilities(), primary.itemActivation()) {
                 @Override protected boolean isControlledCamera() { return true; }
@@ -173,6 +184,9 @@ public final class MovementLab {
         return (switch (m) {
             case AIR -> Blocks.AIR;
             case STONE -> Blocks.STONE;
+            case FENCE -> Blocks.OAK_FENCE;
+            case WALL -> Blocks.COBBLESTONE_WALL;
+            case PANE -> Blocks.GLASS_PANE;
             case SLAB -> Blocks.STONE_SLAB;
             case ICE -> Blocks.ICE;
             case PACKED_ICE -> Blocks.PACKED_ICE;

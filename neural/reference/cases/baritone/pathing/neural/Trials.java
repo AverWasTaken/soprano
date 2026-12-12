@@ -107,7 +107,13 @@ public final class Trials {
         return new Trial(name, terrain, kit, 0.5, 0, 0.5, 50, keys);
     }
 
+    static final String THIN_MARKER = ", thin=true";
+
     public static List<Trial> all() {
+        return all(true);
+    }
+
+    static List<Trial> all(boolean includeThin) {
         List<Trial> list = new ArrayList<>();
         list.add(ground("walk-stop", FLOOR, NORMAL, t -> t < 23 ? new Keys(1,0,false,false,false,0,0) : Keys.NONE));
         list.add(ground("sprint-stop", FLOOR, NORMAL, RUN));
@@ -248,7 +254,49 @@ public final class Trials {
         list.add(slowApproach("coast", t -> Keys.NONE));
         float drift=(float)Math.toDegrees(Math.atan2(-2.805508185591332E-4,0.029878712694568283));
         list.add(slowApproach("brake", t -> t==0 ? new Keys(-1,0,false,false,false,drift,0) : Keys.NONE));
+        if (includeThin) thin(list);
         return List.copyOf(list);
+    }
+
+    private static void thin(List<Trial> trials) {
+        Keys walk = new Keys(1,0,false,false,false,0,0);
+        Keys left = new Keys(0,1,false,false,false,0,0);
+        Keys brake = new Keys(-1,0,false,false,false,0,0);
+        Keys edge = new Keys(0,1,false,false,true,0,0);
+        for (Material type : new Material[]{FENCE,WALL,PANE}) {
+            String prefix = "thin-" + type.name().toLowerCase(java.util.Locale.ROOT) + "-";
+            // Ground starts must have y <= 0. Put tall blocks one cell lower.
+            int base = type == PANE ? -1 : -2;
+            double top = type == PANE ? 0 : -0.5;
+            Terrain post = p -> p.put(0,base,0,type);
+            trials.add(new Trial(prefix+"walk",p -> p.fill(0,base,0,0,base,6,type),
+                    NORMAL,0.5,top,0.5,36,t -> t<24 ? walk : Keys.NONE));
+            trials.add(new Trial(prefix+"sneak",post,NORMAL,0.5,top,0.5,24,t -> sneak()));
+            trials.add(new Trial(prefix+"jump",p -> {
+                post.build(p);
+                p.put(0,base,3,type);
+            },NORMAL,0.5,top,0.65,32,t -> t<12 ? run(t==0) : t==12 ? brake : Keys.NONE));
+            // Fall across the post with sideways momentum, then sneak toward its far edge.
+            trials.add(new Trial(prefix+"lateral",post,NORMAL,-1,top+2,0.5,30,
+                    t -> t<8 ? Keys.NONE : edge,0.245,0));
+            trials.add(new Trial(prefix+"corner",p -> {
+                p.fill(0,base,0,0,base,3,type);
+                p.fill(1,base,3,5,base,3,type);
+            },NORMAL,0.5,top,0.5,42,t -> t<14 ? walk : t<30 ? left : Keys.NONE));
+            trials.add(new Trial(prefix+"side",p -> {
+                p.fill(-1,-1,-1,1,-1,5,STONE);
+                p.fill(-1,0,3,1,0,3,type);
+            },NORMAL,0.5,0,0.5,24,RUN));
+        }
+        // Only the arm joined to the stone ledge reaches the player's hitbox.
+        trials.add(new Trial("thin-fence-stone-step",p -> {
+            p.fill(1,-1,-1,1,-1,8,STONE);
+            p.put(0,-1,3,FENCE);
+        },NORMAL,0.97,0,0.5,28,t -> t<20 ? walk : Keys.NONE));
+        trials.add(new Trial("thin-fence-jump-blocked",p -> {
+            p.fill(-1,-1,-1,1,-1,7,STONE);
+            p.put(0,0,4,FENCE);
+        },NORMAL,0.5,0,0.5,30,HOP));
     }
 
     private static void currents(List<Trial> trials) {

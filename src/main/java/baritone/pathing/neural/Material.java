@@ -6,7 +6,12 @@ package baritone.pathing.neural;
 /** Effects of a cell. Geometry is queried separately, so a stair need not be a cube. */
 public enum Material {
     AIR, STONE, SLAB, STAIRS, ICE, PACKED_ICE, BLUE_ICE, SLIME, HONEY, SOUL_SAND, SOUL_SOIL,
-    WATER, LAVA, LADDER, VINE, COBWEB, BERRY, POWDER_SNOW, UNKNOWN;
+    WATER, LAVA, LADDER, VINE, COBWEB, BERRY, POWDER_SNOW, UNKNOWN,
+    FENCE, WALL, PANE;
+
+    public boolean thin() {
+        return this == FENCE || this == WALL || this == PANE;
+    }
 
     public float friction() {
         return switch (this) {

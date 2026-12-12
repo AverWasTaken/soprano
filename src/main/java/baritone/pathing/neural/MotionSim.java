@@ -27,7 +27,7 @@ public final class MotionSim {
     private final BoxList supportBoxes = new BoxList();
     private final FluidCurrent waterCurrent = new FluidCurrent(), lavaCurrent = new FluidCurrent();
     private Body b;
-    private int supportX, supportZ;
+    private int supportX, supportY, supportZ;
     private boolean supported, eyesWet;
     private double liquidHeight;
     private Material stuck = AIR;
@@ -61,7 +61,9 @@ public final class MotionSim {
     private Material feet() { return world.at(floor(b.x), floor(b.y), floor(b.z)); }
 
     private Material under(float distance) {
-        return world.at(supported ? supportX : floor(b.x), floor(b.y - distance), supported ? supportZ : floor(b.z));
+        int y = floor(b.y - distance);
+        // A short probe above a fence or wall still belongs to its supporting cell.
+        return supported ? world.at(supportX,Math.min(y,supportY),supportZ) : world.at(floor(b.x),y,floor(b.z));
     }
 
     public void step(Keys k) { step(k, k.yaw()); }
@@ -354,26 +356,38 @@ public final class MotionSim {
 
     /** Ground can be under a corner after passing a rim. Use the nearest supporting cell. */
     private boolean findSupport(double x, double z) {
-        int y = floor(b.y - 1e-6);
+        // A fence or wall can reach half a block into the cell above its base.
+        int low = floor(b.y - 0.500001), high = floor(b.y - 1e-6);
+        int x0 = floor(x-HALF+1e-7), x1 = floor(x+HALF-1e-7);
+        int z0 = floor(z-HALF+1e-7), z1 = floor(z+HALF-1e-7);
         double best = Double.POSITIVE_INFINITY;
-        for (int iz=floor(z-HALF+1e-7); iz<=floor(z+HALF-1e-7); iz++) {
-            for (int ix=floor(x-HALF+1e-7); ix<=floor(x+HALF-1e-7); ix++) {
-                supportBoxes.clear();
-                world.boxes(ix,y,iz,supportBoxes);
-                for (int j=0; j<supportBoxes.size(); j++) {
-                    if (supportBoxes.get(j,4) <= b.y - 1e-6 || supportBoxes.get(j,1) >= b.y
-                            || supportBoxes.get(j,0) >= x + HALF - 1e-7 || supportBoxes.get(j,3) <= x - HALF + 1e-7
-                            || supportBoxes.get(j,2) >= z + HALF - 1e-7 || supportBoxes.get(j,5) <= z - HALF + 1e-7) continue;
+        for (int y=low; y<=high; y++) {
+            double dy = y+0.5-b.y;
+            for (int iz=z0; iz<=z1; iz++) {
+                for (int ix=x0; ix<=x1; ix++) {
                     double u = ix+0.5-b.x, v = iz+0.5-b.z;
-                    if (u*u + v*v <= best) {
-                        best = u*u + v*v;
+                    double distance = u*u + dy*dy + v*v;
+                    if (distance <= best && supports(ix,y,iz,x,z)) {
+                        best = distance;
                         supportX = ix;
+                        supportY = y;
                         supportZ = iz;
                     }
                 }
             }
         }
         return Double.isFinite(best);
+    }
+
+    private boolean supports(int ix, int y, int iz, double x, double z) {
+        supportBoxes.clear();
+        world.boxes(ix,y,iz,supportBoxes);
+        for (int j=0; j<supportBoxes.size(); j++) {
+            if (supportBoxes.get(j,4) > b.y - 1e-6 && supportBoxes.get(j,1) < b.y
+                    && supportBoxes.get(j,0) < x + HALF - 1e-7 && supportBoxes.get(j,3) > x - HALF + 1e-7
+                    && supportBoxes.get(j,2) < z + HALF - 1e-7 && supportBoxes.get(j,5) > z - HALF + 1e-7) return true;
+        }
+        return false;
     }
 
     private void insideBlocks(double fromX, double fromY, double fromZ) {

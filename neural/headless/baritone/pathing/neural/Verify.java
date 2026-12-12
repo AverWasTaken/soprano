@@ -26,10 +26,14 @@ public final class Verify {
         try (InputStream stream = Files.newInputStream(file);
              BufferedReader reader = new BufferedReader(new InputStreamReader(file.toString().endsWith(".gz")
                      ? new GZIPInputStream(stream) : stream, StandardCharsets.UTF_8))) {
-            if (!reader.readLine().startsWith("# Minecraft 26.4 LocalPlayer") || !reader.readLine().startsWith("trial\ttick\t")) {
+            String header = reader.readLine();
+            if (header == null || !header.startsWith("# Minecraft 26.4 LocalPlayer") || !reader.readLine().startsWith("trial\ttick\t")) {
                 throw new IOException("Expected a 26.4 client trace");
             }
-            for (Trials.Trial trial : Trials.all()) {
+            // Require the complete tail for new captures. The original checked-in trace predates it.
+            boolean thin = header.contains(Trials.THIN_MARKER);
+            if (!thin && correct) System.out.println("Legacy capture omits the thin-block trials.");
+            for (Trials.Trial trial : Trials.all(thin)) {
                 // The loopback scenario puts Dev on a stone staging pad at
                 // y=200. The reference player can land there after leaving
                 // a track forty blocks above it. Include the entire fall.

@@ -11,6 +11,8 @@ import static baritone.pathing.neural.Material.*;
 /** A bounded volume with air outside. Cells use one byte, independently of the number of boxes. */
 final class GridWorld implements MotionWorld {
     private static final Material[] TYPES = Material.values();
+    private static final int NORTH=1, SOUTH=2, WEST=4, EAST=8;
+    private static final int NS=NORTH|SOUTH, EW=EAST|WEST;
     private final int x0, y0, z0, width, height, depth;
     private final byte[] cells;
     private byte[] fluidLevels;
@@ -92,6 +94,7 @@ final class GridWorld implements MotionWorld {
                 out.add(x,y+0.5,z+0.5,x+1,y+1,z+1);
             }
             case SLAB -> out.add(x,y,z,x+1,y+0.5,z+1);
+            case FENCE, WALL, PANE -> thinBoxes(x,y,z,type,out);
             case SOUL_SAND -> out.add(x,y,z,x+1,y+0.875,z+1);
             case HONEY -> out.add(x+0.0625,y,z+0.0625,x+0.9375,y+0.9375,z+0.9375);
             case POWDER_SNOW -> {
@@ -100,6 +103,56 @@ final class GridWorld implements MotionWorld {
             }
             default -> out.add(x,y,z,x+1,y+1,z+1);
         }
+    }
+
+    private static boolean joins(Material type, Material neighbor, int side) {
+        if (neighbor == type) return true;
+        return switch (neighbor) {
+            case STONE, ICE, PACKED_ICE, BLUE_ICE, SLIME, HONEY, SOUL_SAND, SOUL_SOIL -> true;
+            case STAIRS -> side == NORTH; // Our south-facing stair has one full vertical face.
+            case WALL, PANE -> type != FENCE;
+            default -> false;
+        };
+    }
+
+    private int arms(int x, int y, int z, Material type) {
+        int mask = 0;
+        if (joins(type,at(x,y,z-1),NORTH)) mask |= NORTH;
+        if (joins(type,at(x,y,z+1),SOUTH)) mask |= SOUTH;
+        if (joins(type,at(x-1,y,z),WEST)) mask |= WEST;
+        if (joins(type,at(x+1,y,z),EAST)) mask |= EAST;
+        return mask;
+    }
+
+    // Ends, bends and T junctions have a wide post. Straight runs and crosses
+    // only need one if a post continues above or the cap covers just the middle.
+    private boolean wallPost(int x, int y, int z, int mask) {
+        if (mask != NS && mask != EW && mask != (NS|EW)) return true;
+        Material above = at(x,y+1,z);
+        if (!above.thin()) return false;
+        int cap = arms(x,y+1,z,above);
+        if (above == WALL && wallPost(x,y+1,z,cap)) return true;
+        int shared = mask & cap;
+        return (shared & NS) != NS && (shared & EW) != EW;
+    }
+
+    private void thinBoxes(int x, int y, int z, Material type, BoxList out) {
+        int mask = arms(x,y,z,type);
+        double top = y + (type == PANE ? 1.0 : 1.5);
+        double arm = type == PANE ? 1.0/16 : type == FENCE ? 2.0/16 : 3.0/16;
+        double post = type == WALL && wallPost(x,y,z,mask) ? 4.0/16 : arm;
+        double cx = x+0.5, cz = z+0.5;
+        // Straight runs fit one box. Keep arms disjoint at wider posts and corners.
+        if (post == arm && ((mask & NS) == 0 || (mask & EW) == 0)) {
+            out.add((mask & WEST) != 0 ? x : cx-arm, y, (mask & NORTH) != 0 ? z : cz-arm,
+                    (mask & EAST) != 0 ? x+1 : cx+arm, top, (mask & SOUTH) != 0 ? z+1 : cz+arm);
+            return;
+        }
+        out.add(cx-post,y,cz-post,cx+post,top,cz+post);
+        if ((mask & NORTH) != 0) out.add(cx-arm,y,z,cx+arm,top,cz-post);
+        if ((mask & SOUTH) != 0) out.add(cx-arm,y,cz+post,cx+arm,top,z+1);
+        if ((mask & WEST) != 0) out.add(x,y,cz-arm,cx-post,top,cz+arm);
+        if ((mask & EAST) != 0) out.add(cx+post,y,cz-arm,x+1,top,cz+arm);
     }
 
     @FunctionalInterface

@@ -18,7 +18,7 @@ public interface MotionWorld extends CollisionProvider {
     @Override
     default boolean plain(int x, int y, int z) {
         return switch (at(x,y,z)) {
-            case AIR, STONE, SLAB, STAIRS, SOUL_SOIL -> true;
+            case AIR, STONE, SLAB, STAIRS, SOUL_SOIL, FENCE, WALL, PANE -> true;
             default -> false;
         };
     }
