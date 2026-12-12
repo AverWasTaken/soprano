@@ -33,6 +33,14 @@ if courses:
     if not re.fullmatch('[a-z]+(,[a-z]+)*', selection):
         raise SystemExit('Expected comma-separated course names')
     model = os.getenv('CADENCE_MODEL')
+    choice = os.getenv('CADENCE_CHOICE', 'BUNDLED').upper()
+    if choice not in ('BUNDLED', 'FULL', 'DISTILLED', 'BASELINE'):
+        raise SystemExit('Expected BUNDLED, FULL, DISTILLED or BASELINE for CADENCE_CHOICE')
+    if choice != 'BUNDLED' and model:
+        raise SystemExit('Use CADENCE_CHOICE or a development CADENCE_MODEL override')
+    installed = Path(pt.CLIENT_RUN) / 'baritone/cadence' / f'Cadence-1-{choice.title()}.bin'
+    if choice != 'BUNDLED' and not installed.is_file():
+        raise SystemExit(f'Install the model at {installed}')
     if model and (not Path(model).is_absolute() or not Path(model).is_file()):
         raise SystemExit('CADENCE_MODEL must point to a model file')
     artifact = os.getenv('CADENCE_JAR')
@@ -51,6 +59,12 @@ if courses:
 def course_display(rdir):
     global run_dir, xvfb, display
     run_dir = Path(rdir)
+    if choice != 'BUNDLED':
+        digest = hashlib.sha256()
+        with installed.open('rb') as weights:
+            while chunk := weights.read(1024 * 1024):
+                digest.update(chunk)
+        (run_dir / 'model.sha256').write_text(digest.hexdigest() + '  ' + installed.name + '\n')
     if artifact:
         target = run_dir / 'soprano-under-test.jar'
         shutil.copyfile(artifact, target)
@@ -111,7 +125,8 @@ def gradle(extra, heap):
             if courses:
                 port = next(arg.split('=', 1)[1] for arg in extra if arg.startswith('-Ppt.port='))
                 item += (f' -Dsoprano.lab.courses={selection} -Dsoprano.lab.run={run_dir}'
-                         f' -Dsoprano.lab.port={port} -Dsoprano.cadence.trace=true')
+                         f' -Dsoprano.lab.port={port} -Dsoprano.cadence.trace=true'
+                         f' -Dsoprano.lab.choice={choice} -Dsoprano.cadence.profile=true')
                 if os.getenv('CADENCE_FIRST') == '1':
                     item += ' -Dsoprano.lab.cadenceFirst=true'
                 if os.getenv('CADENCE_FAST') == '1':

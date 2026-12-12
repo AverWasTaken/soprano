@@ -5,6 +5,7 @@ package baritone.pathing.path;
 
 import baritone.Baritone;
 import baritone.altoclef.AltoClefSettings;
+import baritone.api.Settings.CadenceModelChoice;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.utils.BetterBlockPos;
 import baritone.api.utils.Rotation;
@@ -18,8 +19,10 @@ import baritone.utils.BlockStateInterface;
 import baritone.utils.ExperimentalMovement;
 import baritone.utils.InputOverrideHandler;
 import baritone.utils.accessor.ILivingEntity;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -43,29 +46,67 @@ import java.util.concurrent.CompletableFuture;
 final class CadenceDriver {
     enum Result { ACTIVE, ARRIVED, RESUME, REBASE, YIELD }
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
+    private static final boolean PROFILE = Boolean.getBoolean("soprano.cadence.profile");
     private static final int WINDOW = 32;
 
     private static final class Weights {
-        static final CompletableFuture<CadenceModel> MODEL =
-                CompletableFuture.supplyAsync(Weights::load, Baritone.getExecutor());
-        static CadenceModel load() {
-            String override = System.getProperty("soprano.cadence.model");
-            try (InputStream in = override == null
-                    ? CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1.bin")
-                    : Files.newInputStream(Path.of(override))) {
+        private static final String OVERRIDE = System.getProperty("soprano.cadence.model");
+        private static CadenceModelChoice selected;
+        private static CompletableFuture<CadenceModel> current;
+
+        // Keep at most one load in flight. A switch during a jump is handled
+        // like a request to disable, retaining the previous landing plan.
+        static synchronized CadenceModel ready() {
+            CadenceModelChoice wanted = OVERRIDE == null ? Baritone.settings().cadenceModel.value
+                    : CadenceModelChoice.BUNDLED;
+            if (current != null && !current.isDone()) return null;
+            if (selected != wanted || current == null) {
+                Minecraft mc = Minecraft.getInstance();
+                selected = wanted;
+                current = CompletableFuture.supplyAsync(() -> load(mc,wanted), Baritone.getExecutor())
+                        .exceptionally(error -> {
+                            System.err.println("Cadence-1 loader failed. " + error);
+                            return null;
+                        });
+            }
+            return current.getNow(null);
+        }
+
+        private static InputStream open(Minecraft mc, CadenceModelChoice choice) throws IOException {
+            if (OVERRIDE != null) return Files.newInputStream(Path.of(OVERRIDE));
+            if (choice == CadenceModelChoice.BUNDLED) {
+                return CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1.bin");
+            }
+            String suffix = switch (choice) {
+                case FULL -> "Full";
+                case DISTILLED -> "Distilled";
+                case BASELINE -> "Baseline";
+                default -> throw new IOException("Unknown model");
+            };
+            return Files.newInputStream(mc.gameDirectory.toPath().resolve("baritone/cadence/Cadence-1-" + suffix + ".bin"));
+        }
+
+        static CadenceModel load(Minecraft mc, CadenceModelChoice choice) {
+            long started = System.nanoTime();
+            try (InputStream in = open(mc,choice)) {
                 CadenceModel model = CadenceModel.read(in);
-                if (TRACE) System.out.println("CADENCE loaded parameters=" + model.parameters());
+                if (TRACE) System.out.println("CADENCE loaded parameters=" + model.parameters()
+                        + " choice=" + (OVERRIDE == null ? choice : "override")
+                        + " loadMs=" + (System.nanoTime()-started)/1_000_000);
                 return model;
             } catch (IOException | RuntimeException error) {
-                System.err.println("Cadence-1 disabled for this session. " + error.getMessage());
+                System.err.println("Cadence-1 could not load the selected model. " + error.getMessage());
+                mc.execute(() -> Baritone.settings().logger.value.accept(Component.literal(
+                        "Cadence-1 could not load " + (OVERRIDE == null ? choice : "the model override")
+                                + ". Using Soprano movement. Check the game log.")));
                 return null;
             }
         }
     }
 
-    /** Starts the single load on first use. The client never waits for disk or decompression. */
+    /** The game thread never waits for disk or decompression. */
     static CadenceModel readyModel() {
-        return Weights.MODEL.getNow(null);
+        return Weights.ready();
     }
 
     final int from;
@@ -74,7 +115,9 @@ final class CadenceDriver {
     private final IPath path;
     private final CadenceTerrain terrain;
     private final MotionGuard guard;
+    private final CadenceModel model;
     private final CadenceModel.Session actor;
+    private long decisionNs;
     private final Guide route;
     private final Frame frame = new Frame();
     private final boolean rolling;
@@ -95,6 +138,7 @@ final class CadenceDriver {
         this.route = route;
         this.lastFloor = route.y(0);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2);
+        this.model = model;
         this.actor = model.new Session();
         if (TRACE) System.out.println("CADENCE start from=" + from + " end=" + end);
     }
@@ -190,6 +234,17 @@ final class CadenceDriver {
     }
 
     Result tick() {
+        if (!PROFILE) return next();
+        long started = System.nanoTime();
+        decisionNs = -1;
+        Result result = next();
+        long totalNs = System.nanoTime()-started;
+        if (decisionNs >= 0) System.out.println("CADENCE profile actorNs=" + decisionNs + " controlNs=" + totalNs
+                + " playerTick=" + behavior.ctx.player().tickCount);
+        return result;
+    }
+
+    private Result next() {
         settlingGoal = false;
         LocalPlayer player=behavior.ctx.player();
         Body b = snapshot(player);
@@ -231,7 +286,7 @@ final class CadenceDriver {
         if (frame.settled(b) && path.positions().get(end).equals(behavior.ctx.playerFeet())) {
             if (++settled>=2) return done(Result.ARRIVED,"settled");
         } else settled=0;
-        if (!eligible(behavior) || behavior.wantsMovementHandoff() || stalled>18 || contacts>7
+        if (!eligible(behavior) || readyModel()!=model || behavior.wantsMovementHandoff() || stalled>18 || contacts>7
                 || ticks > 90+route.length()*24 || route.deviation()>3.01 || !stillClear()) {
             stopping=true;
         }
@@ -247,7 +302,12 @@ final class CadenceDriver {
             return done(Result.RESUME,"interrupted");
         }
 
-        Action selected = stopping || settled>0 ? Action.COAST : actor.choose(frame);
+        Action selected = Action.COAST;
+        if (!stopping && settled==0) {
+            long start = PROFILE ? System.nanoTime() : 0;
+            selected = actor.choose(frame);
+            if (PROFILE) decisionNs = System.nanoTime()-start;
+        }
         Keys proposed = selected.keys(frame,b);
         if (selected == Action.CLIMB || selected == Action.SURFACE || selected == Action.DIVE) {
             stopping=true;

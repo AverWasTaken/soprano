@@ -33,6 +33,8 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final String SELECTION = System.getProperty("soprano.lab.courses");
     private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
+    private static final Settings.CadenceModelChoice MODEL = Settings.CadenceModelChoice.valueOf(
+            System.getProperty("soprano.lab.choice","BUNDLED"));
     private static CourseLab lab;
     private static boolean done;
 
@@ -118,6 +120,9 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\n");
         bot.getGameEventHandler().registerEventListener(this);
+        // Start the asynchronous load during course setup. No movement goal is active.
+        BaritoneAPI.getSettings().cadenceModel.value = MODEL;
+        BaritoneAPI.getSettings().cadenceMovement.value = true;
     }
 
     private void prepare() throws IOException {
@@ -146,7 +151,7 @@ public final class CourseLab implements AbstractGameEventListener {
         calcFailed = wasInGoal = gateOpened = false;
         events.clear();
         path = firstPath = List.of();
-        mark("BEGIN", player, " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
+        mark("BEGIN", player, " model=" + MODEL + " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value);
         sample(mc, player, false, "");
         bot.getCustomGoalProcess().setGoalAndPath(goal);
@@ -163,7 +168,7 @@ public final class CourseLab implements AbstractGameEventListener {
             if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode());
             if (!atStart(p,course.start) || p.getHealth() < p.getMaxHealth() || !layout.ready(mc.level, p)) {
                 ready = 0;
-            } else if (++ready == 8) {
+            } else if (++ready >= 8 && (trial > 0 || waiting >= 60)) {
                 begin(mc, p);
             }
             return;

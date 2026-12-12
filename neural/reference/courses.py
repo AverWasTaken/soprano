@@ -24,6 +24,34 @@ def traces(lines):
     return counts
 
 
+def measure_latency(run):
+    """Preserve individual on-client timings so percentiles can be pooled across courses."""
+    current, timings = None, []
+    with (run / 'gradle.log').open(errors='replace') as log:
+        for line in log:
+            begin = re.search(r'SOPRANO_COURSE_BEGIN course=(\w+) mode=(off|on) .*?model=(\w+) fastMode=(\w+)', line)
+            if begin:
+                current = begin.groups()
+            elif 'SOPRANO_COURSE_END ' in line:
+                current = None
+            elif current and 'CADENCE profile ' in line:
+                m = re.search(r'actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)', line)
+                if not m or current[1] != 'on':
+                    raise ValueError(f'Invalid decision timing for {current[0]} {current[1]}')
+                timings.append((*current, int(m[3]), int(m[1]), int(m[2])))
+    if not timings:
+        return
+    with (run / 'latency.tsv').open('w', newline='') as stream:
+        out = csv.writer(stream, delimiter='\t', lineterminator='\n')
+        out.writerow(('course','mode','model','fast_mode','player_tick','actor_ns','control_ns'))
+        out.writerows(timings)
+    for name, column in [('Actor', -2), ('Controller', -1)]:
+        times = sorted(t[column]/1e6 for t in timings)
+        n = len(times)
+        stats = '  '.join(f'p{p} {times[math.ceil(p*n/100)-1]:.3f}' for p in (50, 95, 99))
+        print(f'{name}  {n} samples  {stats} ms  over 50 ms {sum(t>50 for t in times)}')
+
+
 def summarize(rows, trace):
     first, last = rows[0], rows[-1]
     if not last['result'] or any(int(r['tick']) != i for i, r in enumerate(rows)):
@@ -101,6 +129,7 @@ def analyze(run):
         print(f"{course:10}  {off['result']:8} {off['ticks']:3}     {on['result']:8} {on['ticks']:3}"
               f"     {delta:>4}     {on['cadence_actions']:4}")
     print(dest)
+    measure_latency(run)
     if any(pair['off']['cadence_actions'] for pair in pairs.values()):
         raise ValueError('Cadence acted during a baseline run')
     if not any(pair['on']['cadence_actions'] for pair in pairs.values()):

@@ -12,6 +12,7 @@ neural/reference/hp.sh courses unseen
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_FIRST=1 CADENCE_FAST=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
+CADENCE_CHOICE=FULL CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
 ```
 
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
@@ -61,6 +62,19 @@ run, hashes it, replaces the development class directories with that copy
 and loads the recorder as a separate test mod. The client checks the code
 source of `BaritoneAPI`. The launcher checks that the file matches the original
 after the run. `CADENCE_JAR` and `CADENCE_MODEL` are mutually exclusive.
+
+To test the model selector, place the external actor under
+`fabric/run/client/baritone/cadence/` with the name expected by the mod.
+`CADENCE_CHOICE=FULL`, `DISTILLED` or `BASELINE` uses the corresponding setting.
+The runner checks the actor file's SHA-256 and the choice logged by Soprano.
+The default is `BUNDLED`. The model starts loading on the staging pad.
+
+The test client enables `-Dsoprano.cadence.profile=true`. On builds with
+profiling support, `latency.tsv` gives the raw nanoseconds per decision and
+the time inside Cadence control including live observations and the safety
+check. The latter includes diagnostic logging. The runner reports median,
+p95 and p99 and counts calls exceeding a 50 ms tick. Neither timing includes
+the asynchronous initial model load, the route planner or game rendering.
 
 ### Replay a game run
 

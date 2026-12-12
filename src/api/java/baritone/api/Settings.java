@@ -543,6 +543,17 @@ public final class Settings {
      */
     public final Setting<Boolean> cadenceMovement = new Setting<>(false);
 
+    public enum CadenceModelChoice {
+        BUNDLED, FULL, DISTILLED, BASELINE
+    }
+
+    /**
+     * Choose the Cadence-1 movement model. BUNDLED uses the model in the mod. FULL, DISTILLED and BASELINE
+     * load Cadence-1-Full.bin, Cadence-1-Distilled.bin or Cadence-1-Baseline.bin from baritone/cadence in
+     * the game directory. Missing models leave movement with Soprano.
+     */
+    public final Setting<CadenceModelChoice> cadenceModel = new Setting<>(CadenceModelChoice.BUNDLED);
+
     /**
      * Also sprint jump along flat diagonal stretches of path when {@link #sprintJumping} is enabled.
      */

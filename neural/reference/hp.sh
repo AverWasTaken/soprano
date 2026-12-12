@@ -44,6 +44,10 @@ systemd-run --user --scope --quiet --unit="pt-run-neural-$$" --slice=pt.slice \
 run=$(cat neural/build/game/latest)
 grep -q 'scenario passed' "$run/summary.md"
 if test "$mode" = courses; then
+    if test -f "$run/model.sha256"; then
+        grep -q "CADENCE loaded parameters=.* choice=${CADENCE_CHOICE^^} " "$run/gradle.log"
+        (cd fabric/run/client/baritone/cadence && sha256sum -c "$run/model.sha256")
+    fi
     if test -n "${CADENCE_JAR:-}"; then
         # A successful dev run would say nothing about the distributed mod.
         grep -q 'SOPRANO_COURSE_JAR verified ' "$run/gradle.log"
