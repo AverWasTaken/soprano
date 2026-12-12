@@ -1,8 +1,10 @@
 """Real trial comparisons use paired controls, equal routes and raw timings."""
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from .reference.benchmark import category, quantiles, summarize
+from .reference.benchmark import category, geometry, quantiles, summarize
 
 
 class BenchmarkTest(unittest.TestCase):
@@ -13,7 +15,8 @@ class BenchmarkTest(unittest.TestCase):
                 for mode in ("off", "on"):
                     count = int(mode == "on")
                     row = dict(model=actor, preset="normal", mode=mode, course=course,
-                               ticks=100-count*10, cadence_actions=count, result="success")
+                               ticks=100-count*10, cadence_actions=count, result="success",
+                               motion_tick=4, travel_ticks=85-count*10, settle_ticks=12)
                     for key in ("stalls", "falls", "timeouts", "replans", "overshoots", "goal_exits",
                                 "jumps", "sprint_ticks", "cadence_resumes", "cadence_yields"):
                         row[key] = 0
@@ -29,11 +32,33 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(groups["DISTILLED", "off"]["paired_ticks"], 300)
         for model in ("FULL", "DISTILLED"):
             self.assertEqual(groups[model, "on"]["common_ticks"], 180)
+            self.assertEqual(groups[model, "on"]["timed"], 2)
+            self.assertEqual(groups[model, "on"]["before_motion_ticks"], 6)
+            self.assertEqual(groups[model, "on"]["travel_ticks"], 150)
+            self.assertEqual(groups[model, "on"]["settle_ticks"], 24)
             self.assertEqual(groups[model, "off"]["common_ticks"], 200)
             self.assertEqual(groups[model, "on"]["decisions"], 3)
             self.assertEqual(groups[model, "off"]["decisions"], 0)
         self.assertEqual(category("grotto"), "caves")
         self.assertEqual(category("slope"), "unseen")
+
+    def test_cancel_does_not_inflate_average_speed(self):
+        self.rows[0]["travel_ticks"] = ""
+        results = [r for r in summarize(self.rows, self.times) if r["group"] == "all"]
+        for r in results:
+            self.assertEqual((r["common"], r["timed"]), (3, 2))
+
+    def test_shortcut_distance_includes_remaining_offset(self):
+        samples = [dict(course="test", x=x, z=z, goal_x=4, goal_z=3, result="success")
+                   for x, z in ((0, 0), (2, 1.5), (3.6, 2.7))]
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "scene.txt"
+            self.assertIsNone(geometry(path, samples)["shortcut_blocks"])
+            path.write_text("P 0 1 0\nP 4 1 0\nP 4 3 3\n")
+            self.assertEqual(geometry(path, samples),
+                             dict(horizontal_blocks=4.5, plan_blocks=7, shortcut_blocks=2))
+            samples[-1]["result"] = "miss"
+            self.assertIsNone(geometry(path, samples)["shortcut_blocks"])
 
     def test_unsafe_comparisons(self):
         for rows in [self.rows[1:], self.rows[2:], self.rows + self.rows[:2],

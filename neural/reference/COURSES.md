@@ -154,6 +154,16 @@ all models and their controls in that preset. All attempts count toward
 reliability. Timing percentiles use the nearest rank across individual calls,
 in milliseconds. An empty timing means no neural decision was made.
 
+For courses with an arrival on every side, `timed` gives the common count.
+The time splits into waiting for the first movement (`before_motion_ticks`),
+moving through first grounded arrival (`travel_ticks`) and stopping or
+recovering after that (`settle_ticks`). Deliberate cancellations have no
+arrival. Each row in `courses.tsv` also gives horizontal distance travelled.
+For a completed route with matching start and goal, `shortcut_blocks` is
+the first plan's horizontal length minus that distance, after charging
+for any offset from the centres at the two ends. A positive value
+means the player took a shorter line. A replan can also change this value.
+
 ### Replay a game run
 
 The harness always logs inputs and motion, even with video switched off.

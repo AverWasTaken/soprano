@@ -5,6 +5,7 @@ from collections import defaultdict
 import csv
 import gzip
 import hashlib
+from itertools import groupby
 import math
 from pathlib import Path
 import re
@@ -29,6 +30,29 @@ def category(name):
 def read(path):
     with path.open(newline="") as stream:
         return list(csv.DictReader(stream, delimiter="\t"))
+
+
+def geometry(scene, samples):
+    """Measure the horizontal shortcut, charging for any distance left to the goal centre."""
+    points = [(float(r["x"]), float(r["z"])) for r in samples]
+    length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+    result = dict(horizontal_blocks=round(length, 3), plan_blocks=None, shortcut_blocks=None)
+    if not scene.exists():
+        return result
+    route = []
+    with scene.open() as file:
+        for line in file:
+            if line.startswith("P "):
+                _, x, _, z = line.split()
+                route.append((float(x), float(z)))
+    goal = (float(samples[0]["goal_x"]), float(samples[0]["goal_z"]))
+    if len(route) >= 2 and route[-1] == goal and math.dist(points[0], route[0]) <= .05:
+        plan = sum(math.dist(a, b) for a, b in zip(route, route[1:]))
+        result["plan_blocks"] = round(plan, 3)
+        if samples[-1]["result"] == "success" and samples[0]["course"] != "cancelgap":
+            saved = plan - length - math.dist(points[0], route[0]) - math.dist(points[-1], goal)
+            result["shortcut_blocks"] = round(saved, 3)
+    return result
 
 
 def write(path, rows):
@@ -80,7 +104,11 @@ def run_data(path):
     meta = dict(run=path.name, model=choice, preset="fast" if fast == "true" else "normal")
     info = dict(**meta, seed=seed, first=rows[0]["mode"], parameters=params, load_ms=load_ms,
                 jar_sha256=digest, model_sha256=model)
-    attempts = [dict(**meta, group=category(r["course"]), **r) for r in rows]
+    paths = {}
+    with (path / "course-ticks.tsv").open(newline="") as ticks:
+        for key, group in groupby(csv.DictReader(ticks, delimiter="\t"), lambda t: (t["course"], t["mode"])):
+            paths[key] = geometry(path / "scenes" / f"{key[0]}-{key[1]}.txt", list(group))
+    attempts = [dict(**meta, group=category(r["course"]), **r, **paths[r["course"], r["mode"]]) for r in rows]
     timings = [dict(**meta, course=t["course"], player_tick=t["player_tick"],
                     actor_ns=t["actor_ns"], control_ns=t["control_ns"]) for t in latency]
     return info, attempts, timings
@@ -122,11 +150,13 @@ def summarize(rows, timings):
                 continue
             common = [c for c in courses if all(row["result"] == "success" for m in models
                       for row in pairs[preset, m, c].values())]
+            travel = [c for c in common if all(row.get("travel_ticks") not in (None, "") for m in models
+                      for row in pairs[preset, m, c].values())]
             for model in models:
                 def attempt(course, mode):
                     return pairs[preset, model, course][mode]
-                def total(chosen, mode):
-                    return sum(int(attempt(c, mode)["ticks"]) for c in chosen)
+                def total(chosen, mode, field="ticks"):
+                    return sum(int(attempt(c, mode)[field]) for c in chosen)
                 matched = [c for c in courses if all(attempt(c, mode)["result"] == "success"
                                                      for mode in ("on", "off"))]
                 lat = [s for c in courses for s in samples[preset, model, c]]
@@ -139,7 +169,11 @@ def summarize(rows, timings):
                     yield dict(preset=preset, group=group, model=model, mode=mode, attempts=len(courses),
                                success=sum(r["result"] == "success" for r in selected),
                                paired=len(matched), paired_ticks=total(matched, mode), common=len(common),
-                               common_ticks=total(common, mode), **counts, decisions=len(measures),
+                               common_ticks=total(common, mode), timed=len(travel),
+                               before_motion_ticks=total(travel, mode, "motion_tick")-len(travel),
+                               travel_ticks=total(travel, mode, "travel_ticks"),
+                               settle_ticks=total(travel, mode, "settle_ticks"),
+                               **counts, decisions=len(measures),
                                **quantiles(measures, "actor"), **quantiles(measures, "control"))
 
 
