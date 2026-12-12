@@ -68,6 +68,10 @@ The same Java loader also reads SNM1. `--bf16` uses bfloat16 on compatible
 GPUs during rollouts and updates. Scoring and export use float32.
 `--warmup-steps` increases the learning rate linearly at the start.
 `--init-actor` starts a new run from the weights of a matching architecture.
+Add `--keep-actors` to retain the exact actor at each validation under
+`candidates/STEP.bin`. This setting persists on resume. Plan for one extra
+actor per validation interval, about 391 MiB each at width 4,096 with three
+blocks. Optimizer state stays in the latest and best checkpoints.
 
 The [challenge set](CHALLENGE.md) adds 32 course families. `--curriculum mixed`
 gives them half of training and validation. Use a multiple of 128 validation

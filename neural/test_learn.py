@@ -212,12 +212,16 @@ class TrainingTest(unittest.TestCase):
         full, part = self.root / "full", self.root / "part"
         common = ("--batch 8 --hidden 8 --blocks 1 --rollout 4 --epochs 2 --minibatch 16 "
                   "--lr 0.003 --warmup-steps 128 --pretrain-steps 128 --teacher-mix 0.1 "
-                  "--explore 0.1 --eval-every 128 --eval-episodes 8 --seed 12").split()
+                  "--explore 0.1 --eval-every 128 --eval-episodes 8 --seed 12 --keep-actors").split()
         for path, steps in ((full, 512), (part, 256)):
             learn.main(["train", "--out", str(path), "--steps", str(steps), "--distill", str(teacher), *common])
         teacher.unlink()  # Only the run directory is needed to resume.
+        first = (part / "candidates/128.bin").read_bytes()
         learn.main(["resume", "--out", str(part), "--steps", "512"])
         self.assertEqual((full / "latest.bin").read_bytes(), (part / "latest.bin").read_bytes())
+        self.assertEqual(first, (part / "candidates/128.bin").read_bytes())
+        self.assertEqual((part / "latest.bin").read_bytes(), (part / "candidates/512.bin").read_bytes())
+        self.assertEqual(len(list((part / "candidates").iterdir())), 4)
         rows = [json.loads(s) for s in (part / "progress.jsonl").read_text().splitlines()]
         self.assertEqual({r["phase"] for r in rows}, {"distill_expert", "distill_dagger"})
         self.assertLess(rows[0]["lr"], rows[-1]["lr"])

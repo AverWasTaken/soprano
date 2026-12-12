@@ -442,12 +442,12 @@ def save(directory, name, checkpoint, model):
         tmp.replace(path)
 
 
-def save_best(directory):
+def snapshot(directory, name, suffixes):
     # A snapshot is immutable. Updating latest replaces its file, leaving
     # the old best reachable. Avoid serializing gigabyte checkpoints twice.
-    for suffix in (".bin", ".pt"):
+    for suffix in suffixes:
         src = directory / ("latest" + suffix)
-        dst = directory / ("best" + suffix)
+        dst = directory / (name + suffix)
         tmp = dst.with_suffix(suffix + ".tmp")
         tmp.unlink(missing_ok=True)
         try:
@@ -467,7 +467,7 @@ def train(args, stop):
         vars(args).update(saved["config"])
         for key, default in dict(explore=0., ppo_anchor=0., ppo_lr=0., blocks=0, curriculum="train",
                                  bf16=False, warmup_steps=0, temperature=2., distill_weight=0.75,
-                                 teacher_sha256=None, init_sha256=None).items():
+                                 teacher_sha256=None, init_sha256=None, keep_actors=False).items():
             vars(args).setdefault(key, default)
     elif any((args.out / name).exists() for name in ("latest.pt", "best.pt", "progress.jsonl")):
         raise FileExistsError(f"{args.out} contains a training run, use resume or a new directory")
@@ -601,7 +601,10 @@ def train(args, stop):
                               cuda_rng=torch.cuda.get_rng_state() if args.device == "cuda" else None)
             save(args.out, "latest", checkpoint, model)
             if improved:
-                save_best(args.out)
+                snapshot(args.out, "best", (".bin", ".pt"))
+            if args.keep_actors and metrics is not None:
+                (args.out / "candidates").mkdir(exist_ok=True)
+                snapshot(args.out, f"candidates/{step}", (".bin",))
             seed = next_seed
 
 
@@ -633,6 +636,8 @@ def parse_args(argv):
     for cmd in (evaluate_cmd, verify):
         cmd.add_argument("--model", type=Path, required=True)
     new.add_argument("--seed", type=int, default=1)
+    new.add_argument("--keep-actors", action="store_true",
+                     help="retain an immutable candidates/STEP.bin for every validation")
     new.add_argument("--batch", type=positive, default=256)
     new.add_argument("--hidden", type=positive, default=128)
     new.add_argument("--blocks", type=int, choices=range(5), default=0,
