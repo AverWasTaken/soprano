@@ -31,6 +31,7 @@ FIELD_GROUPS = {
     "outside": "hilltop downhill contour meadow ridgeline woodline grove hollow riverbank crosshill",
     "detours": "hillpass hillleft hillcrest ripple weave knolls widelane slalom",
     "flanks": "eastbank westbank earlybank latebank causeway longturn treegap tornfield",
+    "foothills": "highbank westspur twopeaks saddle wash gully bluff orchard",
     "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
     "skyline": "pillars steprail glassclimb pinwheel skyzig archtops slabhops crown crossbars leftwing stagger hairpin",
     "village": "dirtroad pavers farmrow carpets loft flurry drifts footpath curb",

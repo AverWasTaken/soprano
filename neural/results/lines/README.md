@@ -1,80 +1,98 @@
 # Cadence-1 route choices
 
-The original A* route supplies the destination and a corridor. Cadence can
-keep that route, cut straight to a later point, carry a jump across a dip or
-sweep around either side of a rise. In the game the cyan arrow shows the
-short forecast for the chosen movement. A long curve will appear a piece at
-a time as the player runs it.
+On open ground Cadence can cut across a bend, stay on a ridge, climb
+a lower shoulder or swing out to either side. It compares these routes
+against following the A* guide. The walking and jump networks still
+choose the inputs at the player's actual position. The cyan line
+shows the next few moments of motion. It can change during a run.
 
-The small time estimator compares several routes at the start of a clear
-stretch. Its 36 inputs include length, turns, heights, run-up speed, jump
-boost, the first climb and the distribution of climbs along the line.
-Two 112-unit hidden layers predict time relative to a straight run and the
-number of ticks touching a wall. The score adds 1.5 ticks per predicted
-contact. A new route needs a lead of 0.75 ticks. The walking and Flight
-networks choose the actual inputs. They can change their minds on each
-landing, and a clearance check can refuse unsafe inputs at any tick.
+## Which way is faster?
 
-## How far it can go
+The network sees 192 numbers. They describe movement speed, velocity,
+jump boost, changes in height and direction and the room alongside
+the player's body. The last part matters when the center of a turn
+looks flat but a raised block can catch a foot.
 
-A path point never needs to be touched just because it appears in A*.
-The search considers offsets up to 14.35 blocks. Candidate sampling stays
-within 14.55 blocks of the original polyline, leaving room for steering.
-The live safety check tests the projected player center against a 15-block
-horizontal limit, including during takeoff, flight and stopping. Distances
-are measured to the nearest point on a segment, including between nodes.
+The two hidden layers have 224 units each. The 94,307 parameters predict
+travel time relative to a flat run, ticks of contact with a wall and
+the probability the route will fail to finish. A contact costs 1.5 ticks.
+A predicted 10% chance of failure costs another 30 ticks.
+A change must improve the predicted cost by 0.75 ticks.
 
-Search needs loaded, walkable ground and headroom. A one-block ridge or
-several adjacent hills can be crossed or bypassed. A crest jump needs a
-continuous, safe floor underneath. Real gaps require parkour permission.
-For other terrain the same walking and jump networks can still steer away
-from a suggested waypoint. A door, placement or mining task ends the
-current section before the interaction.
+**The limit is 15 blocks from the original path.** Side passes extend
+up to 14.35 blocks. Sampled points stay within 14.55 blocks of the
+nearest original segment, leaving room to steer. The live checks also
+test the projected horizontal position during takeoff, flight and
+braking. They run again even after a route wins the comparison.
 
-## Training and measurement
+The local search covers continuous ground up to three blocks above or
+two below the initial level, returning to that level. Each change is
+at most one block. A missing column, unsafe floor, liquid or insufficient
+headroom rejects the proposed pass. Jumping between crests needs a
+continuous walkable floor below. Real gaps require parkour permission.
+Interactions, special surfaces and other changes can end the search
+early. The original guide and the endpoint remain available to Soprano.
 
-The simulator generated 64,000 fields and timed 208,000 candidate lines.
-The same starting velocity, speed modifiers and sprint permission applied
-to all alternatives in a field. Each generated field has a direct route,
-two side candidates and sometimes a fourth option. The training labels
-came from rolling out the simulator's scripted teacher separately on each
-line. The estimator learned the cost of that traversal. The game never
-calls the scripted teacher.
+## Measurements
 
-The model has 17,026 parameters. A local CPU run trained for 64 epochs.
-[Epoch 11](selected.json) minimized the mean penalty relative to the best
-candidate on 5,600 separate validation fields, with time error breaking
-ties. The [training log](progress.jsonl) includes all epochs.
+The training simulator timed 531,401 traversals of 129,536 generated
+fields. All proposals for one field use the same start and effects.
+The scripted teacher runs each proposal to produce labels, including
+unsuccessful choices. Neither the game nor the network needs access to
+that teacher when choosing controls. A course identifier never enters
+the network.
 
-| Data | Fields | Lines | Model choice finished | Direct finished | Chose another line | Mean absolute time error in ticks |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Validation](validation.json) | 5,600 | 18,200 | 5,594 | 5,600 | 3,584 | 3.49 |
-| [Test](test.json) | 11,000 | 35,750 | 10,985 | 11,000 | 6,802 | 3.45 |
+The [first model](../lines-flat/README.md) saw the proposed line alone.
+When given the new candidate set it selected 4,960 finishes
+on the [5,120 rolling validation fields](previous-hills.json).
+The updated model selected 5,120 finishes. Both saw the
+same proposals, starting conditions and measured outcomes. This experiment
+does not describe the older mod's behavior on steep hills. That mod
+could not generate all of these alternatives.
 
-On the 10,985 test fields where both choices finished, the selected lines took 1,168,315 ticks, versus 1,272,613 for the direct control. They produced 1,118 wall-contact ticks versus 22,946. The model picked a candidate within one point of the best measured score on 89.79% of all test fields. Each unfinished choice added a 300-point penalty.
+The [selected checkpoint](selected.json) comes from epoch 43
+of [54 epochs](progress.jsonl). Selection minimized mean excess cost
+above the best completed candidate across both validation sets, with
+timing error as the tiebreaker. A timeout counts as its elapsed ticks,
+contact cost and a further 300 ticks.
 
-The embedded model has SHA-256 `a2fd6261ff5ac1912c94024dcd9c1845affde9af3842102311ce41055444df07`. The Java export check compared both outputs for 128 samples against PyTorch.
+| Terrain | Fields | Proposals | Selected finishes | Direct finishes | Chose another line | Selected ticks | Direct ticks | Selected contacts | Direct contacts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Low hills, validation](flatval.json) | 5,600 | 18,200 | 5,600 | 5,600 | 3,655 | 582,470 | 639,193 | 328 | 12,671 |
+| [Rolling, validation](hillval.json) | 5,120 | 25,237 | 5,120 | 5,120 | 4,827 | 678,102 | 768,829 | 1,725 | 46,267 |
+| [Low hills, test](test.json) | 11,000 | 35,750 | 11,000 | 11,000 | 6,903 | 1,167,672 | 1,274,875 | 751 | 22,995 |
+| [Rolling, test](test-hills.json) | 10,240 | 50,580 | 10,240 | 10,240 | 9,674 | 1,369,902 | 1,547,970 | 3,487 | 91,827 |
 
-These figures measure the estimator on the scripted teacher's traversals.
-The separate Minecraft tests measure the complete controller, including
-the walking and jump networks. A prediction can be wrong even when the
-route is physically safe.
+On 21,240 shared test finishes the selected choices saved
+10.1% of the time and
+96.3% of contact ticks.
+Both totals use shared finishes only. These are scripted simulator
+traversals. The [Minecraft field runs](../../reference/OWNERSHIP.md) measure
+the live controller with all of its decisions and checks.
 
-## Reproduction
+The embedded weights have SHA-256 `68a6c7a8ca0e3094aefbc8959e64dde0c896b8503cd477396af7d2cf9e4ab0e1`.
+Java and PyTorch were compared on 128 rows from each evaluation group.
 
-Use a fresh output directory, Java 17 or newer and the Python packages in
-[requirements.txt](../../requirements.txt). From the repository root run
+## Reproduce
+
+Use a new directory with Java 17 or newer and the Python dependencies
+in [requirements.txt](../../requirements.txt). From the repository root run
 
 ```sh
-d=neural/build/line-experiment
+d=neural/build/route-time
 mkdir -p "$d"
 neural/run lines sample "$d/train" 6308821 64000 2
+neural/run lines relief "$d/rolling" 9646973 65536 2
 neural/run lines sample "$d/val" 8130071 5600 2
+neural/run lines relief "$d/rolling-val" 7314527 5120 2
 python3 -B neural/lines.py train --train "$d/train" --val "$d/val" \
-  --out "$d/run" --epochs 64 --width 112
-python3 -B neural/lines.py eval "$d/run/best.bin" "$d/val" --reference "$d/reference.txt"
-neural/run lines verify "$d/run/best.bin" "$d/reference.txt"
-neural/run lines check "$d/run/best.bin"
+  --relief-train "$d/rolling" --relief-val "$d/rolling-val" --out "$d/net"
+neural/run lines check "$d/net/best.bin"
 neural/run lines sample "$d/test" 9615059 11000 2
-python3 -B neural/lines.py eval "$d/run/best.bin" "$d/test"
+neural/run lines relief "$d/rolling-test" 3426001 10240 2
+for group in val rolling-val test rolling-test
+do
+    python3 -B neural/lines.py eval "$d/net/best.bin" "$d/$group" --reference "$d/$group.txt"
+    neural/run lines verify "$d/net/best.bin" "$d/$group.txt"
+done
 ```

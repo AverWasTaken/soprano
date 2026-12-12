@@ -59,7 +59,7 @@ public final class LineLab {
         }
         row.clear();
         row.putFloat(lane).putFloat(candidate);
-        for (float x:clock.observe(line,start)) row.putFloat(x);
+        for (float x:clock.observe(line,start,world)) row.putFloat(x);
         row.putFloat((float)LineTime.baseline(line,start)).putFloat(tick).putFloat(hits).putFloat(tick<cap ? 1:0);
         out.write(row.array());
         records++;
@@ -109,11 +109,140 @@ public final class LineLab {
             run(out,lane,3,start,trial.trace(1+r.nextDouble(width),enter,exit,true));
         }
     }
+    private final int[][] elevation=new int[61][41];
+
+    /** Terraced hills and dry dips. Longitudinal changes are always
+     * walkable along the center and exposed shoulders vary in width. */
+    private void relief(DataOutputStream out,long seed,int lane) throws IOException {
+        SplittableRandom r=new SplittableRandom(seed+0x9E3779B97F4A7C15L*(lane+1L));
+        int length=r.nextInt(18,58);
+        field(length);
+        for (int z=0;z<=length;z++) Arrays.fill(elevation[z],0);
+        Body start=spawn();
+        start.sprintAllowed=r.nextDouble()<.93;
+        if (r.nextInt(4)==0) start.walkSpeed=r.nextBoolean()?.12f:r.nextBoolean()?.14f:.085f;
+        if (r.nextInt(12)==0) start.jumpBoost=r.nextInt(1,3);
+        if (r.nextInt(3)==0) {
+            start.vz=r.nextDouble(.01,.16);
+            start.vx=r.nextDouble(-.04,.04);
+            start.sprint=start.sprintAllowed;
+            start.previousForward=true;
+        }
+        int first=r.nextInt(3,Math.max(4,length/3)), last=first;
+        int left=0,right=0;
+        int remaining=r.nextInt(1,5);
+        for (int from=first;from+4<=length-2 && remaining-->0;) {
+            int depth=from==first ? r.nextInt(2,4):r.nextInt(1,4);
+            int sign=r.nextDouble()<.32 ? -1:1;
+            if (sign<0) depth=Math.min(depth,2);
+            int to=Math.min(length-2,from+depth*2+r.nextInt(0,Math.max(2,length/5)));
+            int l=r.nextInt(0,Math.min(13,length/3)),w=r.nextInt(0,Math.min(13,length/3));
+            if (r.nextInt(3)==0) {
+                if (r.nextBoolean()) l=r.nextInt(2);
+                else w=r.nextInt(2);
+            }
+            left=Math.max(left,l); right=Math.max(right,w);
+            last=to;
+            for (int z=from;z<=to;z++) {
+                int top=Math.min(depth,Math.min(z-from+1,to-z+1));
+                for (int x=-l-depth+1;x<=w+depth-1;x++) {
+                    int h=sign*Math.min(top,Math.min(l+x+depth,w-x+depth));
+                    elevation[z][x+20]=h;
+                    for(int y=-3;y<h;y++) world.put(x,y,z,STONE);
+                    for(int y=h;y<0;y++) world.put(x,y,z,AIR);
+                }
+            }
+            from=to+r.nextInt(2,6);
+        }
+        Guide main=new Guide(length+1);
+        main.start(.5,0,.5);
+        for(int i=1;i<=length;i++) main.add(.5,elevation[i][20],i+.5);
+        int id=1_000_000+lane;
+        RacingLine trial=new RacingLine(world,main,length);
+        run(out,id,0,start,main);
+        double enter=Math.max(.5,first-r.nextDouble(1,2));
+        double exit=Math.max(.5,length-last-r.nextDouble(1,2));
+        run(out,id,1,start,trial.trace(Math.min(14.35,right+3.2),enter,exit,false));
+        run(out,id,2,start,trial.trace(-Math.min(14.35,left+3.2),enter,exit,false));
+        run(out,id,3,start,trial.trace(1.1+r.nextDouble(right+2),enter,exit,true));
+        run(out,id,4,start,trial.trace(-1.1-r.nextDouble(left+2),enter,exit,true));
+    }
+
     private static void require(boolean valid,String why) {
         if (!valid) throw new AssertionError(why);
     }
 
+    private void terraces(CadenceModel.Session actor) {
+        field(48);
+        LineTime profile=new LineTime();
+        Guide straight=straight(48);
+        Body start=spawn();
+        float[] empty=profile.observe(straight,start,world).clone();
+        world.put(1,0,17,STONE);
+        float[] left=profile.observe(straight,start,world).clone();
+        world.put(1,0,17,AIR);
+        world.put(-1,0,17,STONE);
+        float[] right=profile.observe(straight,start,world);
+        require(Arrays.equals(empty,0,128,left,0,128) && left[128]>empty[128],
+                "a block beside the same center line changes clearance only");
+        require(Arrays.equals(left,right),"mirror the shoulder features");
+        world.put(-1,0,17,AIR);
+        require(Arrays.equals(empty,profile.observe(straight,start,world)),"forget the removed shoulder");
+        Guide ridge=new Guide(49);
+        ridge.start(.5,0,.5);
+        for (int i=1;i<=48;i++) {
+            int height=i<10 || i>34 ? 0 : Math.min(3,Math.min(i-9,35-i));
+            ridge.add(.5,height,i+.5);
+            for (int h=0;h<height;h++) {
+                for (int x=-10;x<=2-h;x++) world.put(x,h,i,STONE);
+            }
+        }
+        require(RacingLine.window(ridge,world)==48,"recognize a terraced field");
+        RacingLine trial=new RacingLine(world,ridge,48);
+        Guide over=trial.trace(0,0,0,true);
+        require(over!=null && over.y(16)==3 && trial.trace(0,0,0,false)==null,"jump on each terrace");
+        require(trial.trace(2.25,7,7,true)!=null && trial.trace(2.25,7,7,false)==null,"one step shoulder");
+        require(trial.trace(3.2,7,7,false)!=null,"open outside pass");
+        if (actor!=null) {
+            Guide choice=trial.choose(spawn(),actor,true);
+            require(choice!=ridge && trial.peak()>=1 && trial.peak()<=Guide.MAX_DEVIATION,
+                    "compare the low shoulder with three climbs");
+            Guide walk=new RacingLine(world,ridge,48).choose(spawn(),actor,false);
+            require(walk!=ridge && walk.y(walk.last())==0,"flat pass with jumping disabled");
+            for (int i=0;i<=walk.last();i++) require(walk.y(i)==0 && !walk.shallow(i),"unexpected climb");
+        }
+        world.put(3,-1,20,LAVA);
+        require(trial.trace(3.2,7,7,true)==null,"no shoulder over lava");
+        world.put(3,-1,20,AIR);
+        require(trial.trace(3.2,7,7,true)==null,"no missing support");
+        world.put(0,3,23,STONE);
+        require(trial.trace(0,0,0,true)==null && RacingLine.window(ridge,world)==9,"fourth block");
+        world.put(0,3,23,AIR);
+        world.put(0,5,23,STONE);
+        require(trial.trace(0,0,0,true)==null,"head clearance above the hill");
+
+        field(48);
+        Guide dip=new Guide(49);
+        dip.start(.5,0,.5);
+        for (int i=1;i<=48;i++) {
+            int depth=i<12 || i>30 ? 0 : i==12 || i==30 ? 1 : 2;
+            dip.add(.5,-depth,i+.5);
+            for (int h=0;h<depth;h++) world.put(0,-1-h,i,AIR);
+            world.put(0,-1-depth,i,STONE);
+        }
+        require(RacingLine.window(dip,world)==48,"recognize a dry channel");
+        trial=new RacingLine(world,dip,48);
+        Guide channel=trial.trace(0,0,0,true);
+        require(channel!=null && channel.y(25)==-2,"follow the dry bottom");
+        world.put(0,-2,22,WATER);
+        require(trial.trace(0,0,0,true)==null,"water in channel");
+        world.put(0,-2,22,AIR);
+        world.put(0,-3,22,AIR);
+        require(trial.trace(0,0,0,true)==null,"hole in channel");
+    }
+
     private void checks(CadenceModel.Session actor) {
+        terraces(actor);
         field(48);
         Guide path=new Guide(11);
         path.start(0.5,0,0.5);
@@ -176,10 +305,35 @@ public final class LineLab {
         world.put(1,1,0,AIR);
         world.put(1,-2,0,LAVA);
         require(RacingLine.corners(world,diagonal)==diagonal,"no steering toward a lava shoulder");
-        world.put(0,1,1,AIR);
-        world.put(0,0,1,AIR);
-        world.put(1,-1,0,STONE);
-        world.put(1,-2,0,AIR);
+        for (int sign:new int[]{-1,1}) {
+            field(48);
+            Guide down=new Guide(3);
+            down.start(0.5,0,0.5);
+            down.add(0.5+sign,-1,1.5);
+            down.add(0.5+sign,-1,2.5);
+            world.put(sign,-1,1,AIR);
+            world.put(sign,-2,1,STONE);
+            world.put(sign,-1,2,AIR);
+            world.put(sign,-2,2,STONE);
+            require(RacingLine.corners(world,down)==down,"both high shoulders clear");
+            world.put(sign,-1,0,AIR);
+            Guide around=RacingLine.corners(world,down);
+            require(around.last()==3 && around.x(1)==0.5 && around.z(1)==1.5 && around.y(1)==0
+                    && !around.shallow(1) && around.y(2)==-1,"take supported side down");
+            Body step=spawn();
+            step.z=1.13;
+            around.update(step,world,frame,true);
+            require(around.index()==0,"keep back foot on shoulder");
+            step.z=1.42;
+            around.update(step,world,frame,true);
+            require(around.index()==1,"turn after clearing hole");
+            world.put(sign,1,1,STONE);
+            require(RacingLine.corners(world,down)==down,"no headroom above step down");
+            world.put(sign,1,1,AIR);
+            world.put(0,-1,1,LAVA);
+            require(RacingLine.corners(world,down)==down,"no safe upper shoulder");
+        }
+        field(48);
         Guide straight=straight(48);
         RacingLine free=new RacingLine(world,straight,straight.last());
         Guide far=free.trace(14.1,5,5,false);
@@ -294,7 +448,8 @@ public final class LineLab {
             verify(args[1],args[2]);
             return;
         }
-        if (!args[0].equals("sample")) throw new IllegalArgumentException("sample, verify or check");
+        boolean relief=args[0].equals("relief");
+        if (!relief && !args[0].equals("sample")) throw new IllegalArgumentException("sample, relief, verify or check");
         Path dir=Path.of(args[1]);
         long seed=Long.parseLong(args[2]);
         int lanes=Integer.parseInt(args[3]),workers=Integer.parseInt(args[4]);
@@ -310,7 +465,10 @@ public final class LineLab {
                     LineLab lab=new LineLab();
                     try (DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                             dir.resolve("part-"+id+".f32"),StandardOpenOption.CREATE_NEW)))) {
-                        for (int lane=id;lane<lanes;lane+=workers) lab.sample(out,seed,lane);
+                        for (int lane=id;lane<lanes;lane+=workers) {
+                            if (relief) lab.relief(out,seed,lane);
+                            else lab.sample(out,seed,lane);
+                        }
                     }
                     return lab;
                 }));

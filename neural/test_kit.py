@@ -38,7 +38,7 @@ class InstallTest(unittest.TestCase):
                                                                                        fabricloader=">=0.20.1"))))
             jar.write(self.files["Distilled"], LOCATION)
             jar.writestr(LOCATION.replace(".bin","-Flight.bin"), actor(3, True, (42,64,256)))
-            jar.writestr(LOCATION.replace(".bin","-Line.bin"), actor(3, False, (43,36,2)))
+            jar.writestr(LOCATION.replace(".bin","-Line.bin"), actor(3, False, (46,192,3)))
             jar.writestr(LOCATION.replace(".bin","-Neo.bin"), actor(3, True, (45,32,512)))
             jar.writestr(LOCATION.replace(".bin","-Corner.bin"), actor(3, True, (44,25,128)))
 

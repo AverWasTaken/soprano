@@ -57,6 +57,9 @@ TITLES = {
     "needle": "Standing neo", "needlepair": "Standing double neo", "crossneo": "East wall",
     "reversed": "West wall", "neospeed": "Speed II neo", "neoslow": "Slowness neo",
     "neosnake": "Alternating wall jumps", "backtoback": "Back-to-back neos", "railneo": "Fence to wall to pane",
+    "highbank": "Three-level bank", "westspur": "West spur", "twopeaks": "Twin peaks",
+    "saddle": "Saddle", "wash": "Dry stream bed", "gully": "Gully and climb",
+    "bluff": "Broken shoulder", "orchard": "Orchard",
 }
 
 

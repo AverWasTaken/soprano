@@ -11,7 +11,8 @@ class BenchmarkTest(unittest.TestCase):
     def test_keep_field_suites_independent(self):
         for name, group in (("tornfield", "flanks"), ("eastbank", "flanks"), ("widelane", "detours"),
                             ("stepnear", "ascents"), ("crosshill", "outside"), ("postfinish", "parkour"),
-                            ("pillars", "skyline"), ("hairpin", "skyline"), ("farmrow","village")):
+                            ("pillars", "skyline"), ("hairpin", "skyline"), ("farmrow","village"),
+                            ("highbank","foothills"), ("bluff","foothills"), ("railneo","neos")):
             self.assertEqual(category(name), group)
 
     def setUp(self):

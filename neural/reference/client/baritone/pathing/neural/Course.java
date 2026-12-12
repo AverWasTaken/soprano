@@ -104,7 +104,10 @@ enum Course {
     HIGHRAIL(1,0,20), HIGHGLASS(-2,0,20),
     NEOLEFT(0,0,8), NEORIGHT(0,0,9), NEODOUBLE(0,0,10), NEEDLE(0,0,2), NEEDLEPAIR(0,0,3),
     CROSSNEO(9,0,0), REVERSED(-9,0,0), NEOSPEED(0,0,9), NEOSLOW(0,0,8),
-    NEOSNAKE(0,0,14), BACKTOBACK(0,0,8), RAILNEO(0,0,18);
+    NEOSNAKE(0,0,14), BACKTOBACK(0,0,8), RAILNEO(0,0,18),
+    // Routes through, over or around terraced ground, including dry stream beds.
+    HIGHBANK(0,0,49), WESTSPUR(0,0,46), TWOPEAKS(0,0,51), SADDLE(0,0,48),
+    WASH(0,0,47), GULLY(0,0,48), BLUFF(0,0,49), ORCHARD(4,0,47);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -237,7 +240,16 @@ enum Course {
     }
 
     boolean detour() {
-        return ordinal()>=HILLPASS.ordinal() && ordinal()<=TORNFIELD.ordinal();
+        return ordinal()>=HILLPASS.ordinal() && ordinal()<=TORNFIELD.ordinal() || foothill();
+    }
+
+    boolean foothill() {
+        return ordinal()>=HIGHBANK.ordinal() && ordinal()<=ORCHARD.ordinal();
+    }
+
+    int lowestFloor() {
+        // The two dry stream beds have walkable surfaces below the start.
+        return this==WASH || this==GULLY ? bottom-2 : bottom;
     }
 
     boolean flank() {
@@ -386,6 +398,35 @@ enum Course {
                 case TORNFIELD -> {
                     l.fill(-8,0,15,3,0,31,Blocks.MOSS_BLOCK);
                     l.fill(4,-1,19,7,-1,24,Blocks.AIR);
+                }
+                case HIGHBANK -> l.terrace(-10,14,3,30,3);
+                case WESTSPUR -> l.terrace(-3,10,12,25,2);
+                case TWOPEAKS -> {
+                    l.terrace(-12,9,4,20,3);
+                    l.terrace(-10,27,6,35,2);
+                }
+                case SADDLE -> {
+                    l.terrace(-15,13,15,30,1);
+                    l.terrace(-15,13,3,30,3);
+                    l.terrace(5,13,15,30,3);
+                }
+                case WASH -> l.channel(-5,14,10,28);
+                case GULLY -> {
+                    l.channel(-15,12,15,20);
+                    l.terrace(-7,29,6,39,3);
+                }
+                case BLUFF -> {
+                    l.terrace(-12,14,2,31,3);
+                    // The nearest flat line on the right runs over a hole.
+                    l.fill(3,-1,17,6,-1,28,Blocks.AIR);
+                }
+                case ORCHARD -> {
+                    l.terrace(-4,12,6,24,2);
+                    l.terrace(2,32,10,39,2);
+                    for (int x : new int[]{-6,8}) {
+                        l.fill(x,0,18,x,3,18,Blocks.OAK_LOG);
+                        l.fill(x-2,2,16,x+2,4,20,Blocks.OAK_LEAVES);
+                    }
                 }
                 default -> throw new IllegalStateException(id);
             }
@@ -582,7 +623,10 @@ enum Course {
             }
             default -> {}
         }
-        l.commands.append("tp Dev 312.5 280 306.5 0 10\n");
+        // A higher chase view separates the cyan forecast from the
+        // player on straight runs. Timed non-recording starts are unchanged.
+        int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
+        l.commands.append("tp Dev 312.5 280 306.5 0 ").append(pitch).append('\n');
         // Alternating acknowledgments distinguish two otherwise identical setups.
         l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
         Files.writeString(console, l.commands, StandardOpenOption.APPEND);
@@ -628,6 +672,16 @@ enum Course {
                 if (Course.this==RAILNEO && i==11) floor=Blocks.GLASS_PANE;
                 fill(x,-1,z,x,-1,z,floor);
             }
+        }
+
+        private void terrace(int left, int from, int right, int to, int levels) {
+            for (int i=0;i<levels;i++) fill(left+i,i,from+i,right-i,i,to-i,Blocks.MOSS_BLOCK);
+        }
+
+        private void channel(int left, int from, int right, int to) {
+            fill(left,-3,from,right,-2,to,Blocks.STONE);
+            fill(left,-1,from,right,-1,to,Blocks.AIR);
+            fill(left+1,-2,from+1,right-1,-2,to-1,Blocks.AIR);
         }
 
         private void parkourMap() {

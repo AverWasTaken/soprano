@@ -19,6 +19,8 @@ public final class RacingLine {
     private final LineTime clock=new LineTime();
     private final double x,z,ux,uz,span;
     private final int base,end;
+    private static final int BLOCKED=-99;
+    private final boolean hills;
     private int proposals;
     private double originalTicks,bestTicks,peak;
     private Guide best;
@@ -30,6 +32,9 @@ public final class RacingLine {
         x=original.x(0);
         z=original.z(0);
         base=(int)Math.floor(original.y(0));
+        boolean uneven=false;
+        for (int i=1;i<=end;i++) uneven|=original.y(i)>base+1 || original.y(i)<base;
+        hills=uneven;
         double dx=original.x(end)-x,dz=original.z(end)-z;
         span=Math.hypot(dx,dz);
         ux=dx/Math.max(1e-6,span);
@@ -57,28 +62,34 @@ public final class RacingLine {
         for (int i=1;i<=line.last();i++) {
             double x=line.x(i),z=line.z(i),y=line.y(i),sx=line.x(i-1),sz=line.z(i-1);
             boolean hop=line.shallow(i);
-            if (Math.abs(x-sx)==1 && Math.abs(z-sz)==1 && y==line.y(i-1) && Math.floor(y)==y
-                    && room(world,x,y,z) && room(world,sx,y,sz)) {
-                boolean across=room(world,x,y,sz),along=room(world,sx,y,z);
-                boolean lowAcross=!across && lowerShoulder(world,x,y,sz);
-                boolean lowAlong=!along && lowerShoulder(world,sx,y,z);
+            double high=line.y(i-1);
+            boolean down=y==high-1;
+            if (Math.abs(x-sx)==1 && Math.abs(z-sz)==1 && (y==high || down) && Math.floor(y)==y
+                    && room(world,sx,high,sz)
+                    && (down ? lowerShoulder(world,x,high,z) : room(world,x,y,z))) {
+                boolean across=room(world,x,high,sz),along=room(world,sx,high,z);
+                boolean lowAcross=!across && lowerShoulder(world,x,high,sz);
+                boolean lowAlong=!along && lowerShoulder(world,sx,high,z);
                 // A hillside can leave the shoulder a block below us and
                 // the inside corner a block above us. Give Flight a chance
                 // to clear that corner instead of rubbing against its face.
-                boolean split=lowAcross && room(world,sx,y+1,z) || lowAlong && room(world,x,y+1,sz);
+                boolean split=!down && (lowAcross && room(world,sx,y+1,z) || lowAlong && room(world,x,y+1,sz));
                 // In a low cave, a two-block wall can rule out jumping
                 // entirely. Let the network aim past the wall over the
                 // lower shoulder. This is a bearing, not a new landing.
                 boolean openX=across || lowAcross;
                 boolean openZ=along || lowAlong;
-                if (openX!=openZ || split) {
+                // Walk across the supported side before descending beside
+                // a hole. Aiming diagonally at the lower landing can leave
+                // the projected stop over the void on every other tick.
+                if (split || openX!=openZ && (!down || across || along)) {
                     if (result==null) {
                         result=new Guide(2*line.last()+1);
                         result.start(line.x(0),line.y(0),line.z(0));
                         for (int j=1;j<i;j++) result.add(line.x(j),line.y(j),line.z(j),line.shallow(j));
                     }
                     if (split) hop=true;
-                    else result.turn(openX ? x:sx,y,openX ? sz:z);
+                    else result.turn(openX ? x:sx,high,openX ? sz:z);
                 }
             }
             if (result!=null) result.add(x,y,z,hop);
@@ -88,8 +99,8 @@ public final class RacingLine {
 
     /**
      * Restrict the search to a continuous stretch of ordinary ground.
-     * A step higher is fine. Leave deep descents, ice, post jumps, liquids
-     * and multi-level climbs to the specialized observations.
+     * Return to the starting level after a hill or dip. Leave deep
+     * descents, ice, post jumps and liquids to specialized observations.
      */
     public static int window(Guide advice,MotionWorld world) {
         return window(advice,world,0);
@@ -101,7 +112,8 @@ public final class RacingLine {
         int end=start;
         for (int i=start;i<=advice.last();i++) {
             double y=advice.y(i);
-            if (y!=base && y!=base+1 || !room(world,advice.x(i),y,advice.z(i))) break;
+            if (Math.floor(y)!=y || y<base-2 || y>base+3 || i>start && Math.abs(y-advice.y(i-1))>1
+                    || !room(world,advice.x(i),y,advice.z(i))) break;
             if (i>start && Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5) break;
             if (y==base) end=i;
         }
@@ -126,12 +138,23 @@ public final class RacingLine {
     }
 
     private int height(int ix,int iz,boolean steps) {
-        if (world.at(ix,base-1,iz)!=STONE) return -1;
-        Material feet=world.at(ix,base,iz);
-        if (feet!=AIR && (!steps || feet!=STONE)) return -1;
-        if (world.at(ix,base+1,iz)!=AIR || world.at(ix,base+2,iz)!=AIR) return -1;
-        if (feet==STONE) return world.at(ix,base+3,iz)==AIR ? 1 : -1;
-        return 0;
+        int h=0;
+        if (steps && hills) {
+            if (world.at(ix,base,iz)==STONE) {
+                // Follow a contiguous slope up. A low ceiling cannot be
+                // mistaken for a platform above an air pocket.
+                while (h<3 && world.at(ix,base+h,iz)==STONE) h++;
+            } else {
+                while (h> -2 && world.at(ix,base+h-1,iz)==AIR) h--;
+            }
+        } else if (steps && world.at(ix,base,iz)==STONE) {
+            if (world.at(ix,base-1,iz)!=STONE) return BLOCKED;
+            h=1;
+        }
+        int y=base+h;
+        if (world.at(ix,y-1,iz)!=STONE || world.at(ix,y,iz)!=AIR
+                || world.at(ix,y+1,iz)!=AIR || world.at(ix,y+2,iz)!=AIR) return BLOCKED;
+        return h;
     }
 
     private boolean leg(Guide line,double tx,double tz,boolean steps) {
@@ -144,23 +167,30 @@ public final class RacingLine {
         // Sample at most a quarter block apart. Margin exceeds the body
         // radius to cover the interval between samples at diagonal corners.
         int sub=(int)Math.ceil(d*5/n);
+        int previous=(int)line.y(last)-base;
         for (int i=0;i<=n*sub;i++) {
             double t=i/(double)(n*sub),px=sx+dx*t,pz=sz+dz*t;
             int x0=(int)Math.floor(px-MARGIN),x1=(int)Math.floor(px+MARGIN);
             int z0=(int)Math.floor(pz-MARGIN),z1=(int)Math.floor(pz+MARGIN);
             if (x0!=lx || x1!=hx || z0!=lz || z1!=hz) {
+                int low=Integer.MAX_VALUE,high=Integer.MIN_VALUE;
                 for (int ix=x0;ix<=x1;ix++) {
                     for (int iz=z0;iz<=z1;iz++) {
-                        if (height(ix,iz,steps)<0) return false;
+                        int h=height(ix,iz,steps);
+                        if (h==BLOCKED) return false;
+                        low=Math.min(low,h);
+                        high=Math.max(high,h);
                     }
                 }
+                if (hills && high-low>1) return false;
                 lx=x0; hx=x1; lz=z0; hz=z1;
             }
             if (i>0 && i%sub==0) {
                 if (original.lateralSquared(px,pz)>LIMIT*LIMIT) return false;
                 int h=height((int)Math.floor(px),(int)Math.floor(pz),steps);
-                if (h<0) return false;
+                if (h==BLOCKED || Math.abs(h-previous)>1) return false;
                 line.add(px,base+h,pz);
+                previous=h;
             }
         }
         return true;
@@ -180,7 +210,7 @@ public final class RacingLine {
     private void consider(Guide line,Body b,CadenceModel.Session actor) {
         if (line==null) return;
         proposals++;
-        double ticks=clock.estimate(line,b,actor);
+        double ticks=clock.estimate(line,b,actor,world);
         if (ticks<bestTicks) {
             best=line;
             bestTicks=ticks;
@@ -220,12 +250,12 @@ public final class RacingLine {
         boolean rises=false;
         for (int i=1;i<=end;i++) {
             baseLine.add(original.x(i),original.y(i),original.z(i));
-            rises|=original.y(i)>base;
+            rises|=original.y(i)!=base;
         }
         if (!rises && baseLine.length()-span<0.04) return original;
 
         proposals=1;
-        originalTicks=bestTicks=clock.estimate(baseLine,b,actor);
+        originalTicks=bestTicks=clock.estimate(baseLine,b,actor,world);
         Guide direct=trace(0,0,0,jumps);
         consider(direct,b,actor);
         if (jumps && b.canSprint()) consider(crests(direct),b,actor);
@@ -244,7 +274,7 @@ public final class RacingLine {
             double approach=Math.min(span*0.46,Math.max(0.5,first-0.9));
             double exit=Math.min(span*0.46,Math.max(0.5,span-last-0.9));
             for (int sign:new int[]{1,-1}) {
-                int accepted=0;
+                int accepted=0,slopes=0;
                 for (double offset:OFFSETS) {
                     double side=sign*offset;
                     if (offset>Math.min(LIMIT,span*0.60)) break;
@@ -252,7 +282,20 @@ public final class RacingLine {
                     if (pass==null && Math.max(approach,exit)>2) {
                         pass=trace(side,approach*0.53,exit*0.53,false);
                     }
-                    if (pass==null) continue;
+                    if (pass==null) {
+                        if (jumps && slopes<3) {
+                            // A shoulder with one rise can still be faster
+                            // than climbing every step or going all the way
+                            // around the hill. Score it with the same actor.
+                            Guide shoulder=trace(side,approach,exit,true);
+                            if (shoulder!=null) {
+                                slopes++;
+                                consider(shoulder,b,actor);
+                                if (b.canSprint()) consider(crests(shoulder),b,actor);
+                            }
+                        }
+                        continue;
+                    }
                     consider(pass,b,actor);
                     // Farther paths on the same unobstructed side add length
                     // without avoiding another obstacle.

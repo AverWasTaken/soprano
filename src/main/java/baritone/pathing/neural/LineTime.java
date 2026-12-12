@@ -11,10 +11,10 @@ import java.util.Arrays;
  * No coordinates, compass directions, or generator IDs enter the network.
  */
 public final class LineTime {
-    public static final int SCHEMA=43, INPUTS=36, OUTPUTS=2;
+    public static final int SCHEMA=46, INPUTS=192, OUTPUTS=3;
     private final float[] features=new float[INPUTS];
 
-    public float[] observe(Guide g, Body b) {
+    public float[] observe(Guide g, Body b, MotionWorld world) {
         float[] a=features;
         Arrays.fill(a,0);
         int last=g.last();
@@ -34,6 +34,9 @@ public final class LineTime {
         double prevX=0,prevZ=0,at=0,bend=0,hard=0,widest=0;
         double firstRise=length,firstDrop=length,prevRise=-64,prevDrop=-64,after=length;
         double maxFlat=0,flat=0,earliestTurn=length,latestTurn=0;
+        double minH=0,maxH=0,running=0,downhill=0,maxRise=0,maxDrop=0,maxAscent=0,maxDescent=0;
+        int changes=0,zigzags=0;
+        double lastTurn=0,previousHeight=0;
         int rises=0,drops=0,cluster=0,edges=0;
         for (int i=1;i<=last;i++) {
             double u=g.x(i)-g.x(i-1),v=g.z(i)-g.z(i-1),h=g.y(i)-g.y(i-1);
@@ -41,6 +44,43 @@ public final class LineTime {
             u/=distance;
             v/=distance;
             double turn=i>1 ? Math.max(0,1-u*prevX-v*prevZ) : 0;
+            double cross=u*prevZ-v*prevX;
+            // The same number of climbs can form a staircase or be
+            // spread across a whole field. Keep the height profile,
+            // heading changes and spacing of the first eight steps.
+            double altitude=g.y(i)-g.y(0);
+            int bin=(int)Math.min(15,16*(at+.5*distance)/Math.max(.01,length));
+            shoulders(g,i,world,a,bin,turn);
+            int p=64+4*bin;
+            a[p]+=(float)(h*.333333);
+            a[p+1]+=(float)(Math.abs(h)*.33);
+            a[p+2]+=(float)(Math.sqrt(turn)*.5);
+            a[p+3]+=(float)(altitude*distance*5/Math.max(.01,length));
+            minH=Math.min(minH,altitude);
+            maxH=Math.max(maxH,altitude);
+            if (Math.abs(cross)>.08) {
+                if (lastTurn*cross<0) zigzags++;
+                lastTurn=cross;
+            }
+            if (Math.abs(h)>.5) {
+                if (changes<8) {
+                    a[36+changes*2]=(float)Math.min(1,(at+distance)/Math.max(1,length));
+                    a[37+changes*2]=(float)h;
+                }
+                if (h>0) {
+                    running+=h;
+                    maxRise=Math.max(maxRise,running);
+                    maxAscent=Math.max(maxAscent,previousHeight>0 ? 1/distance:0);
+                    downhill=0;
+                } else {
+                    downhill-=h;
+                    maxDrop=Math.max(maxDrop,downhill);
+                    maxDescent=Math.max(maxDescent,previousHeight<0 ? 1/distance:0);
+                    running=0;
+                }
+                changes++;
+            }
+            previousHeight=h;
             if (i==1) {
                 a[10]=(float)((u*b.vx+v*b.vz)*4);
                 a[11]=(float)(1-(u*dx+v*dz)/straight);
@@ -100,7 +140,69 @@ public final class LineTime {
         a[33]=(float)((rises+drops)/(speed*80));
         a[34]=(float)Math.min(1,firstRise/3);
         a[35]=(float)Math.min(1,firstDrop/3);
+        a[52]=(float)(minH/3);
+        a[53]=(float)(maxH/3);
+        a[54]=(float)(maxRise/3);
+        a[55]=(float)(maxDrop/3);
+        a[56]=(float)maxAscent;
+        a[57]=(float)maxDescent;
+        a[58]=(float)zigzags/5;
+        a[59]=(float)changes/10;
+        a[60]=(float)Math.min(1,firstRise/5);
+        a[61]=(float)Math.min(1,firstDrop/5);
+        a[62]=(float)((firstRise-firstDrop)/Math.max(1,length));
+        a[63]=(float)Math.min(1,(length-latestTurn)/3);
         return a;
+    }
+
+    // The center of a path can be flat while the player's foot meets
+    // a raised block on the inside of the bend. Measure the space beside
+    // the body along every leg, including a short cut through each turn.
+    // The actual movement still needs a separate full collision check.
+    private static void shoulders(Guide g, int i, MotionWorld world, float[] a, int bin, double turn) {
+        double x=g.x(i-1), z=g.z(i-1), dx=g.x(i)-x, dz=g.z(i)-z;
+        int top=(int)Math.max(g.y(i-1),g.y(i));
+        double near=1, tall=1, low=1, cut=1;
+        boolean level=g.y(i-1)==g.y(i);
+        double midX=x,midZ=z;
+        if (i>1 && turn>.005) {
+            midX+=.45*(g.x(i-2)+g.x(i)-2*x);
+            midZ+=.45*(g.z(i-2)+g.z(i)-2*z);
+        }
+        int left=(int)Math.floor(Math.min(x,g.x(i))-.96), right=(int)Math.floor(Math.max(x,g.x(i))+.96);
+        int front=(int)Math.floor(Math.min(z,g.z(i))-.96), back=(int)Math.floor(Math.max(z,g.z(i))+.96);
+        for (int ix=left;ix<=right;ix++) {
+            for (int iz=front;iz<=back;iz++) {
+                boolean rise=world.at(ix,top,iz)!=Material.AIR;
+                if (!rise && (!level || world.at(ix,top-1,iz)==Material.STONE)) continue;
+                double gap=1;
+                for (int j=0;j<=4;j++) {
+                    double t=j*.25;
+                    gap=Math.min(gap,Math.max(Math.abs(x+t*dx-ix-.5),Math.abs(z+t*dz-iz-.5))-.5);
+                }
+                if (rise) {
+                    near=Math.min(near,gap);
+                    if (world.at(ix,top+1,iz)!=Material.AIR) tall=Math.min(tall,gap);
+                    if (turn>.005) cut=Math.min(cut,Math.max(Math.abs(midX-ix-.5),Math.abs(midZ-iz-.5))-.5);
+                } else low=Math.min(low,gap);
+            }
+        }
+        // Worst clearance and time exposed to it, independent of route
+        // length. The final 32 entries retain the order of tight sections.
+        for (int j=0;j<4;j++) {
+            double gap=switch (j) { case 0 -> near; case 1 -> tall; case 2 -> low; default -> cut; };
+            int k=128+8*j;
+            a[k]=Math.max(a[k],(float)(1-gap));
+            if (gap<.33) a[k+1]+=.25f;
+            if (gap<.46) a[k+2]+=.15f;
+            if (gap<.54) a[k+3]+=.10f;
+            if (gap<.72) a[k+4]+=.06f;
+            if (gap<.91) a[k+5]+=.04f;
+            if (gap<.55 && level) a[k+6]+=.1f;
+            if (gap<.65) a[k+7]+=(float)Math.sqrt(turn);
+        }
+        a[160+bin]=Math.max(a[160+bin],(float)(1-near));
+        a[176+bin]=Math.max(a[176+bin],(float)(1-Math.min(tall,cut)));
     }
 
     /** Scale the time target around a moving flat-ground reference. */
@@ -108,10 +210,13 @@ public final class LineTime {
         return g.length()/(b.speed(b.canSprint())*2.40);
     }
 
-    public double estimate(Guide g,Body b,CadenceModel.Session actor) {
-        float[] predicted=actor.logits(observe(g,b));
+    public double estimate(Guide g,Body b,CadenceModel.Session actor,MotionWorld world) {
+        float[] predicted=actor.logits(observe(g,b,world));
         double time=baseline(g,b)+24*predicted[0];
         double contact=Math.max(0,8*predicted[1]);
-        return time + 1.5*contact;
+        // A route that fails to settle is charged the same 300-tick
+        // penalty used for comparing completed simulation rollouts.
+        double risk=1/(1+Math.exp(-predicted[2]));
+        return time + 1.5*contact + 300*risk;
     }
 }

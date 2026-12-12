@@ -151,11 +151,13 @@ Other tasks such as mining and bridging show their final terrain.
 | `nosprint` | Sprinting forbidden in Soprano settings |
 | `soulsand`, `slime` | A 16-block patch between two stretches of stone |
 | `honey` | Avoid honey via a dry walkway on either side |
-| `water`, `depth` | The same shallow pool with bare feet and Depth Strider III boots. Soprano handles the water crossing |
+| `water`, `depth` | The same shallow pool with bare feet and Depth Strider III boots. Cadence can wade the supported channel |
 
 Without `CADENCE_MODEL` the client uses its bundled model. An override is copied into the run as `cadence.bin`. Recording is off by default. With `CADENCE_RECORD=1`, ffmpeg captures only the Xvfb display created for this run, starting after join. It writes `courses.mp4` at 10 fps on one CPU and stops before Xvfb closes.
 
 Add `CADENCE_CHASE=1` to a recording to use a rear camera on the open tracks.
+For built tracks this starts the camera at a 36-degree downward angle to
+show the landing. The paired film labels replace the extra in-game caption.
 Caves and low tunnels stay in first person. To make a side-by-side clip from
 a recorded pair, run
 
@@ -173,7 +175,7 @@ client samples for timing. The renderer needs FFmpeg with libass and x264.
 
 ### Check outdoor runs, hills and parkour
 
-The field suite has 93 paired courses in nine groups. Pass one group at a
+The field suite has 101 paired courses in ten groups. Pass one group at a
 time. The same player, start and goal run twice, once with Cadence off and
 once with it on. Record the entire attempt, including a missing route or
 an aborted launch. None of these groups is part of the simulator training set.
@@ -189,6 +191,7 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 | `outside` | 10 | Travel directly on a [generated 26.4 landscape](BENCHMARK_OUTSIDE.md) across hills and between trees. |
 | `detours` | 8 | Choose a side of a hill or cross it. The wide lane gives room for a long detour. |
 | `flanks` | 8 | Try both sides of banks, an interrupted causeway, a long turn and a gap between trees. |
+| `foothills` | 8 | Compare terraced hills, a saddle, dry stream beds, a broken shoulder and trees. |
 | `parkour` | 12 | Chain jumps between fences, isolated panes and walls. Stop on a single post. |
 | `skyline` | 12 | Mix rising posts, slabs, bars, diagonal turns and changes of surface. |
 | `village` | 9 | Compare full blocks with paths, tilled soil, carpet and shallow snow. A changed farmland block fails `farmrow`. |

@@ -15,9 +15,10 @@ else:
     from learn import Network, export, load_actor
 
 
-SPEC = (43, 36, 2)
+SPEC = (46, 192, 3)
 ROW = SPEC[1]+6
 SEEDS = {"train": 6308821, "val": 8130071, "test": 9615059}
+RELIEF = {"train": 9646973, "val": 7314527, "test": 3426001}
 
 
 def data(root):
@@ -33,12 +34,23 @@ def data(root):
     return rows
 
 
+def merge_maps(root, extra=None):
+    first = data(root)
+    if extra is None:
+        return first
+    second = data(extra)
+    if np.intersect1d(first[:, 0], second[:, 0]).size:
+        raise ValueError("Duplicate map ids across terrain groups")
+    merged = np.concatenate((first, second))
+    return merged[np.lexsort((merged[:, 1], merged[:, 0]))]
+
+
 def examples(rows):
     x = rows[:, 2:-4]
     base, ticks, touches, done = rows[:, -4:].T
     # Retain unsuccessful decisions. They must be ranked behind a clean pass.
     residual = np.where(done > 0, ticks-base, 96.)
-    y = np.stack((np.clip(residual, -72, 120)/24, touches.clip(0, 40)/8), 1)
+    y = np.stack((np.clip(residual, -72, 120)/24, touches.clip(0, 40)/8, 1-done), 1)
     return torch.from_numpy(x.copy()), torch.from_numpy(y.copy())
 
 
@@ -49,7 +61,8 @@ def measure(model, rows):
     base, ticks, hits, done = rows[:, -4:].T
     estimate = base + y[:, 0]*24
     contacts = np.maximum(0, y[:, 1]*8)
-    score = estimate + 1.5*contacts
+    risk = 1 / (1 + np.exp(-np.clip(y[:, 2], -60, 60)))
+    score = estimate + 1.5*contacts + 300*risk
     truth = ticks + 1.5*hits
     truth[done == 0] += 300
     # Compare complete trials from identical starts. The straight traversal
@@ -76,10 +89,14 @@ def measure(model, rows):
 
 
 def train(args):
-    if args.train.resolve() == args.val.resolve():
+    if bool(args.relief_train) != bool(args.relief_val):
+        raise ValueError("Supply both relief train and validation directories")
+    train_paths = {p.resolve() for p in (args.train, args.relief_train) if p}
+    val_paths = {p.resolve() for p in (args.val, args.relief_val) if p}
+    if train_paths & val_paths:
         raise ValueError("Use independent validation maps")
-    x, y = examples(data(args.train))
-    val = data(args.val)
+    x, y = examples(merge_maps(args.train, args.relief_train))
+    val = merge_maps(args.val, args.relief_val)
     args.out.mkdir(parents=True, exist_ok=False)
     torch.manual_seed(args.seed)
     net = Network(SPEC, args.width)
@@ -95,7 +112,8 @@ def train(args):
         before = time.monotonic()
         for idx in torch.randperm(len(x)).split(args.batch):
             prediction = net(x[idx])[0]
-            loss = torch.nn.functional.smooth_l1_loss(prediction, y[idx], beta=.15)
+            loss = torch.nn.functional.smooth_l1_loss(prediction[:, :2], y[idx, :2], beta=.15)
+            loss += .25*torch.nn.functional.binary_cross_entropy_with_logits(prediction[:, 2], y[idx, 2])
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(net.actor_parameters(), 2., error_if_nonfinite=True)
@@ -127,11 +145,13 @@ def main():
     fit = subs.add_parser("train")
     for item in ("train", "val", "out"):
         fit.add_argument("--"+item, type=Path, required=True)
-    fit.add_argument("--epochs", type=int, default=55)
-    fit.add_argument("--batch", type=int, default=1024)
-    fit.add_argument("--width", type=int, default=96)
-    fit.add_argument("--lr", type=float, default=.003)
-    fit.add_argument("--seed", type=int, default=550033)
+    fit.add_argument("--relief-train", type=Path, help="Add steep fields generated with LineLab relief")
+    fit.add_argument("--relief-val", type=Path)
+    fit.add_argument("--epochs", type=int, default=54)
+    fit.add_argument("--batch", type=int, default=2048)
+    fit.add_argument("--width", type=int, default=224)
+    fit.add_argument("--lr", type=float, default=.0025)
+    fit.add_argument("--seed", type=int, default=5750567)
     check = subs.add_parser("eval")
     check.add_argument("model", type=Path)
     check.add_argument("maps", type=Path)

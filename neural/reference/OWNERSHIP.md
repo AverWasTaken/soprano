@@ -13,6 +13,7 @@ leave the line by up to 15 blocks while keeping the original destination.
 | `outside` | 10 | Can it cross unedited forests, slopes, valleys and riverbanks? |
 | `detours` | 8 | Can it keep momentum through bends and jump between nearby crests? |
 | `flanks` | 8 | Can it choose between a smooth pass and a climb, including a tree canopy and an opening in the ground? |
+| `foothills` | 8 | Can the actor keep speed over two hills, follow a low shoulder and avoid the missing floor? |
 | `parkour` | 12 | Can Soprano find and execute jumps onto narrow walls, fences, panes and islands? |
 | `skyline` | 12 | Can it combine rising posts, turns, narrow beams, half slabs and low ceilings on new layouts? |
 | `switches` | 10 | Can it step down from high posts and handle Jump Boost II on fences and glass? |

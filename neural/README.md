@@ -40,8 +40,9 @@ Every walking model below also uses [Flight](results/parkour/README.md)
 for jumps and a [time estimator](results/lines/README.md) for comparing routes.
 Flight has 6,626,560 parameters and predicts the run-up, launch
 and steering to a landing. It can ease off sprint or brake before a rise.
-The route model has 17,026 parameters and compares the original route,
-a direct pass, paths around hills, and jumps between crests. A
+The route model has 94,307 parameters. It estimates speed, side contacts
+and the risk of getting stuck. It compares the original route with a direct
+pass, lower shoulders, flat detours and jumps between crests. A
 [corner model](results/corners/README.md) with 302,720 parameters
 steers from solid ground or ice around a wall beside a drop. A
 [wall jump model](results/neos/README.md) with 801,152 parameters

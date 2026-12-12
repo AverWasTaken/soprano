@@ -204,6 +204,26 @@ class SpecialistTest(unittest.TestCase):
         self.assertLess(result["paired_contacts"], result["direct_contacts"])
         with self.assertRaises(ValueError):
             lines.measure(learn.load_actor(LINE), rows[1:])
+        hills = self.tmp/"terraces"
+        run("LineLab", "relief", hills, lines.RELIEF["val"], 256, 2)
+        terraces = lines.data(hills)
+        combined = lines.merge_maps(root, hills)
+        self.assertEqual(len(np.unique(combined[:,0])), 384)
+        self.assertEqual(len(combined), len(terraces)+len(rows))
+        with self.assertRaises(ValueError):
+            lines.merge_maps(root, root)
+        x, failures = lines.examples(terraces)
+        self.assertTrue(failures[:, 2].any())
+        self.assertTrue(torch.equal(failures[:, 2], torch.from_numpy(1-terraces[:, -1])))
+        self.assertTrue((x[:, 52] < 0).any())
+        self.assertTrue((x[:, 53] >= 1).any())
+        self.assertTrue((x[:, 128] > .6).any())
+        self.check_actor("LineLab", LINE, x, lines.SPEC)
+        steep = lines.measure(learn.load_actor(LINE), terraces)
+        self.assertGreater(steep["completed"], 250)
+        self.assertLess(steep["paired_ticks"], steep["direct_ticks"])
+        self.assertLess(steep["paired_contacts"], steep["direct_contacts"])
+        self.assertLess(steep["regret"], steep["direct_regret"])
 
 
 if __name__ == "__main__":

@@ -119,7 +119,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "switches" -> Arrays.stream(Course.values()).filter(Course::switches).toList();
             case "skyline" -> Arrays.stream(Course.values()).filter(Course::skyline).toList();
             case "village" -> Arrays.stream(Course.values()).filter(Course::village).toList();
-            case "detours" -> Arrays.stream(Course.values()).filter(c -> c.detour() && !c.flank()).toList();
+            case "detours" -> Arrays.stream(Course.values()).filter(c -> c.detour() && !c.flank() && !c.foothill()).toList();
+            case "foothills" -> Arrays.stream(Course.values()).filter(Course::foothill).toList();
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
@@ -324,7 +325,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settled = idle && p.onGround() && p.getDeltaMovement().horizontalDistance() < 0.01 ? settled + 1 : 0;
         String result = "";
         if (p.isInLava() || p.isOnFire()) result = "lava";
-        else if (p.getY() < course.bottom - 1.1) result = "fall";
+        else if (p.getY() < course.lowestFloor() - 1.1) result = "fall";
         else if (p.getHealth() < p.getMaxHealth()) result = "damage";
         else if (settled >= 8) {
             if (course.changing() && (applied==0 || course==Course.PAUSEGAP && resumed==0)) result = "change_missed";
@@ -373,7 +374,9 @@ public final class CourseLab implements AbstractGameEventListener {
     private void sample(Minecraft mc, LocalPlayer p, boolean inGoal, String result) throws IOException {
         long stamp = System.nanoTime();
         if (tick == 0) started = stamp;
-        if (tick % 10 == 0 || !result.isEmpty()) {
+        // Side-by-side recordings already carry course, actor and timing
+        // labels. Leave the lower part of the world clear to show footwork.
+        if (!CHASE && (tick % 10 == 0 || !result.isEmpty())) {
             String control = enabled ? "Cadence-1" : "Soprano";
             mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
                     + tick + " ticks  " + result), false);
