@@ -25,6 +25,7 @@ public final class MotionSim {
     private final MotionWorld world;
     private final SweptCollision collision;
     private final BoxList supportBoxes = new BoxList();
+    private final FluidCurrent waterCurrent = new FluidCurrent(), lavaCurrent = new FluidCurrent();
     private Body b;
     private Keys previous = Keys.NONE;
     private int sprintTimer, supportX, supportZ;
@@ -210,6 +211,8 @@ public final class MotionSim {
 
     private void sampleFluids() {
         b.water = b.lava = eyesWet = false;
+        waterCurrent.clear();
+        lavaCurrent.clear();
         liquidHeight = 0;
         double eye = b.y + (b.height == 0.6f ? 0.4f : b.height == 1.5f ? 1.27f : 1.62f);
         for (int x=floor(b.x-HALF+0.001); x<=floor(b.x+HALF-0.001); x++) {
@@ -221,11 +224,13 @@ public final class MotionSim {
                     if (top < b.y+0.001) continue;
                     b.water |= type == WATER;
                     b.lava |= type == LAVA;
+                    (type==WATER ? waterCurrent : lavaCurrent).sample(world,type,x,y,z,top-b.y);
                     liquidHeight = Math.max(liquidHeight, top-b.y);
                     if (type == WATER && floor(b.x) == x && floor(b.z) == z && eye >= y && eye <= top) eyesWet = true;
                 }
             }
         }
+        if (b.water || b.lava) FluidCurrent.push(b,waterCurrent,lavaCurrent);
     }
 
     private void fluid(Keys k, float viewYaw) {
@@ -378,8 +383,12 @@ public final class MotionSim {
         // first, then the longer horizontal axis. Avoid the untouched diagonal corner.
         double w = HALF - 1e-5f;
         boolean xFirst = Math.abs(b.x-fromX) >= Math.abs(b.z-fromZ);
+        boolean up = b.y >= fromY;
+        int lo = floor(Math.min(fromY,b.y)+1e-5f), hi = floor(Math.max(fromY,b.y)+b.height-1e-5f);
         for (int x=floor(Math.min(fromX,b.x)-w); x<=floor(Math.max(fromX,b.x)+w); x++) {
-            for (int y=floor(Math.min(fromY,b.y)+1e-5f); y<=floor(Math.max(fromY,b.y)+b.height-1e-5f); y++) {
+            // Column forces clamp at different velocities at the surface and below it.
+            // Apply them in travel order, including when the player is sinking.
+            for (int y=up ? lo : hi; up ? y<=hi : y>=lo; y+=up ? 1 : -1) {
                 for (int z=floor(Math.min(fromZ,b.z)-w); z<=floor(Math.max(fromZ,b.z)+w); z++) {
                     Material m = world.at(x,y,z);
                     if (m == AIR) continue;
@@ -389,6 +398,15 @@ public final class MotionSim {
                     boolean horizontal = xFirst ? initialZ || x+1 > b.x-w && x < b.x+w
                             : initialX || z+1 > b.z-w && z < b.z+w;
                     if (!(initialX && initialZ || lastY && horizontal)) continue;
+                    if (m==WATER && world.liquidState(x,y,z)<0) {
+                        // A short movement only triggers a column at the end of its
+                        // axis step. Leaving a cell does not add a second impulse.
+                        if (!columnContact(x,z,w,fromX,fromY,fromZ,initialX,initialZ,lastY,xFirst)) continue;
+                        boolean top=world.at(x,y+1,z)==AIR;
+                        b.vy=world.liquidState(x,y,z)==MotionWorld.BUBBLE_DOWN
+                                ? Math.max(top ? -0.9 : -0.3,b.vy-0.03)
+                                : Math.min(top ? 1.8 : 0.7,b.vy+(top ? 0.1 : 0.06));
+                    }
                     if (m == COBWEB || m == BERRY || m == POWDER_SNOW && feet() == POWDER_SNOW) stuck = m;
                     if (m != HONEY || b.ground || b.y > y+0.9375-1e-7) continue;
                     double preDrag = b.vy / 0.98f + 0.08;
@@ -403,5 +421,15 @@ public final class MotionSim {
                 }
             }
         }
+    }
+
+    private boolean columnContact(int x, int z, double w, double fromX, double fromY, double fromZ,
+                                  boolean initialX, boolean initialZ, boolean lastY, boolean xFirst) {
+        if (initialX && initialZ && b.y!=fromY) return lastY || Math.abs(b.y-fromY)>1-1e-5f;
+        boolean finalX = x+1 > b.x-w && x < b.x+w;
+        boolean finalZ = z+1 > b.z-w && z < b.z+w;
+        if (xFirst && initialZ && b.x!=fromX) return finalX || Math.abs(b.x-fromX)>1-1e-5f;
+        if (!xFirst && initialX && b.z!=fromZ) return finalZ || Math.abs(b.z-fromZ)>1-1e-5f;
+        return finalX && finalZ || (xFirst ? Math.abs(b.z-fromZ) : Math.abs(b.x-fromX))>1-1e-5f;
     }
 }

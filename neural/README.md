@@ -36,7 +36,8 @@ away from every valid movement.
 The standalone Java simulator advances a player at 20 ticks per second of
 simulated time. It handles player inputs, sprint and jump timing, drag, support
 and swept collision boxes, automatic steps, low ceilings, crouching and edge
-backoff, sliding, bouncing, sticky blocks, climbing and still fluids. It reads
+backoff, sliding, bouncing, sticky blocks, climbing, fluid currents and bubble
+columns. It reads
 attributes for speed, step height, gravity, jump strength, sneaking, movement
 efficiency, water movement, friction, drag and bounce. Player state includes
 food, held item use, pose, relevant effects and leather boots. The training
@@ -44,8 +45,10 @@ courses include transitions on and off Soul Speed terrain. Their server attribut
 change is approximated at a tick boundary. In game the controller reads the
 synced attributes directly.
 
-The headless world is static. Flowing currents, moving pistons, entity pushes,
-server corrections and arbitrary modded block callbacks are outside its model.
+The headless world uses a fixed snapshot. Water and lava levels, including
+falling liquid, determine the current at each tick. Liquids do not spread.
+Moving pistons, entity pushes, Nether lava, server corrections and arbitrary
+modded block callbacks are outside its model.
 The live controller is deliberately narrower than the physics lab. It yields
 specialized movement such as swimming, climbing, boats, flight, block placement
 and long falls to Soprano. The Nether and low health also keep ordinary
@@ -69,8 +72,9 @@ neural/run eval teacher 100 validation
 `verify` reads the versioned client trace twice. The first pass restores the
 observed player after each tick. The second never corrects drift. Both compare
 position, velocity, collision flags, sprint, pose, fluid contact, jump delay and
-relevant attributes. The 201 scripts include 126 fixed randomized input sequences
-on mixed block geometry. Passing this corpus is evidence for the measured
+relevant attributes. The 217 scripts cover 25,889 ticks, including 126 fixed
+randomized input sequences on mixed block geometry, crosscurrents with Depth
+Strider and both directions of bubble columns. Passing this corpus is evidence for the measured
 cases. It cannot certify every arrangement of blocks or every server.
 
 The trace was recorded with the test-only mixin in `reference`. It creates a

@@ -30,7 +30,7 @@ public final class Verify {
             }
             for (Trials.Trial trial : Trials.all()) {
                 GridWorld world = new GridWorld(X-17,Y-6,Z-8,35,25,40);
-                trial.terrain().build((x,y,z,m) -> world.put(x+X,y+Y,z+Z,m));
+                trial.terrain().build((x,y,z,m,level) -> world.put(x+X,y+Y,z+Z,m,level));
                 Body b = new Body();
                 b.x = trial.x()+X; b.y = trial.y()+Y; b.z = trial.z()+Z;
                 b.vy = trial.initialVy(); b.ground = trial.grounded();

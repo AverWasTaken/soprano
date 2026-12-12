@@ -22,7 +22,8 @@ public final class Trials {
 
     @FunctionalInterface
     public interface Place {
-        void put(int x, int y, int z, Material block);
+        void put(int x, int y, int z, Material block, int fluid);
+        default void put(int x, int y, int z, Material block) { put(x,y,z,block,0); }
         default void fill(int x0, int y0, int z0, int x1, int y1, int z1, Material block) {
             for (int x = x0; x <= x1; x++) {
                 for (int y = y0; y <= y1; y++) {
@@ -176,7 +177,49 @@ public final class Trials {
             },kit,0.5,0,0.5,110,t -> new Keys(t<92 ? 1 : -1,t>=20 && t<26 ? 1 : 0,
                     t%6==1,t<85,t>=53 && t<=57,t>=25 && t<42 ? 12 : 0,0)));
         }
+        currents(list);
         return List.copyOf(list);
+    }
+
+    private static void currents(List<Trial> trials) {
+        // Freeze one tick's fluid levels while sampling player movement.
+        // Test both axes, both directions, different depths and gear.
+        for (Material fluid : new Material[]{WATER,LAVA}) {
+            for (int sign : new int[]{-1,1}) {
+                Terrain slope = p -> {
+                    FLOOR.build(p);
+                    for (int x=-2;x<=2;x++) for (int z=-3;z<=26;z++) {
+                        p.put(x,0,z,fluid,Math.max(0,Math.min(7,3+sign*z)));
+                    }
+                };
+                trials.add(ground("stream-"+fluid+"-"+sign,slope,NORMAL,t -> t<20 ? Keys.NONE : run(false)));
+            }
+            for (int depth : new int[]{1,3}) {
+                Terrain cross = p -> {
+                    p.fill(-7,-1,-3,7,-1,27,STONE);
+                    for (int x=-7;x<=7;x++) for (int z=-3;z<=27;z++) {
+                        for (int y=0;y<depth;y++) p.put(x,y,z,fluid,Math.max(0,Math.min(7,4-x)));
+                    }
+                };
+                trials.add(ground("cross-"+fluid+"-"+depth,cross,NORMAL,t -> t<30 ? run(false) : Keys.NONE));
+                if (fluid==WATER) trials.add(ground("cross-boots-"+depth,cross,Loadout.DEPTH_STRIDER_III,HOP));
+            }
+            trials.add(new Trial("falling-"+fluid, p -> {
+                FLOOR.build(p);
+                p.fill(1,0,-1,1,12,1,STONE);
+                for (int y=0;y<=12;y++) p.put(0,y,0,fluid,8);
+            },NORMAL,0.5,7,0.5,50,t -> Keys.NONE));
+        }
+        for (int column : new int[]{MotionWorld.BUBBLE_UP,MotionWorld.BUBBLE_DOWN}) {
+            Terrain lift = p -> {
+                FLOOR.build(p);
+                for (int y=0;y<9;y++) p.put(0,y,0,WATER,column);
+            };
+            trials.add(new Trial("bubble-"+column,lift,NORMAL,0.5,column==MotionWorld.BUBBLE_UP?0:7,
+                    0.5,90,t -> Keys.NONE));
+            trials.add(new Trial("bubble-exit-"+column,lift,NORMAL,0.5,3,0.5,56,
+                    t -> t<6 ? Keys.NONE : run(false)));
+        }
     }
 
     private static Trial mixed(int n) {

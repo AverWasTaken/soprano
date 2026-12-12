@@ -23,8 +23,16 @@ public interface MotionWorld extends CollisionProvider {
         };
     }
 
-    /** The exposed surface of a source cell sits below the lip. */
+    // 0 is a source, 1..7 are draining levels and 8 is falling fluid.
+    // Bubble columns have source height but different movement callbacks.
+    int BUBBLE_UP = -1, BUBBLE_DOWN = -2;
+    default int liquidState(int x, int y, int z) { return 0; }
+
+    static float fluidDepth(int level) {
+        return level<=0 || level>=8 ? 8f/9 : (8-level)/9f;
+    }
+
     default double fluidTop(int x, int y, int z, Material fluid) {
-        return y + (at(x, y + 1, z) == fluid ? 1 : (double)(8f / 9));
+        return y + (at(x,y+1,z)==fluid ? 1.0 : (double)fluidDepth(liquidState(x,y,z)));
     }
 }

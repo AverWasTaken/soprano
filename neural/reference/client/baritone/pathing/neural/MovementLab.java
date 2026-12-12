@@ -22,6 +22,8 @@ import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BubbleColumnBlock;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec2;
@@ -79,10 +81,15 @@ public final class MovementLab {
         ClientLevel level = mc.level;
         Map<BlockPos, BlockState> undo = new HashMap<>();
         try {
-            trial.terrain().build((x,y,z,m) -> {
+            trial.terrain().build((x,y,z,m,fluid) -> {
                 BlockPos pos = ORIGIN.offset(x,y,z);
                 undo.computeIfAbsent(pos, level::getBlockState);
-                level.getChunkAt(pos).setBlockState(pos, state(m), 0);
+                BlockState block=state(m);
+                if (fluid<0) {
+                    block=Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN,
+                            fluid==MotionWorld.BUBBLE_DOWN);
+                } else if (fluid>0) block=block.setValue(LiquidBlock.LEVEL,fluid);
+                level.getChunkAt(pos).setBlockState(pos,block,0);
             });
             LocalPlayer actor = new LocalPlayer(mc, level, primary.connection, primary.getStats(), primary.getRecipeBook(),
                     Input.EMPTY, false, primary.chatAbilities(), primary.itemActivation()) {

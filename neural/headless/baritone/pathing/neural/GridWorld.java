@@ -13,6 +13,7 @@ final class GridWorld implements MotionWorld {
     private static final Material[] TYPES = Material.values();
     private final int x0, y0, z0, width, height, depth;
     private final byte[] cells;
+    private byte[] fluidLevels;
     boolean leather, descending;
     double feet, fallDistance;
     boolean special;
@@ -40,17 +41,34 @@ final class GridWorld implements MotionWorld {
 
     void clear() {
         Arrays.fill(cells, (byte)0);
+        if (fluidLevels!=null) Arrays.fill(fluidLevels,(byte)0);
         leather = descending = special = false;
         feet = fallDistance = 0;
     }
 
     void put(int x, int y, int z, Material material) {
+        put(x,y,z,material,0);
+    }
+
+    void put(int x, int y, int z, Material material, int level) {
         if (x < x0 || y < y0 || z < z0 || x >= x0 + width || y >= y0 + height || z >= z0 + depth) {
             throw new IndexOutOfBoundsException(x + "," + y + "," + z);
         }
-        cells[((x - x0) * depth + z - z0) * height + y - y0] = (byte)material.ordinal();
+        int i=((x-x0)*depth+z-z0)*height+y-y0;
+        cells[i]=(byte)material.ordinal();
+        if (level!=0) {
+            if (!material.liquid() || level<BUBBLE_DOWN || level>8 || level<0 && material!=WATER)
+                throw new IllegalArgumentException("Invalid liquid state");
+            if (fluidLevels==null) fluidLevels=new byte[cells.length];
+        }
+        if (fluidLevels!=null) fluidLevels[i]=(byte)level;
         if (material.liquid() || material.climbable() || material == HONEY || material == POWDER_SNOW
                 || material == COBWEB || material == BERRY) special = true;
+    }
+
+    @Override
+    public int liquidState(int x, int y, int z) {
+        return fluidLevels==null ? 0 : fluidLevels[((x-x0)*depth+z-z0)*height+y-y0];
     }
 
     @Override
