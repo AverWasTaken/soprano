@@ -705,6 +705,11 @@ def main(argv=None):
         model = load_actor(args.model).to(args.device)
         metrics = (evaluate_details(model, args) if args.details
                    else evaluate(model, args, args.split, lambda: False))
+        if args.details:
+            metrics["actor_sha256"] = sha256_file(args.model)
+            metrics["seed"] = EVAL_SEEDS[args.split]
+            if Path(args.classpath).is_file():
+                metrics["simulator_sha256"] = sha256_file(Path(args.classpath))
         print(json.dumps(metrics, allow_nan=False))
         return int(metrics["success"] < args.min_success)
     else:

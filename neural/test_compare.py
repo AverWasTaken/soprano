@@ -2,11 +2,13 @@
 
 import csv
 import gzip
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from .compare import compare
+from .selection import rank, SPLITS
 
 
 def write(path, samples):
@@ -42,6 +44,28 @@ class ComparisonTest(unittest.TestCase):
                 write(b, bad)
                 with self.assertRaises(ValueError):
                     list(compare({"a": a, "b": b}))
+
+    def test_selection_uses_validation_and_prioritizes_finishing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runs = {name: Path(directory) / name for name in ("slow", "quick", "miss")}
+            for name, path in runs.items():
+                for tag, split in SPLITS.items():
+                    samples = [{}, {"ticks": {"slow": 90, "quick": 21, "miss": 5}[name]}]
+                    if name == "miss" and tag == "cave":
+                        samples[1]["outcome"] = "fall"
+                    write(Path(f"{path}-{tag}.tsv"), samples)
+                    meta = dict(split=split, seed=372091, episodes=2, actor_sha256=name, simulator_sha256="a")
+                    Path(f"{path}-{tag}.json").write_text(json.dumps(meta))
+            scores = rank(runs)
+            self.assertEqual([r["candidate"] for r in scores], ["quick", "slow", "miss"])
+            self.assertEqual(scores[2]["falls"], 1)
+            self.assertEqual(scores[0]["common_ticks"], 24*3+21*2)
+            source = Path(f"{runs['miss']}-cave.json")
+            for bad in [dict(seed=1), dict(split="cave_test"), dict(simulator_sha256="b"),
+                        dict(actor_sha256="slow"), dict(episodes=900)]:
+                source.write_text(json.dumps(meta | bad))
+                with self.assertRaises(ValueError):
+                    rank(runs)
 
 
 if __name__ == "__main__":

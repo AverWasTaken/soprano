@@ -105,6 +105,36 @@ python3 neural/compare.py --model Full full.tsv --model Distilled distilled.tsv 
   --model Baseline baseline.tsv --out comparison.tsv
 ```
 
+### Checkpoint selection
+
+To choose a deployment candidate, evaluate the frozen exports on the same
+three sets of 10,240 validation lanes. Use the packaged simulator with
+`--caves` so the evaluation logs include its SHA-256. Each report needs a
+new filename. The following example compares two snapshots from one run.
+
+```sh
+for step in 29360128 50331648; do
+    for name in std hard cave; do
+        case "$name" in
+            std) split=validation ;;
+            hard) split=challenge_validation ;;
+            cave) split=cave_validation ;;
+        esac
+        python neural/learn.py eval --classpath "$bundle/cadence.jar" --device cuda \
+            --model "$run/candidates/$step.bin" --split "$split" --eval-episodes 10240 \
+            --details "$run/$step-$name.tsv" >"$run/$step-$name.json"
+    done
+done
+python3 neural/selection.py "$run/29360128" "$run/50331648" --out "$run/selection.tsv"
+```
+
+The first row ranks highest. Success count comes first, then fewer falls,
+then fewer ticks on common finishes. Stall and overshoot counts break ties.
+Each set gets equal weight. The selector rejects test splits, mismatched
+seeds or builds, and mixed actor hashes within a candidate. The automatic
+`best.bin` can differ because online validation uses fewer lanes and ranks
+by reward after success and falls.
+
 Evaluation also records up to 32 failing lane IDs under `failures`. Replay
 one with `neural/run replay "$model" auto neural/build/miss.json 123 test`.
 Use the recorded lane number and split, and the same weights and curriculum.
