@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sys
 
+CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
+
 
 def traces(lines):
     counts = {}
@@ -52,6 +54,38 @@ def measure_latency(run):
         print(f'{name}  {n} samples  {stats} ms  over 50 ms {sum(t>50 for t in times)}')
 
 
+def change_report(rows):
+    first, last = rows[0], rows[-1]
+    course = first['course']
+    requested, applied, resumed = (int(last.get(k, 0)) for k in ('change_requested', 'change_applied', 'resumed'))
+    def distance(index):
+        return round(float(rows[index]['z']) - float(first['z']), 3) if index else None
+
+    if course in CHANGES and last['result'] == 'success':
+        if not 0 < requested < applied < len(rows):
+            raise ValueError(f"Unobserved change on {course}")
+        if course in ('pausegap', 'cancelgap'):
+            if rows[requested]['ground'] != 'false' or not 8.5 <= distance(requested) < 10.5:
+                raise ValueError(f"{course} command must be sent over the gap")
+            stop = resumed if course == 'pausegap' else len(rows)-1
+            if course == 'pausegap' and stop-applied < 11:
+                raise ValueError('Pause did not hold for 12 ticks')
+            if not applied <= stop < len(rows) or not 10.5 <= distance(applied) <= 16.5:
+                raise ValueError(f"Unverified landing on {course}")
+            for row in rows[applied:stop+1]:
+                if row['ground'] != 'true' or math.hypot(float(row['vx']), float(row['vz'])) >= .01:
+                    raise ValueError(f"Still moving after {course} took effect")
+        elif course == 'sprintlock':
+            if (rows[requested]['ground'], rows[requested]['sprint']) != ('false', 'true'):
+                raise ValueError('Sprint must be disabled in the middle of a sprint jump')
+            if any(row['sprint'] == 'true' for row in rows[applied:]):
+                raise ValueError('Resumed sprinting without permission')
+        elif distance(applied) >= 14:
+            raise ValueError(f"Change happened too late on {course}")
+    return dict(request_tick=requested or None, applied_tick=applied or None, resumed_tick=resumed or None,
+                request_distance=distance(requested), applied_distance=distance(applied))
+
+
 def summarize(rows, trace):
     first, last = rows[0], rows[-1]
     if not last['result'] or any(int(r['tick']) != i for i, r in enumerate(rows)):
@@ -80,9 +114,10 @@ def summarize(rows, trace):
         course=first['course'], mode=first['mode'], result=result, ticks=ticks,
         motion_tick=movement, arrival_tick=arrival,
         travel_ticks=arrival - movement + 1 if arrival and movement else None,
-        settle_ticks=ticks - arrival if result == 'success' else None,
+        settle_ticks=ticks - arrival if result == 'success' and arrival is not None else None,
         travel_blocks=round(sum(distances), 3),
-        final_error=round(math.dist(points[-1], tuple(float(last['goal_' + axis]) for axis in 'xyz')), 3),
+        final_error=(round(math.dist(points[-1], tuple(float(last['goal_' + axis]) for axis in 'xyz')), 3)
+                     if first['course'] != 'cancelgap' else None),
         overshoots=sum(a < 0 <= b for a, b in zip(beyond, beyond[1:])),
         overshoot_blocks=round(max(0, max(beyond)), 3),
         goal_exits=sum(a['in_goal'] == 'true' and b['in_goal'] == 'false' for a, b in zip(rows, rows[1:])),
@@ -99,6 +134,7 @@ def summarize(rows, trace):
         max_deviation=round(max(deviations), 3) if deviations else None,
         cadence_starts=trace['start'], cadence_actions=trace['tick'],
         cadence_resumes=trace['RESUME'], cadence_yields=trace['YIELD'],
+        **change_report(rows),
     )
 
 

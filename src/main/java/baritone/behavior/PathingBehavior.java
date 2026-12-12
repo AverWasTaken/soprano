@@ -564,17 +564,27 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             secretInternalSegmentCancel();
             return true;
         }
+        deferCadenceCancel();
         return false;
+    }
+
+    // A Cadence segment can chain jumps without ever offering the ordinary
+    // executor a safe tick between them. Tell it to land and release control
+    // before another takeoff. An unrelated movement keeps its normal rules.
+    private void deferCadenceCancel() {
+        synchronized (pathPlanLock) {
+            if (current != null && current.usingCadence()) {
+                deferredCancel.request();
+                next = null;
+            }
+        }
     }
 
     @Override
     public boolean cancelEverything() {
         // the user's cancel (and everything else that comes through here) is never a handover
         dropPark();
-        boolean doIt = isSafeToCancel();
-        if (doIt) {
-            secretInternalSegmentCancel();
-        }
+        boolean doIt = cancelSegmentIfSafe();
         baritone.getPathingControlManager().cancelEverything(); // regardless of if we can stop the current segment, we can still stop the processes
         return doIt;
     }
@@ -611,6 +621,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             keep.drop();
             cancelSearch(); // only cancel ours
             if (!isSafeToCancel()) {
+                deferCadenceCancel();
                 return;
             }
             current = null;

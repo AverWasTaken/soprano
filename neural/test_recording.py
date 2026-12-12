@@ -10,8 +10,43 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from neural.recording import combined, replays
-from neural.reference.courses import measure_latency
+from neural.reference.courses import change_report, measure_latency
 from neural.view import bundle
+
+
+class ChangeTest(unittest.TestCase):
+    def samples(self, course):
+        return [dict(course=course, result="success", change_requested=2, change_applied=4, resumed=15,
+                     z=306.5+(0 if tick==0 else 9 if tick<=3 else 12), vx=0, vz=0,
+                     ground="false" if tick==2 else "true", sprint="true" if tick<4 else "false")
+                for tick in range(20)]
+
+    def test_airborne_request_and_held_pause(self):
+        rows = self.samples("pausegap")
+        self.assertEqual(change_report(rows)["applied_distance"], 12)
+        rows[2]["ground"] = "true"
+        with self.assertRaisesRegex(ValueError, "over the gap"):
+            change_report(rows)
+        rows = self.samples("pausegap")
+        rows[12]["vz"] = .08
+        with self.assertRaisesRegex(ValueError, "Still moving"):
+            change_report(rows)
+
+    def test_late_or_missing_update(self):
+        rows = self.samples("sinkhole")
+        rows[4]["z"] = 325
+        with self.assertRaisesRegex(ValueError, "too late"):
+            change_report(rows)
+        rows[-1]["change_applied"] = 0
+        with self.assertRaisesRegex(ValueError, "Unobserved"):
+            change_report(rows)
+
+    def test_sprint_permission(self):
+        rows = self.samples("sprintlock")
+        self.assertEqual(change_report(rows)["request_tick"], 2)
+        rows[11]["sprint"] = "true"
+        with self.assertRaisesRegex(ValueError, "without permission"):
+            change_report(rows)
 
 
 class RecordingTest(unittest.TestCase):

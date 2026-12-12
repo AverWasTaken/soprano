@@ -88,6 +88,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private GoalBlock goal;
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
     private int trial, waiting, ready, tick, settled;
+    private int requested, applied, held, resumed;
 
     private CourseLab() throws IOException {
         String expected = System.getProperty("soprano.lab.jar");
@@ -103,11 +104,12 @@ public final class CourseLab implements AbstractGameEventListener {
             System.out.println("SOPRANO_COURSE_JAR verified " + source);
         }
         courses = switch (SELECTION) {
-            case "all" -> Arrays.stream(Course.values()).filter(c -> !c.unseen()).toList();
+            case "all" -> Arrays.stream(Course.values()).filter(c -> !c.unseen() && !c.changing()).toList();
             case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && !c.unseen()).toList();
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
-            case "tracks" -> Arrays.stream(Course.values()).filter(c -> !c.natural && !c.modifier()).toList();
+            case "tracks" -> Arrays.stream(Course.values()).filter(c -> !c.natural && !c.modifier() && !c.changing()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
+            case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
             default -> Arrays.stream(SELECTION.split(","))
                     .map(id -> Course.valueOf(id.toUpperCase(Locale.ROOT))).distinct().toList();
         };
@@ -118,7 +120,7 @@ public final class CourseLab implements AbstractGameEventListener {
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
-                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\n");
+                + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\n");
         bot.getGameEventHandler().registerEventListener(this);
         // Start the asynchronous load during course setup. No movement goal is active.
         BaritoneAPI.getSettings().cadenceModel.value = MODEL;
@@ -142,11 +144,12 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowPlace.value = false;
         settings.allowSprint.value = course != Course.NOSPRINT;
         settings.allowWalkOnBottomSlab.value = true;
-        settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP;
-        settings.sprintJumping.value = course == Course.SPRINT;
+        settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP || course.gapControl();
+        settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;
         tick = settled = 0;
+        requested = applied = held = resumed = 0;
         wasGrounded = true;
         calcFailed = wasInGoal = gateOpened = false;
         events.clear();
@@ -160,6 +163,49 @@ public final class CourseLab implements AbstractGameEventListener {
     @Override
     public void onPathEvent(PathEvent event) {
         if (!done && layout == null) events.add(event);
+    }
+
+    private void applyChange(Minecraft mc, LocalPlayer p, boolean idle) throws IOException {
+        double z = p.getZ()-course.start.getZ();
+        if (requested==0) {
+            if (path.isEmpty()) return;
+            if (course.gapControl()) {
+                if (p.onGround() || z<9 || z>=11) return;
+                String command = course==Course.PAUSEGAP ? "pause" : "cancel";
+                if (!bot.getCommandManager().execute(command)) throw new IllegalStateException(command);
+            } else if (course==Course.SPRINTLOCK) {
+                if (z<4 || p.onGround() || !p.isSprinting()) return;
+                BaritoneAPI.getSettings().allowSprint.value=false;
+            } else {
+                if (z<4) return;
+                course.change(dir.resolve("server/cmd.txt"));
+            }
+            requested=tick;
+            mark("REQUEST",p," z="+z+" ground="+p.onGround());
+            return;
+        }
+        if (applied==0) {
+            if (course.gapControl()) {
+                if (course==Course.CANCELGAP && !idle) return;
+                if (!p.onGround() || z<11 || z>17 || p.getDeltaMovement().horizontalDistance()>=0.01) return;
+            } else if (course==Course.SPRINTLOCK) {
+                if (p.isSprinting()) return;
+            } else if (!course.changed(mc.level,p)) {
+                return;
+            }
+            applied=tick;
+            mark("APPLIED",p," z="+z+" ground="+p.onGround());
+        }
+        if (course==Course.PAUSEGAP && resumed==0) {
+            if (!p.onGround() || p.getDeltaMovement().horizontalDistance()>=0.01) {
+                throw new IllegalStateException("Moved while paused");
+            }
+            if (++held==12) {
+                if (!bot.getCommandManager().execute("resume")) throw new IllegalStateException("resume");
+                resumed=tick;
+                mark("RESUME",p," z="+z);
+            }
+        }
     }
 
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
@@ -183,6 +229,7 @@ public final class CourseLab implements AbstractGameEventListener {
                 && Math.abs(p.getY() - course.standingY()) < 0.01;
         boolean idle = !bot.getCustomGoalProcess().isActive() && behavior.getCurrent() == null
                 && behavior.getInProgress().isEmpty();
+        if (course.changing()) applyChange(mc,p,idle);
         if (course == Course.LAVA && !gateOpened) {
             var gate = mc.level.getBlockState(Course.START.offset(0, 0, 6));
             gateOpened = gate.is(Blocks.WARPED_FENCE_GATE) && gate.getValue(FenceGateBlock.OPEN);
@@ -195,7 +242,9 @@ public final class CourseLab implements AbstractGameEventListener {
         else if (p.getY() < course.bottom - 1.1) result = "fall";
         else if (p.getHealth() < p.getMaxHealth()) result = "damage";
         else if (settled >= 8) {
-            if (!inGoal) result = calcFailed ? "no_path" : "miss";
+            if (course.changing() && (applied==0 || course==Course.PAUSEGAP && resumed==0)) result = "change_missed";
+            else if (course==Course.CANCELGAP) result = "success";
+            else if (!inGoal) result = calcFailed ? "no_path" : "miss";
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
             else result = "success";
         }
@@ -206,6 +255,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         sample(mc, p, inGoal, result);
         if (!result.isEmpty()) {
+            if (course==Course.PAUSEGAP && requested>0 && resumed==0) bot.getCommandManager().execute("resume");
             ticks.flush();
             mark("END", p, " result=" + result);
             CourseScene.write(mc.level, firstPath, dir.resolve("scenes").resolve(course.id + "-" + mode() + ".txt"));
@@ -261,7 +311,8 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.isInWater() + "\t" + p.getAttributeValue(Attributes.MOVEMENT_SPEED)
                 + "\t" + p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY)
                 + "\t" + v.x + "\t" + v.y + "\t" + v.z + "\t" + p.getYRot() + "\t" + p.getXRot()
-                + "\t" + p.getBbHeight() + "\t" + keys.trim() + "\n");
+                + "\t" + p.getBbHeight() + "\t" + keys.trim()
+                + "\t" + requested + "\t" + applied + "\t" + resumed + "\n");
         events.clear();
     }
 

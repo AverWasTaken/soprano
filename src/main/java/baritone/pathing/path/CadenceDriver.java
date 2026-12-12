@@ -280,7 +280,7 @@ final class CadenceDriver {
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+route.index()));
         if (onRoute) reached = route.index();
-        if (rolling && onRoute && reached>=WINDOW/2) {
+        if (rolling && onRoute && reached>=WINDOW/2 && !behavior.wantsMovementHandoff()) {
             return done(Result.REBASE,"next-window");
         }
         if (!rolling && end<path.movements().size() && frame.finalEdge() && b.ground

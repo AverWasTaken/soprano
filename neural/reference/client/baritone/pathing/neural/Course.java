@@ -41,7 +41,11 @@ enum Course {
     CHUTE(339,-3,334,362,-14,347,-14), VAULT(331,-33,293,344,-32,317,-34),
     CHIMNEY(280,23,311,286,30,299,23), ROOM(299,-5,338,306,-5,328,-5),
     CLEFT(347,-31,316,362,-29,315,-32), DESCENT(303,-30,338,311,-35,357,-35),
-    SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23);
+    SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23),
+    // Server and command changes after a real path is in flight. Separate
+    // from timing trials because the server console has a variable delay.
+    BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
+    SPRINTLOCK(0,0,31), PAUSEGAP(0,0,30), CANCELGAP(0,0,30);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -74,11 +78,41 @@ enum Course {
     }
 
     boolean modifier() {
-        return !natural && ordinal() >= SPEED.ordinal();
+        return !natural && !changing() && ordinal() >= SPEED.ordinal();
+    }
+
+    boolean changing() {
+        return ordinal() >= BARRIER.ordinal();
+    }
+
+    boolean gapControl() {
+        return this == PAUSEGAP || this == CANCELGAP;
     }
 
     boolean unseen() {
-        return ordinal() >= RIFT.ordinal();
+        return natural && ordinal() >= RIFT.ordinal();
+    }
+
+    void change(Path console) throws IOException {
+        Layout l = new Layout();
+        switch (this) {
+            case BARRIER -> l.fill(-1,0,16,1,3,18,Blocks.STONE);
+            case SINKHOLE -> l.fill(-1,-1,16,1,-1,19,Blocks.AIR);
+            case SURGE -> l.commands.append("effect give Dev minecraft:speed 30 1 true\n");
+            case SLOWZONE -> l.commands.append("effect give Dev minecraft:slowness 30 2 true\n");
+            default -> throw new IllegalArgumentException(id);
+        }
+        Files.writeString(console,l.commands,StandardOpenOption.APPEND);
+    }
+
+    boolean changed(ClientLevel level, LocalPlayer player) {
+        return switch (this) {
+            case BARRIER -> level.getBlockState(START.offset(0,0,16)).is(Blocks.STONE);
+            case SINKHOLE -> level.getBlockState(START.offset(0,-1,16)).isAir();
+            case SURGE -> player.hasEffect(MobEffects.SPEED) && player.getAttributeValue(Attributes.MOVEMENT_SPEED)>0.135;
+            case SLOWZONE -> player.hasEffect(MobEffects.SLOWNESS) && player.getAttributeValue(Attributes.MOVEMENT_SPEED)<0.08;
+            default -> throw new IllegalArgumentException(id);
+        };
     }
 
     Layout prepare(Path console, boolean enabled) throws IOException {
@@ -163,10 +197,11 @@ enum Course {
                 l.fill(-3, 0, 6, -3, 3, 14, Blocks.STONE);
                 l.fill(3, 0, 6, 3, 3, 14, Blocks.STONE);
             }
-            case GAP -> l.fill(-3, -1, 9, 3, -1, 10, Blocks.AIR);
+            case GAP, PAUSEGAP, CANCELGAP -> l.fill(-3, -1, 9, 3, -1, 10, Blocks.AIR);
+            case SURGE -> l.fill(-3,-1,15,3,-1,23,Blocks.BLUE_ICE);
             case LONGGAP -> l.fill(-3, -1, 10, 3, -1, 12, Blocks.AIR);
             case ICESTOP -> l.fill(-3, -1, 0, 3, -1, 26, Blocks.BLUE_ICE);
-            case TUNNEL -> {
+            case TUNNEL, SLOWZONE -> {
                 l.fill(-1, 0, 1, -1, 2, 29, Blocks.STONE);
                 l.fill(1, 0, 1, 1, 2, 29, Blocks.STONE);
                 l.fill(0, 2, 1, 0, 2, 29, Blocks.STONE);

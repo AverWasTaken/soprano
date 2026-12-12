@@ -9,6 +9,7 @@ neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
 neural/reference/hp.sh courses modifiers
 neural/reference/hp.sh courses unseen
+neural/reference/hp.sh courses changes
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_FIRST=1 CADENCE_FAST=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
@@ -25,6 +26,25 @@ warmup and path caching. Each start marker records the active preset.
 The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
 
 The separate `unseen` group uses 16 cave routes across 12 connected areas of world seed `2641202612`. Choose that entire group so the launcher uses the correct seed. These routes are reserved for checking the selected model. They are excluded from `all`.
+
+The separate `changes` group tests recovery after the first path is active.
+Keep these attempts separate from speed comparisons because the server
+console introduces a variable delay. The tick log records both the request
+and the first observed change. Replays show the final terrain and the
+initial plan. Use the tick log for the precise change timing.
+
+* `barrier` adds a four-block wall. `sinkhole` removes a 3 × 4 rectangle of
+  supporting floor. Both leave space for a detour. The analyzer requires
+  the client to observe the new geometry before reaching it.
+* `surge` applies Speed II before blue ice. `slowzone` applies Slowness III
+  during a two-block-high tunnel run.
+* `sprintlock` withdraws sprint permission during a sprint jump and checks
+  that sprint stays off after the player stops sprinting.
+* `pausegap` and `cancelgap` issue the real Soprano commands while the
+  player's center is over a two-block gap. The player must land and stop
+  on the far side. Pause requires twelve still ticks and a successful
+  resume. Cancel requires an idle executor, with the old destination
+  deliberately left unfinished.
 
 | Name | Course |
 | --- | --- |

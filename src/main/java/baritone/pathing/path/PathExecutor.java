@@ -1732,6 +1732,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         return cadence != null && cadence.settlingGoal();
     }
 
+    public boolean usingCadence() {
+        return cadence != null;
+    }
+
     public PathExecutor trySplice(PathExecutor next) {
         if (groundShortcut != null || cadence != null) {
             return this; // finish the short ground segment before replacing its executor and indices
