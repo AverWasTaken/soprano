@@ -34,26 +34,37 @@ def layout(path):
 def trace(run):
     # PathExecutor sets the keys before LocalPlayer ticks. The client records
     # the resulting state at the end of that same Minecraft tick.
-    actions = {}
+    actions, timings = {}, {}
     with (run / "gradle.log").open(errors="replace") as log:
         for line in log:
             m = re.search(r"CADENCE tick=\d+ action=(\S+) .* playerTick=(\d+)", line)
             if m:
                 actions[int(m[2])+1] = m[1]
-    return actions
+            m = re.search(r"CADENCE profile actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)", line)
+            if m:
+                # A veto may hand control back to Soprano in the same tick.
+                # Keep that cost even if no neural input was applied.
+                tick = int(m[3])+1
+                actor, control = timings.get(tick, (0, 0))
+                timings[tick] = actor + int(m[1]), control + int(m[2])
+    return actions, timings
 
 
-def trial(rows, actions):
+def trial(rows, actions, timings):
     ticks = []
     for i, row in enumerate(rows):
         if int(row["tick"]) != i:
             raise ValueError("Missing or duplicate tick")
-        selected = actions.get(int(row["player_tick"]))
+        tick = int(row["player_tick"])
+        selected = actions.get(tick)
         keys = row["keys"] or "Coast"
         frame = {field: float(row[field]) for field in ("x","y","z","vx","vy","vz","yaw","pitch","height")}
         frame.update(ground=row["ground"] == "true", sprint=row["sprint"] == "true", action=keys)
         if actions:
             frame["controller"] = "Cadence · " + selected if selected else "Soprano"
+        if tick in timings:
+            actor, control = timings[tick]
+            frame.update(actorMs=actor/1e6, controlMs=control/1e6)
         ticks.append(frame)
     if not ticks or not row["result"]:
         raise ValueError("Incomplete course")
@@ -61,7 +72,7 @@ def trial(rows, actions):
 
 
 def replays(run, selected):
-    actions = trace(run)
+    actions, timings = trace(run)
     with (run / "course-ticks.tsv").open(newline="") as data:
         pairs = {}
         rows = csv.DictReader(data, delimiter="\t")
@@ -74,7 +85,7 @@ def replays(run, selected):
                 pair = pairs.setdefault(course, {})
                 if mode in pair:
                     raise ValueError(f"Duplicate attempt for {course} {mode}")
-                pair[mode] = trial(group, actions)
+                pair[mode] = trial(group, actions, timings)
     for course in selected or pairs:
         pair = pairs.get(course, {})
         if set(pair) != {"on", "off"}:

@@ -83,6 +83,17 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
 
+    def test_decision_times_follow_the_inputs_and_include_vetoes(self):
+        with (self.run_dir / "gradle.log").open("a") as log:
+            log.write("CADENCE profile actorNs=1000000 controlNs=2300000 playerTick=53\n"
+                      "CADENCE profile actorNs=500000 controlNs=700000 playerTick=53\n"
+                      "CADENCE profile actorNs=2000000 controlNs=3200000 playerTick=52\n")
+        [(_, data)] = list(replays(self.run_dir, []))
+        self.assertEqual([t["actorMs"] for t in data["ticks"]], [2.0, 1.5])
+        self.assertEqual([t["controlMs"] for t in data["ticks"]], [3.2, 3.0])
+        self.assertEqual(data["ticks"][0]["controller"], "Soprano")
+        self.assertFalse(any("actorMs" in t for t in data["comparison"]["ticks"]))
+
     def test_incomplete_or_duplicate_attempts_rejected(self):
         lines = self.samples.read_text().splitlines(keepends=True)
         for records in [lines[:-2], lines[:-1], lines + lines[1:3]]:

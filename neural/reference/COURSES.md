@@ -144,6 +144,13 @@ its marker stays at its last measured position. Both clocks start at the
 goal request. The teal line shows the first planned route. The goal marker
 is fixed even when the planner recalculates.
 
+Select **Model time** or **Controller time** on the Movement graph for a
+recorded Cadence run. They show milliseconds per client tick, including
+decisions that were vetoed. If the planner handed control back and the
+model made no decision, the graph goes to zero and the readout says
+**No model decision**. The controller measurement includes the model,
+safety check and tracing. These choices only appear for profiled runs.
+
 To compare several model choices on the same courses, include the run
 directories in one file. For example, from the repository root, with the
 three paths stored in shell variables, run

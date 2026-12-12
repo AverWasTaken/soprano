@@ -583,7 +583,9 @@ scene.onlostpointercapture=e=>{ pointers.delete(e.pointerId); };
 const movementMeasures = {
   speed:["Ground speed"," blocks/s",t=>t.speed],
   height:["Height"," blocks",t=>t.y],
-  vertical:["Vertical speed"," blocks/s",t=>t.verticalSpeed]
+  vertical:["Vertical speed"," blocks/s",t=>t.verticalSpeed],
+  actorMs:["Model time"," ms",t=>t.actorMs],
+  controlMs:["Controller time"," ms",t=>t.controlMs]
 };
 const trainingMeasures = {
   length_mean:["Mean route time"," ticks"], success:["Success","%"],
@@ -611,8 +613,8 @@ function chart(id, measures, color) {
     }
     const selected=select.value;
     select.replaceChildren();
-    for (const [key,[name]] of Object.entries(measures)) {
-      if (replay || rows.some(row=>finite(row[key]))) select.add(new Option(name,key));
+    for (const [key,[name,,read]] of Object.entries(measures)) {
+      if (rows.some(row=>finite(replay ? read(row) : row[key]))) select.add(new Option(name,key));
     }
     if (selected && Array.from(select.options).some(o=>o.value===selected)) select.value=selected;
     change();
@@ -625,6 +627,8 @@ function chart(id, measures, color) {
     rows.forEach((row,i)=>{
       const value=replay ? read(row) : row[key];
       if (finite(value)) series.push({x:replay ? i : row.step,y:unit==="%" ? value*100 : value,phase:row.phase});
+      // Keep the cursor aligned to the player tick when Soprano took over.
+      else if (replay) series.push({x:i,y:0,absent:true});
     });
     index=replay ? tick : series.length-1;
     canvas.setAttribute("aria-valuemin",series[0].x);
@@ -671,8 +675,8 @@ function chart(id, measures, color) {
   function mark(i) {
     index=i;
     if (!coords) return;
-    const {x,y,phase}=series[i];
-    label.textContent=number(y)+unit;
+    const {x,y,phase,absent}=series[i];
+    label.textContent=absent ? "No model decision" : number(y)+unit;
     where.textContent=(replay ? "Tick " : "Step ")+integer(x)+(phase ? " · "+phase : "");
     cursor.style.left=coords[i][0]+"px";
     cursor.style.setProperty("--y",(coords[i][1]-8)+"px");
