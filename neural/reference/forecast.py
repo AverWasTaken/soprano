@@ -44,6 +44,63 @@ def forecasts(path):
     return {k: v | {"action": applied[k]} for k,v in predictions.items()}
 
 
+def projections(path):
+    """Read exactly what the renderer received, grouped by the tick before movement."""
+    course = None
+    curves = {}
+    with (path/"gradle.log").open(errors="replace") as log:
+        for line in log:
+            event = re.search(r"SOPRANO_COURSE_(BEGIN|END) course=(\w+) mode=(\w+)", line)
+            if event:
+                course = event[2] if event[1] == "BEGIN" and event[3] == "on" else None
+            if "CADENCE_PROJECTION " in line:
+                tick, *coords = line.split("CADENCE_PROJECTION ")[1].split()
+                key = (course, int(tick))
+                if not course or key in curves:
+                    raise ValueError(f"Unexpected preview {key}")
+                coords = list(map(float, coords))
+                if len(coords)%3 or not all(map(math.isfinite, coords)):
+                    raise ValueError(f"Invalid preview {key}")
+                curves[key] = list(zip(coords[::3], coords[1::3], coords[2::3]))
+    return curves
+
+
+def preview_summary(path, actions):
+    curves = projections(path)
+    if not curves:  # Existing captures predate the overlay.
+        return []
+    with (path/"course-ticks.tsv").open() as ticks:
+        actual = {(r["course"], int(r["player_tick"])): tuple(float(r[k]) for k in "xyz")
+                  for r in csv.DictReader(ticks, delimiter="\t") if r["mode"] == "on"}
+    expected = {(r["course"], int(r["player_tick"])-1): r["action"] for r in actions}
+    if curves.keys() != expected.keys():
+        raise ValueError("Missing displayed movement samples")
+    result = []
+    for group in ("all", "flight", "ground"):
+        subset = {k: curve for k, curve in curves.items()
+                  if group == "all" or (expected[k] == "FLIGHT") == (group == "flight")}
+        if not subset:
+            continue
+        for horizon in (1, 4, 8, 12, 16, 20, 24):
+            observed = 0
+            errors = []
+            for (course, tick), points in subset.items():
+                measured = actual.get((course, tick+horizon))
+                if measured is None:
+                    continue
+                observed += 1
+                if len(points) > horizon:
+                    errors.append(math.dist(measured, points[horizon]))
+            if not observed:
+                continue
+            errors.sort()
+            def q(p):
+                return errors[math.ceil(len(errors)*p)-1] if errors else None
+            result.append(dict(group=group, horizon=horizon, observed=observed, projected=len(errors),
+                               within_quarter=sum(e <= 0.25 for e in errors), p50=q(.50), p90=q(.90), maximum=q(1)))
+    return result
+
+
 def compare(actual, predicted):
     def error(names):
         value = math.dist([float(actual[k]) for k in names], [float(predicted[k]) for k in names])
@@ -120,6 +177,9 @@ def main():
     args.out.mkdir(parents=True)
     write(args.out/"predictions.tsv.gz",rows)
     write(args.out/"summary.tsv",counts)
+    preview = preview_summary(path, rows)
+    if preview:
+        write(args.out/"preview.tsv",preview)
     print(counts[0])
     if args.strict and not matches(counts[0]):
         raise SystemExit(1)

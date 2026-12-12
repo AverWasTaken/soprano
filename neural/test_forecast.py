@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from .reference.forecast import matches, trials, summarize
+from .reference.forecast import matches, trials, summarize, preview_summary
 
 
 class ForecastTest(unittest.TestCase):
@@ -41,6 +41,18 @@ class ForecastTest(unittest.TestCase):
         self.assertEqual(total["position_max"], .5)
         self.assertEqual(total["changed_keys"], 1)
         self.assertFalse(matches(total))
+
+    def test_rendered_curve(self):
+        rows = list(trials(self.folder))
+        self.assertEqual(preview_summary(self.folder, rows), [])
+        self.log.write_text(self.log.read_text().replace("CADENCE tick=",
+                            "CADENCE_PROJECTION 91 0 2.58 2 1 3 2 1.3 3.2 2\nCADENCE tick="))
+        totals = preview_summary(self.folder, rows)
+        self.assertEqual([(r["group"],r["horizon"],r["maximum"]) for r in totals],
+                         [("all",1,0.0),("ground",1,0.0)])
+        self.log.write_text(self.log.read_text().replace("PROJECTION 91","PROJECTION 92"))
+        with self.assertRaisesRegex(ValueError, "Missing displayed"):
+            preview_summary(self.folder, rows)
 
     def test_unmatched(self):
         self.log.write_text(self.log.read_text().replace("playerTick=91","playerTick=92"))
