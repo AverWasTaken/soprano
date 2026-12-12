@@ -28,6 +28,7 @@ import baritone.api.utils.input.Input;
 import baritone.behavior.PathingBehavior;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.FallingColumn;
+import baritone.utils.accessor.IClientBlockBreak;
 import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -77,6 +78,8 @@ public abstract class Movement implements IMovement, MovementHelper {
 
     private final SwimStall swimStall = new SwimStall();
     private SwimEscape swimEscape = new SwimEscape();
+    private ShoreBreak shoreBreak;
+    protected BetterBlockPos shoreBreakTarget;
     private boolean standingUp;
     // this tick's answer for the player's column and dest's, see LowRoof
     private boolean lowRoofOwn;
@@ -154,8 +157,11 @@ public abstract class Movement implements IMovement, MovementHelper {
     @Override
     public MovementStatus update() {
         ctx.player().getAbilities().flying = false;
+        shoreBreakTarget = null;
         currentState = updateState(currentState);
-        if (MovementHelper.isLiquid(ctx, ctx.playerFeet()) || ctx.player().isInWater()) {
+        if (shoreBreakTarget != null) {
+            holdForShoreBreak();
+        } else if (MovementHelper.isLiquid(ctx, ctx.playerFeet()) || ctx.player().isInWater()) {
             checkLowRoof();
             boolean sinking = sinkToEscape();
             // sinkToEscape starts every tick by clearing this. it's what stops PathExecutor arming sprint, and an armed sprint
@@ -233,6 +239,26 @@ public abstract class Movement implements IMovement, MovementHelper {
         }
 
         return currentState.getStatus();
+    }
+
+    private void holdForShoreBreak() {
+        swimStall.reset();
+        standingUp = true; // also keeps PathExecutor from arming sprint again for the ascent
+        ctx.player().setSprinting(false);
+        currentState.setInput(Input.SPRINT, false);
+        boolean shallow = ctx.player().onGround() || ctx.playerFeet().equals(src)
+                && !MovementHelper.isWater(ctx, src.below()) && MovementHelper.canWalkOn(ctx, src.below());
+        currentState.setInput(Input.JUMP, ShoreBreak.jump(ctx.player().getFluidHeight(FluidTags.WATER),
+                ctx.player().getDeltaMovement().y, shallow, Surfacing.wantsAir(ctx.player())));
+
+        if (shoreBreak == null) {
+            shoreBreak = new ShoreBreak();
+        }
+        if (ctx.minecraft().gameMode instanceof IClientBlockBreak gameMode
+                && shoreBreak.stalled(shoreBreakTarget, gameMode.getCurrentBreakingProgress(), Baritone.settings().blockBreakSpeed.value)) {
+            logDebug("No mining progress from water at " + shoreBreakTarget + ", replanning");
+            currentState.setStatus(MovementStatus.FAILED);
+        }
     }
 
     /**
@@ -766,6 +792,20 @@ public abstract class Movement implements IMovement, MovementHelper {
             if (!MovementHelper.canWalkThrough(ctx, blockPos)) { // can't break air, so don't try
                 somethingInTheWay = true;
                 MovementHelper.switchToBestToolFor(ctx, BlockStateInterface.get(ctx, blockPos));
+                if (ctx.player().isInWater() && ShoreBreak.shoreStep(src, dest) && !MovementHelper.isWater(ctx, src.above())) {
+                    shoreBreakTarget = blockPos;
+                    double reach = ctx.playerController().getBlockReachDistance();
+                    // Re-aim every tick, even if last tick's ray still clips a corner of the block.
+                    Optional<Rotation> aim = RotationUtils.reachableOffset(ctx, blockPos, ShoreBreak.face(src, blockPos), reach, false)
+                            .or(() -> RotationUtils.reachable(ctx, blockPos, reach));
+                    Rotation rotation = aim.orElseGet(() -> RotationUtils.calcRotationFromVec3d(ctx.playerHead(),
+                            VecUtils.getBlockPosCenter(blockPos), ctx.playerRotations()));
+                    state.setTarget(new MovementState.MovementTarget(rotation, true));
+                    // The dry fallback deliberately digs through obstructions. Here a miss can take out the bank itself.
+                    state.setInput(Input.CLICK_LEFT, ctx.isLookingAt(blockPos));
+                    preparedHold = breakHold(blockPos, aim.isPresent());
+                    return false;
+                }
                 Optional<Rotation> reachable = RotationUtils.reachable(ctx, blockPos, ctx.playerController().getBlockReachDistance());
                 if (reachable.isPresent()) {
                     Rotation rotTowardsBlock = reachable.get();
@@ -826,13 +866,15 @@ public abstract class Movement implements IMovement, MovementHelper {
         heldForFall = false;
         swimStall.reset();
         swimEscape = new SwimEscape();
+        shoreBreak = null;
+        shoreBreakTarget = null;
         standingUp = false;
         lowRoofOwn = false;
         lowRoofDest = false;
         lowRoofLip = new LowRoof.Lip();
     }
 
-    // true on ticks the swim escape has the keys or a low roof is around, PathExecutor must not turn sprint back on over it
+    // Keep PathExecutor from turning sprint back on during a swim escape, a shore break or a low roof.
     public boolean standingUp() {
         return standingUp;
     }

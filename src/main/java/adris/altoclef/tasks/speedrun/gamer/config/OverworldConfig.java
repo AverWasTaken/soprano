@@ -69,7 +69,7 @@ public class OverworldConfig {
     // raw gold for the piglin helmet, dug in IRON when an ore is already in the loaded chunks. gives up after this many minutes of
     // digging. a plain scalar, an old saved config just gets 3
     public double goldHuntMinutes = 3;
-    // IRON's sheep chase moves on after this many minutes with no sheep in view (a death starts it over). only IRON's wool need reads
+    // IRON's sheep chase moves on after this many minutes without a reachable sheep nearby (a death starts it over). only IRON's wool need reads
     // it, END_PREP gets the beds whatever happened here. a plain scalar too
     public double woolHuntMinutes = 6;
 

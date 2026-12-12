@@ -11,14 +11,16 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
 
 public class ShearSheepTask extends AbstractDoToEntityTask {
+    private final Sheep target;
 
-    public ShearSheepTask() {
+    public ShearSheepTask(Sheep target) {
         super(0, -1, -1);
+        this.target = target;
     }
 
     @Override
     protected boolean isSubEqual(AbstractDoToEntityTask other) {
-        return other instanceof ShearSheepTask;
+        return other instanceof ShearSheepTask shear && target == shear.target;
     }
 
     @Override
@@ -37,7 +39,8 @@ public class ShearSheepTask extends AbstractDoToEntityTask {
 
     @Override
     protected Optional<Entity> getEntityTarget(AltoClef mod) {
-        return mod.getEntityTracker().getClosestEntity(mod.getPlayer().position(), ShearSheepTask::readyToShear, Sheep.class);
+        return target.isAlive() && readyToShear(target) && mod.getEntityTracker().isEntityReachable(target)
+                ? Optional.of(target) : Optional.empty();
     }
 
     // shared with CollectWoolTask, so it never picks us for a flock with nothing to shear and the two cannot drift apart

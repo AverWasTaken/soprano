@@ -1510,6 +1510,14 @@ public class MineAndCollectTask extends ResourceTask {
 
         @Override
         protected Task onTick(AltoClef mod) {
+            // Eating temporarily removes every mineable block from the pick. Keep our pursuit
+            // and let the meal finish instead of starting a search out of a sealed vein.
+            if (mod.getExtraBaritoneSettings().isInteractionPaused() && mod.getFoodChain().isTryingToEat()) {
+                _progressChecker.reset();
+                _noPath.disarm();
+                setDebugState("Finishing a bite before mining");
+                return null;
+            }
             if (mod.getClientBaritone().getPathingBehavior().isPathing()) {
                 _progressChecker.reset();
             }

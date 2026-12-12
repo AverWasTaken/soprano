@@ -272,9 +272,10 @@ public class IronPhase implements PhaseHandler {
         }
     }
 
-    // same sheep CollectWoolTask would go for: lambs and shorn ones are just scenery
+    // A distant surface sheep flickering into tracking range from a cave is still a search.
     private static boolean woolSheepInView(AltoClef mod) {
-        return mod.getEntityTracker().entityFound(e -> e instanceof Sheep sheep && !sheep.isSheared() && !sheep.isBaby(), Sheep.class);
+        return mod.getEntityTracker().entityFound(e -> e instanceof Sheep sheep && !sheep.isSheared() && !sheep.isBaby()
+                && sheep.closerThan(mod.getPlayer(), 16) && mod.getEntityTracker().isEntityReachable(sheep), Sheep.class);
     }
 
     // the tick's list without the stock-ups SmeltFiller tacks on the end: an optional log or wool top-up behind the dig is not a

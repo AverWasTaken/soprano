@@ -68,6 +68,7 @@ public final class BoatTrip implements Helper {
 
     private enum Phase {
         PLACE,
+        WAIT,
         BOARD,
         RIDE,
         SCUTTLE,
@@ -129,6 +130,7 @@ public final class BoatTrip implements Helper {
 
     private final Baritone baritone;
     private final IPlayerContext ctx;
+    private final BoatLaunch launch;
     private IPath path;
     private int start; // index of the position we set off from (land when placing, our own water block when resuming)
     private int end;   // index of the last water position, the trip hands back to the movement that starts there
@@ -161,15 +163,16 @@ public final class BoatTrip implements Helper {
     private BoatTrip(Baritone baritone, IPath path, int start, int end, Phase phase) {
         this.baritone = baritone;
         this.ctx = baritone.getPlayerContext();
+        this.launch = baritone.getPathingBehavior().boatLaunch();
         this.path = path;
         this.start = start;
         this.end = end;
         this.phase = phase;
-        this.waypoint = start + 1;
+        this.waypoint = start;
         this.bestWaypointDist = Double.MAX_VALUE;
-        this.placeAt = phase == Phase.PLACE ? placementAim(0) : null;
         // how many we expect back in the inventory after the pickup. resuming means the boat's already out
-        this.boatsHeld = countBoats(ctx.player().getInventory()) + (phase == Phase.PLACE ? 0 : 1);
+        this.boatsHeld = phase == Phase.WAIT || phase == Phase.PICKUP ? launch.held()
+                : countBoats(ctx.player().getInventory()) + (phase == Phase.PLACE ? 0 : 1);
     }
 
     // whether a trip should start at this path position, and the trip if so. Either we're standing on the
@@ -180,20 +183,38 @@ public final class BoatTrip implements Helper {
             return null;
         }
         IPlayerContext ctx = baritone.getPlayerContext();
-        if (ctx.player().getVehicle() instanceof AbstractBoat) {
+        BoatLaunch launch = baritone.getPathingBehavior().boatLaunch();
+        if (ctx.player().getVehicle() instanceof AbstractBoat riding) {
             int end = runEnd(new BlockStateInterface(ctx), path, pos);
             if (end > pos) {
                 return new BoatTrip(baritone, path, pos, end, Phase.RIDE);
             }
             // no water ahead, so the boat's job is done. scuttle it if it's floating on the path, but if the
             // user parked it on land and then asked us to go somewhere, just get out of their boat
-            return new BoatTrip(baritone, path, pos, pos, MovementHelper.isWater(ctx, path.positions().get(pos)) ? Phase.SCUTTLE : Phase.EXIT);
+            boolean pickup = Baritone.settings().boatPickup.value
+                    && (launch.owns(riding.getId()) || MovementHelper.isWater(ctx, path.positions().get(pos)));
+            return new BoatTrip(baritone, path, pos, pos, pickup ? Phase.SCUTTLE : Phase.EXIT);
         }
         if (pos <= refusedUntil || pos + 1 >= path.length()) {
             return null;
         }
         if (!ctx.playerFeet().equals(path.positions().get(pos))) {
             return null; // not on this node yet, the movement before us is still going
+        }
+        // A fresh goal can be a few nodes further along, with a different aim and no boat left
+        // in the bag. Resume the click we already made before considering a new launch.
+        if (launch.near(ctx.player().position())) {
+            if (launch.state() == BoatLaunch.State.REFUSED) {
+                return null;
+            }
+            if (launch.state() == BoatLaunch.State.PICKUP) {
+                return new BoatTrip(baritone, path, pos, pos, Phase.PICKUP);
+            }
+            int end = runEnd(new BlockStateInterface(ctx), path, pos);
+            if (end > pos) {
+                return new BoatTrip(baritone, path, pos, end, Phase.WAIT);
+            }
+            return null; // a job on dry land has no reason to go out on the water
         }
         // launching from the shore is the nice case. but the path is allowed to jump or fall straight into
         // the water, and then we're swimming: that's fine too, place the boat right in front of us and swim
@@ -525,7 +546,7 @@ public final class BoatTrip implements Helper {
         return -1;
     }
 
-    private static int countBoats(Inventory inv) {
+    static int countBoats(Inventory inv) {
         int n = 0;
         for (int i = 0; i < inv.getNonEquipmentItems().size(); i++) {
             if (inv.getNonEquipmentItems().get(i).getItem() instanceof BoatItem) {
@@ -553,7 +574,7 @@ public final class BoatTrip implements Helper {
     // the middle of the lake and swim the rest. (history cuts wait for the trip to finish, see cutIfTooLong)
     public void rebase(IPath newPath) {
         path = newPath;
-        if (phase == Phase.PLACE || phase == Phase.BOARD || phase == Phase.RIDE) {
+        if (phase == Phase.PLACE || phase == Phase.WAIT || phase == Phase.BOARD || phase == Phase.RIDE) {
             // end - 1 rather than end so the level water check covers the hop onto positions[end + 1]
             end = Math.max(end, runEnd(new BlockStateInterface(ctx), path, end - 1));
         }
@@ -573,6 +594,8 @@ public final class BoatTrip implements Helper {
         switch (phase) {
             case PLACE:
                 return place();
+            case WAIT:
+                return awaitBoat();
             case BOARD:
                 return board();
             case RIDE:
@@ -596,9 +619,17 @@ public final class BoatTrip implements Helper {
     private Result abort(String why) {
         logDebug(why);
         report("aborted");
+        aborting = true;
+        if (boat != null && launch.owns(boat.getId()) && Baritone.settings().boatPickup.value
+                && !boat.isRemoved() && (ctx.player().getVehicle() == boat || !boat.isVehicle())) {
+            enter(Phase.SCUTTLE);
+            return Result.CONTINUE;
+        }
+        if (launch.near(ctx.player().position())) {
+            launch.refuse();
+        }
         if (ctx.player().getVehicle() instanceof AbstractBoat) {
             // get out first, the movements can't do anything from inside a boat
-            aborting = true;
             enter(Phase.EXIT);
             return Result.CONTINUE;
         }
@@ -652,15 +683,6 @@ public final class BoatTrip implements Helper {
     }
 
     private Result place() {
-        // look for the boat before looking for the item: with a single boat in the bag, the click that
-        // places it also empties the slot, and the entity shows up a tick or two after that
-        AbstractBoat placed = findBoat(placeAt, 2.5);
-        if (placed != null) {
-            boat = placed;
-            logDebug("ahoy! we can sail the seven seas!");
-            enter(Phase.BOARD);
-            return Result.CONTINUE;
-        }
         if (ticksInPhase > PLACE_TIMEOUT) {
             // one line about why, not one per click. FAIL from the item means the hull's box hit something
             return abort("the boat won't go in the water, guess we're swimming. " + (lastClick == null ? "never got a clear shot at it" : lastClick));
@@ -696,10 +718,31 @@ public final class BoatTrip implements Helper {
         if (ticksInPhase > 1 && (aimed || ticksInPhase > 10) && ticksInPhase % CLICK_SPACING == 0) {
             // straight to useItem, not the place helper: that one wants a block under the crosshair and the
             // crosshair raytrace ignores fluids, so over deep water it sees nothing and never clicks
+            Vec3 origin = BoatLaunch.clickAt(ctx, placeAt);
+            List<Integer> existing = BoatLaunch.nearby(ctx, origin).stream().map(Entity::getId).toList();
+            boatsHeld = countBoats(inv);
             InteractionResult result = ctx.playerController().processRightClick(ctx.player(), ctx.world(), InteractionHand.MAIN_HAND);
             lastClick = "attempt " + (placeAttempts + 1) + " came back " + result.getClass().getSimpleName().toLowerCase();
-            placeAt = placementAim(++placeAttempts);
+            if (result.consumesAction() || countBoats(inv) < boatsHeld) {
+                launch.begin(ctx.world(), ctx.player(), origin, boatsHeld, existing);
+                enter(Phase.WAIT);
+            } else {
+                placeAt = placementAim(++placeAttempts);
+            }
         }
+        return Result.CONTINUE;
+    }
+
+    private Result awaitBoat() {
+        if (launch.state() == BoatLaunch.State.WAITING) {
+            return Result.CONTINUE;
+        }
+        boat = launch.boat(ctx);
+        if (boat == null || boat.isRemoved() || (boat.isVehicle() && ctx.player().getVehicle() != boat)) {
+            return abort("couldn't board the boat we placed, swimming instead");
+        }
+        logDebug("ahoy! we can sail the seven seas!");
+        enter(Phase.BOARD);
         return Result.CONTINUE;
     }
 
@@ -709,11 +752,23 @@ public final class BoatTrip implements Helper {
             enter(Phase.RIDE);
             return Result.CONTINUE;
         }
-        if (boat == null || boat.isRemoved()) {
+        if (boat == null || boat.isRemoved() || boat.isVehicle() || !launch.owns(boat.getId())) {
             return abort("the boat vanished before we got in. suspicious");
         }
         if (ticksInPhase > BOARD_TIMEOUT) {
             return abort("it won't let us in the boat, swimming instead");
+        }
+        EntityHitResult hit = aimAtBoat();
+        if (hit != null && ticksInPhase % 5 == 1) {
+            // no sneaking here or the server will refuse the ride
+            ctx.minecraft().gameMode.interact(ctx.player(), boat, hit, InteractionHand.MAIN_HAND);
+        }
+        return Result.CONTINUE;
+    }
+
+    private EntityHitResult aimAtBoat() {
+        if (AltoClefSettings.getInstance().isInteractionPaused()) {
+            return null;
         }
         // same deal as breaking a block: put the crosshair on the thing (forced, so the client actually
         // turns) and only click once the view ray really crosses the hull. the middle of the hull is the
@@ -725,7 +780,7 @@ public final class BoatTrip implements Helper {
         double dist = ctx.player().distanceTo(boat);
         if (dist > 2.5) {
             baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, true);
-            return Result.CONTINUE;
+            return null;
         }
         // baritone's objectMouseOver is a block only raytrace, entities never show up in it, so the entity
         // half of vanilla's pick is done here by hand: clip the view ray against the hull and make sure no
@@ -735,14 +790,7 @@ public final class BoatTrip implements Helper {
         Vec3 reachEnd = eye.add(ctx.player().getViewVector(1.0F).scale(ctx.player().entityInteractionRange()));
         Vec3 hullHit = boat.getBoundingBox().inflate(boat.getPickRadius()).clip(eye, reachEnd).orElse(null);
         boolean onBoat = hullHit != null && (over == null || over.getType() == HitResult.Type.MISS || over.getLocation().distanceToSqr(eye) > hullHit.distanceToSqr(eye));
-        if (ticksInPhase % 5 == 1 && onBoat) {
-            // no sneaking here or the boat just says no (secondary use), and the packet carries our shift
-            // state so the server would refuse the ride too
-            EntityHitResult hit = new EntityHitResult(boat, hullHit);
-            // interactAt and interact are one call now, the hit point rides along in the same packet
-            ctx.minecraft().gameMode.interact(ctx.player(), boat, hit, InteractionHand.MAIN_HAND);
-        }
-        return Result.CONTINUE;
+        return onBoat ? new EntityHitResult(boat, hullHit) : null;
     }
 
     private Result ride() {
@@ -1100,10 +1148,29 @@ public final class BoatTrip implements Helper {
 
     private Result scuttle() {
         Entity vehicle = ctx.player().getVehicle();
+        if (vehicle == null && boat != null && !boat.isRemoved() && launch.owns(boat.getId())) {
+            // Boarding failed, or we were knocked out. Only approach our own empty, nearby hull,
+            // and use the same reach and line of sight checks as boarding.
+            if (ticksInPhase > BOARD_TIMEOUT || !launch.canRecover(boat.getId(), Baritone.settings().boatPickup.value,
+                    boat.isVehicle(), ctx.player().distanceTo(boat))) {
+                launch.refuse();
+                return Result.ABORT;
+            }
+            if (aimAtBoat() != null && ticksInPhase % 4 == 1) {
+                LegacyCombat.hit(ctx.minecraft().gameMode, ctx.player(), boat, InteractionHand.MAIN_HAND);
+            }
+            return Result.CONTINUE;
+        }
         if (!(vehicle instanceof AbstractBoat)) {
             // it broke and dumped us in the water, and the item dropped right where we're floating
+            if (launch.state() == BoatLaunch.State.OUT) {
+                launch.pickup();
+            }
             enter(Phase.PICKUP);
             return Result.CONTINUE;
+        }
+        if (boat != null && vehicle != boat) {
+            return Result.ABORT;
         }
         if (ticksInPhase > SCUTTLE_TIMEOUT) {
             logDebug("this boat is unsinkable apparently. leaving it");
@@ -1122,20 +1189,32 @@ public final class BoatTrip implements Helper {
         // the wreck drops us on top of where the hull was, half a block above the water, and the movement
         // we hand back to wants our feet in the water node. let ourselves sink in first or it spends the
         // next second complaining about the wrong y coordinate
-        boolean settled = ctx.playerFeet().y <= path.positions().get(end).y;
-        if (settled && countBoats(ctx.player().getInventory()) >= boatsHeld) {
-            logDebug("boat's back in the bag");
+        boolean settled = aborting || ctx.playerFeet().y <= path.positions().get(end).y;
+        boolean collected = settled && countBoats(ctx.player().getInventory()) >= boatsHeld;
+        ItemEntity drop = collected ? null : findBoatItem(ctx.player().position(), 3.0);
+        if (collected || ticksInPhase > PICKUP_TIMEOUT || (settled && ticksInPhase > 12 && drop == null)) {
+            logDebug(collected ? "boat's back in the bag" : "the boat item drifted off, so long boat");
+            if (aborting) {
+                // Keep the refusal across another replan, and never report reaching the far bank.
+                launch.refuse();
+                return Result.ABORT;
+            }
+            launch.clear();
             return Result.DONE;
         }
-        if (ticksInPhase > PICKUP_TIMEOUT || (settled && ticksInPhase > 12 && findBoatItem(ctx.player().position(), 3.0) == null)) {
-            logDebug("the boat item drifted off, so long boat");
-            return Result.DONE;
+        if (aborting && drop != null && ctx.player().distanceTo(drop) > 1) {
+            baritone.getLookBehavior().updateTarget(RotationUtils.calcRotationFromVec3d(
+                    ctx.playerHead(), drop.position(), ctx.playerRotations()), true);
+            baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, true);
         }
         // items have a ten tick pickup delay after they drop, just float here and wait for it
         return Result.CONTINUE;
     }
 
     private Result exit() {
+        if (launch.state() == BoatLaunch.State.OUT) {
+            launch.clear();
+        }
         if (!(ctx.player().getVehicle() instanceof AbstractBoat)) {
             // same as pickup: the dismount drops us above the water, let the feet find the water before
             // the movements get us back, or they spend a second going on about the wrong y coordinate
@@ -1151,22 +1230,6 @@ public final class BoatTrip implements Helper {
         }
         baritone.getInputOverrideHandler().setInputForceState(Input.SNEAK, true);
         return Result.CONTINUE;
-    }
-
-    private AbstractBoat findBoat(Vec3 near, double radius) {
-        AbstractBoat best = null;
-        double bestDist = Double.MAX_VALUE;
-        for (AbstractBoat candidate : ctx.world().getEntitiesOfClass(AbstractBoat.class, new AABB(near, near).inflate(radius))) {
-            if (!candidate.getPassengers().isEmpty()) {
-                continue;
-            }
-            double d = candidate.position().distanceToSqr(near);
-            if (d < bestDist) {
-                bestDist = d;
-                best = candidate;
-            }
-        }
-        return best;
     }
 
     private ItemEntity findBoatItem(Vec3 near, double radius) {

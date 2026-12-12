@@ -149,11 +149,16 @@ public final class ExploreProcess extends BaritoneProcessHelper implements IExpl
     @Override
     public PathingCommand onTick(boolean calcFailed, boolean isSafeToCancel) {
         if (calcFailed) {
-            if (!TaskActivity.failed(explorationOrigin, "No route to the next unexplored area.")) {
-                logDirect("Failed");
-            }
-            if (Baritone.settings().notificationOnExploreFinished.value) {
-                logNotification("Exploration failed", true);
+            // A wander inside a running task can retry. Only an explicit explore has finished.
+            if (gate == null) {
+                if (!TaskActivity.failed(explorationOrigin, "No route to the next unexplored area.")) {
+                    logDirect("Failed");
+                }
+                if (Baritone.settings().notificationOnExploreFinished.value) {
+                    logNotification("Exploration failed", true);
+                }
+            } else {
+                logDebug("No route while wandering, retrying later");
             }
             onLostControl();
             return null;
