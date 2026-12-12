@@ -32,7 +32,7 @@ def stream(threads, n=80, split="validation", steps=100, policy=False, offset=0,
         first, count = 96, 4
     if split == "mixed_caves":
         first, count = 0, 100
-    ordered = split.endswith(("validation", "test"))
+    ordered = split.endswith(("validation", "test", "audit"))
     courses = [None] * n
     with subprocess.Popen([*JAVA, PREFIX + "Batch", str(n), str(seed), split,
                            "policy" if policy else "teacher", str(offset)],
@@ -126,6 +126,9 @@ class EnvironmentTest(unittest.TestCase):
             self.assertAlmostEqual(sum(lo <= k < hi for k in courses) / len(courses), 1/3, delta=0.08)
         serial = stream(1, split="cave_validation", steps=140, offset=209)
         self.assertEqual(serial, stream(2, split="cave_validation", steps=140, offset=209))
+        audit = stream(1, split="cave_audit", steps=140, offset=209, seed=493127)
+        self.assertNotEqual(serial, audit)
+        self.assertEqual(audit, stream(2, split="cave_audit", steps=140, offset=209, seed=493127))
         self.assertGreater(serial[1], 0)
 
     def test_cave_descents(self):
@@ -142,6 +145,21 @@ class EnvironmentTest(unittest.TestCase):
                 data = json.loads(target.read_bytes())
                 self.assertEqual(data["outcome"], "success", (seed, lane))
                 self.assertEqual(data["course"], "natural descent")
+
+    def test_cave_stair_corners(self):
+        if not includes_caves():
+            self.skipTest("Mask-free simulator bundle")
+        with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+            target = Path(directory) / "stair.json"
+            # These two original test routes became regression cases after
+            # exposing a premature cursor advance below a stair landing.
+            for lane in (421, 1337):
+                subprocess.run([*JAVA, PREFIX + "Lab", "replay", "teacher", "auto",
+                                str(target), str(lane), "cave_test"],
+                               check=True, timeout=15, stdout=subprocess.DEVNULL)
+                data = json.loads(target.read_bytes())
+                self.assertEqual(data["outcome"], "success", lane)
+                self.assertEqual(data["course"], "natural tunnel")
 
     def test_replay_by_lane(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:

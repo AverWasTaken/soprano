@@ -156,7 +156,7 @@ and `java -cp cadence.jar baritone.pathing.neural.SafetyCheck`. Use
 `python learn.py train --classpath cadence.jar` with the training arguments.
 The default package excludes the game, recordings, client mod and credentials.
 Use `python3 neural/pack.py --caves` for the [natural cave sets](CAVES.md).
-It adds three compressed terrain masks to the standalone jar. The option
+It adds four compressed terrain masks to the standalone jar. The option
 `--curriculum mixed_caves` samples each of the three training sets equally.
 For validation, 3,840 episodes cover 1,280 routes from each set including
 every natural cave validation route once. Use a multiple of 192 to give

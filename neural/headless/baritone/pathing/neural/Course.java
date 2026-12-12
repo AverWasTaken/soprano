@@ -40,21 +40,22 @@ final class Course {
     // The ordinal is also a salt in Episode's per-lane RNG. Keep the legacy salts.
     enum Split {
         train, validation, test, challenge_train, challenge_validation, challenge_test, mixed,
-        cave_train, cave_validation, cave_test, mixed_caves;
+        cave_train, cave_validation, cave_test, mixed_caves, cave_audit;
 
         Split fold() {
             return switch (this) {
                 case train, challenge_train, mixed, cave_train, mixed_caves -> train;
                 case validation, challenge_validation, cave_validation -> validation;
                 case test, challenge_test, cave_test -> test;
+                case cave_audit -> cave_audit;
             };
         }
 
-        long seed() { return fold()==validation ? 372091 : 842653; }
+        long seed() { return this == cave_audit ? 493127 : fold()==validation ? 372091 : 842653; }
         int first() {
             return switch (this) {
                 case challenge_train, challenge_validation, challenge_test -> BASE_COUNT;
-                case cave_train, cave_validation, cave_test -> FIRST_CAVE;
+                case cave_train, cave_validation, cave_test, cave_audit -> FIRST_CAVE;
                 default -> 0;
             };
         }
@@ -62,7 +63,7 @@ final class Course {
             return switch (this) {
                 case train, validation, test -> BASE_COUNT;
                 case challenge_train, challenge_validation, challenge_test -> FIRST_CAVE-BASE_COUNT;
-                case cave_train, cave_validation, cave_test -> KINDS.length-FIRST_CAVE;
+                case cave_train, cave_validation, cave_test, cave_audit -> KINDS.length-FIRST_CAVE;
                 case mixed -> FIRST_CAVE;
                 case mixed_caves -> KINDS.length;
             };

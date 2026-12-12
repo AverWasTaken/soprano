@@ -13,7 +13,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "neural/build/terrain/raw"
 SEEDS = {"train": range(26040101, 26040109), "validation": range(26040201, 26040203),
-         "test": range(26040301, 26040303)}
+         "test": range(26040301, 26040303), "audit": range(26040401, 26040405)}
 
 
 def lab():

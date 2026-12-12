@@ -85,13 +85,14 @@ final class CaveSet {
     }
 
     private static List<List<Layout>> read(Course.Split split) {
-        String resource="/terrain/"+split+".scv.gz";
+        boolean audit = split == Course.Split.cave_audit;
+        String resource="/terrain/"+(audit ? "audit" : split)+".scv.gz";
         InputStream bytes=CaveSet.class.getResourceAsStream(resource);
         if (bytes==null) throw new IllegalStateException("Missing "+resource+". Build the bundle with --caves.");
         var groups=new ArrayList<List<Layout>>();
         for (int i=0; i<FAMILIES; i++) groups.add(new ArrayList<>());
         try (var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(bytes)))) {
-            if (in.readInt()!=0x53435631 || in.readUnsignedByte()!=split.ordinal()) {
+            if (in.readInt()!=0x53435631 || in.readUnsignedByte()!=(audit ? 3 : split.ordinal())) {
                 throw new IOException("Wrong mask format or split");
             }
             int worlds=in.readUnsignedByte();
@@ -150,7 +151,7 @@ final class CaveSet {
     }
 
     public static void main(String[] args) {
-        for (var split:List.of(Course.Split.train,Course.Split.validation,Course.Split.test)) {
+        for (var split:List.of(Course.Split.train,Course.Split.validation,Course.Split.test,Course.Split.cave_audit)) {
             var groups=get(split);
             System.out.println(split+" cave paths checked: "+groups.stream().map(List::size).toList());
         }

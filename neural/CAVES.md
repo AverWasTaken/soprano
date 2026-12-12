@@ -1,7 +1,8 @@
 # Natural cave terrain
 
-The headless simulator includes 7,680 short routes through 12 freshly generated
-Java 26.4 worlds. No client or server is needed to use these routes. The live
+The headless simulator includes 10,240 short routes through 16 freshly generated
+Java 26.4 worlds. Eight worlds supply training routes. The other eight
+are reserved for evaluation. No client or server is needed to use these routes. The live
 [Minecraft benchmark](reference/COURSES.md) uses two other seeds and Soprano's
 actual route planner.
 
@@ -10,6 +11,7 @@ actual route planner.
 | `cave_train` | 26040101 through 26040108 | 5,120 | Random route, optionally mirrored |
 | `cave_validation` | 26040201 and 26040202 | 1,280 | Select a checkpoint |
 | `cave_test` | 26040301 and 26040302 | 1,280 | Evaluate the selected model |
+| `cave_audit` | 26040401 through 26040404 | 2,560 | Check the revised route tracker on fresh terrain |
 
 Each world contributes 160 routes per family. IDs 96 through 99 are open
 ground, tight passages, climbs and descents. A height change of at least
@@ -21,12 +23,22 @@ or family name.
 
 Training varies starting position, horizontal velocity, sprint permission,
 hunger, Speed II, Slowness and Jump Boost II. Evaluation cycles through the
-four families in lane order. Lanes 0 through 1,279 cover the whole split once.
+four families in lane order. Lanes 0 through 1,279 cover a two-world split
+once. The four-world audit uses lanes 0 through 2,559 for one pass.
 Additional lanes repeat geometry with a different entry state or loadout.
-The values 372091 and 842653 seed validation and test variation respectively.
+The variation seeds are 372091 for validation, 842653 for test and 493127
+for the audit.
+
+The original models were frozen before running the test split. Two of
+its tunnel routes revealed that horizontal progress could skip a stair
+while the player was still below the landing. After correcting the route
+tracker, those routes became regression cases. Four new worlds were then
+generated to check the revised controller. The audit is evaluation-only
+and never sampled by any training curriculum.
 
 ```sh
 neural/run eval teacher 320 cave_validation
+neural/run eval teacher 640 cave_audit
 neural/run replay teacher auto neural/build/descent.json 791 cave_validation
 python3 neural/view.py neural/build/descent.json --out neural/build/descent.html
 ```
@@ -63,12 +75,12 @@ directory so the checked-in data stays unchanged.
 ```sh
 neural/reference/hp.sh terrain
 python3 -B neural/reference/terrain.py all
-for split in train validation test; do
+for split in train validation test audit; do
     cmp "neural/terrain/$split.scv.gz" "neural/build/terrain/masks/$split.scv.gz"
 done
 ```
 
-The portable bundle includes only the three normalized masks and route lists
+The portable bundle includes only the four normalized masks and route lists
 when built with `python3 neural/pack.py --caves`. World folders and reference
-client files stay on HP. `neural/run compile` makes all three masks available
+client files stay on HP. `neural/run compile` makes all four masks available
 to local Java and Python commands.

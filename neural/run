@@ -8,7 +8,7 @@ compile() {
     mkdir -p "$out"
     if test -d neural/terrain; then
         mkdir -p "$out/terrain"
-        cp neural/terrain/{train,validation,test}.scv.gz "$out/terrain/"
+        cp neural/terrain/{train,validation,test,audit}.scv.gz "$out/terrain/"
     fi
     javac -J-Xmx256m -J-XX:ActiveProcessorCount=2 --release 17 -encoding UTF-8 -d "$out" \
         "$main"/sim/{BoxList,CollisionProvider,SweptCollision}.java \

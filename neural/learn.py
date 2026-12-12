@@ -25,6 +25,7 @@ CLASSES = Path(__file__).resolve().parent / "build/classes"
 MODEL_NAME = "Cadence-1"
 EVAL_SEEDS = {prefix+split: seed for prefix in ("", "challenge_", "cave_")
               for split, seed in (("validation", 372091), ("test", 842653))}
+EVAL_SEEDS["cave_audit"] = 493127
 MODEL_MAGIC = 0x534E4D31
 RESIDUAL_MAGIC = 0x534E4D32
 BATCH_MAGIC = 0x534E4231
