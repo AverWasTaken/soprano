@@ -15,6 +15,8 @@ public class SheepSearchTest {
         String first = SheepSearch.choose(flock, null, s -> true, s -> s.equals("one") ? 25 : 36);
         assertEquals("one", first);
         assertSame(first, SheepSearch.choose(flock, first, s -> true, s -> s.equals("one") ? 36 : 25));
+        assertSame(first, SheepSearch.choose(flock, first, s -> true, s -> s.equals("one") ? 900 : 800));
+        assertEquals("two", SheepSearch.choose(flock, first, s -> true, s -> s.equals("one") ? 900 : 9));
         assertEquals("two", SheepSearch.choose(flock, first, s -> !s.equals(first), s -> 25));
         assertNull(SheepSearch.choose(List.of("two"), first, s -> false, s -> 25));
     }

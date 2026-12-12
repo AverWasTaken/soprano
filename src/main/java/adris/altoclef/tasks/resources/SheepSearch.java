@@ -10,6 +10,7 @@ import java.util.function.ToDoubleFunction;
 // Give the climb one fixed destination until we reach it or a local sheep is available.
 final class SheepSearch {
     private static final int CAVE_DEPTH = 16;
+    static final int NEARBY = 16;
     private int climbY;
     private int climbingTicks;
 
@@ -28,15 +29,19 @@ final class SheepSearch {
     static <T> T choose(Iterable<T> flock, T current, Predicate<T> ready, ToDoubleFunction<T> distanceSq) {
         T best = null;
         double closest = Double.POSITIVE_INFINITY;
+        boolean retained = false;
         for (T sheep : flock) {
             if (!ready.test(sheep)) continue;
-            if (sheep == current) return sheep;
             double distance = distanceSq.applyAsDouble(sheep);
+            if (sheep == current) {
+                if (distance < NEARBY * NEARBY) return sheep;
+                retained = true;
+            }
             if (distance < closest) {
                 best = sheep;
                 closest = distance;
             }
         }
-        return best;
+        return retained && closest >= NEARBY * NEARBY ? current : best;
     }
 }

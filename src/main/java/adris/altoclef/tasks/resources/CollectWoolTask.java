@@ -125,7 +125,7 @@ public class CollectWoolTask extends ResourceTask {
                 s -> s.distanceToSqr(mod.getPlayer()));
         if (WorldHelper.getCurrentDimension() == Dimension.OVERWORLD) {
             int y = mod.getPlayer().getBlockY();
-            boolean nearby = _sheep != null && _sheep.closerThan(mod.getPlayer(), 16);
+            boolean nearby = _sheep != null && _sheep.closerThan(mod.getPlayer(), SheepSearch.NEARBY);
             int climb = _search.climb(y, SmeltSurface.depthBelowSky(mod), nearby);
             if (climb > y) {
                 setDebugState("Heading to the surface for sheep");

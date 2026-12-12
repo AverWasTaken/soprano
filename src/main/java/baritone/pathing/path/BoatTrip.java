@@ -211,10 +211,10 @@ public final class BoatTrip implements Helper {
                 return new BoatTrip(baritone, path, pos, pos, Phase.PICKUP);
             }
             int end = runEnd(new BlockStateInterface(ctx), path, pos);
-            if (end > pos) {
+            if (end > pos || Baritone.settings().boatPickup.value) {
                 return new BoatTrip(baritone, path, pos, end, Phase.WAIT);
             }
-            return null; // a job on dry land has no reason to go out on the water
+            return null;
         }
         // launching from the shore is the nice case. but the path is allowed to jump or fall straight into
         // the water, and then we're swimming: that's fine too, place the boat right in front of us and swim
@@ -574,7 +574,7 @@ public final class BoatTrip implements Helper {
     // the middle of the lake and swim the rest. (history cuts wait for the trip to finish, see cutIfTooLong)
     public void rebase(IPath newPath) {
         path = newPath;
-        if (phase == Phase.PLACE || phase == Phase.WAIT || phase == Phase.BOARD || phase == Phase.RIDE) {
+        if (end > start && (phase == Phase.PLACE || phase == Phase.WAIT || phase == Phase.BOARD || phase == Phase.RIDE)) {
             // end - 1 rather than end so the level water check covers the hop onto positions[end + 1]
             end = Math.max(end, runEnd(new BlockStateInterface(ctx), path, end - 1));
         }
@@ -740,6 +740,13 @@ public final class BoatTrip implements Helper {
         boat = launch.boat(ctx);
         if (boat == null || boat.isRemoved() || (boat.isVehicle() && ctx.player().getVehicle() != boat)) {
             return abort("couldn't board the boat we placed, swimming instead");
+        }
+        if (end == start) {
+            // The new route turned inland before boarding. Pick up our own boat, then
+            // resume at this node without pretending we crossed any water.
+            logDebug("the new path stays on land, collecting our boat");
+            enter(Phase.SCUTTLE);
+            return Result.CONTINUE;
         }
         logDebug("ahoy! we can sail the seven seas!");
         enter(Phase.BOARD);
@@ -1189,7 +1196,8 @@ public final class BoatTrip implements Helper {
         // the wreck drops us on top of where the hull was, half a block above the water, and the movement
         // we hand back to wants our feet in the water node. let ourselves sink in first or it spends the
         // next second complaining about the wrong y coordinate
-        boolean settled = aborting || ctx.playerFeet().y <= path.positions().get(end).y;
+        boolean fromShore = aborting || start == end;
+        boolean settled = fromShore || ctx.playerFeet().y <= path.positions().get(end).y;
         boolean collected = settled && countBoats(ctx.player().getInventory()) >= boatsHeld;
         ItemEntity drop = collected ? null : findBoatItem(ctx.player().position(), 3.0);
         if (collected || ticksInPhase > PICKUP_TIMEOUT || (settled && ticksInPhase > 12 && drop == null)) {
@@ -1202,7 +1210,7 @@ public final class BoatTrip implements Helper {
             launch.clear();
             return Result.DONE;
         }
-        if (aborting && drop != null && ctx.player().distanceTo(drop) > 1) {
+        if (fromShore && drop != null && ctx.player().distanceTo(drop) > 1) {
             baritone.getLookBehavior().updateTarget(RotationUtils.calcRotationFromVec3d(
                     ctx.playerHead(), drop.position(), ctx.playerRotations()), true);
             baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, true);
