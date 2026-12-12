@@ -11,6 +11,7 @@ import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.TaskFinishedEvent;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskRunner;
+import adris.altoclef.ui.gui.mc.McAiMode;
 import adris.altoclef.ui.gui.mc.TaskActivity;
 import adris.altoclef.util.time.Stopwatch;
 
@@ -115,6 +116,7 @@ public class UserTaskChain extends SingleTaskChain {
         // installed but not ticked yet is not active, and that one has to be cancellable too
         if (_mainTask != null) {
             TaskActivity.stopped(_mainTask);
+            McAiMode.userTaskEnded(_mainTask, null, Outcome.CANCELLED);
             boolean before = _cancelling;
             _cancelling = true;
             try {
@@ -174,6 +176,7 @@ public class UserTaskChain extends SingleTaskChain {
         setTask(task);
         if (previous != _mainTask) {
             TaskActivity.replaced(previous);
+            McAiMode.userTaskEnded(previous, null, Outcome.REPLACED);
             if (!_runningIdleTask && !_runningQuiet && _mainTask != null) {
                 TaskActivity.task(_mainTask);
             }
@@ -188,6 +191,7 @@ public class UserTaskChain extends SingleTaskChain {
         // asked before anything below: the runner disable stops every chain, which stops and drops our task, and a
         // finished task would read as cancelled afterwards
         Outcome outcome = outcomeOf(_cancelling, _mainTask);
+        Task finishing = _mainTask;
         boolean tracked = TaskActivity.tracked(_mainTask);
         // The last step's callback can finish the routine, including with a failed destination.
         boolean routineStep = RoutineRunner.get().isRunning();
@@ -222,6 +226,9 @@ public class UserTaskChain extends SingleTaskChain {
         if (onFinish != null) {
             onFinish.ended(outcome);
         }
+        // Legacy custom commands install their next step inside the callback above.
+        // Capture the handover before the idle command can take the slot.
+        McAiMode.userTaskEnded(finishing, _mainTask, outcome);
         // our `onFinish` might have triggered more tasks.
         boolean actuallyDone = _mainTask == null;
         if (actuallyDone) {

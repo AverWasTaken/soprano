@@ -70,6 +70,13 @@ public class AppearancePreviewTest {
         p.shell.setDarkMode(false);
         p.advance(500);
         p.savePanel("gui_light_small");
+        // Dragging can shrink the panel below the default viewport minimum.
+        p.shell.setBounds(p.shell.x(), p.shell.y(), p.theme.px(560), p.theme.px(400));
+        int last = tabs.size() - 1;
+        int y = p.shell.tabRowY(last);
+        assertTrue(y + p.shell.tabRowH() < p.shell.appearance().y() - p.theme.px(20));
+        p.click(p.shell.x() + p.shell.sidebarW() / 2f, y + p.shell.tabRowH() / 2f);
+        assertEquals("ai", tabs.get(p.shell.activeIndex()).id());
     }
 
     @Test
@@ -94,8 +101,7 @@ public class AppearancePreviewTest {
             tabs.addAll(Tabs.create(pv.facade, pv.theme, pv.ctx));
             return tabs;
         });
-        // settings, the last tab
-        p.shell.switchTab(tabs.size() - 1);
+        p.shell.switchTab(tabs.stream().map(Tab::id).toList().indexOf("settings"));
         p.settle();
         p.advance(500);
         p.settle();

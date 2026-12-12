@@ -273,16 +273,24 @@ public class Shell extends Widget implements ShellContext {
         return theme.px(Theme.SECTION + Theme.SECTION_BELOW);
     }
 
-    public int tabRowY(int i) {
+    private int tabGap() {
+        return theme.px(h < theme.px(440) ? 1 : 2);
+    }
+
+    private int tabsTop() {
         // with group labels the first section's room above its label is partly the header's own bottom margin;
         // without them the rows start under the header strip, not inside it
-        int top = y + headerH + (groupStart(0) ? -theme.px(Theme.SPACE_2) : theme.px(Theme.SPACE_1));
+        return y + headerH + (groupStart(0) ? -theme.px(Theme.SPACE_2) : theme.px(Theme.SPACE_1));
+    }
+
+    public int tabRowY(int i) {
+        int top = tabsTop();
         for (int n = 0; n <= i; n++) {
             if (groupStart(n)) {
                 top += groupH();
             }
             if (n < i) {
-                top += tabRowH() + theme.px(2);
+                top += tabRowH() + tabGap();
             }
         }
         return top;
@@ -295,23 +303,26 @@ public class Shell extends Widget implements ShellContext {
                 groups++;
             }
         }
-        int room = h - bottomH() - headerH - theme.px(120 + tabs.size() * 2) - groups * groupH();
-        return Math.max(theme.px(18), Math.min(theme.px(Theme.ROW_H), room / Math.max(1, tabs.size())));
+        // Use actual control positions and individually rounded gaps, especially at 0.75 scale.
+        int room = appearance.y() - theme.px(20) - 1 - tabsTop() - groups * groupH()
+                - Math.max(0, tabs.size() - 1) * tabGap();
+        return Math.max(1, Math.min(theme.px(Theme.ROW_H), room / Math.max(1, tabs.size())));
     }
 
     private String group(int i) {
         return switch (tabs.get(i).id()) {
             case "get", "goto", "follow" -> "Actions";
             case "waypoints", "schematics", "history" -> "Library";
-            case "settings" -> "Preferences";
+            case "settings", "ai" -> "Preferences";
             default -> "";
         };
     }
 
-    // group labels cost a section each, and under about 480 design px that comes straight out of the rows. a 540p
-    // window lands just under it, so there the sidebar is a plain list
+    // Drop the headings before the bottom row can overlap the appearance switch.
+    // Leave a minimum row and a gap for each tab after the original eight.
     private boolean groupStart(int i) {
-        return h >= theme.px(480) && !group(i).isEmpty() && (i == 0 || !group(i).equals(group(i - 1)));
+        int minHeight = theme.px(480) + Math.max(0, tabs.size() - 8) * theme.px(24);
+        return h >= minHeight && i < tabs.size() && !group(i).isEmpty() && (i == 0 || !group(i).equals(group(i - 1)));
     }
 
     public int sidebarW() {
@@ -1276,7 +1287,7 @@ public class Shell extends Widget implements ShellContext {
             cycleFocus(Keys.shift(mods));
             return true;
         }
-        // ctrl 1..6 jumps to a tab, like a browser
+        // Ctrl 1..9 jumps to a tab, like a browser.
         if (Keys.ctrl(mods) && key >= Keys.ONE && key < Keys.ONE + Math.min(9, tabs.size())) {
             switchTab(key - Keys.ONE);
             return true;

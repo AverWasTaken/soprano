@@ -19,6 +19,10 @@ public interface BotFacade {
 
     Clipboard clipboard();
 
+    default AiAccess aiMode() {
+        return AiAccess.NONE;
+    }
+
     default HistoryAccess history() {
         return HistoryAccess.NONE;
     }

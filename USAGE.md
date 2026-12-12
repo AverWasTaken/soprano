@@ -86,6 +86,18 @@ Press **Right Shift** or type `#gui`. On first use, open chat to click the welco
 - **Pause** keeps the current task for **Resume**. **Stop** ends it. **History** keeps up to 40 recent tasks for this connection, including duration, outcome and net inventory gains. Search by task or item. **Repeat** and **Retry** are available for supported player commands in the original dimension. Disconnecting clears the list.
 - Questions appear one at a time. Press **Y** or **N**, or open chat and click the card. Change those keys under **Options → Controls → Key Binds → Soprano**. When the HUD is hidden, questions go to chat.
 
+## AI Mode
+
+1. Open **Right Shift → AI Mode → Start AI Mode** in a world. This starts a local MCP server. Opening the menu alone leaves it off.
+2. Choose **Copy prompt** and paste it into a trusted local session of [Codex](https://developers.openai.com/codex/mcp/) or [Claude Code](https://code.claude.com/docs/en/mcp) on the same PC. Other local agents that support Streamable HTTP MCP can also connect. A browser-only chat cannot reach the server. The agent needs permission to use local tools.
+3. Wait for the agent to confirm it can read your game status. Keep the game unpaused and the agent working while you want updates.
+
+Try asking “Get three diamonds and an iron pickaxe, then tell me when you have them.” The agent can check your inventory, start the task and watch for results. “Go faster” selects **Speedrunner**, which permits risky jumps and falls. If the current task delays that change, the agent can request permission to turn on Fast Mode right away.
+
+The server lists Soprano commands and their usage. Common tasks such as `get`, `goto` and `mine` can start directly. For commands that need permission, open **AI Mode → Review request** and choose **Allow once** or **Deny**. Answer gameplay questions in Minecraft. The prompt instructs the agent to report interruptions, including death, and ask before retrying. Updates depend on the agent continuing to check for events.
+
+**Keep the prompt private.** It contains a temporary address that grants control of this game and access to game data such as inventory, position and world events. Your agent may share that data with its provider. Closing the menu or changing worlds keeps the server running. **Stop server** revokes access without cancelling the current task. Quitting Minecraft also closes the server. Copy a new prompt after restarting AI Mode.
+
 ## Maintenance
 
 - `repack` to re-cache the chunks around you

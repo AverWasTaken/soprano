@@ -16,6 +16,8 @@ Everything below is off by default unless it says otherwise. Turn things on in g
 - **Movement timings** (`recordMovementTimings`, off by default). Measures how many ticks every movement really takes against what the planner said, and keeps a small capped file of it. `#timings` shows which movements are mispriced the most. It only measures, nothing changes how paths are planned.
 - **Asks before collecting blocks** (`askToGatherForPath`, on by default). On a trip you started, a card asks to gather missing blocks or make a stone pickaxe when that would open a route or save at least 30% and 30 seconds. Press Y or N, or open chat and click the card. Your answer holds for the trip.
 - **In-game controls.** Press Right Shift to choose a movement profile, preview a route, pause or resume a task, and see recent results in History. The task panel shows progress as you gather items. The optional cinematic camera follows the bot in third person.
+- **Camera movement.** Smooth Look eases into travel turns and corrects small misses. Cinematic Camera pulls back to one side and looks ahead along the path.
+- **AI Mode.** Connect a local MCP agent for this game session. Ask it to run Soprano commands and watch for progress, questions, deaths and results. Review additional commands in game and stop the server whenever you want.
 - **Chat prefix.** Messages say `[Soprano]`.
 
 The new stuff is new, so expect rough edges. [USAGE.md](USAGE.md) lists the settings that go with these. [FEATURES.md](FEATURES.md) has the full list of what the pathfinder can do. Bug reports and feedback are welcome.

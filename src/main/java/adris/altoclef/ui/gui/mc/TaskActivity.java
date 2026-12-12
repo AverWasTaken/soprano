@@ -139,6 +139,7 @@ public final class TaskActivity {
             have = need = 0;
             String title = label == null || label.isBlank() ? "Task" : Wording.soprano(label);
             journal.start(owner, title, command, dimension(), System.nanoTime(), inventory());
+            McAiMode.started(owner, command);
         });
     }
 
@@ -222,6 +223,7 @@ public final class TaskActivity {
                 return;
             }
             Entry e = journal.finish(owner, outcome, Wording.soprano(reason), System.nanoTime(), inventory());
+            if (e != null) McAiMode.ended(outcome, e.reason());
             if (e == null || outcome == Outcome.REPLACED || outcome == Outcome.STOPPED) {
                 return;
             }

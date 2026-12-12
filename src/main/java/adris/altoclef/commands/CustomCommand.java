@@ -6,6 +6,7 @@ import adris.altoclef.RoutineRunner;
 import adris.altoclef.commands.graph.GameConditions;
 import adris.altoclef.commands.graph.GraphStore;
 import adris.altoclef.commands.graph.GraphValidator;
+import adris.altoclef.ui.gui.mc.McAiMode;
 import baritone.api.IBaritone;
 import baritone.api.command.argument.IArgConsumer;
 import baritone.api.command.exception.CommandException;
@@ -69,7 +70,11 @@ public class CustomCommand extends AltoClefCommand {
             return;
         }
         AltoClefCommands.noteOwnerTask(mod);
-        AltoClefCommands.execute(String.join(";", lines), AltoClefCommands.takeFinish(), Debug::logWarning, false);
+        Runnable failed = McAiMode.legacyFailure();
+        AltoClefCommands.execute(String.join(";", lines), AltoClefCommands.takeFinish(), error -> {
+            failed.run();
+            Debug.logWarning(error);
+        }, false);
     }
 
     // graphs first, an upgrade that couldn't clean up after itself leaves a list entry with the same id behind

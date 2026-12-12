@@ -437,7 +437,7 @@ public final class TripToastHud {
         }
     }
 
-    private static ToastView currentView() {
+    static ToastView currentView() {
         return currentView(((Baritone) BaritoneAPI.getProvider().getPrimaryBaritone()).getTripBehavior());
     }
 
