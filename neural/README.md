@@ -36,8 +36,8 @@ used simulated alternatives to learn when to keep running and when to jump.
 Its two students learned from those decisions.
 
 Every walking model below also uses [Flight](results/parkour/README.md)
-for jumps and a separate network that estimates how long different lines
-will take. Flight has 6,626,560 parameters and predicts the run-up, launch
+for jumps and a [time estimator](results/lines/README.md) for comparing routes.
+Flight has 6,626,560 parameters and predicts the run-up, launch
 and steering to a landing. It can ease off sprint or brake before a rise.
 The route model has 17,026 parameters and compares the original route,
 a direct pass, paths around hills, and jumps between crests. The totals
