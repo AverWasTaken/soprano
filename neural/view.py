@@ -8,7 +8,8 @@ from pathlib import Path
 def bundle(replay, metrics, output):
     template = Path(__file__).with_name("viewer.html")
     replays = ([replay] if isinstance(replay, Path) else replay) or []
-    for source in (*replays, metrics, template, Path(__file__)):
+    logs = ([(metrics.name, metrics)] if isinstance(metrics, Path) else metrics) or []
+    for source in (*replays, *(p for _, p in logs), template, Path(__file__)):
         if source and (output.resolve() == source.resolve() or
                        (output.exists() and output.samefile(source))):
             raise ValueError("Choose an output path separate from the viewer and input files.")
@@ -19,7 +20,7 @@ def bundle(replay, metrics, output):
         if not isinstance(data, dict) or data.get("version") != 1 or not data.get("ticks"):
             raise ValueError(f"{replay} needs a version 1 replay with recorded ticks.")
         records.append({"name": replay.name, "data": data})
-    if metrics:
+    for name, metrics in logs:
         rows = []
         with metrics.open(encoding="utf-8-sig") as stream:
             for i, line in enumerate(stream, 1):
@@ -34,7 +35,7 @@ def bundle(replay, metrics, output):
                 rows.append(row)
         if not rows:
             raise ValueError(f"{metrics} has no training records.")
-        records.append({"name": metrics.name, "data": rows})
+        records.append({"name": name, "data": rows})
 
     # Escape '<' even inside JS strings so a recorded name cannot close the script tag.
     payload = json.dumps(records, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
@@ -50,12 +51,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("replay", type=Path, nargs="*", help="One or more replay JSON files")
     parser.add_argument("--metrics", type=Path, help="Training progress JSONL")
+    parser.add_argument("--log", action="append", nargs=2, metavar=("LABEL", "FILE"), default=[],
+                        help="Attach a named training log, repeat for more runs")
     parser.add_argument("--out", type=Path, required=True, help="HTML file to write")
     args = parser.parse_args()
-    if not (args.replay or args.metrics):
+    if not (args.replay or args.metrics or args.log):
         parser.error("Provide a replay, --metrics, or both.")
     try:
-        bundle(args.replay, args.metrics, args.out)
+        logs = [(args.metrics.name, args.metrics)] if args.metrics else []
+        bundle(args.replay, logs + [(label, Path(path)) for label, path in args.log], args.out)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(args.out)

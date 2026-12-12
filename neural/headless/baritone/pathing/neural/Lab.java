@@ -14,8 +14,9 @@ public final class Lab {
         switch (args[0]) {
             case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 200_000);
             case "eval" -> evaluate(args);
-            case "replay" -> replay(args);
-            default -> throw new IllegalArgumentException("Expected bench, eval or replay");
+            case "replay" -> replay(args,load(args[1]));
+            case "gallery" -> gallery(args);
+            default -> throw new IllegalArgumentException("Expected bench, eval, replay or gallery");
         }
     }
 
@@ -89,8 +90,24 @@ public final class Lab {
                 split,wins,kinds.length*runs,steps,steps*1e9/(System.nanoTime()-start));
     }
 
-    private static void replay(String[] args) throws IOException {
+    // Reuse one inference session for the gallery. Reloading a 400 MB model
+    // for each of several dozen short replays dominates preview time.
+    private static void gallery(String[] args) throws IOException {
         var policy=load(args[1]);
+        Path folder=Path.of(args[2]);
+        for (int i=3; i<args.length; i++) {
+            String[] spec=args[i].split(",",-1);
+            Course.Kind kind=Course.Kind.valueOf(spec[0]);
+            Path out=folder.resolve(kind.name().toLowerCase(Locale.ROOT)+".json");
+            if (spec.length==1) {
+                replay(new String[]{"replay",args[1],spec[0],out.toString()},policy);
+            } else if (spec.length==3) {
+                replay(new String[]{"replay",args[1],spec[0],out.toString(),spec[1],spec[2]},policy);
+            } else throw new IllegalArgumentException("Use COURSE or COURSE,LANE,SPLIT");
+        }
+    }
+
+    private static void replay(String[] args, Function<Episode,Action> policy) throws IOException {
         boolean fromLane=args[2].equalsIgnoreCase("auto");
         if (fromLane && args.length<=4) throw new IllegalArgumentException("auto needs a numeric lane");
         Course.Split split = args.length>5 ? Course.Split.valueOf(args[5]) : Course.Split.validation;

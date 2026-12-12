@@ -148,6 +148,8 @@ def main():
     parser.add_argument("run", type=Path, nargs="+", help="One or more game run directories")
     parser.add_argument("--courses", help="Comma-separated names from a single run, in display order")
     parser.add_argument("--metrics", type=Path, help="Optional progress.jsonl")
+    parser.add_argument("--log", nargs=2, action="append", metavar=("LABEL", "FILE"), default=[],
+                        help="Attach a named training log. Repeat to compare runs")
     parser.add_argument("--compare", action="store_true", help="Combine different model choices on the same course")
     parser.add_argument("--out", type=Path, default=Path("neural/build/Minecraft-26.4.html"))
     args = parser.parse_args()
@@ -169,7 +171,8 @@ def main():
                 records.append(filename)
             if not records:
                 raise ValueError("No courses with recorded paths")
-            bundle(records, args.metrics, args.out)
+            logs = [(args.metrics.name, args.metrics)] if args.metrics else []
+            bundle(records, logs + [(name, Path(path)) for name, path in args.log], args.out)
             print(f"{len(records)} course pairs in {args.out.resolve()}")
     except (OSError, ValueError, KeyError) as e:
         parser.error(str(e))

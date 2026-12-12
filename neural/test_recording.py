@@ -109,6 +109,18 @@ class RecordingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             bundle([path], metrics, path)
 
+    def test_named_training_runs(self):
+        files = [(name, self.run_dir / name) for name in ("Full", "Distilled")]
+        for i, (_, path) in enumerate(files):
+            path.write_text(json.dumps(dict(step=i+1, success=0.97))+"\n")
+        output = self.run_dir / "training.html"
+        bundle([], files, output)
+        saved = json.loads(output.read_text().split('id="bundle">')[1].split('</script>')[0])
+        self.assertEqual([(r["name"], r["data"][0]["step"]) for r in saved],
+                         [("Full", 1), ("Distilled", 2)])
+        with self.assertRaises(ValueError):
+            bundle([], files, files[-1][1])
+
 
 if __name__ == "__main__":
     unittest.main()

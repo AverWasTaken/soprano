@@ -119,6 +119,7 @@
   .graph .row { flex-wrap:wrap }
   .graph h2 { font-size:18px }
   .graph select { min-width:140px }
+  #logFiles { max-width:100%; min-width:0; font-size:13px; min-height:30px }
   .readout { flex-wrap:wrap; font:13px var(--mono); gap:5px 14px; padding:10px 0 6px; color:var(--muted) }
   .readout strong { font-size:16px; color:var(--ink) }
   .plot { position:relative; height:clamp(152px,20vh,320px) }
@@ -295,7 +296,8 @@
       <div class="row"><h2>Training</h2><select class="push" aria-label="Training measure"></select>
         <button class="icon plain" id="closeMetrics" title="Close training log" aria-label="Close training log">✕</button>
       </div>
-      <p id="source" class="sub"></p>
+      <div class="row"><select id="logFiles" aria-label="Choose a training run" hidden></select>
+        <span id="source" class="sub"></span></div>
       <div class="readout"><strong></strong><span></span></div>
       <div class="plot"><canvas role="slider" tabindex="0" aria-label="Select training step"></canvas><div class="cursor"></div></div>
     </section>
@@ -815,8 +817,9 @@ function setReplay(data,name) {
   const other=run.comparison;
   run.other=other?.ticks.map(xyz);
   $("pairBar").hidden=!other;
-  $("indexLabel").textContent=other ? "Goal index" : "Target index";
-  $("distanceLabel").textContent=other ? "To goal" : "To target";
+  const recorded=other && run.source!=="simulator";
+  $("indexLabel").textContent=recorded ? "Goal index" : "Target index";
+  $("distanceLabel").textContent=recorded ? "To goal" : "To target";
   if (other) {
     const title=r=>r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
     const {policy,ticks,route,outcome}=run;
@@ -828,7 +831,7 @@ function setReplay(data,name) {
     function compare(a,b) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
       const cut=$("cut").getAttribute("aria-pressed");
-      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,...choices[a],
+      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,source:run.source,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
       if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
@@ -871,7 +874,7 @@ function setReplay(data,name) {
   $("outcome").hidden=!run.outcome;
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
-  $("meta").textContent=[other?"Minecraft 26.4":run.policy,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
+  $("meta").textContent=[recorded?"Minecraft 26.4":other?"Simulator":run.policy,run.tps+" ticks/s",name].filter(Boolean).join(" · ");
   $("materials").replaceChildren();
   for (const name of new Set(run.terrain.map(b=>b.name))) {
     const tag=document.createElement("span"), chip=document.createElement("i");
@@ -901,14 +904,31 @@ function chooseCourse(index) {
   present();
 }
 $("library").onchange=e=>chooseCourse(e.target.selectedIndex);
-function loadRecord(name,data) {
+const logs=[];
+function chooseLog(i) {
+  const {name,data}=logs[i];
+  const menu=$("logFiles");
+  menu.selectedIndex=i;
+  menu.hidden=logs.length<2;
+  $("source").textContent=(menu.hidden ? name+" · " : "")+integer(data.length)+(data.length===1?" record":" records");
+  training.load(data);
+  present();
+}
+$("logFiles").onchange=e=>{stopFollowing(); chooseLog(e.target.selectedIndex);};
+function loadRecord(name,data,live=null) {
   if (Array.isArray(data)) {
     if (!data.length || data.some(row=>!finite(row?.step)) ||
         !data.some(row=>Object.keys(trainingMeasures).some(k=>finite(row[k]))))
       throw Error("Choose a training log with a step and a numeric measure such as loss or sps.");
     data.sort((a,b)=>a.step-b.step);
-    $("source").textContent=name+" · "+integer(data.length)+" records";
-    training.load(data);
+    let i=live?.index;
+    if (i==null) {
+      i=logs.length;
+      if (live) live.index=i;
+      $("logFiles").add(new Option(name,String(i)));
+    }
+    logs[i]={name,data};
+    chooseLog(i);
   } else {
     validateReplay(data);
     library.push({name,data});
@@ -978,7 +998,7 @@ async function refreshLog(state) {
       // A writer may have flushed only part of the final record.
       const complete=text.slice(0,text.lastIndexOf("\n")+1);
       if (complete.trim()) {
-        loadRecord(file.name,parseFile(file.name,complete));
+        loadRecord(file.name,parseFile(file.name,complete),state);
         $("source").textContent="Live · "+$("source").textContent;
         state.key=key;
       }
@@ -1017,7 +1037,13 @@ $("closeReplay").onclick=()=>{
   $("library").remove(index);
   chooseCourse(Math.min(index,library.length-1));
 };
-$("closeMetrics").onclick=()=>{ stopFollowing(); training.load(null); present(); };
+$("closeMetrics").onclick=()=>{
+  stopFollowing();
+  logs.length=0;
+  $("logFiles").replaceChildren();
+  training.load(null);
+  present();
+};
 $("dismiss").onclick=()=>{ $("notice").hidden=true; };
 document.addEventListener("dragover",e=>{
   e.preventDefault();

@@ -90,6 +90,19 @@ training history of the bundled model. The file works
 offline. To view another training run, add
 `--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
 
+The gallery can overlay a second policy as a ghost. More models add player
+and ghost selectors. Use one named log per training run to switch charts
+without losing your place in a replay.
+
+```sh
+python3 neural/demo.py --label Distilled --model "$distilled" \
+  --compare Full "$full" --compare Baseline "$baseline" \
+  --log "Full training" "$full_log" --log "Distillation" "$student_log"
+```
+
+You can also drop multiple JSONL logs into the same viewer. For a
+training-only file, use `python3 neural/view.py --log Full "$full_log" --log Distilled "$student_log" --out runs.html`.
+
 See [training](LEARNING.md) for Python dependencies, checkpoints, a CPU smoke
 run and GPU options. The learner and mod share the Java observation and action
 code. The mod only reads the exported actor. To record a particular route,
