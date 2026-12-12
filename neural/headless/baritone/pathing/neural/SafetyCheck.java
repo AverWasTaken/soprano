@@ -81,6 +81,16 @@ public final class SafetyCheck {
         check("ice with room to stop",run,true);
         for (int z=3;z<17;z++) world.put(0,-1,z,AIR);
         check("slide beyond the destination",run,false);
+        reset(0,BLUE_ICE);
+        route.start(0.5,0,0.5);
+        route.add(0.5,0,1.5);
+        body.z=0.93;
+        body.vz=0.125;
+        check("entering a goal while sliding",Keys.NONE,true);
+        double drift=guard.stopError(route);
+        if (!guard.overshoots(body,route) || drift<=0.5) throw new AssertionError("Missed a slide through the goal");
+        check("blue ice goal brake",new Keys(-1,0,false,false,false,0,0),true);
+        if (guard.stopError(route)>=drift) throw new AssertionError("Brake should reduce the slide");
         reset(0,STONE);
         world.put(0,-1,1,SLAB);
         body.z=0.93;

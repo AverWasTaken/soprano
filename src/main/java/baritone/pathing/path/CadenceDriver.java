@@ -73,7 +73,7 @@ final class CadenceDriver {
     private final boolean rolling;
     private double lastFloor, high;
     private int ticks, stalled, contacts, airborne, settled, reached;
-    private boolean safe, sprint, stopping;
+    private boolean safe, sprint, stopping, settlingGoal;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
     private Keys sent = Keys.NONE;
 
@@ -173,6 +173,7 @@ final class CadenceDriver {
     boolean safeToCancel() { return safe; }
     boolean sprinting() { return sprint; }
     int position() { return from + reached; }
+    boolean settlingGoal() { return settlingGoal; }
 
     private Result done(Result result, String why) {
         if (TRACE) System.out.println("CADENCE " + result + " reason=" + why + " ticks=" + ticks);
@@ -180,6 +181,7 @@ final class CadenceDriver {
     }
 
     Result tick() {
+        settlingGoal = false;
         LocalPlayer player=behavior.ctx.player();
         Body b = snapshot(player);
         terrain.refresh(behavior.baritone.bsi);
@@ -276,6 +278,10 @@ final class CadenceDriver {
     }
 
     private boolean apply(Body b, Keys keys, String action) {
+        return apply(b,keys,action,Double.POSITIVE_INFINITY);
+    }
+
+    private boolean apply(Body b, Keys keys, String action, double improveOn) {
         var look = behavior.baritone.getLookBehavior();
         Rotation current = behavior.ctx.playerRotations();
         float yaw = keys.forward()==0 ? current.getYaw() : keys.yaw();
@@ -289,9 +295,20 @@ final class CadenceDriver {
                     ticks,action,from+route.index(),b.x,b.y,b.z,Math.hypot(b.vx,b.vz),actual.getYaw(),keys.jump());
             return false;
         }
+        boolean finalApproach = !stopping && end==path.movements().size() && frame.finalEdge();
+        double error = guard.stopError(route);
+        if (error>=improveOn) return false;
+        // The goal process can see the player's feet enter the block many
+        // ticks before momentum is gone. Try a single brake before sending
+        // any inputs, and only keep it when the predicted stop improves.
+        if (finalApproach && b.ground && !keys.jump() && keys.forward()>=0
+                && frame.distance()<1.3 && guard.overshoots(b,route) && b.vx*b.vx+b.vz*b.vz>0.0016
+                && apply(b,Action.BRAKE.keys(frame,b),"goal-brake",error)) return true;
         exit = plan;
         sent = effective;
         safe = b.ground && !keys.jump() && plan == MotionGuard.Exit.RELEASE;
+        settlingGoal = finalApproach && (!safe || error>0.32);
+        if (settlingGoal) safe=false;
         InputOverrideHandler out = behavior.baritone.getInputOverrideHandler();
         out.setInputForceState(Input.MOVE_FORWARD,keys.forward()>0);
         out.setInputForceState(Input.MOVE_BACK,keys.forward()<0);

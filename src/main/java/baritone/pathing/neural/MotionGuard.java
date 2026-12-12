@@ -18,6 +18,7 @@ public final class MotionGuard {
     private final MotionWorld world;
     private final MotionSim sim;
     private final BoxList boxes = new BoxList();
+    private double stopX, stopZ;
     private final boolean allowSecondStep;
     private static final double HALF = 0.3f - 1e-6;
     private static final double MAX_DROP = 1.1251;
@@ -34,6 +35,7 @@ public final class MotionGuard {
     }
 
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
+        stopX = stopZ = Double.NaN;
         if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.RELEASE)) return Exit.RELEASE;
         if (proposed.jump() || !actual.ground) {
             if (proposed.forward() > 0 && project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CARRY)) return Exit.CARRY;
@@ -42,6 +44,16 @@ public final class MotionGuard {
             return Exit.BRAKE;
         }
         return Exit.REJECT;
+    }
+
+    /** Valid after a successful assessment. Includes the slide following the proposed input. */
+    public double stopError(Guide guide) {
+        return Math.hypot(stopX-guide.x(guide.last()),stopZ-guide.z(guide.last()));
+    }
+
+    public boolean overshoots(Body actual, Guide guide) {
+        double x = stopX-guide.x(guide.last()), z = stopZ-guide.z(guide.last());
+        return actual.vx*x + actual.vz*z > 0.34*Math.hypot(actual.vx,actual.vz);
     }
 
     private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit) {
@@ -76,6 +88,8 @@ public final class MotionGuard {
             // On ice the final few centimetres of drift still matter. Require
             // support on both sides of the projected rest point.
             if (t >= 1 && b.vx*b.vx + b.vz*b.vz < 9e-6) {
+                stopX=b.x;
+                stopZ=b.z;
                 return stable(b.x-0.1,b.y,b.z-0.1) && stable(b.x-0.1,b.y,b.z+0.1)
                         && stable(b.x+0.1,b.y,b.z-0.1) && stable(b.x+0.1,b.y,b.z+0.1);
             }
