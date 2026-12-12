@@ -24,11 +24,42 @@ requires three consecutive settled ticks at the destination.
   [Baseline](../baseline/README.md) used a smaller curriculum and more
   selected training steps. It does not isolate model size.
 
-The [four-way comparison](matched.tsv) uses one common set of finishes
-for all four models on each split with the final turn logic. This is
-the timing source for the offline results page. Every attempt still
-counts for reliability. To recalculate this file from the original lane
-logs and their JSON summaries, run
+The [seven-model comparison](seven.tsv) supplies the simulator tab of
+the offline results page. Each model attempted 73,728 routes. All seven
+finished the same 73,279 routes used for timing. The total includes
+12,288 standard, 12,039 challenge, 8,137 runway and 40,815 cave finishes.
+Every attempt still counts for reliability.
+
+| Model | Finishes | Falls | Timeouts | Ticks on shared finishes | Overshoots |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 73,295 | 190 | 243 | 6,122,255 | 563 |
+| Direct | 73,724 | 4 | 0 | 6,275,101 | 58 |
+| Distilled | 73,716 | 9 | 3 | 6,194,577 | 313 |
+| Full | 73,721 | 7 | 0 | 6,190,807 | 279 |
+| Medium | 73,717 | 7 | 4 | 6,104,348 | 299 |
+| Takeoff | 73,718 | 7 | 3 | 6,105,613 | 362 |
+| Takeoff-Full | 73,719 | 8 | 1 | 6,102,703 | 399 |
+
+Takeoff-Full was fastest here. Its two students finished within 0.05%
+of its time with fewer overshoots. Direct had the fewest failures. The
+original Full reached two more goals than Takeoff-Full. Baseline was
+quick on the lanes it completed but timed out on 55 high-speed stops.
+All six other models finished every standard, challenge and runway
+attempt. Their misses came on cave terrain.
+
+Each row used the same [takeoff simulator](../launch/TRAINING.md) and
+the same lane identities. Full, Distilled and the three takeoff actors
+ran on the RTX 4090. Baseline and Direct ran on the HP CPU with two
+threads. As a cross-check, the first 2,000 Distilled lanes in each of
+the four groups were replayed on the CPU. All 8,000 rows matched their
+GPU counterparts in every reported field. This compares episode
+outcomes, timing and movement counters. It does not assert that every
+floating-point operation agrees on both machines.
+
+See [the seven-model commands](#compare-all-seven-models) to reproduce
+this table. The earlier [four-way comparison](matched.tsv) uses its own
+intersection of finishes on its original test splits. To recalculate
+that file from the original lane logs and JSON summaries, run
 
 ```sh
 python3 neural/report.py --recount neural/runs --matched neural/build/recount.tsv

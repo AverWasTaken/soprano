@@ -60,8 +60,10 @@ def seven_way(folder, destination):
     if len(versions) != 1:
         raise ValueError("Re-evaluate every group with one simulator")
     with destination.open("x", newline="") as stream:
-        fields = dict.fromkeys(key for row in rows for key in row)
-        writer = csv.DictWriter(stream, fieldnames=list(fields), delimiter="\t", lineterminator="\n")
+        # Runway-only timing fields can be blank. Finish each row with the two hashes.
+        fields = list(dict.fromkeys(key for row in rows for key in row))
+        fields.sort(key=lambda field: field.endswith("_sha256"))
+        writer = csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 

@@ -135,6 +135,7 @@ class ReportTest(unittest.TestCase):
                             success=.5 if missed else 1, length_mean=24, falls=int(missed), timeouts=0, off_course=0)
                 path.with_suffix(".json").write_text(json.dumps(meta))
         seven_way(self.root, target)
+        self.assertTrue(all(line == line.rstrip() for line in target.read_text().splitlines()))
         rows = read(target)
         self.assertEqual(len(rows), 28)
         for row in rows:
