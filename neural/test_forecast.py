@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from .reference.forecast import trials, summarize
+from .reference.forecast import matches, trials, summarize
 
 
 class ForecastTest(unittest.TestCase):
@@ -32,12 +32,15 @@ class ForecastTest(unittest.TestCase):
         self.assertEqual((rows[0]["tick"],rows[0]["yaw_error"]),("12",0))
         group = list(summarize(rows))[0]
         self.assertEqual((group["jumps"],group["changed_keys"],group["position_max"]),(1,0,0))
+        self.assertTrue(matches(group))
+        self.assertFalse(matches(group | {"sprint_error": 1}))
 
     def test_changes(self):
         self.live.write_text(self.live.read_text().replace("W Jump","S").replace("92\t1","92\t1.5"))
         total = next(summarize(list(trials(self.folder))))
         self.assertEqual(total["position_max"], .5)
         self.assertEqual(total["changed_keys"], 1)
+        self.assertFalse(matches(total))
 
     def test_unmatched(self):
         self.log.write_text(self.log.read_text().replace("playerTick=91","playerTick=92"))

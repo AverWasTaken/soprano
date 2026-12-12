@@ -46,7 +46,10 @@ def forecasts(path):
 
 def compare(actual, predicted):
     def error(names):
-        return math.dist([float(actual[k]) for k in names], [float(predicted[k]) for k in names])
+        value = math.dist([float(actual[k]) for k in names], [float(predicted[k]) for k in names])
+        if not math.isfinite(value):
+            raise ValueError("Invalid movement sample")
+        return value
     keys = actual["keys"].split()
     directions = ("W" in keys)-("S" in keys), ("A" in keys)-("D" in keys)
     changed = (directions != (int(predicted["forward"]), int(predicted["left"]))
@@ -94,10 +97,16 @@ def summarize(rows):
         yield stats
 
 
+def matches(total):
+    return not any(total[k] for k in ("position_over_1e_6", "velocity_over_1e_6", "changed_keys",
+                                      "sprint_error", "ground_error", "jump_error"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--strict", action="store_true", help="Exit 1 after saving mismatched movement samples")
     args = parser.parse_args()
     path = args.run
     if "scenario passed" not in (path/"summary.md").read_text():
@@ -112,6 +121,8 @@ def main():
     write(args.out/"predictions.tsv.gz",rows)
     write(args.out/"summary.tsv",counts)
     print(counts[0])
+    if args.strict and not matches(counts[0]):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

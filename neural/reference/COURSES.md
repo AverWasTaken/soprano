@@ -281,13 +281,17 @@ key state, sprint, ground contact and jump timing.
 
 ```sh
 CADENCE_FORECAST=1 CADENCE_JAR=dist/soprano-unoptimized-fabric-1.3.0.jar neural/reference/hp.sh courses flat,boots
-python3 neural/reference/forecast.py "$(cat neural/build/game/latest)" --out neural/build/forecast
+python3 neural/reference/forecast.py "$(cat neural/build/game/latest)" --strict --out neural/build/forecast
 ```
 
 This probe requires the unoptimized jar because it hooks internal classes
 whose names change in the API jar. The extra simulation runs before the
 real player moves. Its result never
 feeds back into control. Keep these runs separate from timing measurements.
+With `--strict`, the analyzer fails after saving results if position or
+velocity differs by over one millionth of a block or block per tick, or if
+the keys, sprint, ground or jump flags differ. Camera yaw may differ from
+movement yaw with free look and is reported separately.
 The probe checks live execution, including camera and network effects.
 The [reference traces](../README.md#reproduce-the-checks) isolate the
 underlying movement rules under controlled inputs.
