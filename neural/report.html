@@ -119,10 +119,10 @@ td.miss { color:var(--bad) }
 "use strict";
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
-const modeNames={normal:"Normal",fast:"Fast Mode",runways:"Speed & stops",interactions:"Handoffs",sim:"Simulator"};
+const modeNames={normal:"Normal",fast:"Fast Mode",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
                 unseen:"Unseen caves",expedition:"Long caves"};
-const models=["Distilled","Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
+const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
 let mode=data.modes.normal?"normal":Object.keys(data.modes)[0];
 const n=value=>value==null?"—":value.toLocaleString("en-US");
 const delta=value=>value==null?"—":(value>0?"+":"")+value.toFixed(1)+"%";
@@ -185,6 +185,7 @@ function paint() {
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
   const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
+    mode==="landings"?"Three difficult landings from validation. Jump Boost II on slime and two blue ice turns test when to stop accelerating. ":
     mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";
   $("note").textContent=lab?
     "Positive values mean fewer total ticks than Baseline on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
@@ -203,13 +204,17 @@ function detail(lab,group,actors,baseline) {
   if (lab) {
     $("detailTitle").textContent="Raw decisions";
     $("explain").textContent="The movement network acts alone. All models start on the same lanes. Time is measured on lanes everyone finished.";
-    columns(["Model","Falls","Timeouts","Off course","Stalls","Overshoots","Mean ticks"]);
+    const split=Object.hasOwn(on,"common_checkpoint_ticks");
+    columns(["Model","Falls","Timeouts","Off course","Stalls","Overshoots",...(split?["Approach","Last 11 blocks"]:[]),"Mean ticks"]);
     for (const name of models) {
       const t=actors[name].on, tr=add($("table"),"tr");
+      const mean=value=>t.common?(value/t.common).toFixed(2):"—";
       cells(tr,[name,t.falls,t.timeouts,t.off_course,t.stalls,t.overshoot_gt_half,
-        t.common?(t.common_ticks/t.common).toFixed(2):"—"]);
+        ...(split?[mean(t.common_checkpoint_ticks),mean(t.common_remaining_ticks)]:[]),mean(t.common_ticks)]);
     }
-    $("guide").textContent="Reserve caves use 5,120 layouts across eight fresh worlds with different starting conditions and equipment. The other sets include earlier regression cases. A simulated fall includes dropping more than two blocks from the previous footing.";
+    $("guide").textContent=split?
+      "Approach is the mean time in ticks to reach the line 11 blocks before the goal. The final stretch includes braking and stopping. Overshoots count any pass more than half a block beyond the target, even if the player recovers.":
+      "Reserve caves use 5,120 layouts across eight worlds with different starting conditions and equipment. The other sets include earlier regression cases. A simulated fall includes dropping more than two blocks from the previous footing.";
     return;
   }
   $("detailTitle").textContent="Minecraft courses";

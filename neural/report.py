@@ -21,6 +21,13 @@ HERE = Path(__file__).resolve().parent
 MODELS = {"Distilled": "distilled", "Full": "full", "Baseline": "base", "Direct": "direct"}
 SETS = {"reserve-caves": "Reserve caves", "landing-challenge": "Challenges", "landing-test": "Standard",
         "landing-caves": "Original caves", "landing-audit": "Stair audit"}
+ACTORS = ("Distilled", "Medium", "Full", "Takeoff", "Takeoff-Full", "Baseline", "Direct")
+BENCHMARKS = {"reserve": ("Reserve caves", "cave_reserve"), "hard": ("Challenges", "challenge_test"),
+              "std": ("Standard", "test"), "runway": ("Speed & stops", "runway_test")}
+
+
+def model_name(raw):
+    return raw.title().replace("_", "-")
 
 
 def simulator(folder, destination):
@@ -38,16 +45,37 @@ def simulator(folder, destination):
         writer.writerows(rows)
 
 
+def seven_way(folder, destination):
+    """Use a new intersection of individual finishes across all seven actors."""
+    rows = []
+    versions = set()
+    for suffix, (group, split) in BENCHMARKS.items():
+        paths = {name: folder / f"{name}-{suffix}.tsv" for name in ACTORS}
+        for row in checked_comparison(paths):
+            if row["split"] != split:
+                raise ValueError(f"Wrong evaluation split for {group}")
+            versions.add(row["simulator_sha256"])
+            if row["course"] == "ALL":
+                rows.append(dict(group=group, **row))
+    if len(versions) != 1:
+        raise ValueError("Re-evaluate every group with one simulator")
+    with destination.open("x", newline="") as stream:
+        fields = dict.fromkeys(key for row in rows for key in row)
+        writer = csv.DictWriter(stream, fieldnames=list(fields), delimiter="\t", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def measures(row, fields):
     return {key: float(row[key]) if row[key] != "" else None for key in fields.split()}
 
 
-def records(game, matched, inline, *, runways=None, interactions=None):
+def records(game, matched, inline, *, runways=None, interactions=None, landings=None):
     runs = read(game / "runs.tsv")
     jar = runs[0]["jar_sha256"]
     models = {}
     for r in runs:
-        name = r["model"].title()
+        name = model_name(r["model"])
         actor = (r["model_sha256"], int(r["parameters"]))
         if r["jar_sha256"] != jar or models.setdefault(name, actor) != actor:
             raise ValueError("Different game jars or inconsistent model files")
@@ -55,7 +83,7 @@ def records(game, matched, inline, *, runways=None, interactions=None):
             "jar": jar, "weights": {k: v[0] for k,v in models.items()}, "modes": {}, "courses": []}
     pairs = {}
     for row in read(game / "summary.tsv"):
-        mode, group, model = row["preset"], row["group"], row["model"].title()
+        mode, group, model = row["preset"], row["group"], model_name(row["model"])
         if model not in models:
             raise ValueError("Missing game model")
         values = measures(row, "attempts success common common_ticks clocked elapsed_ms timed travel_ticks "
@@ -74,8 +102,10 @@ def records(game, matched, inline, *, runways=None, interactions=None):
             entry = data["modes"].setdefault("sim", {}).setdefault(group, {})
             if model in entry:
                 raise ValueError("Duplicate simulator results")
-            entry[model] = {"on": measures(row, "attempts success common common_ticks falls timeouts "
-                                                "off_course overshoot_gt_half jumps stalls")}
+            fields = "attempts success common common_ticks falls timeouts off_course overshoot_gt_half jumps stalls"
+            if row.get("common_checkpoint_ticks"):
+                fields += " common_checkpoint_ticks common_remaining_ticks"
+            entry[model] = {"on": measures(row, fields)}
     for mode, groups in data["modes"].items():
         for actors in groups.values():
             if actors.keys() != models.keys():
@@ -87,7 +117,7 @@ def records(game, matched, inline, *, runways=None, interactions=None):
                 raise ValueError("Timing rows must use the same set of successful courses")
     if not inline:
         for row in read(game / "courses.tsv"):
-            mode, group, name, model = row["preset"], row["group"], row["course"], row["model"].title()
+            mode, group, name, model = row["preset"], row["group"], row["course"], model_name(row["model"])
             key = mode, group, name, model
             pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, label=title(name), model=model))
             if row["mode"] in pair:
@@ -98,7 +128,7 @@ def records(game, matched, inline, *, runways=None, interactions=None):
         if any("off" not in p or "on" not in p for p in pairs.values()):
             raise ValueError("Missing trial")
         data["courses"] = list(pairs.values())
-    for key, folder in (("runways", runways), ("interactions", interactions)):
+    for key, folder in (("runways", runways), ("interactions", interactions), ("landings", landings)):
         if not folder:
             continue
         # These stress tests had their own selection rules. Never fold them
@@ -127,10 +157,10 @@ def galleries(directory):
     return fragment
 
 
-def render(game, matched, output, inline=False, *, runways=None, interactions=None, embed=None):
+def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, embed=None):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
-    data = records(game, matched, inline, runways=runways, interactions=interactions)
+    data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings)
     template = (HERE / "report.html").read_text()
     marker = 'id="scores">null</script>'
     if marker not in template:
@@ -152,18 +182,23 @@ def main():
     parser.add_argument("--matched", type=Path, default=HERE / "results/simulator/matched.tsv")
     parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
+    parser.add_argument("--landings", type=Path, help="Add a separate comparison for ice and slime regressions")
     parser.add_argument("--embed", type=Path, help="Include both replay pages from this folder for single-file playback")
-    parser.add_argument("--recount", type=Path, help="Create a new --matched table from this learner runs directory")
+    recount = parser.add_mutually_exclusive_group()
+    recount.add_argument("--recount", type=Path, help="Recompute the original four-actor --matched table")
+    recount.add_argument("--recount-seven", type=Path, help="Recompute --matched from all seven actors' lane reports")
     parser.add_argument("--inline", action="store_true", help="Render the comparison alone without gallery links")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if args.recount:
         simulator(args.recount, args.matched)
+    if args.recount_seven:
+        seven_way(args.recount_seven, args.matched)
     if args.out:
         render(args.game, args.matched, args.out, args.inline, runways=args.runways,
-               interactions=args.interactions, embed=args.embed)
-    if not args.out and not args.recount:
-        parser.error("Provide --out or --recount")
+               interactions=args.interactions, landings=args.landings, embed=args.embed)
+    if not args.out and not args.recount and not args.recount_seven:
+        parser.error("Provide --out, --recount or --recount-seven")
 
 
 if __name__ == "__main__":

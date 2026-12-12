@@ -5,8 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from .report import records, render
-from .reference.benchmark import write, summarize
+from .report import ACTORS, BENCHMARKS, records, render, seven_way
+from .reference.benchmark import read, write, summarize
+from .test_compare import write as write_lanes
 
 
 class ReportTest(unittest.TestCase):
@@ -57,8 +58,8 @@ class ReportTest(unittest.TestCase):
         separate.mkdir()
         for name in ("runs", "summary", "courses"):
             shutil.copy(self.root / f"{name}.tsv", separate)
-        data = records(self.root, self.file, False, runways=separate, interactions=separate)
-        for mode in ("normal", "runways", "interactions"):
+        data = records(self.root, self.file, False, runways=separate, interactions=separate, landings=separate)
+        for mode in ("normal", "runways", "interactions", "landings"):
             self.assertEqual(data["modes"][mode]["all"]["Distilled"]["on"]["attempts"], 1)
             self.assertEqual(sum(c["preset"] == mode for c in data["courses"]), 2)
         path = separate / "runs.tsv"
@@ -85,6 +86,15 @@ class ReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Rebuild Minecraft"):
             render(self.root, self.file, self.root / "modified.html", embed=self.root)
 
+    def test_takeoff_full_matches_the_file_and_route_name(self):
+        for path in ("runs.tsv", "courses.tsv", "summary.tsv", "matched.tsv"):
+            file = self.root / path
+            file.write_text(file.read_text().replace("DISTILLED", "TAKEOFF_FULL").replace("Distilled", "Takeoff-Full"))
+        data = records(self.root, self.file, False)
+        self.assertEqual(data["weights"]["Takeoff-Full"], "TAKEOFF_FULL")
+        self.assertEqual(data["modes"]["normal"]["all"]["Takeoff-Full"]["on"]["success"], 1)
+        self.assertEqual(data["courses"][1]["model"], "Takeoff-Full")
+
     def test_wrong_model(self):
         self.file.write_text(self.file.read_text().replace("DISTILLED", "OTHER"))
         with self.assertRaisesRegex(ValueError, "different Distilled"):
@@ -95,6 +105,32 @@ class ReportTest(unittest.TestCase):
         path.write_text("\n".join(path.read_text().splitlines()[:-1]))
         with self.assertRaisesRegex(ValueError, "Missing trial"):
             records(self.root, self.file, False)
+
+    def test_seven_way_uses_one_intersection_and_preserves_checkpoint_times(self):
+        target = self.root / "seven.tsv"
+        for suffix, (group, split) in BENCHMARKS.items():
+            for name in ACTORS:
+                path = self.root / f"{name}-{suffix}.tsv"
+                missed = name == "Direct"
+                write_lanes(path, [{}, {"outcome": "fall" if missed else "success"}], runway=suffix == "runway")
+                meta = dict(split=split, seed=123, episodes=2, simulator_sha256="sim", actor_sha256=name,
+                            success=.5 if missed else 1, length_mean=24, falls=int(missed), timeouts=0, off_course=0)
+                path.with_suffix(".json").write_text(json.dumps(meta))
+        seven_way(self.root, target)
+        rows = read(target)
+        self.assertEqual(len(rows), 28)
+        for row in rows:
+            self.assertEqual(row["common"], "1")
+            self.assertEqual(row["common_ticks"], "24")
+            if row["split"] == "runway_test":
+                self.assertEqual(row["common_checkpoint_ticks"], "13")
+                self.assertEqual(row["common_remaining_ticks"], "11")
+            else:
+                self.assertEqual(row["common_checkpoint_ticks"], "")
+        for path in self.root.glob("*-std.json"):
+            path.write_text(path.read_text().replace('"sim"', '"another"'))
+        with self.assertRaisesRegex(ValueError, "one simulator"):
+            seven_way(self.root, self.root / "bad.tsv")
 
 
 if __name__ == "__main__":
