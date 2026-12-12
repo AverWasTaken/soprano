@@ -29,11 +29,18 @@ public final class Verify {
                 throw new IOException("Expected a 26.4 client trace");
             }
             for (Trials.Trial trial : Trials.all()) {
-                GridWorld world = new GridWorld(X-17,Y-6,Z-8,35,25,40);
+                // The loopback scenario puts Dev on a stone staging pad at
+                // y=200. The reference player can land there after leaving
+                // a track forty blocks above it. Include the entire fall.
+                GridWorld world = new GridWorld(X-17,198,Z-8,35,Y+19-198,40);
+                for (int x=307; x<=317; x++) for (int z=300; z<=312; z++) {
+                    world.put(x,199,z,Material.STONE);
+                }
                 trial.terrain().build((x,y,z,m,level) -> world.put(x+X,y+Y,z+Z,m,level));
                 Body b = new Body();
                 b.x = trial.x()+X; b.y = trial.y()+Y; b.z = trial.z()+Z;
-                b.vy = trial.initialVy(); b.ground = trial.grounded();
+                b.vx = trial.initialVx(); b.vy = trial.initialVy(); b.vz = trial.initialVz();
+                b.ground = trial.grounded();
                 Loadouts.apply(b, trial.kit());
                 MotionSim sim = new MotionSim(world);
                 sim.reset(b);

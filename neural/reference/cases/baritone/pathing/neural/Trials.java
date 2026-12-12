@@ -39,10 +39,32 @@ public final class Trials {
     }
 
     public record Trial(String name, Terrain terrain, Loadout kit, double x, double y, double z,
-                        int ticks, IntFunction<Keys> keys) {
+                        int ticks, IntFunction<Keys> keys, double initialVx, double initialVz) {
+        public Trial(String name, Terrain terrain, Loadout kit, double x, double y, double z,
+                     int ticks, IntFunction<Keys> keys) {
+            this(name,terrain,kit,x,y,z,ticks,keys,0,0);
+        }
         public boolean grounded() { return y <= 0; }
         public double initialVy() { return grounded() ? -0.08 * 0.98f : 0; }
     }
+
+    // Measured on the last ice turn. Translate the goal to (0.5,0,2.5)
+    // and preserve the player's horizontal momentum at the rejected input.
+    record IceStart(String name, int half, double x, double z, double vx, double vz, float yaw) {
+        Terrain floor() {
+            return p -> p.fill(-half,-1,-2,half,-1,2,BLUE_ICE);
+        }
+
+        Trial trial(String input, IntFunction<Keys> keys) {
+            return new Trial("ice-stop-"+name+"-"+input,floor(),Loadout.NORMAL,x,0,z,64,keys,vx,vz);
+        }
+    }
+
+    static final List<IceStart> ICE_STOPS = List.of(
+            new IceStart("distilled",2,-0.0301108735492,0.81560729033015,0.07922175243920841,0.18502114927864205,-15.94f),
+            new IceStart("medium",1,0.3401982932109,1.0265181304757,0.019407471811406653,0.1901500567097984,-6.61f),
+            new IceStart("baseline",1,0.44886560876245,0.825202767348,0.0017521258657967984,0.20709017491924395,-1.78f),
+            new IceStart("direct",2,-0.1221291380573,0.62851764382185,0.0960750336121123,0.2258838510363518,-17.38f));
 
     private static Keys run(boolean jump) {
         return new Keys(1, 0, jump, true, false, 0, 0);
@@ -178,6 +200,16 @@ public final class Trials {
                     t%6==1,t<85,t>=53 && t<=57,t>=25 && t<42 ? 12 : 0,0)));
         }
         currents(list);
+        for (IceStart start : ICE_STOPS) {
+            // Compare the same first input boundary, independent of how
+            // the planner happens to approach the corner on a fresh run.
+            float yaw=(float)Math.toDegrees(Math.atan2(-start.vx,start.vz));
+            Keys brake = new Keys(-1,0,false,false,false,yaw,0);
+            Keys forward = new Keys(1,0,false,true,false,start.yaw,0);
+            list.add(start.trial("coast", t -> Keys.NONE));
+            list.add(start.trial("brake", t -> t==0 ? brake : Keys.NONE));
+            list.add(start.trial("press", t -> t<5 ? forward : Keys.NONE));
+        }
         return List.copyOf(list);
     }
 

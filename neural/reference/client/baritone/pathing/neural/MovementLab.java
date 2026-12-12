@@ -101,7 +101,7 @@ public final class MovementLab {
             Script keys = new Script();
             actor.input = keys;
             actor.setPos(ORIGIN.getX() + trial.x(), ORIGIN.getY() + trial.y(), ORIGIN.getZ() + trial.z());
-            actor.setDeltaMovement(0, trial.initialVy(), 0);
+            actor.setDeltaMovement(trial.initialVx(), trial.initialVy(), trial.initialVz());
             actor.setOnGround(trial.grounded());
             equip(actor, trial.kit());
             for (int t = 0; t < trial.ticks(); t++) {
