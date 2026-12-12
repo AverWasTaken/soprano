@@ -4,7 +4,17 @@ import static baritone.pathing.neural.Action.*;
 
 /** Seed policy for imitation. Never queried by learned-policy evaluation or the mod. */
 final class Teacher {
-    static Action choose(Body b, Frame f) {
+    private static boolean underRoof(Body b, MotionWorld world) {
+        int y = (int)Math.floor(b.y+2.01);
+        for (int x=(int)Math.floor(b.x-0.29999); x<=Math.floor(b.x+0.29999); x++) {
+            for (int z=(int)Math.floor(b.z-0.29999); z<=Math.floor(b.z+0.29999); z++) {
+                if (world.at(x,y,z)!=Material.AIR) return true;
+            }
+        }
+        return false;
+    }
+
+    static Action choose(Body b, Frame f, MotionWorld world) {
         double target = f.verticalError(b);
         if (b.climbing && target > 0.15) return CLIMB;
         if (b.swim || b.water && b.height == 0.6f) {
@@ -13,6 +23,9 @@ final class Teacher {
         }
         if (b.horizontal && (b.water || b.lava)) return SURFACE;
         if (!b.ground && f.floor==Material.SLIME && b.vy< -0.25 && b.y-f.y[1]<0.42) return CREEP;
+        // Slime can already be sending us upwards on a grounded tick.
+        // A boosted sprint jump here may spend the next takeoff in the air.
+        if (b.ground && f.floor==Material.SLIME && b.vy>0.15 && f.gapIn<5.5) return CREEP;
 
         if (f.finalEdge() && target < 0.55) {
             // A full block supports the body until its back edge passes the rim.
@@ -42,6 +55,11 @@ final class Teacher {
             double launch = f.gapSpan > 3.5 ? 0.06 : 0.32;
             if (f.gapIn <= launch && f.gapIn >= -0.75) return LEAP;
             if (f.riseIn <= 2.1 || b.horizontal && target > b.step) {
+                // Take off after clearing the lip of a two-block tunnel.
+                if (!b.horizontal && underRoof(b,world)) return b.canSprint() ? SPRINT : WALK;
+                // A sprint boost aimed across an upcoming bend carries us
+                // past the landing. Jump without it when already moving fast.
+                if (Math.abs(f.turn)>0.5 && f.riseIn>f.distance+0.5 && f.speed>0.15) return HOP;
                 return b.canSprint() && f.remaining > 3 ? LEAP : HOP;
             }
             if (b.horizontal && !b.climbing && f.lineDistance >= 1 && !f.low) return HOP;
@@ -59,6 +77,9 @@ final class Teacher {
         }
         boolean line = f.line >= 2 && f.lineDistance > 0.9;
         if (line) {
+            // Jumping into the front of a lintel kills all momentum. Get
+            // underneath it first, then exploit the short jump cycle.
+            if (b.ground && f.lowLine && !underRoof(b,world)) return LINE;
             if (f.floor==Material.SLIME && b.ground && !b.crouch && b.canSprint() && b.jumpDelay==0
                     && f.lineDistance>3.7) return BOUND;
             boolean icy = f.floor.friction() > 0.9;

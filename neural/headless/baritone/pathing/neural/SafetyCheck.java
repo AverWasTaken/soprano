@@ -120,6 +120,28 @@ public final class SafetyCheck {
         for (int z=1;z<=16;z++) route.add(0.5,0,z+0.5);
         if (guard.assess(body,run,0,0,route)!=REJECT) throw new AssertionError("Unplanned second drop");
         checks+=2;
+        // A safe shortcut can put the player on the other side of a pillar
+        // from an advisory waypoint. It must still see the clear exit.
+        world.clear();
+        for (int x=-2; x<=3; x++) for (int z=-1; z<=6; z++) world.put(x,-1,z,STONE);
+        world.put(0,0,0,STONE);
+        world.put(0,1,0,STONE);
+        Body corner = new Body();
+        corner.x = 1+0.3f;
+        corner.z = 0.5;
+        corner.ground = true;
+        Frame observation = new Frame();
+        observation.point(0,-0.5,0,-0.5);
+        observation.point(1,-0.5,0,0.5);
+        observation.point(2,-0.5,0,1.5);
+        observation.point(3,0.5,0,2.5);
+        observation.point(4,1.5,0,3.5);
+        observation.point(5,2.5,0,4.5);
+        observation.observe(corner,world,5,true);
+        if (observation.line != 5) throw new AssertionError("Blocked an exit away from the pillar");
+        observation.observe(corner,world,3,true);
+        if (observation.line != 1) throw new AssertionError("Cut through a pillar");
+        checks+=2;
         System.out.println(checks+" landing and hazard checks passed");
     }
 }

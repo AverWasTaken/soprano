@@ -51,8 +51,10 @@ public final class Lab {
         var policy = load(args[1]);
         int runs = args.length>2 ? Integer.parseInt(args[2]) : 20;
         Course.Split split = args.length>3 ? Course.Split.valueOf(args[3]) : Course.Split.validation;
-        long seed = split == Course.Split.validation ? 372091 : 842653;
-        Course.Kind[] kinds = args.length>4 ? new Course.Kind[]{Course.Kind.valueOf(args[4])} : Course.KINDS;
+        long seed = args.length>5 ? Long.parseLong(args[5]) : split.seed();
+        Course.Kind[] kinds = args.length>4 && !args[4].equals("all")
+                ? new Course.Kind[]{Course.Kind.valueOf(args[4])}
+                : Arrays.copyOfRange(Course.KINDS,split.first(),split.first()+split.count());
         System.out.println("course,episodes,success,fall,timeout,off_course,stalls,mean_success_ticks,mean_jumps,mean_collision_ticks,max_overshoot,max_deviation,mean_blocks_saved,first_failure_lane");
         int wins=0, steps=0;
         long start=System.nanoTime();
@@ -61,7 +63,7 @@ public final class Lab {
             int jumps=0, hits=0, stalled=0, goodTicks=0, first=-1;
             double overshoot=0, deviation=0, saved=0;
             for (int i=0; i<runs; i++) {
-                int lane = i*Course.KINDS.length+kind.ordinal();
+                int lane = split.lane(kind,i);
                 Episode e = new Episode(seed,split,lane);
                 e.reset(kind);
                 while (e.code==0) e.step(policy.apply(e));
@@ -91,11 +93,13 @@ public final class Lab {
         var policy=load(args[1]);
         boolean fromLane=args[2].equalsIgnoreCase("auto");
         if (fromLane && args.length<=4) throw new IllegalArgumentException("auto needs a numeric lane");
-        Course.Kind kind=fromLane ? Course.KINDS[Integer.parseInt(args[4]) % Course.KINDS.length]
-                : Course.Kind.valueOf(args[2].toUpperCase(Locale.ROOT));
-        int lane = args.length>4 ? Integer.parseInt(args[4]) : kind.ordinal();
         Course.Split split = args.length>5 ? Course.Split.valueOf(args[5]) : Course.Split.validation;
-        Episode e=new Episode(split==Course.Split.validation ? 372091 : 842653,split,lane);
+        Course.Kind kind=fromLane ? split.kind(Integer.parseInt(args[4]))
+                : Course.Kind.valueOf(args[2].toUpperCase(Locale.ROOT));
+        int first = split.lane(kind,0);
+        int lane = args.length>4 ? Integer.parseInt(args[4]) : first;
+        long seed = args.length>6 ? Long.parseLong(args[6]) : split.seed();
+        Episode e=new Episode(seed,split,lane);
         e.reset(kind);
         StringBuilder out=new StringBuilder();
         out.append("{\"version\":1,\"course\":\"").append(kind.name().toLowerCase(Locale.ROOT).replace('_',' '))

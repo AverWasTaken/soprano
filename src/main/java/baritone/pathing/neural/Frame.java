@@ -248,7 +248,13 @@ public final class Frame {
         for (int k=0; k<=steps; k++) {
             double t = k/(double)steps;
             double px = b.x+dx*t, pz = b.z+dz*t;
-            int x0=block(px-0.36), z0=block(pz-0.36), x1=block(px+0.36), z1=block(pz+0.36);
+            // The player can already be flush against a pillar after cutting
+            // a corner. Starting the extra margin inside that pillar hides
+            // every exit, including a clear line moving away from the wall.
+            // Grow the steering margin from the actual footprint over half
+            // a block. The live swept collision and stop checks are unchanged.
+            double half = Math.min(0.36, 0.3f-1e-6 + 0.12*span*t);
+            int x0=block(px-half), z0=block(pz-half), x1=block(px+half), z1=block(pz+half);
             if (x0==lastX0 && x1==lastX1 && z0==lastZ0 && z1==lastZ1) continue;
             lastX0=x0; lastX1=x1; lastZ0=z0; lastZ1=z1;
             for (int ix=x0; ix<=x1; ix++) {

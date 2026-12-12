@@ -10,6 +10,7 @@ import java.util.stream.IntStream;
  * Header: magic, schema, feature count, action count (int32). A frame is N
  * rows of float32 observations, teacher label, reward, terminal, course ID.
  * The learner returns N uint8 actions. Terminal rows include the next reset.
+ * firstLane is local to the split. Course IDs are global across curricula.
  */
 public final class Batch {
     public static void main(String[] args) throws IOException {

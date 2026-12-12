@@ -17,7 +17,13 @@ final class Course {
         SOUL_TRANSITION, ICE_TRANSITION, BRAKING, TERRACES, LEDGE_STOP, OFFSET_ROUTE, LOW_STAIRS,
         CAVE_ASCENT, CAVE_DESCENT, TALUS, GALLERY, CAVE_TURNS, ICE_CORNER, LAVA_RIM, SWITCHBACK,
         SPEED_RUN, SPEED_CHANGE, SPEED_BEND, SPEED_TUNNEL, SLOW_RUN, BOOST_STEPS, FLOAT_STEPS, SLIME_PATCH,
-        SOUL_SAND_PATCH, BOOT_PATCH, ICE_STOP, WEB_EXIT, CAVE_SHELF, MEANDER, PIT_BEND, OVERHANG;
+        SOUL_SAND_PATCH, BOOT_PATCH, ICE_STOP, WEB_EXIT, CAVE_SHELF, MEANDER, PIT_BEND, OVERHANG,
+
+        // IDs are persisted by the learner. Append here, never reorder the original 64.
+        FOLDED_GALLERY, TALUS_SPINE, LOW_ARCHES, SLAB_FAULTS, ICE_GROTTO, SOUL_VAULT, SUNKEN_STEPS, PINCHED_RIDGE,
+        NEEDLE_GATES, DOUBLE_BAFFLE, LOW_BAFFLE, ICE_WEAVE, HONEY_SLOTS, PILLAR_FIELD, DRY_TRENCH, STEP_GATES,
+        KEYHOLE, RISING_ELBOWS, DOWNHILL_HOOK, CLIFF_WALK, ICE_HAIRPIN, ROCK_GARDEN, QUARRY_RIM, GLACIER_STOP,
+        RECOVERY_DITCH, SLIME_LANDING, VAULT_JUMP, OFFSET_LANDING, ICE_LIP, SOUL_LEAP, PIT_ISLANDS, BROKEN_SPAN;
 
         boolean modifierLane() {
             return switch (this) {
@@ -27,8 +33,37 @@ final class Course {
             };
         }
     }
-    enum Split { train, validation, test }
     static final Kind[] KINDS = Kind.values();
+    static final int BASE_COUNT = Kind.OVERHANG.ordinal()+1;
+    // The ordinal is also a salt in Episode's per-lane RNG. Keep the legacy salts.
+    enum Split {
+        train, validation, test, challenge_train, challenge_validation, challenge_test, mixed;
+
+        Split fold() {
+            return switch (this) {
+                case train, challenge_train, mixed -> train;
+                case validation, challenge_validation -> validation;
+                case test, challenge_test -> test;
+            };
+        }
+
+        long seed() { return fold()==validation ? 372091 : 842653; }
+        int first() { return this==mixed || this==fold() ? 0 : BASE_COUNT; }
+        int count() { return this==mixed ? KINDS.length : first()==0 ? BASE_COUNT : KINDS.length-BASE_COUNT; }
+        Kind kind(int lane) { return KINDS[first()+lane%count()]; }
+
+        int lane(Kind kind, int round) {
+            int index=kind.ordinal()-first();
+            if (index<0 || index>=count()) throw new IllegalArgumentException(kind+" is outside split "+this);
+            return round*count()+index;
+        }
+
+        Kind sample(SplittableRandom rng) {
+            // Equal probability per curriculum, then uniform within that curriculum.
+            if (this==mixed) return (rng.nextBoolean() ? train : challenge_train).sample(rng);
+            return KINDS[first()+rng.nextInt(count())];
+        }
+    }
     private static final Trials.Loadout[] EFFECTS = {NORMAL,SPEED_II,SLOWNESS,JUMP_II,SLOW_FALL,HUNGRY,BLIND,
             USE_ITEM,SWIFT_SNEAK_III,LOW_GRAVITY,LOW_DRAG,HIGH_STEP};
     final GridWorld world = new GridWorld(-18,-5,-5,40,16,45);
@@ -50,12 +85,20 @@ final class Course {
         soulActive = false;
         world.clear();
         low = 0;
+        split = split.fold();
+        if (type.ordinal() >= BASE_COUNT) {
+            Body b = new Challenge(this,rnd,split).build();
+            soulLevel = b.soulSpeed;
+            plainSpeed = b.walkSpeed;
+            return b;
+        }
         // Disjoint lengths on the straight courses. Also randomize where changes happen,
         // direction of turns, entry speed, lane offset, and the equipment profile.
         int length = switch (split) {
             case train -> 6 + 3*rnd.nextInt(5);
             case validation -> 7 + 3*rnd.nextInt(5);
             case test -> 8 + 3*rnd.nextInt(5);
+            default -> throw new AssertionError(split);
         };
         int sign = rnd.nextBoolean() ? 1 : -1;
         int change = rnd.nextInt(3, length-1);
@@ -465,9 +508,9 @@ final class Course {
         b.efficiency=soulActive ? 1 : 0;
     }
 
-    private void point(int x, double y, int z) { guide.add(x+0.5,y,z+0.5); }
+    void point(int x, double y, int z) { guide.add(x+0.5,y,z+0.5); }
 
-    private void fill(int x0,int y0,int z0,int x1,int y1,int z1,Material m) {
+    void fill(int x0,int y0,int z0,int x1,int y1,int z1,Material m) {
         for (int x=x0;x<=x1;x++) for (int z=z0;z<=z1;z++) for (int y=y0;y<=y1;y++) world.put(x,y,z,m);
     }
 }

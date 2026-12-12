@@ -14,14 +14,16 @@ final class GuardRate {
     public static void main(String[] args) throws IOException {
         var actor = Lab.load(args[0]);
         int episodes = args.length>1 ? Integer.parseInt(args[1]) : 10;
+        Course.Split split = args.length>2 ? Course.Split.valueOf(args[2]) : Course.Split.validation;
         System.out.println("course,episodes,passed_unchanged,rejected_ticks,airborne_rejects,first_lane,first_tick");
-        for (Course.Kind kind : Course.KINDS) {
+        for (int index=0; index<split.count(); index++) {
+            Course.Kind kind = split.kind(index);
             if (kind==Course.Kind.LADDER_EXIT || kind==Course.Kind.SHALLOW_WATER
                     || kind==Course.Kind.WEB_RUN || kind==Course.Kind.WEB_EXIT) continue;
             int passed=0, rejected=0, air=0, first=-1, tick=-1;
             for (int i=0; i<episodes; i++) {
-                int lane = i*Course.KINDS.length+kind.ordinal();
-                Episode e = new Episode(372091,Course.Split.validation,lane);
+                int lane = split.lane(kind,i);
+                Episode e = new Episode(split.seed(),split,lane);
                 e.reset(kind);
                 MotionGuard guard = new MotionGuard(e.course.world);
                 double floor=e.body.y;

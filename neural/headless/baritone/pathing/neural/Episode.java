@@ -26,8 +26,7 @@ final class Episode {
     }
 
     void reset() {
-        int i = split == Course.Split.train ? rng.nextInt(Course.KINDS.length) : sequence++ % Course.KINDS.length;
-        reset(Course.KINDS[i]);
+        reset(split.fold()==Course.Split.train ? split.sample(rng) : split.kind(sequence++));
     }
 
     void reset(Course.Kind kind) {
@@ -40,7 +39,7 @@ final class Episode {
         guide.update(body,course.world,frame,true);
     }
 
-    Action expert() { return Teacher.choose(body, frame); }
+    Action expert() { return Teacher.choose(body, frame, course.world); }
 
     Keys step(Action action) {
         if (code != 0) throw new IllegalStateException("Episode has ended");
