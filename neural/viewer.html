@@ -86,6 +86,7 @@
   #pairBar select { max-width:min(310px,75vw) }
   #peer[aria-pressed=false] { opacity:.65; text-decoration:line-through }
   #peer .swatch { border-top:3px dashed #6945bd }
+  #forecast .swatch { border-color:#00b8ce; box-shadow:0 1px #125360 }
   #watched { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:600 }
   #driver { margin:0 0 8px; color:var(--teal); font-size:13px; font-weight:600 }
   #driver.flagged { color:#b93513 }
@@ -178,12 +179,15 @@
     .graph { padding:12px }
     .hint { display:none }
   }
-  @media (max-width:540px) {
-    .stage { height:clamp(328px,47vh,510px) }
+  @media (max-width:620px), (min-width:811px) and (max-width:944px) {
     .legend { top:8px; left:8px }
     .tools { top:auto; bottom:8px; right:8px }
-    #materials { top:8px; bottom:auto; max-width:42%; right:8px }
-    #bounds { top:47px; bottom:auto; left:8px; max-width:calc(100% - 16px) }
+    #materials { top:48px; bottom:auto; right:8px; max-width:66%; max-height:24px }
+    #bounds { top:46px; bottom:auto; left:8px; max-width:calc(100% - 16px) }
+  }
+  @media (max-width:540px) {
+    .stage { height:clamp(328px,47vh,510px) }
+    .legend .swatch { width:15px }
     #scrub { flex-basis:100%; order:-1; margin:0 4px 8px }
     #time { margin-left:auto }
     aside { grid-template-columns:1fr }
@@ -251,6 +255,7 @@
           <span class="swatch"></span><span id="peerLabel"></span>
         </button>
         <select id="peerPolicy" hidden aria-label="Choose the comparison player"></select>
+        <button id="earlier" hidden title="Race the same course against the earlier Cadence build">Before &amp; after</button>
         <button id="swap" class="push">Swap runs</button>
       </div>
       <div class="workspace">
@@ -260,6 +265,7 @@
             <div class="legend">
               <button id="route" aria-pressed="true"><span class="swatch dashes"></span>Route</button>
               <button id="actual" aria-pressed="true"><span class="swatch"></span>Actual</button>
+              <button id="forecast" aria-pressed="true" hidden title="The movement forecast on this tick"><span class="swatch"></span>Intent</button>
             </div>
             <div class="tools">
               <button id="cut" aria-pressed="false" title="Hide the ceiling and upper walls">Cutaway</button>
@@ -412,9 +418,10 @@ const materials = {
   STONE_SLAB:"#9cc0c6", STONE_STAIRS:"#c3b4a2",
   FENCE:"#cf9b58", OAK_FENCE:"#cf9b58", WALL:"#8999ab", COBBLESTONE_WALL:"#8999ab",
   PANE:"#52bdce", GLASS_PANE:"#52bdce", GREEN_CONCRETE:"#92bda2", MOSS_BLOCK:"#52936c",
-  GRASS_BLOCK:"#7ba672", OAK_LOG:"#9b785a", OAK_LEAVES:"#79a97b"
+  GRASS_BLOCK:"#7ba672", OAK_LOG:"#9b785a", OAK_LEAVES:"#79a97b",
+  DIRT_PATH:"#c3a061", FARMLAND:"#905333", CARPET:"#eee8e6", WHITE_CARPET:"#eee8e6", SNOW:"#def4fd"
 };
-const colorFor = name => materials[name] ?? "#b3acbd";
+const colorFor = name => materials[name] ?? (name.startsWith("SNOW_") ? materials.SNOW : "#b3acbd");
 function boxGeometry([x,y,z,X,Y,Z,name,phase]) {
   const corners = [[x,y,z],[X,y,z],[X,y,Z],[x,y,Z],[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]];
   return {corners, name, phase, center:[(x+X)/2,(y+Y)/2,(z+Z)/2]};
@@ -542,6 +549,25 @@ function drawTick() {
     dot(ctx,view.peer[i],7,"#6945bd");
   }
   if (actual) path(ctx,points,orange,3.2,null,tick+1);
+  if (state.preview?.length && $("forecast").getAttribute("aria-pressed")==="true") {
+    const line=[points[tick]], d=state.preview;
+    // This is the line predicted on the recorded tick, before later decisions.
+    for (let j=0;j<d.length;j+=3)
+      line.push(view.screen([state.x+d[j]/256,state.y+d[j+1]/256+.1,state.z+d[j+2]/256]));
+    path(ctx,line,"#073f4b",6);
+    path(ctx,line,"#02e6f3",3.3);
+    const [u,v]=line.at(-1);
+    for (let j=line.length-2;j>=0;j--) {
+      const a=u-line[j][0], b=v-line[j][1];
+      if (Math.hypot(a,b)<7) continue;
+      ctx.save();
+      ctx.translate(u,v);
+      ctx.rotate(Math.atan2(b,a));
+      path(ctx,[[3,0],[-9,-5],[-7,0],[-9,5]],"#073f4b",1.6,"#02e6f3");
+      ctx.restore();
+      break;
+    }
+  }
   const marker=run.goal ? view.screen(run.goal) : route[state.target];
   if (view.planned && marker) {
     const [x,y]=marker;
@@ -591,7 +617,7 @@ function inspectBox(x,y) {
   $("bounds").textContent=[selected.box.name,...ranges].join("  ·  ");
 }
 for (const key of ["iso","side","top"]) $(key).onclick=()=>preset(key);
-for (const key of ["route","actual","cut","peer"]) $(key).onclick=()=>{
+for (const key of ["route","actual","forecast","cut","peer"]) $(key).onclick=()=>{
   $(key).setAttribute("aria-pressed",$(key).getAttribute("aria-pressed")!=="true");
   rebuild();
 };
@@ -649,6 +675,10 @@ const movementMeasures = {
   controlMs:["Controller time"," ms",t=>t.controlMs]
 };
 const trainingMeasures = {
+  firstSafe:["Safe first choice","%"], first_three:["Safe choice in top three","%"],
+  checks:["Options checked",""], top_optimal:["Fastest scored option first","%"],
+  tick_mae:["Mean timing error"," ticks"], contact_mae:["Mean contact error"," ticks"],
+  within_one:["Within one point of best","%"], regret:["Mean penalty"," points"],
   length_mean:["Mean route time"," ticks"], success:["Success","%"],
   challenge_success:["Challenge success","%"], base_success:["Base success","%"],
   cave_success:["Natural cave success","%"],
@@ -873,13 +903,15 @@ function validateReplay(data) {
     throw Error("Choose a version 1 replay with at least one tick.");
   if (!finite(data.tps) || data.tps<=0) throw Error("Replay needs a positive tick rate (tps).");
   const point=(p,n)=>Array.isArray(p) && p.length>=n && p.slice(0,n).every(finite);
-  if (!Array.isArray(data.boxes) || data.boxes.some(b=>!point(b,6) || typeof b[6]!=="string"))
+  const badBoxes=boxes=>!Array.isArray(boxes) || boxes.some(b=>!point(b,6) || typeof b[6]!=="string");
+  if (badBoxes(data.boxes) || (data.scenes && Object.values(data.scenes).some(badBoxes)))
     throw Error("Each collision box needs six coordinates and a material.");
   if (!Array.isArray(data.route) || data.route.some(p=>!point(p,3)))
     throw Error("Route points must contain X, Y and Z.");
   if (data.goal!=null && !point(data.goal,3)) throw Error("The goal needs X, Y and Z.");
   const fields=[...axes,"yaw","pitch"];
   const bad=data.ticks.findIndex(t=>!t || fields.some(k=>!finite(t[k])) ||
+    (t.preview!=null && (!Array.isArray(t.preview) || t.preview.length%3 || t.preview.length>288 || !t.preview.every(finite))) ||
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
     (t.target!=null && !Number.isInteger(t.target)) || (t.steeringYaw!=null && !finite(t.steeringYaw)));
   if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
@@ -960,7 +992,7 @@ function setReplay(data,name) {
       const current=tick, wasPlaying=playing, oldCamera=camera;
       const cut=$("cut").getAttribute("aria-pressed");
       setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,label:run.label,source:run.source,profile:run.profile,
-        lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,paired:run.paired,...choices[a],
+        lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,paired:run.paired,scenes:run.scenes,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
       camera=oldCamera;
       if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
@@ -982,9 +1014,24 @@ function setReplay(data,name) {
         else compare(slot===0?i:0,slot===1?i:1);
       };
     }
+    const prior=choices.findIndex(p=>p.policy==="Earlier Cadence");
+    const current=choices.findIndex(p=>p.policy==="Cadence-1 Distilled" || p.policy==="Cadence-1 Bundled");
+    $("earlier").hidden=prior<0 || current<0 || (current===0 && prior===1);
+    $("earlier").onclick=()=>{
+      $("peer").setAttribute("aria-pressed","true");
+      compare(current,prior);
+      seek(0);
+    };
     $("swap").onclick=()=>compare(1,0);
   } else $("swap").onclick=null;
-  run.terrain=run.boxes.map(boxGeometry);
+  // Two fresh worlds on the same seed can place nearby trees differently.
+  // Use the watched player's scene and its own stock partner after a swap.
+  const which=p=>p==="Stock Soprano" || p==="Soprano Fast";
+  const actor=which(run.policy) ? other?.policy : run.policy;
+  const boxes=run.scenes?.[actor] ?? run.boxes;
+  const different=run.scenes && other && !which(run.policy) && !which(other.policy) &&
+    boxes!==(run.scenes[other.policy]??run.boxes);
+  run.terrain=boxes.map(boxGeometry);
   // Follow the local floor through changes in elevation. A global cut
   // would leave the roof over the lower end of a steep cave.
   const guide=run.route.length ? run.route : run.positions;
@@ -998,14 +1045,14 @@ function setReplay(data,name) {
   }
   $("cut").hidden=!run.terrain.some(b=>b.overhead);
   $("cut").setAttribute("aria-pressed",!$("cut").hidden);
-  run.floor=run.boxes.reduce((y,b)=>Math.min(y,b[1]),run.positions[0][1]);
+  run.floor=boxes.reduce((y,b)=>Math.min(y,b[1]),run.positions[0][1]);
   $("course").textContent=run.label || run.course || name;
   $("outcome").hidden=!run.outcome;
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
   const profile=typeof run.profile==="string" ? run.profile.replaceAll("_"," ") : "";
   $("meta").textContent=[physics?"Simulator vs Minecraft 26.4":recorded?"Minecraft 26.4":other?"Simulator":run.policy,
-    profile,run.tps+" ticks/s",physics?"Scripted inputs":name].filter(Boolean).join(" · ");
+    profile,run.tps+" ticks/s",physics?"Scripted inputs":name,different?"Terrain shown for the orange player":""].filter(Boolean).join(" · ");
   $("meta").title=run.split ? run.split+" · Lane "+run.lane+" · Seed "+run.seed : "";
   $("materials").replaceChildren();
   for (const name of new Set(run.terrain.map(b=>b.name))) {
@@ -1017,6 +1064,7 @@ function setReplay(data,name) {
   $("scrub").max=run.ticks.length-1;
   $("scrub").disabled=$("play").disabled=run.ticks.length===1;
   $("route").disabled=!run.route.length;
+  $("forecast").hidden=!run.ticks.some(t=>t.preview?.length);
   preset("iso");
   showTick(0);
 }
@@ -1027,10 +1075,11 @@ function present() {
 }
 const library=[];
 function players(data) {
-  const {policy,ticks,route,outcome}=data;
+  const {policy,ticks,route,outcome,duration}=data;
   const others=data.comparison ? [data.comparison,...(data.alternatives||[])] : [];
-  return [{policy,ticks,route,outcome},...others];
+  return [{policy,ticks,route,outcome,duration},...others];
 }
+const duration=p=>p.duration??p.ticks.length-1;
 function withPlayers(data,watched,ghost) {
   if (!data?.comparison || !watched) return data;
   const choices=players(data);
@@ -1040,7 +1089,9 @@ function withPlayers(data,watched,ghost) {
   const selected=take(watched), comparison=take(ghost);
   return {...data,...selected,comparison,alternatives:choices};
 }
-function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
+let courseRequest=0;
+async function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
+  const request=++courseRequest;
   const picker=$("library");
   picker.hidden=library.length<2;
   $("compareCourses").hidden=picker.hidden;
@@ -1049,7 +1100,33 @@ function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
   $("course").hidden=!picker.hidden;
   picker.selectedIndex=index;
   const item=library[index];
-  setReplay(withPlayers(item?.data,watched,ghost),item?.name);
+  let data=item?.data;
+  if (item?.compressed) {
+    play(false);
+    picker.setAttribute("aria-busy","true");
+    try {
+      // Only the selected race needs to hold its per-tick player states.
+      const raw=atob(item.compressed);
+      const bytes=new Uint8Array(raw.length);
+      for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      data=await new Response(stream).json();
+      if (request!==courseRequest) return;
+      validateReplay(data);
+      if (data.paired) data.paired[data.policy]=data.comparison;
+    } catch (error) {
+      if (request!==courseRequest) return;
+      setReplay(null);
+      $("notice").hidden=false;
+      $("error").textContent="Could not open "+item.name+". "+error.message;
+      present();
+      return;
+    } finally {
+      if (request===courseRequest) picker.removeAttribute("aria-busy");
+    }
+  }
+  picker.removeAttribute("aria-busy");
+  setReplay(withPlayers(data,watched,ghost),item?.name);
   present();
 }
 $("library").onchange=e=>chooseCourse(e.target.selectedIndex);
@@ -1099,11 +1176,11 @@ function scoreTable() {
       cols.add(label);
       scores.set(label,p);
     }
-    const times=[...scores.values()].filter(p=>p.outcome==="success").map(p=>p.ticks.length-1);
+    const times=[...scores.values()].filter(p=>p.outcome==="success").map(duration);
     const best=Math.min(...times);
     return {index,name:courseLabel(data,name),scores,best,
       gap:times.length>1 ? Math.max(...times)-best : 0,
-      length:Math.max(...[...scores.values()].map(p=>p.ticks.length-1)),
+      length:Math.max(...[...scores.values()].map(duration)),
       miss:[...scores.values()].some(p=>p.outcome && p.outcome!=="success")};
   }).filter(r=>r.name.toLowerCase().includes(filter) && (!misses||r.miss));
   const mode=$("scoreSort").value;
@@ -1147,7 +1224,7 @@ function scoreTable() {
     for (const title of cols) {
       const p=scores.get(title), td=tr.insertCell();
       if (!p) { td.textContent="—"; continue; }
-      const t=p.ticks.length-1;
+      const t=duration(p);
       if (p.outcome && p.outcome!=="success") {
         td.textContent=p.outcome.replaceAll("_"," ");
         td.title=t+" ticks";
@@ -1181,12 +1258,17 @@ function chooseLog(i) {
   present();
 }
 $("logFiles").onchange=e=>{stopFollowing(); chooseLog(e.target.selectedIndex);};
-function loadRecord(name,data,live=null) {
+function loadRecord(name,data,live=null,compressed=null) {
   if (Array.isArray(data)) {
     if (!data.length || data.some(row=>!finite(row?.step)) ||
         !data.some(row=>Object.keys(trainingMeasures).some(k=>finite(row[k]))))
       throw Error("Choose a training log with a step and a numeric measure such as loss or sps.");
     data.sort((a,b)=>a.step-b.step);
+    // Flight and Corner validate one solvable maneuver at a time.
+    for (const row of data) if (["parkour","corner"].includes(row.phase) && finite(row.success)) {
+      row.firstSafe=row.success;
+      delete row.success;
+    }
     let i=live?.index;
     if (i==null) {
       i=logs.length;
@@ -1196,11 +1278,11 @@ function loadRecord(name,data,live=null) {
     logs[i]={name,data};
     chooseLog(i);
   } else {
-    validateReplay(data);
+    if (!compressed) validateReplay(data);
     if (data.paired) data.paired[data.policy]=data.comparison;
-    library.push({name,data});
+    library.push({name,data,compressed});
     const label=courseLabel(data,name);
-    const option=new Option(data.comparison ? label : label+"  ·  "+(data.ticks.length-1)+" ticks",
+    const option=new Option(data.comparison ? label : label+"  ·  "+duration(data)+" ticks",
       String(library.length-1));
     option.title=name;
     $("library").add(option);
@@ -1231,12 +1313,12 @@ async function openFiles(files) {
     try {
       const data=file.text ? parseFile(file.name,await file.text()) : file.data;
       if (Array.isArray(data)) stopFollowing();
-      loadRecord(file.name,data);
+      loadRecord(file.name,data,null,file.compressed);
     } catch (e) { errors.push(file.name+" — "+e.message); }
   }
-  if (library.length>firstNew) chooseCourse(firstNew);
   $("notice").hidden=!errors.length;
   $("error").textContent=errors.join("\n");
+  if (library.length>firstNew) await chooseCourse(firstNew);
 }
 // Use only an explicitly chosen, read-only handle. A restart can truncate
 // the log to a previous checkpoint, so refresh from the last complete file.
@@ -1323,6 +1405,7 @@ document.addEventListener("drop",e=>{
   openFiles([...e.dataTransfer.files]);
 });
 const embedded=JSON.parse($("bundle").textContent);
+$("bundle").textContent="";
 function fromResults() {
   const params=new URLSearchParams(location.hash.slice(1));
   const course=params.get("course"), fast=params.get("preset")==="fast", player=params.get("player");
@@ -1335,7 +1418,8 @@ function fromResults() {
   const label=player==="Direct"?"Direct control":"Cadence-1 "+player;
   const index=library.findIndex(({data})=>data.course===course && (data.profile==="Fast Mode")===fast &&
     players(data).some(p=>p.policy===label));
-  if (index>=0) chooseCourse(index,label,fast?"Soprano Fast":"Stock Soprano");
+  if (index>=0) chooseCourse(index,label,params.get("ghost")==="earlier"?"Earlier Cadence":
+    fast?"Soprano Fast":"Stock Soprano");
 }
 if (embedded) {
   openFiles(embedded).then(fromResults);

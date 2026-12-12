@@ -53,6 +53,11 @@ public final class MotionGuard {
         sim = new MotionSim(world);
     }
 
+    /** Same live terrain and permissions, separate scratch state for drawing. */
+    MotionGuard fork() {
+        return new MotionGuard(world,allowSecondStep,original,plannedDropLimit,passages);
+    }
+
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
         stopX = stopY = stopZ = Double.NaN;
         if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.RELEASE)) return Exit.RELEASE;
@@ -175,7 +180,7 @@ public final class MotionGuard {
             if (proposed.jump() && actual.ground && b.horizontal && !b.minor) clippedJump=true;
             apex = Math.max(apex,b.y);
             boolean ladder=onLadder(b);
-            if (b.y < floor-3.0001 || apex-b.y > 3.0001 || b.water && !wading(b) || b.lava || b.climbing && !ladder
+            if (b.y < floor-3.0001 || !b.safeFall(apex-b.y,t+1) || b.water && !wading(b) || b.lava || b.climbing && !ladder
                     || !clear(x,y,z,b,floor)) return false;
             if (ladder) {
                 // Releasing the controls must slide down to the supported
@@ -183,12 +188,7 @@ public final class MotionGuard {
                 if (b.climbing) floor=apex=b.y;
                 if (!b.ground || exit==Exit.STEP && t<pressTicks && b.y==passages.exitHeight(b)) continue;
             }
-            // The only unsupported crossing we accept is a planned parkour
-            // edge. A shortcut can go anywhere else that has a safe floor.
-            if ((b.y < floor-MAX_DROP || !floorNear(b.x,b.z,floor))
-                    && !plannedDrop(guide,b,floor)
-                    && (b.y < floor-2.0001 || !secondStep(guide,b.x,b.z,floor))
-                    && (b.y < floor-MAX_DROP || !crossing(guide,b.x,b.z))) return false;
+            if (!supported(guide,b,floor)) return false;
             if (!b.ground) continue;
             if (b.vy > 0) return false; // a bounce is a new flight
             floor = apex = b.y;
@@ -217,6 +217,10 @@ public final class MotionGuard {
             for (int j=block(Math.min(z,b.z)-HALF); j<=block(Math.max(z,b.z)+HALF); j++) {
                 for (int h=bottom; h<=top; h++) {
                     if (!allowed(i,h,j)) return false;
+                    // Falling onto tilled soil can turn it into dirt on
+                    // the server. Crossing it on foot keeps it intact.
+                    if (h==bottom && world.at(i,h,j)==FARMLAND &&
+                            (Math.max(floor,Math.max(y,b.y))>h+1.25 || b.fallDistance>0.4)) return false;
                 }
             }
         }
@@ -225,7 +229,8 @@ public final class MotionGuard {
 
     public static boolean dry(Material m) {
         return switch (m) {
-            case AIR, STONE, ICE, BLUE_ICE, PACKED_ICE, SOUL_SAND, SOUL_SOIL, SLAB, STAIRS, SLIME, HONEY, FENCE, WALL, PANE -> true;
+            case AIR, STONE, ICE, BLUE_ICE, PACKED_ICE, SOUL_SAND, SOUL_SOIL, SLAB, STAIRS, SLIME, HONEY,
+                    FENCE, WALL, PANE, DIRT_PATH, FARMLAND, CARPET, SNOW_1, SNOW_2 -> true;
             default -> false;
         };
     }
@@ -275,11 +280,20 @@ public final class MotionGuard {
         return dry(m) || passages!=null && (m==WATER && passages.water(x,y,z) || m==LADDER && passages.rung(x,y,z));
     }
 
+    // Only the original, checked edges can authorize drops or open air.
+    // The same test bounds both the live controls and the visible forecast.
+    boolean supported(Guide guide,Body b,double floor) {
+        return b.y>=floor-MAX_DROP && floorNear(b.x,b.z,floor)
+                || plannedDrop(guide,b,floor)
+                || b.y>=floor-2.0001 && secondStep(guide,b.x,b.z,floor)
+                || b.y>=floor-MAX_DROP && crossing(guide,b.x,b.z);
+    }
+
     boolean floorNear(double x, double z, double y) {
         for (int h=block(y+1); h>=block(y-MAX_DROP-1e-5); h--) {
             Material m=world.at(block(x),h,block(z));
             if (!allowed(block(x),h,block(z))) return false;
-            if (m != AIR && surface(x,z,h,y-MAX_DROP,y+1.001)) return true;
+            if (m != AIR && surface(x,z,h,y-MAX_DROP,y+1.063)) return true;
         }
         return false;
     }

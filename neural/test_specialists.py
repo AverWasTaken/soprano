@@ -1,4 +1,4 @@
-"""Cross-check the two extra actors packaged with every Cadence-1 controller."""
+"""Cross-check the specialist actors packaged with every Cadence-1 controller."""
 
 import contextlib
 import io
@@ -12,13 +12,14 @@ import unittest
 import numpy as np
 import torch
 
-from neural import flight, learn, lines
+from neural import demo, flight, learn, lines
 from neural.test_environment import JAVA, PREFIX
 
 
 ASSETS = Path(__file__).resolve().parents[1] / "src/main/resources/assets/soprano/cadence"
 JUMP = ASSETS/"Cadence-1-Flight.bin"
 LINE = ASSETS/"Cadence-1-Line.bin"
+CORNER = ASSETS/"Cadence-1-Corner.bin"
 
 
 def run(main, *args):
@@ -45,7 +46,7 @@ class SpecialistTest(unittest.TestCase):
         self.assertIn("128 ", run(main, "verify", path, file))
 
     def test_parkour_rollouts_and_export(self):
-        run("FlightLab", "check", ASSETS/"Cadence-1.bin", JUMP)
+        run("FlightLab", "check", ASSETS/"Cadence-1.bin", JUMP, LINE)
         seed = flight.SEEDS["val"]
         directory = self.tmp/"jumps"
         run("FlightLab", "sample", directory, seed, 44, 2)
@@ -69,6 +70,54 @@ class SpecialistTest(unittest.TestCase):
         self.assertEqual(replay["outcome"], "success")
         self.assertTrue(any(box[-1]=="FENCE" for box in replay["boxes"]))
         self.assertTrue(any("Jump" in tick["action"] for tick in replay["ticks"]))
+
+    def test_parkour_gallery_races_and_committed_positions(self):
+        files = demo.parkour(self.tmp, start=22)
+        self.assertEqual(len(files), 22)
+        maps = [json.loads(f.read_bytes()) for f in files]
+        self.assertEqual({r["lane"] for r in maps}, set(range(22,44)))
+        self.assertEqual(len({r["course"] for r in maps}), 22)
+        for data in maps:
+            self.assertEqual(data["comparison"]["policy"], "Fixed order")
+            self.assertEqual(data["alternatives"][0]["policy"], "Simulated expert")
+            for race in [data, data["comparison"], *data["alternatives"]]:
+                frames = race["ticks"]
+                self.assertNotIn("preview", frames[-1])
+                for i, frame in enumerate(frames):
+                    if "preview" not in frame:
+                        continue
+                    arc = frame["preview"]
+                    self.assertEqual(len(arc) % 3, 0)
+                    landing = frames[i + len(arc)//3]
+                    self.assertTrue(landing["ground"])
+                    for axis, delta in zip("xyz", arc[-3:]):
+                        self.assertAlmostEqual(landing[axis], frame[axis]+delta/256, delta=.002)
+
+    def test_unseen_descending_parkour(self):
+        files = demo.parkour(self.tmp, seed=4380571, descents=True)
+        maps = [json.loads(f.read_bytes()) for f in files]
+        self.assertEqual(len({m["course"] for m in maps}), 8)
+        for m in maps:
+            heights = [p[1] for p in m["route"]]
+            self.assertLess(min(heights), heights[0])
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(heights,heights[1:])), 1.)
+            self.assertEqual(m["ticks"][0], m["alternatives"][0]["ticks"][0])
+
+    def test_corner_export_footprint_and_mirrors(self):
+        run("CornerLab", "check", CORNER)
+        folder=self.tmp/"corners"
+        folder.mkdir()
+        run("CornerLab", "sample", 6387217, 160, folder/"part-0.f32")
+        with contextlib.redirect_stdout(io.StringIO()):
+            x,y=flight.data(folder,"cpu",flight.CORNER)
+        self.assertGreaterEqual(len(y), 128)
+        self.check_actor("CornerLab", CORNER, x, flight.CORNER)
+        rows = []
+        for model in (CORNER, "fixed"):
+            columns,row=run("CornerLab", "eval", model, 6387217, 256).splitlines()
+            rows.append(dict(zip(columns.split(),row.split())))
+        self.assertEqual(rows[0]["completed"],rows[1]["completed"])
+        self.assertLess(int(rows[0]["ticks"]),int(rows[1]["ticks"]))
 
     def test_flight_checkpoint_and_resume(self):
         a, b = self.tmp/"train", self.tmp/"val"

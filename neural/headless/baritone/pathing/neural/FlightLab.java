@@ -16,9 +16,15 @@ public final class FlightLab {
         FENCE_LINE, WALL_TOPS, PANE_RUN, FENCE_BENDS, MIXED_POSTS,
         SLAB_HOPS, ISLANDS, ZIGZAG, CORNER, LOW_BEAM,
         STAIRCASE, TERRACES, SINGLE_RISE, RISING_TURN,
-        POST_SWITCH, PANE_DIAGONAL, WIDE_GAPS, BENT_LEDGE, SKY_STEPS, LOW_STEP, ASCENT_LINE, FLAT_BEND
+        POST_SWITCH, PANE_DIAGONAL, WIDE_GAPS, BENT_LEDGE, SKY_STEPS, LOW_STEP, ASCENT_LINE, FLAT_BEND,
+        FENCE_DROP, GLASS_SLALOM, WALL_TURN, SLAB_DROP, POST_DESCENT, SWITCHBACK, FALLING_SPIRAL, REBOUND
     }
 
+    // Preserve the lane IDs and seeds of the original training distribution.
+    // This second set measures transfer to previously unseen descending jumps.
+    private static final Kind[] KINDS=Boolean.getBoolean("flight.descents")
+            ? Arrays.copyOfRange(Kind.values(),Kind.FENCE_DROP.ordinal(),Kind.values().length)
+            : Arrays.copyOf(Kind.values(),Kind.FENCE_DROP.ordinal());
     private static final boolean EXPLORE=Boolean.getBoolean("flight.explore");
     private static final boolean AUDIT=Boolean.getBoolean("flight.audit");
     private final GridWorld grid=new GridWorld(-21,-5,-6,46,20,46);
@@ -43,9 +49,9 @@ public final class FlightLab {
         SplittableRandom r=new SplittableRandom(seed+0x9E3779B97F4A7C15L*(lane+1L));
         int n=r.nextInt(4,9);
         Material post=switch(kind) {
-            case FENCE_LINE,FENCE_BENDS -> FENCE;
-            case WALL_TOPS -> WALL;
-            case PANE_RUN,PANE_DIAGONAL -> PANE;
+            case FENCE_LINE,FENCE_BENDS,FENCE_DROP,POST_DESCENT -> FENCE;
+            case WALL_TOPS,WALL_TURN -> WALL;
+            case PANE_RUN,PANE_DIAGONAL,GLASS_SLALOM -> PANE;
             case SLAB_HOPS -> SLAB;
             default -> STONE;
         };
@@ -86,6 +92,47 @@ public final class FlightLab {
             for (int i=1;i<=n;i++) {
                 int dx=0, dz=r.nextInt(2,4), y=0;
                 switch(kind) {
+                    case FENCE_DROP -> y=-(i+1)/2;
+                    case GLASS_SLALOM -> {
+                        y=-i/2;
+                        dz=2;
+                        dx=(i%2==0?sign:-sign)*r.nextInt(1,3);
+                    }
+                    case WALL_TURN -> {
+                        if (i%3==2) { dx=sign*dz; dz=0; }
+                        y=-(i+1)/2;
+                    }
+                    case SLAB_DROP -> {
+                        y=-i/2;
+                        post=i%2==1?SLAB:STONE;
+                        dx=r.nextInt(-1,2);
+                    }
+                    case POST_DESCENT -> {
+                        post=switch(i%4) { case 1 -> SLAB; case 2 -> PANE; case 3 -> STONE; default -> WALL; };
+                        y=-i/4-(i%4>=2?1:0);
+                        dx=r.nextInt(-1,2);
+                        dz=2;
+                    }
+                    case SWITCHBACK -> {
+                        if (i%2==1) { dx=(i%4==1?sign:-sign)*dz; dz=0; }
+                        y=-i/2;
+                    }
+                    case FALLING_SPIRAL -> {
+                        // Complete the turn four blocks below the takeoff,
+                        // then run out from underneath it to the open side.
+                        if (i==1) { dx=sign*3; dz=0; }
+                        else if (i==2) dz=3;
+                        else if (i==3) { dx=-sign*3; dz=0; }
+                        else if (i==4) dz=-3;
+                        else { dx=-sign*dz; dz=0; }
+                        y=-Math.min(i,4);
+                    }
+                    case REBOUND -> {
+                        y=i%2==1?-1:0;
+                        post=i%2==0?PANE:STONE;
+                        dz=2;
+                        dx=r.nextInt(-1,2);
+                    }
                     case POST_SWITCH -> {
                         dx=r.nextInt(-1,2);
                         dz=2;
@@ -172,11 +219,12 @@ public final class FlightLab {
     }
 
     private boolean map(long seed,int lane,CadenceModel.Session model,boolean oracle,DataOutputStream data, StringBuilder replay) throws IOException {
-        Kind kind=Kind.values()[lane%Kind.values().length];
+        Kind kind=KINDS[lane%KINDS.length];
         Body b=build(kind,seed,lane);
         sim.reset(b);
         stats[0]++;
-        if (replay!=null) begin(replay,kind,lane,seed,b);
+        if (replay!=null) begin(replay,kind,lane,seed,b,
+                oracle ? "Simulated expert" : model==null ? "Fixed order" : "Cadence-1 Flight");
         for (int i=1;i<=guide.last();i++) {
             Flight.Target target=Flight.Target.of(guide,i,!climb(kind),grid);
             stats[2]++;
@@ -229,7 +277,7 @@ public final class FlightLab {
                 sim.step(k);
                 stats[7]++;
                 if (b.horizontal) stats[9]++;
-                if (replay!=null) tick(replay,b,k,i,plan);
+                if (replay!=null) tick(replay,b,k,i,plan,j+1);
             }
             if (!b.ground || Math.abs(b.y-target.y())>0.025 || target.distance(b)>0.67) {
                 stats[10]++;
@@ -241,9 +289,9 @@ public final class FlightLab {
         return true;
     }
 
-    private void begin(StringBuilder out, Kind kind,int lane,long seed,Body b) {
+    private void begin(StringBuilder out, Kind kind,int lane,long seed,Body b,String policy) {
         out.append("{\"version\":1,\"course\":\"").append(kind)
-                .append("\",\"policy\":\"Cadence-1 Flight\",\"source\":\"simulator\",\"split\":\"parkour\"")
+                .append("\",\"policy\":\"").append(policy).append("\",\"source\":\"simulator\",\"split\":\"parkour\"")
                 .append(",\"lane\":").append(lane).append(",\"seed\":\"").append(seed).append("\",\"tps\":20,\"boxes\":[");
         var box=new baritone.pathing.sim.BoxList();
         grid.visit((x,y,z,m)->{
@@ -262,10 +310,10 @@ public final class FlightLab {
             out.append('[').append(guide.x(i)).append(',').append(guide.y(i)).append(',').append(guide.z(i)).append(']');
         }
         out.append("],\"ticks\":[");
-        tick(out,b,Keys.NONE,1,null);
+        tick(out,b,Keys.NONE,1,null,0);
     }
 
-    private static void tick(StringBuilder out,Body b,Keys k,int i,Flight.Plan p) {
+    private static void tick(StringBuilder out,Body b,Keys k,int i,Flight.Plan p,int at) {
         if (p!=null) out.append(',');
         String key=k.forward()==0 ? "Coast" : k.forward()<0 ? "Brake" : k.sprint()?"Sprint":"Walk";
         out.append("{\"x\":").append(b.x).append(",\"y\":").append(b.y).append(",\"z\":").append(b.z)
@@ -274,6 +322,17 @@ public final class FlightLab {
                 .append(",\"yaw\":").append(k.yaw()).append(",\"pitch\":0,\"action\":\"").append(p==null ? "Start" : key)
                 .append(k.jump()?" + Jump":"").append("\",\"index\":").append(i-1).append(",\"target\":").append(i);
         if (p!=null && k.jump()) out.append(",\"event\":\"Jump ").append(i).append(" · choice ").append(p.rank+1).append("\"");
+        if (p!=null && at<p.length) {
+            // Only points in the committed maneuver are known before touchdown.
+            out.append(",\"preview\":[");
+            for (int t=at+1;t<=p.length;t++) {
+                if (t>at+1) out.append(',');
+                out.append(Math.round((p.x[t]-b.x)*256)).append(',')
+                        .append(Math.round((p.y[t]-b.y)*256)).append(',')
+                        .append(Math.round((p.z[t]-b.z)*256));
+            }
+            out.append(']');
+        }
         out.append('}');
     }
 
@@ -360,6 +419,7 @@ public final class FlightLab {
 
     private void checkPreview(CadenceModel movement,CadenceModel jumps) {
         checkHillside(jumps);
+        checkDropPreview(movement,jumps);
         Trajectory view=new Trajectory(grid,guide,movement,jumps);
         var actor=jumps.new Session();
         for (Material m:new Material[]{FENCE,WALL,PANE,STONE}) {
@@ -402,8 +462,47 @@ public final class FlightLab {
         System.out.println("Two-maneuver previews follow all four landings, respect new hazards and leave control state unchanged");
     }
 
+    private void checkDropPreview(CadenceModel movement,CadenceModel jumps) {
+        for (int depth=2;depth<=3;depth++) {
+            grid.clear();
+            guide.start(0.5,0,0.5);
+            grid.put(0,-1,0,STONE);
+            for (int i=1;i<=12;i++) {
+                grid.put(0,-1-depth,i,STONE);
+                guide.add(0.5,-depth,i+0.5);
+            }
+            Body b=new Body();
+            b.ground=true;
+            b.x=0.5;
+            b.z=0.99;
+            b.vz=0.153;
+            b.vy=-0.0784;
+            Keys step=new Keys(1,0,false,true,false,0,0);
+            MotionGuard allowed=new MotionGuard(grid,true,guide,depth);
+            Trajectory view=new Trajectory(grid,guide,movement,jumps,allowed);
+            view.predict(b,step,0,0,guide,true,plan,-1,true,true,true);
+            if (view.size()<3 || view.y(view.size()-1)!=-depth) throw new AssertionError("lost descent "+depth);
+            grid.put(0,-depth-1,1,LAVA);
+            view.predict(b,step,0,0,guide,true,plan,-1,true,true,true);
+            if (view.size()>1) throw new AssertionError("preview reached changed ledge");
+        }
+    }
+
     private void check() {
         int checks=0;
+        Body boosted=build(Kind.FENCE_DROP,4380571,8);
+        Flight.Target lower=Flight.Target.of(guide,1,true,grid);
+        boosted.safeFallDistance=5;
+        if (boosted.jumpBoost!=2 || lower.y()!=boosted.y-1 || !flight.choose(boosted,lower,scores,true,plan)
+                || !flight.safe(boosted,plan,0,plan.inputs[0],0,boosted.y)) {
+            throw new AssertionError("Jump Boost II should clear a one-block drop");
+        }
+        boosted.jumpBoostTicks=plan.length;
+        if (flight.safe(boosted,plan,0,plan.inputs[0],0,boosted.y)) throw new AssertionError("expiring Jump Boost");
+        boosted.jumpBoostTicks=200;
+        boosted.safeFallDistance=3;
+        if (flight.choose(boosted,lower,scores,true,plan)) throw new AssertionError("reduced safe fall attribute");
+        checks+=3;
         for (Material surface:new Material[]{FENCE,WALL,PANE,STONE}) {
             grid.clear();
             grid.put(0,-1,0,surface);
@@ -479,9 +578,13 @@ public final class FlightLab {
         if (args[0].equals("check")) {
             FlightLab lab=new FlightLab();
             lab.check();
-            if (args.length==3) try (InputStream input=Files.newInputStream(Path.of(args[1]))) {
+            if (args.length>=3) try (InputStream input=Files.newInputStream(Path.of(args[1]))) {
                 CadenceModel movement=CadenceModel.read(input);
-                lab.checkPreview(movement,read(args[2]));
+                CadenceModel jumps=read(args[2]);
+                if (args.length==4) try (InputStream line=Files.newInputStream(Path.of(args[3]))) {
+                    Trajectory.warmup(movement,jumps,CadenceModel.readLineTime(line));
+                }
+                lab.checkPreview(movement,jumps);
                 PassageCheck.check(movement);
             }
             return;
@@ -495,15 +598,23 @@ public final class FlightLab {
         CadenceModel weights=oracle || args[1].equals("fixed") ? null : read(args[1]);
         long seed=Long.parseLong(args[2]);
         int lanes=Integer.parseInt(args[3]);
-        if (replay) {
-            if (weights==null) throw new IllegalArgumentException("Choose trained Flight weights");
-            StringBuilder out=new StringBuilder();
-            boolean ok=new FlightLab().map(seed,lanes,weights.new Session(),false,null,out);
-            out.append("],\"outcome\":\"").append(ok?"success":"no safe jump").append("\"}");
-            Files.writeString(Path.of(args[4]),out,StandardOpenOption.CREATE_NEW);
+        boolean gallery=args[0].equals("gallery");
+        if (replay || gallery) {
+            Path path=Path.of(args[4]);
+            if (gallery) Files.createDirectory(path);
+            FlightLab lab=new FlightLab();
+            CadenceModel.Session session=weights==null ? null : weights.new Session();
+            for (int i=0;i<(gallery ? KINDS.length : 1);i++) {
+                int lane=lanes+i;
+                StringBuilder out=new StringBuilder();
+                boolean ok=lab.map(seed,lane,session,oracle,null,out);
+                out.append("],\"outcome\":\"").append(ok?"success":"no safe jump").append("\"}");
+                Path file=gallery ? path.resolve("parkour-"+lane+".json") : path;
+                Files.writeString(file,out,StandardOpenOption.CREATE_NEW);
+            }
             return;
         }
-        if (!sample && !args[0].equals("eval")) throw new IllegalArgumentException("sample, eval, replay or verify");
+        if (!sample && !args[0].equals("eval")) throw new IllegalArgumentException("sample, eval, replay, gallery or verify");
         int workers=args.length>4 ? Math.min(32,Integer.parseInt(args[4])) : 1;
         if (workers<=0 || lanes<=0) throw new IllegalArgumentException("Positive workers and lanes required");
         if (sample) Files.createDirectory(Path.of(args[1]));
@@ -516,7 +627,7 @@ public final class FlightLab {
                 results.add(pool.submit(()-> {
                     var task=new FlightLab();
                     var session=weights==null ? null : weights.new Session();
-                    int[][] counts=new int[Kind.values().length][task.stats.length];
+                    int[][] counts=new int[KINDS.length][task.stats.length];
                     try (var data=sample ? new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                             Path.of(args[1],"part-"+index+".f32"),StandardOpenOption.CREATE_NEW))) : null) {
                         for (int lane=index;lane<lanes;lane+=workers) {
@@ -529,7 +640,7 @@ public final class FlightLab {
                     return counts;
                 }));
             }
-            int[][] counts=new int[Kind.values().length][12];
+            int[][] counts=new int[KINDS.length][12];
             for (var future:results) {
                 int[][] other=future.get();
                 for (int j=0;j<counts.length;j++) for (int i=0;i<counts[j].length;i++) counts[j][i]+=other[j][i];
@@ -537,7 +648,7 @@ public final class FlightLab {
             int[] totals=new int[12];
             System.out.println(COLUMNS);
             for (int j=0;j<counts.length;j++) {
-                print(Kind.values()[j].name(),counts[j]);
+                print(KINDS[j].name(),counts[j]);
                 for (int i=0;i<totals.length;i++) totals[i]+=counts[j][i];
             }
             print("ALL",totals);

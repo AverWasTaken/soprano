@@ -72,7 +72,7 @@ def measures(row, fields):
     return {key: float(row[key]) if row[key] != "" else None for key in fields.split()}
 
 
-def records(game, matched, inline, *, runways=None, interactions=None, landings=None):
+def records(game, matched, inline, *, runways=None, interactions=None, landings=None, field=None):
     runs = read(game / "runs.tsv")
     jar = runs[0]["jar_sha256"]
     models = {}
@@ -129,10 +129,13 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
                                       since=int(gap) if gap else None, **measures(
                 row, "ticks travel_ticks elapsed_ms cadence_actions cadence_resumes jumps replans shortcut_blocks "
                      "cadence_sprint_jumps cadence_offset_max cadence_vetoes"))
+            if "active" in row:
+                pair[row["mode"]].update(measures(row, "active direct flight recovery unowned unknown "
+                                                       "contacts climb_contacts clean_ascents ascents"))
         if any("off" not in p or "on" not in p for p in pairs.values()):
             raise ValueError("Missing trial")
         data["courses"] = list(pairs.values())
-    for key, folder in (("runways", runways), ("interactions", interactions), ("landings", landings)):
+    for key, folder in (("runways", runways), ("interactions", interactions), ("landings", landings), ("field", field)):
         if not folder:
             continue
         # These stress tests had their own selection rules. Never fold them
@@ -143,7 +146,7 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
         if set(separate["modes"]) != {"normal"} or key in data["modes"]:
             raise ValueError(f"Expected a distinct normal-mode group for {key}")
         groups = separate["modes"]["normal"]
-        data["modes"][key] = groups if key == "landings" and "turns" in groups else {"all": groups["all"]}
+        data["modes"][key] = groups if key == "field" or key == "landings" and "turns" in groups else {"all": groups["all"]}
         data["courses"].extend(dict(c, preset=key) for c in separate["courses"])
     return data
 
@@ -162,11 +165,11 @@ def galleries(directory, physics=False):
     return fragment.replace("@Physics@", "")
 
 
-def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None,
+def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, field=None,
            embed=None, physics=False):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
-    data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings)
+    data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings, field=field)
     data["physics"] = physics
     if physics:
         reference = (embed or output.parent) / "Physics.html"
@@ -194,6 +197,7 @@ def main():
     parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
     parser.add_argument("--landings", type=Path, help="Add a separate comparison for ice and slime regressions")
+    parser.add_argument("--field", type=Path, help="Add real climbs, outdoor routes, detours and parkour")
     parser.add_argument("--embed", type=Path, help="Include replay pages from this folder for single-file playback")
     parser.add_argument("--physics", action="store_true", help="Include Physics.html alongside the game and training replays")
     recount = parser.add_mutually_exclusive_group()
@@ -210,7 +214,7 @@ def main():
         seven_way(args.recount_seven, args.matched)
     if args.out:
         render(args.game, args.matched, args.out, args.inline, runways=args.runways,
-               interactions=args.interactions, landings=args.landings, embed=args.embed, physics=args.physics)
+               interactions=args.interactions, landings=args.landings, field=args.field, embed=args.embed, physics=args.physics)
     if not args.out and not args.recount and not args.recount_seven:
         parser.error("Provide --out, --recount or --recount-seven")
 

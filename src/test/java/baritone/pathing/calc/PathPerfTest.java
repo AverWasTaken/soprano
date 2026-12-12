@@ -10,6 +10,7 @@ import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Moves;
+import baritone.pathing.movement.movements.MovementCadenceJump;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.ToolSet;
 import baritone.utils.pathing.Favoring;
@@ -252,6 +253,34 @@ public class PathPerfTest {
             MutableMoveResult forbidden=new MutableMoveResult();
             Moves.CADENCE_S1.apply(new Ctx(w,true),0,FLOOR+1,-8,forbidden);
             assertTrue("slabs disabled", forbidden.cost>=1e6);
+            VineLogPathTest.MapWorld lower=new VineLogPathTest.MapWorld();
+            lower.set(0,FLOOR,-8,Blocks.GLASS_PANE.defaultBlockState());
+            lower.set(1,FLOOR-1,-6,Blocks.GLASS_PANE.defaultBlockState());
+            settings.allowParkourAscend.value=false;
+            IPath down=search(new Ctx(lower,true),new GoalBlock(1,FLOOR,-6),null,true)
+                    .path.orElseThrow().postProcess();
+            assertEquals(new BetterBlockPos(1,FLOOR,-6),down.positions().getLast());
+            assertEquals(1,down.movements().size());
+            Ctx noDrops=new Ctx(lower,true);
+            noDrops.maxFallHeightNoWater=0;
+            MutableMoveResult unsafe=new MutableMoveResult();
+            Moves.CADENCE_E1S2.apply(noDrops,0,FLOOR+1,-8,unsafe);
+            assertTrue("lower post disabled",unsafe.cost>=1e6);
+            lower.set(0,FLOOR,-8,Blocks.OAK_FENCE.defaultBlockState());
+            MutableMoveResult far=new MutableMoveResult();
+            Moves.CADENCE_E1S2.apply(new Ctx(lower,true),0,FLOOR+1,-8,far);
+            assertTrue("a 1.5-block drop is out of range",far.cost>=1e6);
+            // The final slab on Slab Ridge is half a block above the
+            // exit platform. The empty space at the slab's own level
+            // must not cause the search to skip the platform below.
+            settings.allowWalkOnBottomSlab.value=true;
+            VineLogPathTest.MapWorld exit=new VineLogPathTest.MapWorld();
+            exit.set(0,FLOOR,-8,Blocks.STONE_SLAB.defaultBlockState());
+            exit.set(0,FLOOR-1,-6,Blocks.SMOOTH_QUARTZ.defaultBlockState());
+            IPath finish=search(new Ctx(exit,true),new GoalBlock(0,FLOOR,-6),null,true)
+                    .path.orElseThrow().postProcess();
+            assertEquals(new BetterBlockPos(0,FLOOR,-6),finish.positions().getLast());
+            assertTrue(finish.movements().getFirst() instanceof MovementCadenceJump);
         } finally {
             settings.allowParkourAscend.value=ascend;
             settings.allowWalkOnBottomSlab.value=slab;

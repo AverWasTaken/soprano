@@ -94,7 +94,14 @@ enum Course {
     // off-axis jumps. None of these layouts are supplied to the learner.
     PILLARS(0,3,20), STEPRAIL(0,3,20), GLASSCLIMB(4,3,20), PINWHEEL(2,4,16),
     SKYZIG(0,0,21), ARCHTOPS(0,0,20), SLABHOPS(0,0,20), CROWN(4,2,19),
-    CROSSBARS(0,0,22), LEFTWING(-6,0,17), STAGGER(0,0,21), HAIRPIN(5,0,18);
+    CROSSBARS(0,0,22), LEFTWING(-6,0,17), STAGGER(0,0,21), HAIRPIN(5,0,18),
+    // Fractional surfaces in a village and a snowy biome.
+    DIRTROAD(0,0,26), PAVERS(0,0,28), FARMROW(0,0,27), CARPETS(0,0,25),
+    LOFT(0,0,27), FLURRY(0,0,25), DRIFTS(0,0,25), FOOTPATH(0,0,31), CURB(0,1,25),
+    // Transfer from a climb to a descent, often across an outside corner.
+    SAWRAIL(0,1,20), GLASSDROP(3,0,20), WALLBACK(-3,0,20), SLABRIDGE(0,0,20),
+    MIXEDDROP(2,0,20), QUARTERTURN(6,0,16), CRESCENT(-6,0,15), LOOPRAIL(7,0,16),
+    HIGHRAIL(1,0,20), HIGHGLASS(-2,0,20);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -152,7 +159,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !outside() && !parkour() && !detour();
+                && !ascent() && !outside() && !parkour() && !detour() && !village();
     }
 
     boolean landing() {
@@ -193,11 +200,33 @@ enum Course {
     }
 
     boolean parkour() {
-        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline();
+        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline() || switches();
     }
 
     boolean skyline() {
         return ordinal()>=PILLARS.ordinal() && ordinal()<=HAIRPIN.ordinal();
+    }
+
+    boolean village() {
+        return ordinal()>=DIRTROAD.ordinal() && ordinal()<=CURB.ordinal();
+    }
+
+    boolean switches() {
+        return ordinal()>=SAWRAIL.ordinal() && ordinal()<=HIGHGLASS.ordinal();
+    }
+
+    private boolean boostedPosts() {
+        return this==HIGHRAIL || this==HIGHGLASS;
+    }
+
+    boolean soilIntact(ClientLevel level) {
+        if (this!=FARMROW) return true;
+        for (int x=-3;x<=3;x++) {
+            for (int z=4;z<=21;z++) {
+                if (!level.getBlockState(START.offset(x,-1,z)).is(Blocks.FARMLAND)) return false;
+            }
+        }
+        return true;
     }
 
     boolean detour() {
@@ -477,6 +506,28 @@ enum Course {
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
             // The route planner excludes honey as support. Give it a dry bypass.
             case HONEY -> l.fill(-2, -1, 4, 2, -1, 19, Blocks.HONEY_BLOCK);
+            case DIRTROAD -> l.fill(-3,-1,3,3,-1,20,Blocks.DIRT_PATH);
+            case CURB -> {
+                l.fill(-3,-1,3,3,-1,11,Blocks.DIRT_PATH);
+                l.fill(-3,0,12,3,0,30,Blocks.STONE);
+            }
+            case PAVERS -> {
+                for (int z=3;z<24;z+=4) l.fill(-3,-1,z,3,-1,z+2,Blocks.DIRT_PATH);
+            }
+            case FARMROW -> l.fill(-3,-1,4,3,-1,21,Blocks.FARMLAND);
+            case CARPETS -> {
+                for (int z=3;z<21;z+=3) l.fill(-3,0,z,3,0,z+1,Blocks.CARPET.white());
+            }
+            case LOFT -> {
+                l.fill(-3,0,3,3,0,21,Blocks.CARPET.white());
+                l.fill(-3,2,3,3,2,21,Blocks.SMOOTH_QUARTZ);
+            }
+            case FLURRY, DRIFTS -> l.fill(-3,0,3,3,0,20,Blocks.SNOW);
+            case FOOTPATH -> {
+                l.fill(-3,-1,4,3,-1,9,Blocks.DIRT_PATH);
+                l.fill(-3,0,11,3,0,16,Blocks.SNOW);
+                l.fill(-3,0,20,3,0,25,Blocks.CARPET.white());
+            }
             case SLIME -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SLIME_BLOCK);
             case WATER, DEPTH -> {
                 // Keep the water contained so the current cannot change between trials.
@@ -538,8 +589,11 @@ enum Course {
         private int setupWait;
 
         private void parkourMap() {
+            if (boostedPosts()) {
+                commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+            }
             fill(-1,-1,-2,1,-1,3,Blocks.SMOOTH_QUARTZ);
-            if (skyline()) {
+            if (skyline() || switches()) {
                 skylineMap();
                 finishPlatform();
                 return;
@@ -591,6 +645,16 @@ enum Course {
                 case LEFTWING -> new int[][]{{0,0,5},{-2,0,6},{-4,0,7},{-6,0,8},{-6,0,10},{-6,0,12}};
                 case STAGGER -> new int[][]{{1,0,5},{-1,0,7},{0,0,10},{-2,0,12},{0,0,14},{-1,0,16}};
                 case HAIRPIN -> new int[][]{{0,0,6},{0,0,9},{0,0,12},{2,0,12},{3,0,10},{5,0,9},{5,0,12}};
+                case SAWRAIL -> new int[][]{{0,0,5},{0,1,7},{0,2,9},{0,1,11},{0,0,13},{0,1,15}};
+                case GLASSDROP -> new int[][]{{0,1,5},{1,2,7},{2,2,9},{3,1,11},{4,0,13},{3,0,15}};
+                case WALLBACK -> new int[][]{{0,0,5},{1,1,7},{0,2,9},{-1,1,11},{-2,1,13},{-3,0,15}};
+                case SLABRIDGE -> new int[][]{{0,1,5},{0,2,7},{0,3,9},{0,2,11},{0,1,13},{0,1,15}};
+                case MIXEDDROP -> new int[][]{{0,0,5},{1,1,7},{2,2,9},{3,1,11},{2,1,13},{2,0,15}};
+                case QUARTERTURN -> new int[][]{{0,1,5},{0,2,7},{2,2,7},{4,1,7},{6,0,7},{6,0,10}};
+                case CRESCENT -> new int[][]{{0,0,5},{-1,1,7},{-3,2,8},{-5,1,9},{-7,0,10}};
+                case LOOPRAIL -> new int[][]{{0,0,5},{0,1,7},{0,2,9},{2,2,10},{4,1,9},{6,1,8},{7,0,10}};
+                case HIGHRAIL -> new int[][]{{0,0,5},{1,1,7},{2,2,9},{2,1,11},{1,0,13},{1,0,15}};
+                case HIGHGLASS -> new int[][]{{0,1,5},{-1,0,7},{-2,1,9},{-3,2,11},{-2,1,13},{-2,0,15}};
                 default -> throw new IllegalStateException(id);
             };
             for (int i=0;i<landings.length;i++) {
@@ -604,6 +668,16 @@ enum Course {
                     case STAGGER -> switch (i%3) {
                         case 0 -> Blocks.GLASS_PANE;
                         case 1 -> Blocks.OAK_FENCE;
+                        default -> Blocks.COBBLESTONE_WALL;
+                    };
+                    case SAWRAIL, LOOPRAIL, HIGHRAIL -> Blocks.OAK_FENCE;
+                    case GLASSDROP, QUARTERTURN, HIGHGLASS -> Blocks.GLASS_PANE;
+                    case WALLBACK, CRESCENT -> Blocks.COBBLESTONE_WALL;
+                    case SLABRIDGE -> Blocks.STONE_SLAB;
+                    case MIXEDDROP -> switch (i) {
+                        case 0,3 -> Blocks.OAK_FENCE;
+                        case 1,4 -> Blocks.GLASS_PANE;
+                        case 2 -> Blocks.SMOOTH_QUARTZ;
                         default -> Blocks.COBBLESTONE_WALL;
                     };
                     default -> i%2==0 ? Blocks.CONCRETE.cyan() : Blocks.CONCRETE.orange();
@@ -646,6 +720,8 @@ enum Course {
             if (block == Blocks.LADDER) commands.append("[facing=north]");
             if (block == Blocks.OAK_LEAVES) commands.append("[persistent=true]");
             if (block == Blocks.STONE_SLAB) commands.append("[type=bottom]");
+            if (block == Blocks.FARMLAND) commands.append("[moisture=7]");
+            if (block == Blocks.SNOW) commands.append(Course.this==FLURRY ? "[layers=1]" : "[layers=2]");
             commands.append('\n');
             for (int i = x; i <= endX; i++) {
                 for (int j = y; j <= endY; j++) {
@@ -672,8 +748,10 @@ enum Course {
             if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
                     || Course.this == STEPSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || kit.equals("SLOWNESS")) != (speed < 0.095)
-                    || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST || kit.equals("JUMP_II"))
+                    || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST
+                            || boostedPosts() || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)
+                    || boostedPosts() && p.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)<5
                     || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)
                     != p.hasEffect(MobEffects.SLOW_FALLING)
                     || (Course.this == DEPTH) != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {

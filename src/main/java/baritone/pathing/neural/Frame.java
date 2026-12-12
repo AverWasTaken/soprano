@@ -212,12 +212,15 @@ public final class Frame {
         lineCross = sideSpeed;
         lowLine = false;
         int base = block(y[0]+0.1);
-        if (Math.abs(base-y[0]) > 0.01) return;
+        // A path is 1/16 below the block grid. Carpet and shallow snow
+        // raise the feet slightly. These are still runnable straights.
+        // Keep the real height in all terrain and stopping observations.
+        if (y[0]<base-0.0625 || y[0]>base+0.125) return;
         int end = 0;
         double via = distance;
         for (int j=1; j<=count; j++) {
             double segment = Math.hypot(x[j]-x[j-1],z[j]-z[j-1]);
-            if (Math.abs(y[j]-base) > 0.01 || segment > 1.5 || segment < 0.5) break;
+            if (y[j]<base-0.0625 || y[j]>base+0.125 || segment > 1.5 || segment < 0.5) break;
             if (j > 1) via += segment;
             end = j;
         }
@@ -261,8 +264,12 @@ public final class Frame {
                 for (int iz=z0; iz<=z1; iz++) {
                     Material support = world.at(ix,base-1,iz);
                     if (support != STONE && support != ICE && support != PACKED_ICE && support != BLUE_ICE
-                            && support != SOUL_SOIL && support != SLIME) return false;
-                    if (world.at(ix,base,iz) != AIR || world.at(ix,base+1,iz) != AIR) return false;
+                            && support != SOUL_SOIL && support != SLIME && support != DIRT_PATH) return false;
+                    Material surface=world.at(ix,base,iz);
+                    // Keep tilled soil out of sprint-jump lanes. A single
+                    // snow layer is visually present but has no collision.
+                    if (surface!=AIR && surface!=CARPET && surface!=SNOW_1 && surface!=SNOW_2
+                            || world.at(ix,base+1,iz) != AIR) return false;
                     lowLine |= world.at(ix,base+2,iz) != AIR;
                 }
             }

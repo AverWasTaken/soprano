@@ -1,6 +1,8 @@
 """Offline regression checks for turning game tick logs into paired replays."""
 
+import base64
 import csv
+import gzip
 from contextlib import redirect_stdout
 import io
 import json
@@ -93,6 +95,26 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["action"], "W")
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
+
+    def test_intent_uses_only_the_remaining_in_game_forecast(self):
+        with (self.run_dir / "gradle.log").open("a") as log:
+            log.write("[STDOUT] CADENCE_PROJECTION 53 0 1 0 0 1.42 1 0.125 1.92 2 -0.75 1.42 3\n")
+        [(_, data)] = list(replays(self.run_dir, []))
+        self.assertNotIn("preview", data["ticks"][0])
+        self.assertEqual(data["ticks"][1]["preview"], [32, 128, 256, -192, 0, 512])
+        self.assertFalse(any("preview" in t for t in data["comparison"]["ticks"]))
+        with (self.run_dir / "gradle.log").open("a") as log:
+            log.write("CADENCE_PROJECTION 54 1 2 3 4 5\n")
+        with self.assertRaisesRegex(ValueError, "projection"):
+            list(replays(self.run_dir, []))
+
+    def test_waiting_and_coasting_are_not_reported_as_stock_handoffs(self):
+        with self.samples.open() as source:
+            rows = list(csv.DictReader(source, delimiter="\t"))[:2]
+        rows[0]["keys"] = ""
+        rows[1].update(keys="", vz="0.18")
+        frames, *_ = trial(rows, {54: "BOUND"}, {}, {})
+        self.assertEqual([t["controller"] for t in frames], ["Idle", "Coasting"])
 
     def test_first_ice_correction_is_marked(self):
         with self.samples.open() as source:
@@ -193,7 +215,14 @@ class RecordingTest(unittest.TestCase):
             shutil.copytree(self.run_dir, second)
             with self.assertRaisesRegex(ValueError, "Duplicate"):
                 list(combined([self.run_dir, second], []))
+            [(_, race)] = list(combined([self.run_dir], [], previous=[second]))
+            self.assertEqual(race["alternatives"][0]["policy"], "Earlier Cadence")
+            self.assertEqual(race["paired"]["Earlier Cadence"]["policy"], "Stock Soprano")
+            with self.assertRaisesRegex(ValueError, "itself"):
+                list(combined([self.run_dir], [], previous=[self.run_dir]))
             (second / "gradle.log").write_text(marker.replace("FULL", "DISTILLED"))
+            with (second / "scenes/flat-on.txt").open("a") as scene:
+                scene.write("B 3 0 0 4 1 1 OAK_LOG\n")
             [(name, result)] = list(combined([self.run_dir, second], []))
             self.assertEqual(name, "flat")
             self.assertEqual(result["policy"], "Cadence-1 Full")
@@ -202,6 +231,9 @@ class RecordingTest(unittest.TestCase):
             self.assertEqual(result["paired"]["Cadence-1 Distilled"]["policy"], "Stock Soprano")
             self.assertIsNot(result["paired"]["Cadence-1 Distilled"]["ticks"], result["comparison"]["ticks"])
             self.assertEqual(len(result["boxes"]), 2)
+            self.assertEqual(len(result["scenes"]["Cadence-1 Distilled"]), 3)
+            self.assertNotIn("OAK_LOG", {b[-1] for b in result["boxes"]})
+            self.assertNotIn("Cadence-1 Full", result["scenes"])
             (second / "gradle.log").write_text(marker.replace("FULL", "DISTILLED").replace("false", "true"))
             with self.assertRaisesRegex(ValueError, "Fast Mode"):
                 list(combined([self.run_dir, second], []))
@@ -265,6 +297,25 @@ class RecordingTest(unittest.TestCase):
                          [("Full", 1), ("Distilled", 2)])
         with self.assertRaises(ValueError):
             bundle([], files, files[-1][1])
+
+    def test_lazy_races_retain_scores_and_round_trip_the_original(self):
+        _, data = next(replays(self.run_dir, ["flat"]))
+        data["alternatives"] = [dict(data["comparison"], policy="Medium")]
+        data["paired"] = {"Medium": data["comparison"]}
+        data["ticks"].extend([data["ticks"][-1]] * 100)
+        path, output = self.run_dir / "flat.json", self.run_dir / "viewer.html"
+        path.write_text(json.dumps(data))
+        bundle([path], [], output, lazy=True)
+        [item] = json.loads(output.read_text().split('id="bundle">')[1].split('</script>')[0])
+        index = item["data"]
+        self.assertEqual(index["duration"], 101)
+        self.assertEqual(index["comparison"]["duration"], 1)
+        self.assertEqual(index["paired"]["Medium"]["duration"], 1)
+        self.assertEqual(index["alternatives"][0]["policy"], "Medium")
+        self.assertNotIn("ticks", index)
+        self.assertNotIn("boxes", index)
+        self.assertLess(len(item["compressed"]), path.stat().st_size // 2)
+        self.assertEqual(json.loads(gzip.decompress(base64.b64decode(item["compressed"]))), data)
 
 
 if __name__ == "__main__":

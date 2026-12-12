@@ -131,7 +131,7 @@ class Path extends PathBase {
         // Reuse the search's exact landing test, including changes in
         // support height. A separate flat-only filter here truncates valid
         // paths on a rising pane and repeatedly replans from that pane.
-        if (context.cadenceParkour && dest.y>=src.y && dest.y<=src.y+1) {
+        if (context.cadenceParkour && Math.abs(dest.y-src.y)<=1) {
             Movement move=new MovementCadenceJump(context,src,dest);
             double estimate=move.calculateCost(context);
             if (estimate<Movement.COST_INF) {

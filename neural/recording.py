@@ -42,6 +42,17 @@ TITLES = {
     "skyhook": "High turn", "crosshill": "Across the hillside", "riverbank": "River bank",
     "eastbank": "East bank", "westbank": "West bank", "earlybank": "Early climb", "latebank": "Late climb",
     "causeway": "Double bank", "longturn": "Offset bank", "treegap": "Tree canopy", "tornfield": "Missing ground",
+    "steprail": "Climbing fence rails", "glassclimb": "Glass staircase", "pinwheel": "Pinwheel climb",
+    "skyzig": "Offset sky jumps", "archtops": "Arch tops", "slabhops": "Slab hops", "crown": "Rising crown",
+    "crossbars": "Crossbars", "leftwing": "Left turn", "stagger": "Staggered landings",
+    "hairpin": "Hairpin turn", "hilltop": "Hilltop", "woodline": "Woodland edge",
+    "ridgeline": "Ridgeline", "crosscut": "Crosscut", "outcrop": "Rock outcrop",
+    "dirtroad": "Village path", "pavers": "Stepping stones", "farmrow": "Farmland",
+    "carpets": "Carpet strips", "loft": "Low carpeted loft", "flurry": "Light snow",
+    "drifts": "Two snow layers", "footpath": "Village to snow", "curb": "Step up from a path",
+    "sawrail": "Sawtooth rails", "glassdrop": "Descending panes", "wallback": "Wall switchback",
+    "slabridge": "Slab ridge", "mixeddrop": "Mixed landings", "quarterturn": "Quarter turn", "looprail": "Fence loop",
+    "highrail": "Boosted fence run", "highglass": "Boosted panes",
 }
 
 
@@ -102,9 +113,17 @@ def trace(run):
     # PathExecutor sets the keys before LocalPlayer ticks. The client records
     # the resulting state at the end of that same Minecraft tick.
     actions, timings, vetoes, steering = {}, {}, {}, {}
+    projections = {}
     pending = None
     with (run / "gradle.log").open(errors="replace") as log:
         for line in log:
+            if "CADENCE_PROJECTION " in line:
+                tick, *values = line.split("CADENCE_PROJECTION ", 1)[1].split()
+                if len(values) % 3 or len(values) > 3*96:
+                    raise ValueError("Malformed Cadence projection")
+                coords = iter(map(float, values))
+                projections[int(tick)+1] = list(zip(coords, coords, coords))
+                continue
             if "SOPRANO_COURSE_BEGIN " in line or "SOPRANO_COURSE_END " in line:
                 pending = None
             # Uppercase names are neural proposals. Lowercase names such as
@@ -131,10 +150,10 @@ def trace(run):
                 if pending is not None:
                     vetoes[tick] = pending
                     pending = None
-    return actions, timings, vetoes, steering
+    return actions, timings, vetoes, steering, projections
 
 
-def trial(rows, actions, timings, vetoes, steering=None):
+def trial(rows, actions, timings, vetoes, steering=None, projections=None):
     ticks = []
     for i, row in enumerate(rows):
         if int(row["tick"]) != i:
@@ -155,9 +174,20 @@ def trial(rows, actions, timings, vetoes, steering=None):
         if row.get("result") == "damage" and row.get("health"):
             frame["event"] = f"Health fell to {float(row['health']):g}"
         if actions:
-            frame["controller"] = "Cadence · " + selected if selected else "Soprano"
+            if selected:
+                frame["controller"] = "Cadence · " + selected
+            elif {"W", "A", "S", "D", "Jump"}.isdisjoint(keys.split()):
+                still = frame["ground"] and math.hypot(frame["vx"], frame["vz"]) < .01
+                frame["controller"] = "Idle" if still else "Coasting"
+            else:
+                frame["controller"] = "Soprano"
         if steering and tick in steering:
             frame["steeringYaw"] = steering[tick]
+        if selected and projections and len(projections.get(tick, ()))>2:
+            # The first point is the previous pose and the second predicts
+            # this sample. Store only what still lies ahead at 1/256 block.
+            frame["preview"] = [round((q-frame[axis])*256) for point in projections[tick][2:]
+                                for axis, q in zip("xyz", point)]
         if selected == "goal-align" and actions.get(tick-1) != selected:
             frame.setdefault("event", "Steering on ice")
         if tick in timings:
@@ -178,7 +208,7 @@ def trial(rows, actions, timings, vetoes, steering=None):
 
 
 def replays(run, selected):
-    actions, timings, vetoes, steering = trace(run)
+    actions, timings, vetoes, steering, projections = trace(run)
     with (run / "course-ticks.tsv").open(newline="") as data:
         pairs = {}
         rows = csv.DictReader(data, delimiter="\t")
@@ -191,7 +221,7 @@ def replays(run, selected):
                 pair = pairs.setdefault(course, {})
                 if mode in pair:
                     raise ValueError(f"Duplicate attempt for {course} {mode}")
-                pair[mode] = trial(group, actions, timings, vetoes, steering)
+                pair[mode] = trial(group, actions, timings, vetoes, steering, projections)
     for course in selected or pairs:
         pair = pairs.get(course, {})
         if set(pair) != {"on", "off"}:
@@ -237,12 +267,29 @@ def models(run):
     return choices
 
 
-def combined(runs, selected, both_presets=False):
+def combined(runs, selected, both_presets=False, previous=()):
     """Retain the actual control recorded alongside each model for every course."""
+    # A full set of Minecraft runs includes hundreds of thousands of ticks,
+    # each with its own 3D preview. Only keep one race in memory at a time.
+    with tempfile.TemporaryDirectory() as temp:
+        library = index_pairs(runs, selected, both_presets, Path(temp), previous)
+        for key, file in library.items():
+            with file.open() as entries:
+                first = json.loads(next(entries))
+                first["alternatives"] = []
+                for line in entries:
+                    add_racer(first, json.loads(line))
+            yield key, first
+
+
+def index_pairs(runs, selected, both_presets, folder, previous):
     library = {}
-    presets = {}
     seeds = {}
-    for run in runs:
+    earlier = {p.resolve() for p in previous}
+    if earlier.intersection(p.resolve() for p in runs):
+        raise ValueError("Cannot compare a run with itself")
+    for run in [*runs, *previous]:
+        old = run.resolve() in earlier
         choices = models(run)
         report = run / "summary.md"
         seed = re.search(r"- seed: `(-?\d+)`", report.read_text()) if report.exists() else None
@@ -254,25 +301,33 @@ def combined(runs, selected, both_presets=False):
                 raise ValueError(f"Different world seeds on {name}")
             key = "fast-" + name if both_presets and fast == "true" else name
             data["policy"] = "Direct control" if model == "Direct" else "Cadence-1 " + model
+            if old:
+                if key not in library:
+                    raise ValueError(f"No current recording for {key}")
+                data["policy"] = "Earlier Cadence"
             if fast == "true":
                 data["comparison"]["policy"] = "Soprano Fast"
                 data["profile"] = "Fast Mode"
-            if key not in library:
-                data["alternatives"] = []
-                library[key], presets[key] = data, fast
-                continue
-            first = library[key]
-            if any(item["policy"] == data["policy"] for item in [first, *first["alternatives"]]):
-                raise ValueError(f"Duplicate {model} run for {name}")
-            start, previous = data["ticks"][0], first["ticks"][0]
-            if (presets[key] != fast or data["goal"] != first["goal"]
-                    or any(abs(start[k]-previous[k]) > .05 for k in "xyz")):
-                raise ValueError(f"Different start, goal or Fast Mode setting on {name}")
-            seen = set(map(tuple, first["boxes"]))
-            first["boxes"].extend(b for b in data["boxes"] if tuple(b) not in seen)
-            first["alternatives"].append({k: data[k] for k in ("policy", "ticks", "route", "outcome")})
-            first.setdefault("paired", {})[data["policy"]] = data["comparison"]
-    yield from library.items()
+            file = library.setdefault(key, folder / f"{key}.jsonl")
+            with file.open("a") as entries:
+                entries.write(json.dumps(data, allow_nan=False, separators=(",", ":")) + "\n")
+    return library
+
+
+def add_racer(first, data):
+    name, policy = data["course"], data["policy"]
+    if any(item["policy"] == policy for item in [first, *first["alternatives"]]):
+        raise ValueError(f"Duplicate {policy} run for {name}")
+    start, previous = data["ticks"][0], first["ticks"][0]
+    if (data.get("profile") != first.get("profile") or data["goal"] != first["goal"]
+            or any(abs(start[k]-previous[k]) > .05 for k in "xyz")):
+        raise ValueError(f"Different start, goal or Fast Mode setting on {name}")
+    # The scene already includes both paths from one world. Don't combine
+    # distinct forest layouts or caves from other freshly generated worlds.
+    if set(map(tuple, first["boxes"])) != set(map(tuple, data["boxes"])):
+        first.setdefault("scenes", {})[policy] = data["boxes"]
+    first["alternatives"].append({k: data[k] for k in ("policy", "ticks", "route", "outcome")})
+    first.setdefault("paired", {})[policy] = data["comparison"]
 
 
 def main():
@@ -283,12 +338,14 @@ def main():
     parser.add_argument("--log", nargs=2, action="append", metavar=("LABEL", "FILE"), default=[],
                         help="Attach a named training log. Repeat to compare runs")
     parser.add_argument("--compare", action="store_true", help="Combine different model choices on the same course")
+    parser.add_argument("--previous", type=Path, action="append", default=[],
+                        help="Pair an earlier build with the same course. Repeat for each earlier game run.")
     parser.add_argument("--both-presets", action="store_true",
                         help="With --compare, keep Fast Mode in a separate row for each course")
     parser.add_argument("--out", type=Path, default=Path("neural/build/Minecraft-26.4.html"))
     args = parser.parse_args()
-    if args.both_presets and not args.compare:
-        parser.error("Use --both-presets with --compare")
+    if (args.both_presets or args.previous) and not args.compare:
+        parser.error("Use --both-presets and --previous only with --compare")
     if args.courses and len(args.run) > 1 and not args.compare:
         parser.error("Use --courses with one run or --compare")
     if args.out.suffix.lower() != ".html":
@@ -297,7 +354,7 @@ def main():
     try:
         with tempfile.TemporaryDirectory() as temp:
             records = []
-            scenes = (combined(args.run, selected, args.both_presets) if args.compare else
+            scenes = (combined(args.run, selected, args.both_presets, args.previous) if args.compare else
                       (pair for run in args.run for pair in replays(run, selected)))
             for name, data in scenes:
                 filename = Path(temp) / f"{name}.json"
@@ -308,7 +365,7 @@ def main():
             if not records:
                 raise ValueError("No courses with recorded paths")
             logs = [(args.metrics.name, args.metrics)] if args.metrics else []
-            bundle(records, logs + [(name, Path(path)) for name, path in args.log], args.out)
+            bundle(records, logs + [(name, Path(path)) for name, path in args.log], args.out, lazy=len(records)>8)
             print(f"{len(records)} course pairs in {args.out.resolve()}")
     except (OSError, ValueError, KeyError) as e:
         parser.error(str(e))

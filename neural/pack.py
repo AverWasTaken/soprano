@@ -14,9 +14,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 MAIN = ROOT / "src/main/java/baritone/pathing"
 SIM = ("BoxList", "CollisionProvider", "SweptCollision")
-MOTION = ("Action", "Body", "CadenceModel", "Flight", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
+MOTION = ("Action", "Body", "CadenceModel", "Corner", "Flight", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
           "LineTime", "MotionGuard", "MotionSim", "MotionWorld", "RacingLine", "Passages", "Trajectory")
-SERVER = ("Approach", "Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "Episode", "FlightLab", "GridWorld", "GuardRate",
+SERVER = ("Approach", "Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "CornerLab", "Episode", "FlightLab", "GridWorld", "GuardRate",
           "InferenceCheck", "Lab", "LaunchSearch", "LineLab", "Loadouts", "Pace", "PassageCheck", "Profiles", "SafetyCheck", "Teacher")
 
 

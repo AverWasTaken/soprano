@@ -40,7 +40,9 @@ for jumps and a [time estimator](results/lines/README.md) for comparing routes.
 Flight has 6,626,560 parameters and predicts the run-up, launch
 and steering to a landing. It can ease off sprint or brake before a rise.
 The route model has 17,026 parameters and compares the original route,
-a direct pass, paths around hills, and jumps between crests. The totals
+a direct pass, paths around hills, and jumps between crests. A
+[corner model](results/corners/README.md) with 177,728 parameters
+steers around a wall when the open side overlooks a drop. The totals
 in the table cover the walking network alone.
 
 | Command | Parameters | File in the game's `baritone/cadence/` folder |
@@ -108,8 +110,10 @@ do not require Minecraft, Gradle, a browser or a network connection.
 neural/run verify
 neural/run safety
 neural/run lines check src/main/resources/assets/soprano/cadence/Cadence-1-Line.bin
+neural/run corners check src/main/resources/assets/soprano/cadence/Cadence-1-Corner.bin
 neural/run flight check src/main/resources/assets/soprano/cadence/Cadence-1.bin \
-  src/main/resources/assets/soprano/cadence/Cadence-1-Flight.bin
+  src/main/resources/assets/soprano/cadence/Cadence-1-Flight.bin \
+  src/main/resources/assets/soprano/cadence/Cadence-1-Line.bin
 python3 -B -m unittest -v neural.test_environment neural.test_recording
 neural/run bench 250000
 neural/run eval teacher 100 validation

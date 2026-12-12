@@ -161,6 +161,9 @@ def gradle(extra, heap):
                 item += (f' -Dsoprano.lab.courses={selection} -Dsoprano.lab.run={run_dir}'
                          f' -Dsoprano.lab.port={port} -Dsoprano.cadence.trace=true'
                          f' -Dsoprano.lab.choice={choice} -Dsoprano.cadence.profile=true')
+                # The separate physics recorder already emits this line from send().
+                if not forecast and os.getenv('CADENCE_LINE', '1') != '0':
+                    item += ' -Dsoprano.cadence.recordLine=true'
                 if os.getenv('CADENCE_FIRST') == '1':
                     item += ' -Dsoprano.lab.cadenceFirst=true'
                 if os.getenv('CADENCE_FAST') == '1':

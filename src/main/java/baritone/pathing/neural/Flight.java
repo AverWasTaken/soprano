@@ -72,7 +72,8 @@ public final class Flight {
             }
             if (y<b.y-0.51) return false;
             if (y<=b.y+b.step+0.001 || surface==Material.STAIRS) continue;
-            if (y>b.y+1.001 || surface!=Material.STONE || d>(b.canSprint()?3.2:2.05)) return false;
+            // A full block above a village path is 1 + 1/16 higher.
+            if (y>b.y+1.063 || surface!=Material.STONE || d>(b.canSprint()?3.2:2.05)) return false;
             // On a long landing, aim beyond the lip, so a sprint can carry
             // through the jump. A second rise needs room for the next one.
             int target=i;
@@ -294,7 +295,7 @@ public final class Flight {
                 lastYaw=k.yaw();
             }
             apex=Math.max(apex,b.y);
-            if (b.horizontal || b.water || b.lava || b.climbing || b.y<floor-1.12 || apex-b.y>3.0001
+            if (b.horizontal || b.water || b.lava || b.climbing || b.y<floor-1.12 || !b.safeFall(apex-b.y,t+1)
                     || !corridor(x,y,z,b,floor,goal)) return INF;
             if (t<lead) {
                 if (!b.ground || Math.abs(b.y-floor)>0.1251) return INF;
@@ -387,7 +388,7 @@ public final class Flight {
             if (!k.sprint()) b.sprint=false;
             sim.step(k,cameraYaw);
             apex=Math.max(apex,b.y);
-            if (b.horizontal || b.water || b.lava || b.climbing || apex-b.y>3.0001
+            if (b.horizontal || b.water || b.lava || b.climbing || !b.safeFall(apex-b.y,i-at+1)
                     || !corridor(x,y,z,b,i<plan.length?lastFloor:plan.target.y,plan.target)) return false;
             if (i<plan.approach()) {
                 if (!b.ground || Math.abs(b.y-lastFloor)>0.1251) return false;

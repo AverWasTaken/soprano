@@ -485,6 +485,20 @@ public final class SafetyCheck {
     }
 
     private void runAll() {
+        reset(0,DIRT_PATH);
+        body.y=-1.0/16;
+        check("sprint on a dirt path",run,true);
+        check("jump on a dirt path",jump,true);
+        reset(0,FARMLAND);
+        body.y=-1.0/16;
+        check("walk across farmland",run,true);
+        check("do not trample farmland",jump,false);
+        for (Material cover:new Material[]{CARPET,SNOW_1,SNOW_2,SNOW_3}) {
+            reset(0,STONE);
+            for (int i=1;i<8;i++) world.put(0,0,i,cover);
+            check("enter "+cover,run,cover!=SNOW_3);
+        }
+        reset(0,STONE);
         ladders();
         shallowWater();
         cascade();

@@ -115,6 +115,30 @@ public final class LineLab {
 
     private void checks(CadenceModel.Session actor) {
         field(48);
+        Guide path=new Guide(11);
+        path.start(0.5,0,0.5);
+        for (int i=1;i<=10;i++) {
+            Material m=switch(i%4) {
+                case 0 -> SNOW_1;
+                case 1 -> DIRT_PATH;
+                case 2 -> CARPET;
+                default -> SNOW_2;
+            };
+            world.put(0,m==DIRT_PATH?-1:0,i,m);
+            path.add(0.5,m==DIRT_PATH?-0.0625:m==CARPET?0.0625:m==SNOW_2?0.125:0,i+0.5);
+        }
+        path.update(spawn(),world,frame,true);
+        require(frame.line==10 && !frame.lowLine,"short layers still allow a running line");
+        world.put(0,2,6,STONE);
+        path.update(spawn(),world,frame,true);
+        require(frame.line==10 && frame.lowLine,"low roof over carpet");
+        world.put(0,-1,5,FARMLAND);
+        path.update(spawn(),world,frame,true);
+        require(frame.line==4,"avoid sprint jumps over crops");
+        world.put(0,0,2,SNOW_5);
+        path.update(spawn(),world,frame,true);
+        require(frame.line==1,"deep snow requires a different approach");
+        field(48);
         Guide diagonal=new Guide(4);
         diagonal.start(0.5,0,0.5);
         diagonal.add(1.5,0,1.5);
@@ -143,6 +167,16 @@ public final class LineLab {
         Flight.Plan arc=new Flight.Plan();
         require(flight.targets(enter,split,false,t -> flight.choose(enter,t,new float[Flight.ACTIONS],true,arc)),
                 "cross a supported bank");
+        world.put(0,1,1,STONE);
+        Guide ledge=RacingLine.corners(world,diagonal);
+        require(ledge.last()==3 && ledge.x(1)==1.5 && ledge.z(1)==0.5 && !ledge.shallow(1),
+                "round a tall wall above the lower shoulder");
+        world.put(1,1,0,STONE);
+        require(RacingLine.corners(world,diagonal)==diagonal,"no headroom over the shoulder");
+        world.put(1,1,0,AIR);
+        world.put(1,-2,0,LAVA);
+        require(RacingLine.corners(world,diagonal)==diagonal,"no steering toward a lava shoulder");
+        world.put(0,1,1,AIR);
         world.put(0,0,1,AIR);
         world.put(1,-1,0,STONE);
         world.put(1,-2,0,AIR);

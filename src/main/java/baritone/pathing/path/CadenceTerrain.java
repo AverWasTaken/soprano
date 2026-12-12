@@ -63,12 +63,18 @@ final class CadenceTerrain implements MotionWorld {
                 || block == Blocks.NETHER_PORTAL || block == Blocks.POINTED_DRIPSTONE
                 || block == Blocks.CAMPFIRE || block == Blocks.SOUL_CAMPFIRE
                 || !s.getFluidState().isEmpty() || MovementHelper.isClimbable(block)) return UNKNOWN;
+        if (block instanceof WoolCarpetBlock || block == Blocks.MOSS_CARPET || block == Blocks.SNOW) {
+            if (!MovementHelper.canWalkThrough(bsi,x,y,z,s)) return UNKNOWN;
+            return block == Blocks.SNOW ? Material.snow(s.getValue(SnowLayerBlock.LAYERS)) : CARPET;
+        }
         if (s.isAir() || s.getCollisionShape(bsi.access,pos.set(x,y,z)).isEmpty()) {
             return MovementHelper.canWalkThrough(bsi,x,y,z,s) ? AIR : UNKNOWN;
         }
         Material post=MovementCadenceJump.post(block);
         if (post!=null) return ExperimentalMovement.allowParkour() ? post : UNKNOWN;
         if (!MovementHelper.canWalkOn(bsi,x,y,z,s)) return UNKNOWN;
+        if (block == Blocks.DIRT_PATH) return DIRT_PATH;
+        if (block == Blocks.FARMLAND) return FARMLAND;
         if (block instanceof SlabBlock) return MovementHelper.isBottomSlab(s) ? SLAB : STONE;
         if (block instanceof StairBlock) return STAIRS;
         if (block == Blocks.SOUL_SAND) return SOUL_SAND;
@@ -101,12 +107,16 @@ final class CadenceTerrain implements MotionWorld {
         Material m = at(node.x,node.y-1,node.z);
         if (m==LADDER && (at(node.x,node.y,node.z)==LADDER
                 || at(node.x,node.y,node.z)==AIR && at(node.x,node.y+1,node.z)==AIR)) return node.y;
-        if (!MotionGuard.dry(m) || m == AIR || at(node.x,node.y,node.z) != AIR
+        Material layer = at(node.x,node.y,node.z);
+        // These thin layers occupy the path's feet cell. One snow layer
+        // has no collision and still uses the block underneath as support.
+        boolean covering = layer==CARPET || layer==SNOW_1 || layer==SNOW_2;
+        if (!MotionGuard.dry(m) || m == AIR || layer!=AIR && !covering
                 || at(node.x,node.y+1,node.z) != AIR) return Double.NaN;
-        BetterBlockPos floor = node.below();
+        BetterBlockPos floor = covering && layer!=SNOW_1 ? node : node.below();
         VoxelShape shape = bsi.get0(floor).getCollisionShape(bsi.access,floor);
         if (shape.isEmpty()) return Double.NaN;
-        double top=node.y-1+shape.max(Direction.Axis.Y);
+        double top=floor.y+shape.max(Direction.Axis.Y);
         if (top>node.y+0.2 && at(node.x,node.y+2,node.z)!=AIR) return Double.NaN;
         return top;
     }

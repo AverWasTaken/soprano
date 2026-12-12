@@ -45,6 +45,10 @@ public final class RacingLine {
         return world.at(ix,iy-1,iz)==STONE && world.at(ix,iy,iz)==AIR && world.at(ix,iy+1,iz)==AIR;
     }
 
+    private static boolean lowerShoulder(MotionWorld world,double x,double y,double z) {
+        return room(world,x,y-1,z) && world.at((int)Math.floor(x),(int)y+1,(int)Math.floor(z))==AIR;
+    }
+
     /** A diagonal can be legal even when its center-to-center bearing
      * intersects the inner corner. Expose the open shoulder to the actor.
      * Its own clear-line observation can still skip the point at speed. */
@@ -56,19 +60,25 @@ public final class RacingLine {
             if (Math.abs(x-sx)==1 && Math.abs(z-sz)==1 && y==line.y(i-1) && Math.floor(y)==y
                     && room(world,x,y,z) && room(world,sx,y,sz)) {
                 boolean across=room(world,x,y,sz),along=room(world,sx,y,z);
+                boolean lowAcross=!across && lowerShoulder(world,x,y,sz);
+                boolean lowAlong=!along && lowerShoulder(world,sx,y,z);
                 // A hillside can leave the shoulder a block below us and
                 // the inside corner a block above us. Give Flight a chance
                 // to clear that corner instead of rubbing against its face.
-                boolean split=!across && !along && (room(world,x,y-1,sz) && room(world,sx,y+1,z)
-                        || room(world,x,y+1,sz) && room(world,sx,y-1,z));
-                if (across!=along || split) {
+                boolean split=lowAcross && room(world,sx,y+1,z) || lowAlong && room(world,x,y+1,sz);
+                // In a low cave, a two-block wall can rule out jumping
+                // entirely. Let the network aim past the wall over the
+                // lower shoulder. This is a bearing, not a new landing.
+                boolean openX=across || lowAcross;
+                boolean openZ=along || lowAlong;
+                if (openX!=openZ || split) {
                     if (result==null) {
                         result=new Guide(2*line.last()+1);
                         result.start(line.x(0),line.y(0),line.z(0));
                         for (int j=1;j<i;j++) result.add(line.x(j),line.y(j),line.z(j),line.shallow(j));
                     }
                     if (split) hop=true;
-                    else result.turn(across ? x:sx,y,across ? sz:z);
+                    else result.turn(openX ? x:sx,y,openX ? sz:z);
                 }
             }
             if (result!=null) result.add(x,y,z,hop);

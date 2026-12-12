@@ -14,8 +14,10 @@ import zipfile
 
 if __package__:
     from .courses import takeoff
+    from .tick_metrics import landings, ownership
 else:
     from courses import takeoff
+    from tick_metrics import landings, ownership
 
 
 DEVELOPMENT = set("grotto ravine karst vein deepslate basin crawl gallery switchback shaft".split())
@@ -31,6 +33,8 @@ FIELD_GROUPS = {
     "flanks": "eastbank westbank earlybank latebank causeway longturn treegap tornfield",
     "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
     "skyline": "pillars steprail glassclimb pinwheel skyzig archtops slabhops crown crossbars leftwing stagger hairpin",
+    "village": "dirtroad pavers farmrow carpets loft flurry drifts footpath curb",
+    "switches": "sawrail glassdrop wallback slabridge mixeddrop quarterturn crescent looprail highrail highglass",
 }
 FIELD = {name: group for group, names in FIELD_GROUPS.items() for name in names.split()}
 
@@ -201,6 +205,8 @@ def run_data(path):
             samples = list(group)
             paths[key] = geometry(path / "scenes" / f"{key[0]}-{key[1]}.txt", samples) | wall_time(samples)
             paths[key].update(movement(samples,applied[key]))
+            paths[key].update(ownership(samples,applied[key]))
+            paths[key].update(landings(samples))
             paths[key]["cadence_vetoes"] = vetoes[key]
     if any(len(applied[row["course"],row["mode"]]) != int(row["cadence_actions"]) for row in rows):
         raise ValueError(f"Inconsistent Cadence action count in {path}")

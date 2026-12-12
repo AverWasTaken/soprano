@@ -92,6 +92,17 @@ public final class MovementCadenceJump extends Movement {
                 if (!cardinal && i<count) return;
                 break;
             }
+            // A narrow landing can be one cell lower with nothing in
+            // the takeoff plane. Avoid adding new falls to regular paths.
+            if (i>=2 && (cardinal || i==count) && c.maxFallHeightNoWater>=1) {
+                BlockState low=c.get(tx,y-2,tz);
+                BlockState takeoff=c.get(x,y-1,z);
+                if (post(low.getBlock())!=null || MovementHelper.isBottomSlab(low)
+                        || !low.isAir() && (post(takeoff.getBlock())!=null || MovementHelper.isBottomSlab(takeoff))) {
+                    ty--;
+                    break;
+                }
+            }
             if (i==count || !MovementHelper.fullyPassable(c,tx,y-1,tz)) return;
         }
         BlockState start=c.get(x,y-1,z), finish=c.get(tx,ty-1,tz);
@@ -100,7 +111,7 @@ public final class MovementCadenceJump extends Movement {
                 && !MovementHelper.isBottomSlab(finish)) return;
         if (!support(c,start,x,y-1,z,a) || !support(c,finish,tx,ty-1,tz,b) || !overhead(c,x,y,z)) return;
         double rise=ty-y+offset(finish,b)-offset(start,a);
-        if (rise>1 || rise>0 && !c.allowParkourAscend) return;
+        if (rise>1 || rise < -1 || rise>0 && !c.allowParkourAscend || rise<0 && c.maxFallHeightNoWater<1) return;
         double span=Math.hypot(tx-x,tz-z);
         if (span>3.2 && (tall(a) || b!=null || rise!=0) || rise>=1 && span>3.01) return;
         // Flight costs include the time to align on the destination. Don't

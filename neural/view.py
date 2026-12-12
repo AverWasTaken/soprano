@@ -1,13 +1,31 @@
 """Bundle a Soprano replay, training log, or both into a standalone HTML viewer."""
 
 import argparse
+import base64
+import gzip
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 
 
-def bundle(replay, metrics, output):
+def index_race(data):
+    """Keep the course picker and comparison table usable before opening a race."""
+    def player(run):
+        return {"policy": run.get("policy"), "outcome": run.get("outcome"), "duration": len(run["ticks"])-1}
+
+    summary = {k: data[k] for k in ("course", "label", "source", "profile") if k in data}
+    summary.update(player(data))
+    if data.get("comparison"):
+        summary["comparison"] = player(data["comparison"])
+    if "alternatives" in data:
+        summary["alternatives"] = list(map(player, data["alternatives"]))
+    if "paired" in data:
+        summary["paired"] = {k: player(v) for k, v in data["paired"].items()}
+    return summary
+
+
+def bundle(replay, metrics, output, *, lazy=False):
     template = Path(__file__).with_name("viewer.html")
     replays = ([replay] if isinstance(replay, Path) else replay) or []
     logs = ([(metrics.name, metrics)] if isinstance(metrics, Path) else metrics) or []
@@ -21,7 +39,13 @@ def bundle(replay, metrics, output):
         data = json.loads(replay.read_text(encoding="utf-8-sig"))
         if not isinstance(data, dict) or data.get("version") != 1 or not data.get("ticks"):
             raise ValueError(f"{replay} needs a version 1 replay with recorded ticks.")
-        records.append({"name": replay.name, "data": data})
+        if lazy and data.get("source") != "reference":
+            raw = json.dumps(data, allow_nan=False, separators=(",", ":")).encode()
+            compressed = gzip.compress(raw, compresslevel=5, mtime=0)
+            records.append({"name": replay.name, "data": index_race(data),
+                            "compressed": base64.b64encode(compressed).decode("ascii")})
+        else:
+            records.append({"name": replay.name, "data": data})
     for name, metrics in logs:
         rows = []
         with metrics.open(encoding="utf-8-sig") as stream:

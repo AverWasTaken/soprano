@@ -1,0 +1,198 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import static baritone.pathing.neural.Material.*;
+
+/**
+ * Take a level diagonal with a wall on one side and an open drop on the
+ * other. A check under the center of the player alone rejects this move:
+ * the trailing edge can still be on the first ledge as the leading edge
+ * reaches the second. Commit only after checking the whole turn and stop.
+ */
+public final class Corner {
+    public static final int SCHEMA=44, INPUTS=24, ACTIONS=128;
+    private static final double INVALID=Double.POSITIVE_INFINITY;
+    private final MotionWorld world;
+    private final MotionSim sim;
+    private final MotionGuard guard;
+    private final float[] inputs=new float[INPUTS],ranks=new float[ACTIONS];
+
+    public Corner(MotionWorld world,Guide original) {
+        this.world=world;
+        this.sim=new MotionSim(world);
+        this.guard=new MotionGuard(world,false,original);
+    }
+
+    // U points from the start towards the opening, V from there to the landing.
+    public record Turn(double x,double z,int ux,int uz,int vx,int vz,Flight.Target target) {
+        double u(Body b) { return (b.x-x)*ux+(b.z-z)*uz; }
+        double v(Body b) { return (b.x-x)*vx+(b.z-z)*vz; }
+        double du(Body b) { return b.vx*ux+b.vz*uz; }
+        double dv(Body b) { return b.vx*vx+b.vz*vz; }
+    }
+
+    private boolean open(int x,int y,int z) {
+        for (int h=y-2;h<=y+1;h++) if (world.at(x,h,z)!=AIR) return false;
+        return true;
+    }
+
+    private boolean ledge(int x,int y,int z) {
+        return world.at(x,y-1,z)==STONE && world.at(x,y,z)==AIR && world.at(x,y+1,z)==AIR;
+    }
+
+    public Turn next(Body b,Guide route) {
+        int i=route.index();
+        if (!b.ground || b.vy>0 || b.water || b.climbing || b.crouch || b.height!=1.8f
+                || b.y!=route.y(i) || b.y!=route.y(i+1) || b.y!=Math.floor(b.y)) return null;
+        double dx=route.x(i+1)-route.x(i),dz=route.z(i+1)-route.z(i);
+        if (Math.abs(dx)!=1 || Math.abs(dz)!=1) return null;
+        int x=(int)Math.floor(route.x(i)),z=(int)Math.floor(route.z(i)),y=(int)b.y;
+        int tx=x+(int)dx,tz=z+(int)dz;
+        if (route.x(i)!=x+0.5 || route.z(i)!=z+0.5 || !ledge(x,y,z) || !ledge(tx,y,tz)) return null;
+        boolean firstX=open(tx,y,z) && world.at(x,y,tz)==STONE;
+        if (!firstX && !(open(x,y,tz) && world.at(tx,y,z)==STONE)) return null;
+        Turn turn=new Turn(x+0.5,z+0.5,firstX?(int)dx:0,firstX?0:(int)dz,firstX?0:(int)dx,firstX?(int)dz:0,
+                Flight.Target.of(route,i+1,true,world));
+        return turn.u(b)>=-0.55 && turn.u(b)<0.8 && turn.v(b)>=-0.55 && turn.v(b)<=0.201 ? turn:null;
+    }
+
+    public float[] observe(Body b,Turn t) {
+        double u=t.u(b),v=t.v(b),du=t.du(b),dv=t.dv(b);
+        double a=t.target.nextX()-t.target.x(),c=t.target.nextZ()-t.target.z();
+        float[] f=inputs;
+        f[0]=(float)(u*2); f[1]=(float)(v*3);
+        f[2]=(float)(du*6); f[3]=(float)(dv*6);
+        f[4]=(float)(b.walkSpeed*10-1);
+        f[5]=b.canSprint()?1:0;
+        f[6]=b.previousForward?1:0;
+        f[7]=b.sprintTriggerTime>1?1:0;
+        f[8]=(float)(a*t.ux+c*t.uz); f[9]=(float)(a*t.vx+c*t.vz);
+        f[10]=(float)(t.target.nextY()-b.y);
+        f[11]=t.target.terminal()?1:0;
+        f[12]=(float)((0.8-u)/b.speed(b.canSprint())/10);
+        f[13]=(float)((0.2-v)/b.speed(b.canSprint())/5);
+        f[14]=(float)(u+2*du); f[15]=(float)(v+2*dv);
+        f[16]=(float)(Math.hypot(du,dv)*5);
+        f[17]=(float)(Math.atan2(0.15-v,0.8-u)/Math.PI);
+        int x=(int)Math.floor(t.x),y=(int)b.y,z=(int)Math.floor(t.z);
+        f[18]=ledge(x-t.ux,y,z-t.uz)?1:0;
+        f[19]=ledge(x-t.vx,y,z-t.vz)?1:0;
+        f[20]=ledge(x+t.ux-t.vx,y,z+t.uz-t.vz)?1:0;
+        f[21]=ledge(x+2*t.ux+t.vx,y,z+2*t.uz+t.vz)?1:0;
+        f[22]=ledge(x+t.ux+2*t.vx,y,z+t.uz+2*t.vz)?1:0;
+        f[23]=b.sprint?1:0;
+        return f;
+    }
+
+    private static Keys keys(Body b,Turn t,int id,boolean pivot) {
+        int mode=id/32, profile=(id/4)%8;
+        boolean sprint=b.canSprint() && (mode==0 || mode==1 && !pivot || mode==2 && pivot);
+        double u=t.u(b),v=t.v(b);
+        double du=t.du(b),dv=t.dv(b);
+        double side=0.19-profile*0.032;
+        double exitLead=1.1+0.55*(id%4);
+        double x=pivot ? 1-u-du*exitLead : 0.85-u-0.85*du;
+        double z=pivot ? 1-v-dv*exitLead : side-v-1.75*dv;
+        if (!pivot) x=Math.max(x,0.13);
+        if (pivot && z<0.05 && Math.abs(x)<0.14) return Keys.NONE;
+        return new Keys(1,0,false,sprint,false,Frame.angle(x*t.ux+z*t.vx,x*t.uz+z*t.vz,t.ux,t.uz),0);
+    }
+
+    private boolean clear(double x,double y,double z,Body b,double floor) {
+        return !b.horizontal && !b.water && !b.lava && !b.climbing && b.y>=floor-0.09 && b.y<=floor+1e-5
+                && guard.clear(x,y,z,b,floor);
+    }
+
+    private static boolean inside(Flight.Target g,Body b,double margin) {
+        return b.ground && b.y==g.y() && Math.max(Math.abs(b.x-g.x()),Math.abs(b.z-g.z()))<margin;
+    }
+
+    // Also replay the coast after the final press. Releasing the controller
+    // for a pause or a block interaction must leave both feet on the exit.
+    private boolean stops(Body b,Flight.Target g,float cameraYaw) {
+        if (!inside(g,b,0.455)) return false;
+        for (int j=0;j<20;j++) {
+            double x=b.x,y=b.y,z=b.z;
+            b.sprint=false;
+            sim.step(Keys.NONE,cameraYaw);
+            if (!inside(g,b,0.47) || !clear(x,y,z,b,g.y())) return false;
+            if (b.vx*b.vx+b.vz*b.vz<9e-6) return inside(g,b,0.355);
+        }
+        return false;
+    }
+
+    public double evaluate(Body actual,Turn t,int id,Flight.Plan out) {
+        Body b=actual.copy();
+        sim.reset(b);
+        boolean pivot=false;
+        double turns=0;
+        float aim=Frame.angle(t.ux,t.uz,0,1);
+        for (int j=0;j<20;j++) {
+            double u=t.u(b),v=t.v(b);
+            pivot |= u+Math.max(0,t.du(b))*(0.7+0.28*(id%4))>=0.805;
+            Keys k=keys(b,t,id,pivot);
+            if (out!=null) {
+                out.inputs[j]=k;
+                out.x[j]=b.x; out.y[j]=b.y; out.z[j]=b.z;
+            }
+            if (k.forward()!=0) {
+                double diff=Math.abs(Math.IEEEremainder(aim-k.yaw(),360));
+                turns+=diff*diff;
+                aim=k.yaw();
+            }
+            if (!k.sprint()) b.sprint=false;
+            double x=b.x,y=b.y,z=b.z;
+            sim.step(k);
+            if (!clear(x,y,z,b,actual.y) || t.u(b)>1.48 || t.v(b)>1.46
+                    || (t.u(b)<u-0.12 && !pivot) || t.v(b)<v-0.17) return INVALID;
+            if (!pivot || t.v(b)<0.61 || !inside(t.target,b,0.42)) continue;
+            if (out!=null) {
+                out.length=j+1; out.id=id; out.target=t.target; out.sprintJump=false;
+                out.x[j+1]=b.x; out.y[j+1]=b.y; out.z[j+1]=b.z;
+            }
+            double speed=Math.hypot(b.vx,b.vz);
+            double forward=b.vx*(t.target.nextX()-b.x)+b.vz*(t.target.nextZ()-b.z);
+            if (!stops(b,t.target,aim)) return INVALID;
+            return j+1+0.00005*turns+1.8*t.target.distance(b)
+                    +(t.target.terminal()?speed*5:-Math.min(0.18,forward)*6);
+        }
+        return INVALID;
+    }
+
+    public boolean choose(Body b,Turn t,float[] scores,Flight.Plan out) {
+        System.arraycopy(scores,0,ranks,0,ACTIONS);
+        for (int rank=0;rank<ACTIONS;rank++) {
+            int id=-1;
+            for (int i=0;i<ranks.length;i++) {
+                if (Float.isFinite(ranks[i]) && (id<0 || ranks[i]>ranks[id])) id=i;
+            }
+            if (id<0) break;
+            ranks[id]=Float.NEGATIVE_INFINITY;
+            if (Double.isFinite(evaluate(b,t,id,out))) {
+                out.rank=rank;
+                return true;
+            }
+        }
+        out.length=0;
+        return false;
+    }
+
+    public boolean safe(Body actual,Turn turn,Flight.Plan plan,int at,Keys effective,float cameraYaw) {
+        int sx=(int)Math.floor(turn.x),sz=(int)Math.floor(turn.z),h=(int)turn.target.y();
+        if (!ledge(sx+turn.ux+turn.vx,h,sz+turn.uz+turn.vz)
+                || !open(sx+turn.ux,h,sz+turn.uz)) return false;
+        Body b=actual.copy();
+        sim.reset(b);
+        double floor=plan.target.y();
+        for (int i=at;i<plan.length;i++) {
+            Keys k=i==at?effective:plan.inputs[i];
+            if (!k.sprint()) b.sprint=false;
+            double x=b.x,y=b.y,z=b.z;
+            sim.step(k,cameraYaw);
+            if (!clear(x,y,z,b,floor)) return false;
+        }
+        return stops(b,plan.target,cameraYaw);
+    }
+}

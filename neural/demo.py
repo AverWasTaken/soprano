@@ -14,6 +14,7 @@ else:
 
 ROOT = Path(__file__).resolve().parent.parent
 BUNDLED = ROOT / "src/main/resources/assets/soprano/cadence/Cadence-1.bin"
+FLIGHT = BUNDLED.with_name("Cadence-1-Flight.bin")
 TRAINING = ROOT / "neural/results/student/progress.jsonl"
 COURSES = ("CAVE_CHICANE", "SPRINT_CHAIN", "OFFSET_ROUTE", "CAVE_ASCENT", "CAVE_DESCENT",
            "LOW_TUNNEL", "SLIME_RUN", "LONG_GAP", "BLUE_ICE_RUN", "SOUL_TRANSITION",
@@ -24,6 +25,40 @@ COURSES = ("CAVE_CHICANE", "SPRINT_CHAIN", "OFFSET_ROUTE", "CAVE_ASCENT", "CAVE_
 CHALLENGES = {"FOLDED_GALLERY": 0, "LOW_ARCHES": 2, "PINCHED_RIDGE": 7, "NEEDLE_GATES": 8,
               "PILLAR_FIELD": 13, "ICE_HAIRPIN": 20, "SLIME_LANDING": 25, "BROKEN_SPAN": 31}
 CAVES = {"NATURAL_OPEN": 0, "NATURAL_TUNNEL": 1, "NATURAL_ASCENT": 2, "NATURAL_DESCENT": 791}
+
+
+def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False):
+    """Show one validation map per Flight family with the same start for each player."""
+    lab = ["java", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-cp", ROOT / "neural/build/classes",
+           "baritone.pathing.neural.FlightLab", "gallery"]
+    if descents:
+        lab.insert(1, "-Dflight.descents=true")
+        folder = folder / "descents"
+        folder.mkdir()
+    players = [("Flight", FLIGHT), ("Fixed order", "fixed")]
+    if compact:
+        players.append(("Flight Compact", compact.resolve()))
+    players.append(("Simulated expert", "oracle"))
+    for i, (_, actor) in enumerate(players):
+        subprocess.run([*lab, actor, str(seed), str(start), folder / f"jumps-{i}"], cwd=ROOT, check=True)
+    files = []
+    for case in sorted((folder / "jumps-0").glob("*.json"), key=lambda f: int(f.stem.split("-")[1])):
+        data = json.loads(case.read_bytes())
+        data.update(policy=players[0][0], label="Parkour · " + data["course"].replace("_", " ").capitalize())
+        opponents = []
+        for i, (label, _) in enumerate(players[1:], 1):
+            other = json.loads((folder / f"jumps-{i}" / case.name).read_bytes())
+            if (any(other[k] != data[k] for k in ("course","boxes","route","seed","lane","tps"))
+                    or other["ticks"][0] != data["ticks"][0]):
+                raise ValueError(f"Different parkour setup in {case.name}")
+            opponents.append(dict(policy=label, route=other["route"], outcome=other["outcome"], ticks=other["ticks"]))
+        data.update(comparison=opponents[0], alternatives=opponents[1:])
+        output = folder / case.name
+        output.write_text(json.dumps(data, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+        files.append(output)
+    if not files:
+        raise ValueError("No parkour recordings")
+    return files
 
 
 def gallery(actors, folder, lanes=()):
@@ -65,6 +100,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, default=BUNDLED, help="Actor .bin, defaults to the in-game actor")
     parser.add_argument("--label", default="Cadence-1", help="Name of the first actor")
+    parser.add_argument("--parkour", action="store_true", help="Add Flight jumps, fixed order and the simulator expert")
+    parser.add_argument("--flight-compact", type=Path, help="Also race the compact Flight network")
+    parser.add_argument("--first-jump", type=int, default=0, help="First procedural lane of the parkour set")
     parser.add_argument("--compare", nargs=2, action="append", metavar=("LABEL", "ACTOR"), default=[],
                         help="Add a ghost model. Repeat to compare more actors")
     parser.add_argument("--metrics", type=Path, help="Optionally include a training progress.jsonl")
@@ -74,6 +112,10 @@ def main():
                         help="Attach a named training log. Repeat to compare runs")
     parser.add_argument("--out", type=Path, default=ROOT / "neural/build/Cadence-1.html")
     args = parser.parse_args()
+    if args.flight_compact and not args.parkour:
+        parser.error("Use --flight-compact with --parkour")
+    if not 0 <= args.first_jump <= 2**31-23:
+        parser.error("Choose a nonnegative starting lane with room for all 22 jumps")
     splits = {prefix + suffix for prefix in ("", "challenge_", "cave_")
               for suffix in ("validation", "test")} | {"cave_audit", "cave_reserve"}
     lanes = []
@@ -85,7 +127,12 @@ def main():
     actors = [(args.label, args.model)] + [(name, Path(path)) for name, path in args.compare]
     if len(dict(actors)) != len(actors):
         parser.error("Use a different name for each model")
-    for _, path in actors:
+    required = [path for _, path in actors]
+    if args.parkour:
+        required.append(FLIGHT)
+    if args.flight_compact:
+        required.append(args.flight_compact)
+    for path in required:
         if not path.is_file():
             parser.error(f"No actor at {path}. Supply an exported binary.")
         if args.out.resolve() == path.resolve() or args.out.exists() and args.out.samefile(path):
@@ -98,7 +145,12 @@ def main():
     logs.extend((name, Path(path)) for name, path in args.log)
     subprocess.run([ROOT / "neural/run", "compile"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as folder:
-        bundle(gallery(actors, Path(folder), lanes), logs, args.out)
+        replays = gallery(actors, Path(folder), lanes)
+        if args.parkour:
+            replays = parkour(Path(folder), args.flight_compact, args.first_jump) + replays
+            downhill = parkour(Path(folder), args.flight_compact, args.first_jump, seed=4380571, descents=True)
+            replays.extend(downhill)
+        bundle(replays, logs, args.out, lazy=True)
     print(args.out.resolve())
 
 

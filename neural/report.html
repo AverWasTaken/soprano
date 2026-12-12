@@ -61,6 +61,8 @@ strong { font-weight:640 }
 #detail p { margin:10px 0 16px; max-width:84ch; color:var(--muted-text) }
 #detail #role { color:var(--ink); margin-bottom:4px }
 #detail #role + p { margin-top:5px }
+#inputs { display:flex; flex-wrap:wrap; gap:12px 28px; margin:18px 0; font-size:13px; color:var(--muted-text) }
+#inputs strong { display:block; color:var(--ink); font-size:18px; font-variant-numeric:tabular-nums }
 .scroll { overflow:auto; border-block:1px solid var(--line) }
 table { border-spacing:0; width:100%; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
 th,td { border-bottom:1px solid var(--line); padding:9px 11px; font-size:13px }
@@ -123,12 +125,15 @@ td.miss { color:var(--bad) }
         <option value="delta">Biggest difference</option>
         <option value="time">Longest runs</option>
         <option value="distance">Furthest from plan</option>
+        <option value="contacts">Most side contacts</option>
+        <option value="handoff">Most stock inputs</option>
         <option value="guard">Most safety checks rejected</option>
         <option value="name">Course name</option>
       </select>
     </div>
   </div>
   <p id="role" hidden></p>
+  <div id="inputs" hidden aria-label="Input and landing measurements"></div>
   <p id="explain"></p>
   <div class="scroll"><table><thead id="labels"></thead><tbody id="table"></tbody></table></div>
   <footer id="guide"></footer>
@@ -138,8 +143,9 @@ td.miss { color:var(--bad) }
 "use strict";
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
-const modeNames={normal:"Normal",fast:"Fast Mode",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
+const modeNames={normal:"Normal",fast:"Fast Mode",field:"Field & parkour",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
+                ascents:"One-block climbs",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",
                 unseen:"Unseen caves",expedition:"Long caves",landings:"Original regressions",turns:"New ice turns"};
 const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
 const roles={
@@ -226,6 +232,7 @@ function paint() {
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
   const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
+    mode==="field"?"These tracks measure clean climbs, side routes and precision landings. Some jumps are unreachable for stock Soprano. Only shared finishes count for speed. ":
     mode==="landings"?"The three original landings come from validation. The new turns vary direction, runout, ice, ceiling height and effects. All finish at an edge except the slime course. ":
     mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";
   $("note").textContent=lab?
@@ -238,6 +245,7 @@ function detail(lab,group,actors,baseline) {
   const {on,off}=actors[player];
   $("player").hidden=$("order").hidden=lab;
   $("role").hidden=lab;
+  $("inputs").hidden=true;
   $("role").textContent=roles[player]||"";
   $("iceTests").hidden=!data.physics || mode!=="landings";
   $("runoutTests").hidden=!data.physics || mode!=="runways";
@@ -268,6 +276,25 @@ function detail(lab,group,actors,baseline) {
   $("detailTitle").textContent="Minecraft courses";
   const selected=data.courses.filter(c=>c.preset===mode && c.model===player && (group==="all"||c.group===group));
   const ticks=selected.reduce((sum,c)=>sum+c.on.ticks,0);
+  const measured=selected.length>0 && selected.every(c=>c.on.active!=null && c.on.unknown===0 && c.on.contacts!=null);
+  if (measured) {
+    const sum=key=>selected.reduce((total,c)=>total+c.on[key],0);
+    const count=sum("active"), owned=count-sum("unowned");
+    const clean=sum("clean_ascents"), climbs=sum("ascents");
+    const strip=$("inputs");
+    strip.replaceChildren();
+    strip.hidden=false;
+    for (const [label,value] of [
+      ["Cadence inputs",count?n(owned)+" / "+n(count):"—"],
+      ["Jump plan inputs",n(sum("flight"))],
+      ["Safety inputs",n(sum("recovery"))],
+      ["Clean climbs",climbs?n(clean)+" / "+n(climbs):"—"],
+      ["Side contact ticks",n(sum("contacts"))]]) {
+      const metric=add(strip,"div");
+      add(metric,"strong",value);
+      add(metric,"span",label);
+    }
+  }
   function failures(t) {
     const reasons=[["falls","below the course"],["damage","with damage"],["lava","in lava or on fire"],
       ["miss","outside the goal"],["timeouts","over time"],["no_path","without a path"]];
@@ -286,9 +313,11 @@ function detail(lab,group,actors,baseline) {
     +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms.":"No network calls were timed on these courses.");
   const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
   const time=c=>Math.max(c.off.ticks,c.on.ticks);
-  const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,delta:diff}[sort];
+  const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,
+    contacts:c=>c.on.contacts??-1,handoff:c=>c.on.unowned??-1,delta:diff}[sort];
   selected.sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):rank(b)-rank(a));
-  columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved","Actions","Sprint jumps","Vetoes","Off path","Shorter by"]);
+  columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved",
+    ...(measured?["Cadence inputs","Clean climbs","Contacts"]:["Actions"]),"Sprint jumps","Vetoes","Off path","Shorter by"]);
   for (const {name,label,on,off} of selected) {
     const tr=add($("table"),"tr");
     const link=add(add(tr,"td"),"a",label);
@@ -306,11 +335,13 @@ function detail(lab,group,actors,baseline) {
       }
     }
     const saved=off.result==="success" && on.result==="success"?off.ticks-on.ticks:null;
-    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),n(on.cadence_actions)+" / "+n(on.ticks),on.cadence_sprint_jumps,on.cadence_vetoes,
+    const counts=measured?[on.active?n(on.active-on.unowned)+" / "+n(on.active):null,
+      on.ascents?n(on.clean_ascents)+" / "+n(on.ascents):null,on.contacts]:[n(on.cadence_actions)+" / "+n(on.ticks)];
+    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),...counts,on.cadence_sprint_jumps,on.cadence_vetoes,
       on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl",
       on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
   }
-  $("guide").textContent="Select a course to watch the model race its paired Soprano run. Actions counts Cadence inputs over all ticks, including planning and settling. Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
+  $("guide").textContent="Select a course to watch the model race its paired Soprano run. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
 }
 if (data) {
   $("physics").hidden=!data.physics;

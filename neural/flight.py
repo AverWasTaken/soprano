@@ -1,4 +1,4 @@
-"""Train the Cadence-1 jump selector on verified simulator rollouts."""
+"""Train Cadence-1 to rank simulated jumps or tight turns."""
 
 import argparse
 import hashlib
@@ -17,24 +17,26 @@ else:
     from learn import Network, load_actor, write_actor
 
 SPEC = (42, 64, 256)
+CORNER = (44, 24, 128)
 SEEDS = {"train": 7344013, "val": 8113027, "test": 9957089}
 
 
-def data(folder, device):
+def data(folder, device, spec=SPEC):
     files = sorted(folder.glob("part-*.f32"))
     count = sum(p.stat().st_size for p in files)
-    size = 2+SPEC[1]+SPEC[2]
+    size = 2+spec[1]+spec[2]
     if not count or any(p.stat().st_size % (4*size) for p in files):
         raise ValueError("Missing or truncated simulator labels")
     traces = torch.from_numpy(np.concatenate([np.fromfile(p, dtype="<f4").reshape(-1, size) for p in files]))
-    if not torch.isfinite(traces[:, :2+SPEC[1]]).all() or torch.isnan(traces).any():
+    if not torch.isfinite(traces[:, :2+spec[1]]).all() or torch.isnan(traces).any():
         raise ValueError("Bad label data")
-    costs = traces[:, 2+SPEC[1]:]
+    costs = traces[:, 2+spec[1]:]
     usable = torch.isfinite(costs).any(1)
-    x, y = traces[usable, 2:2+SPEC[1]], costs[usable]
+    x, y = traces[usable, 2:2+spec[1]], costs[usable]
     if not len(x):
-        raise ValueError("No solvable jumps in training set")
-    print(json.dumps(dict(folder=folder.name, maps=len(traces[:,0].unique()), jumps=len(usable),
+        raise ValueError("No solvable examples in training set")
+    print(json.dumps(dict(folder=folder.name, maps=len(traces[:,0].unique()),
+                          **{"turns" if spec==CORNER else "jumps":len(usable)},
                           solvable=len(x), unlabelled=int((~usable).sum()))), flush=True)
     return x.contiguous().to(device), y.contiguous().to(device)
 
@@ -72,9 +74,10 @@ def train(args):
     journal = args.out / "progress.jsonl"
     if not args.resume and (checkpoint.exists() or journal.exists() or (args.out/"best.bin").exists()):
         raise FileExistsError("Use a fresh output directory or --resume")
-    x, costs = data(args.train, device)
-    validation = data(args.val, device)
-    net = Network(SPEC, args.width, args.blocks).to(device)
+    spec = CORNER if getattr(args,"corner",False) else SPEC
+    x, costs = data(args.train, device, spec)
+    validation = data(args.val, device, spec)
+    net = Network(spec, args.width, args.blocks).to(device)
     optimizer = torch.optim.AdamW(net.actor_parameters(), lr=args.lr, weight_decay=.004, fused=device.type=="cuda")
     best = None
     first, step, past = 0, 0, 0.
@@ -86,7 +89,7 @@ def train(args):
         if first>=args.epochs:
             raise ValueError("Resume needs additional epochs")
         del state
-    print("Flight parameters", net.actor_size(), "examples", len(x), flush=True)
+    print("Corner" if spec==CORNER else "Flight", "parameters", net.actor_size(), "examples", len(x), flush=True)
     # Spread probability among close alternatives. An unsafe arc never gets a label.
     valid = torch.isfinite(costs)
     target = torch.softmax(-(costs-costs.amin(1,keepdim=True))/args.temperature, dim=1)
@@ -124,7 +127,8 @@ def train(args):
             temp.replace(args.out/"best.bin")
             (args.out/"selected.json").write_text(json.dumps(dict(epoch=epoch+1,step=step,**result))+"\n")
         elapsed = time.monotonic()-start
-        entry = dict(epoch=epoch+1, step=step, phase="parkour", split="validation", loss=mean, lr=lr,
+        entry = dict(epoch=epoch+1, step=step, phase="corner" if spec==CORNER else "parkour",
+                     split="validation", loss=mean, lr=lr,
                      sps=len(x)/seconds, elapsed=elapsed+past, **result)
         text = json.dumps(entry, allow_nan=False)
         with journal.open("a") as f:
@@ -143,6 +147,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="mode",required=True)
     fit = commands.add_parser("train")
+    fit.add_argument("--corner",action="store_true",help="Use the CornerLab observation and turn controls")
     fit.add_argument("--train",type=Path,required=True)
     fit.add_argument("--val",type=Path,required=True)
     fit.add_argument("--out",type=Path,required=True)
@@ -169,9 +174,9 @@ def main():
     else:
         torch.set_num_threads(1)
         net=load_actor(args.model)
-        if net.spec!=SPEC:
-            raise ValueError("Expected Flight actor")
-        x,y = data(args.val, "cpu")
+        if net.spec not in (SPEC,CORNER):
+            raise ValueError("Expected Flight or Corner actor")
+        x,y = data(args.val, "cpu", net.spec)
         print(json.dumps(evaluate(net,(x,y),1024)))
         with torch.no_grad():
             rows=x[:128]

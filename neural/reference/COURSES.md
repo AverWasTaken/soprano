@@ -171,6 +171,42 @@ shows the outcome and tick count until the other side finishes. The
 recorder clock aligns the starts to roughly one video frame. Use the
 client samples for timing. The renderer needs FFmpeg with libass and x264.
 
+### Check outdoor runs, hills and parkour
+
+The field suite has 83 paired courses in eight groups. Pass one group at a
+time. The same player, start and goal run twice, once with Cadence off and
+once with it on. Record the entire attempt, including a missing route or
+an aborted launch. None of these groups is part of the simulator training set.
+
+```sh
+CADENCE_RECORD=1 CADENCE_CHASE=1 neural/reference/hp.sh courses switches
+python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out neural/build/switches-report
+```
+
+| Group | Pairs | What to look for |
+| --- | ---: | --- |
+| `ascents` | 12 | Check the feet against each riser on [short approaches, stairs, diagonals and a low roof](BENCHMARK_OUTSIDE.md). |
+| `outside` | 10 | Travel directly on a [generated 26.4 landscape](BENCHMARK_OUTSIDE.md) across hills and between trees. |
+| `detours` | 8 | Choose a side of a hill or cross it. The wide lane gives room for a long detour. |
+| `flanks` | 8 | Try both sides of banks, an interrupted causeway, a long turn and a gap between trees. |
+| `parkour` | 12 | Chain jumps between fences, isolated panes and walls. Stop on a single post. |
+| `skyline` | 12 | Mix rising posts, slabs, bars, diagonal turns and changes of surface. |
+| `village` | 9 | Compare full blocks with paths, tilled soil, carpet and shallow snow. A changed farmland block fails `farmrow`. |
+| `switches` | 10 | Come down from a high point, including a quarter turn on panes, a loop on fences and two tracks with Jump Boost II. |
+
+The parkour groups enable gap jumps on both attempts. A lower post has to
+be within one block of the actual takeoff height. An oak fence has half a
+block more height than a pane, even with their bases at the same elevation.
+A candidate still has to pass the in-game simulation before launch. The
+game courses use fixed layouts. The [independent jump tests](../results/parkour/README.md)
+use different procedural layouts.
+
+Use the [ownership report](OWNERSHIP.md) to distinguish active movement
+from waiting at the goal. A wall contact during descent counts in total
+contacts. It does not count as scraping a riser if the feet already cleared
+the landing. Keep the `course-ticks.tsv`, `gradle.log`, `scenes/`, and
+`courses.tsv` from each run together for synchronized replays.
+
 ### Check difficult landings
 
 The separate `landings` group recreates three floor layouts where some

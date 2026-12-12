@@ -17,6 +17,10 @@ public final class Body implements Cloneable {
     public float step = 0.6f, jumpStrength = 0.42f, sneakSpeed = 0.3f, useSpeed = 1,
             frictionModifier = 1, airDragModifier = 1, efficiency, waterEfficiency;
     public int jumpBoost, levitation, soulSpeed, food = 20;
+    // The simulator's loadouts last for a whole episode. The live adapter
+    // also supplies the effective attribute and remaining effect duration.
+    public double safeFallDistance=Double.POSITIVE_INFINITY;
+    public int jumpBoostTicks=Integer.MAX_VALUE;
     public boolean blind, itemBlocksSprint, slowFall, dolphinsGrace, weaving, leatherBoots;
     public boolean sprintAllowed = true;
 
@@ -39,6 +43,15 @@ public final class Body implements Cloneable {
 
     public float jumpPower(Material floor) {
         return jumpStrength * (floor == Material.HONEY ? 0.5f : 1) + 0.1f * jumpBoost;
+    }
+
+    /** Jump Boost adds one block of safe fall distance per level in 26.4.
+     * Give it no credit if it could expire before the projected landing.
+     * This does not change the planner's permitted height difference. */
+    public boolean safeFall(double distance,int ticks) {
+        double limit=Math.min(3+Math.min(2,jumpBoost),safeFallDistance);
+        if (jumpBoost>0 && jumpBoostTicks<=ticks+2) limit=Math.min(3,safeFallDistance-jumpBoost);
+        return distance<=limit+0.0001;
     }
 
     public float speed(boolean sprinting) {

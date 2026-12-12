@@ -114,8 +114,10 @@ public final class CourseLab implements AbstractGameEventListener {
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
             case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
             case "outside" -> Arrays.stream(Course.values()).filter(Course::outside).toList();
-            case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline()).toList();
+            case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline() && !c.switches()).toList();
+            case "switches" -> Arrays.stream(Course.values()).filter(Course::switches).toList();
             case "skyline" -> Arrays.stream(Course.values()).filter(Course::skyline).toList();
+            case "village" -> Arrays.stream(Course.values()).filter(Course::village).toList();
             case "detours" -> Arrays.stream(Course.values()).filter(c -> c.detour() && !c.flank()).toList();
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
@@ -316,6 +318,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
             else if (course.task() && !course.taskComplete(mc.level)) result = "work_bypass";
+            else if (!course.soilIntact(mc.level)) result = "trampled";
             else result = "success";
         }
         else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() ? 600

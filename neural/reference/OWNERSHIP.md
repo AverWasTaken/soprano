@@ -15,6 +15,8 @@ leave the line by up to 15 blocks while keeping the original destination.
 | `flanks` | 8 | Can it choose between a smooth pass and a climb, including a tree canopy and an opening in the ground? |
 | `parkour` | 12 | Can Soprano find and execute jumps onto narrow walls, fences, panes and islands? |
 | `skyline` | 12 | Can it combine rising posts, turns, narrow beams, half slabs and low ceilings on new layouts? |
+| `switches` | 10 | Can it step down from high posts and handle Jump Boost II on fences and glass? |
+| `village` | 9 | Can it keep moving over dirt paths, shallow snow and carpet while leaving tilled soil intact? |
 
 ```sh
 CADENCE_JAR="$PWD/dist/soprano-api-fabric-1.3.0.jar" CADENCE_RECORD=1 \
@@ -51,8 +53,8 @@ Cadence-on measurements. Blank fields and `?` mean unavailable or undefined.
 - **Ownership** counts ticks after sample zero with W, A, S, D or Jump,
   including blocked ticks. Sneak alone and passive motion do not count.
   The command at player tick t owns the input at t+1. Owned ticks combine
-  direct policy actions, committed FLIGHT inputs and lowercase recovery
-  actions. An unmatched active tick is unowned. An unusable trace gives
+  direct policy actions (including CORNER turns), committed FLIGHT inputs
+  and lowercase recovery actions. An unmatched active tick is unowned. An unusable trace gives
   unknown ownership. Missing keys or zero active ticks leave the rate blank.
 - **Gains** are off minus on in client ticks, positive when Cadence finishes
   sooner. Both mode rows show the same paired gain. Travel excludes planning

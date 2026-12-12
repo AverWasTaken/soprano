@@ -60,10 +60,18 @@ class ReportTest(unittest.TestCase):
         import shutil
         separate = self.root / "extra"
         separate.mkdir()
-        for name in ("runs", "summary", "courses"):
+        for name in ("runs", "summary"):
             shutil.copy(self.root / f"{name}.tsv", separate)
-        data = records(self.root, self.file, False, runways=separate, interactions=separate, landings=separate)
-        for mode in ("normal", "runways", "interactions", "landings"):
+        trials = read(self.root / "courses.tsv")
+        for t in trials:
+            t.update(active=24, direct=13, flight=8, recovery=1, unowned=2, unknown=0,
+                     contacts=2, climb_contacts=1, clean_ascents=2, ascents=3)
+        write(separate / "courses.tsv", trials)
+        data = records(self.root, self.file, False, runways=separate, interactions=separate, landings=separate, field=separate)
+        self.assertIn("tracks", data["modes"]["field"])
+        self.assertEqual(data["courses"][-1]["on"]["flight"], 8)
+        self.assertEqual(data["courses"][-1]["on"]["clean_ascents"], 2)
+        for mode in ("normal", "runways", "interactions", "landings", "field"):
             self.assertEqual(data["modes"][mode]["all"]["Distilled"]["on"]["attempts"], 1)
             self.assertEqual(sum(c["preset"] == mode for c in data["courses"]), 2)
         path = separate / "runs.tsv"

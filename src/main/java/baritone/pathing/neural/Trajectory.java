@@ -25,16 +25,49 @@ public final class Trajectory {
     private int count;
 
     public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch) {
-        this(world,advice,actor,launch,null);
+        this(world,advice,actor,launch,new MotionGuard(world,true,advice));
     }
 
-    public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch,Passages passages) {
+    public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch,MotionGuard live) {
         this.world=world;
         sim=new MotionSim(world);
-        guard=new MotionGuard(world,true,advice,0,passages);
+        guard=live.fork();
         jump=new Flight(world,advice);
         ground=actor.new Session();
         air=launch.new Session();
+    }
+
+    /**
+     * Load the collision solver, turn search and forecast classes on the
+     * model loader thread. Never touch a real level or player from here.
+     * The first live tick otherwise also pays for linking all these classes.
+     */
+    public static void warmup(CadenceModel actor,CadenceModel launch,CadenceModel timer) {
+        MotionWorld field=new MotionWorld() {
+            public Material at(int x,int y,int z) {
+                return y==-1 || x==0 && y==0 && z==3 ? Material.STONE : Material.AIR;
+            }
+            public void boxes(int x,int y,int z,baritone.pathing.sim.BoxList out) {
+                if (at(x,y,z)==Material.STONE) out.add(x,y,z,x+1,y+1,z+1);
+            }
+        };
+        Body b=new Body();
+        b.x=b.z=0.5;
+        b.vy=-0.08*0.98f;
+        b.ground=b.vertical=true;
+        Guide line=new Guide(13);
+        line.start(0.5,0,0.5);
+        for (int i=1;i<=12;i++) line.add(0.5,i==3?1:0,i+0.5);
+        Guide selected=new RacingLine(field,line,RacingLine.window(line,field)).choose(b,timer.new Session(),true);
+        Guide route=RacingLine.corners(field,selected);
+        MotionGuard guard=new MotionGuard(field,true,line,3,new Passages(field,line));
+        Trajectory forecast=new Trajectory(field,line,actor,launch,guard);
+        route.update(b,field,forecast.frame,true);
+        new Corner(field,line).next(b,route);
+        Keys keys=forecast.ground.choose(forecast.frame).keys(forecast.frame,b);
+        guard.assess(b,keys,0,0,route);
+        forecast.predict(b,keys,0,0,route,true,null,-1,true,false,true);
+        forecast.decide(b,line,true,false,true);
     }
 
     public int size() { return count; }
@@ -76,7 +109,7 @@ public final class Trajectory {
         boolean ladder=guard.onLadder(b);
         if (b.y<floor-3.01 || b.water && !guard.wading(b) || b.lava || b.climbing && !ladder
                 || !guard.clear(px,py,pz,b,floor)) return false;
-        if (!committed && !b.ground && !ladder && !guard.floorNear(b.x,b.z,floor)) return false;
+        if (!committed && !ladder && !guard.supported(line,b,floor)) return false;
         double dx=px-b.x,dy=py-b.y,dz=pz-b.z;
         if (dx*dx+dy*dy+dz*dz<1e-8 && b.ground && !committed) return false;
         add(b);
@@ -103,7 +136,7 @@ public final class Trajectory {
             for (int i=0;i<AHEAD;i++) {
                 Keys k=i==0 || (b.climbing || b.water) && first.jump() ? first : carry;
                 if (!step(b,k,camera,floor,route,false)) return;
-                if (b.climbing) floor=b.y;
+                if (b.climbing || b.ground) floor=b.y;
             }
             return;
         }

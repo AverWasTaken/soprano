@@ -58,6 +58,10 @@ public final class CadenceModel {
         return read(in,LineTime.SCHEMA,LineTime.INPUTS,LineTime.OUTPUTS);
     }
 
+    public static CadenceModel readCorner(InputStream in) throws IOException {
+        return read(in,Corner.SCHEMA,Corner.INPUTS,Corner.ACTIONS);
+    }
+
     private static CadenceModel read(InputStream in, int schema, int inputs, int outputs) throws IOException {
         if (in == null) throw new IOException("Missing " + NAME + " model");
         try {

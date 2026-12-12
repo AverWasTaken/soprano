@@ -1,0 +1,205 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+import static baritone.pathing.neural.Material.*;
+
+/** Generate randomized, mirrored approaches to a corner above a drop. */
+public final class CornerLab {
+    private final GridWorld world=new GridWorld(-5,-5,-5,11,12,11);
+    private final Guide guide=new Guide(3);
+    private final Corner corner=new Corner(world,guide);
+    private final Flight.Plan plan=new Flight.Plan();
+    private int ux,uz,vx,vz;
+
+    private void put(int u,int y,int v,Material m) {
+        world.put(u*ux+v*vx,y,u*uz+v*vz,m);
+    }
+
+    private Body build(int side,int exit,int depth,double u,double v,double du,double dv) {
+        world.clear();
+        int dx=(side&1)==0?1:-1,dz=(side&2)==0?1:-1;
+        ux=(side&4)==0?dx:0; uz=(side&4)==0?0:dz;
+        vx=dx-ux; vz=dz-uz;
+        guide.start(0.5,0,0.5);
+        guide.add(0.5+dx,0,0.5+dz);
+        put(0,-1,0,STONE);
+        put(1,-1,1,STONE);
+        put(1,-depth-1,0,STONE);
+        for (int y=-1;y<=2;y++) put(0,y,1,STONE);
+        if (exit!=0) {
+            int a=exit%2==0?2:1,c=exit%2==0?1:2;
+            int drop=exit>=3?2:0;
+            guide.add(0.5+a*ux+c*vx,-drop,0.5+a*uz+c*vz);
+            put(a,-drop-1,c,STONE);
+        }
+        Body b=new Body();
+        b.x=0.5+u*ux+v*vx; b.z=0.5+u*uz+v*vz;
+        b.ground=b.vertical=true;
+        b.vx=du*ux+dv*vx; b.vy=-.08*.98f; b.vz=du*uz+dv*vz;
+        b.previousForward=b.sprint=du>0.07;
+        return b;
+    }
+
+    private Body sample(long seed,int lane) {
+        SplittableRandom r=new SplittableRandom(seed+0x9E3779B97F4A7C15L*(lane+1L));
+        int kind=lane%8;
+        Body b=build(r.nextInt(8),r.nextInt(5),r.nextInt(2,5),
+                r.nextDouble(-.45,.32),r.nextDouble(-.30,.20),
+                r.nextDouble(-.04,.166),r.nextDouble(-.055,.078));
+        if (kind==0) b.vx=b.vz=0;
+        if (kind==1) b.sprintAllowed=b.sprint=false;
+        if (kind==2) b.walkSpeed=0.14f;
+        if (kind==3) b.walkSpeed=0.085f;
+        if (kind==4) b.walkSpeed=0.12f;
+        if (kind==5) b.walkSpeed=r.nextDouble(.08,.14);
+        if (kind==6) b.previousForward=false;
+        if (!b.previousForward) b.sprintTriggerTime=r.nextInt(8);
+        if (r.nextBoolean()) put(-1,-1,0,STONE);
+        if (r.nextBoolean()) put(0,-1,-1,STONE);
+        if (r.nextBoolean()) put(1,-1,-1,STONE);
+        if (r.nextBoolean()) {
+            put(1,2,0,STONE);
+            put(1,2,1,STONE);
+        }
+        return b;
+    }
+
+    private static void write(DataOutputStream output,float value) throws IOException {
+        output.writeInt(Integer.reverseBytes(Float.floatToRawIntBits(value)));
+    }
+
+    private boolean labels(Body b,int lane,DataOutputStream output) throws IOException {
+        Corner.Turn turn=corner.next(b,guide);
+        if (turn==null) throw new AssertionError("Not a diagonal turn, lane "+lane);
+        write(output,lane);
+        write(output,0);
+        for (float x:corner.observe(b,turn)) write(output,x);
+        boolean solved=false;
+        for (int id=0;id<Corner.ACTIONS;id++) {
+            double cost=corner.evaluate(b,turn,id,null);
+            write(output,(float)cost);
+            if (Double.isFinite(cost)) solved=true;
+        }
+        return solved;
+    }
+
+    private static CadenceModel weights(String path) throws IOException {
+        try (var file=Files.newInputStream(Path.of(path))) { return CadenceModel.readCorner(file); }
+    }
+
+    private static void verify(String model,String data) throws IOException {
+        CadenceModel network=weights(model);
+        CadenceModel.Session actor=network.new Session();
+        int n=0;
+        double error=0;
+        try (BufferedReader file=Files.newBufferedReader(Path.of(data))) {
+            for (String line;(line=file.readLine())!=null;) {
+                String[] fields=line.split(" ");
+                if (fields.length!=Corner.INPUTS+Corner.ACTIONS) throw new AssertionError("verification width");
+                float[] input=new float[Corner.INPUTS];
+                for (int i=0;i<input.length;i++) input[i]=Float.parseFloat(fields[i]);
+                float[] output=actor.logits(input);
+                for (int i=0;i<output.length;i++) {
+                    error=Math.max(error,Math.abs(output[i]-Float.parseFloat(fields[input.length+i])));
+                }
+                n++;
+            }
+        }
+        if (n==0 || !(error<=0.0003)) throw new AssertionError("corner model mismatch "+error);
+        System.out.println(n+" corner predictions, max error "+error+", parameters "+network.parameters());
+    }
+
+    private void run(Body b,Corner.Turn turn) {
+        MotionSim sim=new MotionSim(world);
+        sim.reset(b);
+        for (int j=0;j<plan.length;j++) {
+            Keys k=plan.inputs[j];
+            if (!corner.safe(b,turn,plan,j,k,0)) throw new AssertionError("unsafe at "+j);
+            if (!k.sprint()) b.sprint=false;
+            sim.step(k,0);
+            if (b.horizontal || plan.difference(j+1,b)>1e-6) throw new AssertionError("contact or drift");
+        }
+        if (!b.ground || b.y!=turn.target().y()) throw new AssertionError("missed turn");
+    }
+
+    private void checks(CadenceModel.Session actor) {
+        int count=0;
+        for (int side=0;side<8;side++) {
+            // Rest, an oncoming sprint and moving along a wall. Repeat
+            // in both directions on both axes to expose axis-order bias.
+            for (double[] start:new double[][]{{0,0,0,0},{-.055,0,.084,0},{-.26,.10,.1523,.0293},
+                    {.13,.1,.0769,-.0534},{0,.13,.04,.05},{.3,.19,0,0},{.04,.12,.16,.01}}) {
+                Body b=build(side,4,3,start[0],start[1],start[2],start[3]);
+                Corner.Turn turn=corner.next(b,guide);
+                if (turn==null || !corner.choose(b,turn,actor.logits(corner.observe(b,turn)),plan)) {
+                    throw new AssertionError(side+" "+Arrays.toString(start));
+                }
+                put(1,-1,1,AIR);
+                if (corner.safe(b,turn,plan,0,plan.inputs[0],0)) throw new AssertionError("broken landing");
+                put(1,-1,1,STONE);
+                for (Material m:new Material[]{LAVA,UNKNOWN,WATER,COBWEB,BERRY}) {
+                    put(1,-2,0,m);
+                    if (corner.next(b,guide)!=null || corner.safe(b,turn,plan,0,plan.inputs[0],0)) {
+                        throw new AssertionError("turn above "+m);
+                    }
+                }
+                put(1,-2,0,AIR);
+                run(b,turn);
+                count++;
+            }
+        }
+        System.out.println(count+" mirrored corners passed, including hazards and removed ledges");
+    }
+
+    private void eval(CadenceModel.Session actor,long seed,int count) {
+        int solved=0,one=0,three=0,checks=0,ticks=0;
+        float[] fixed=new float[Corner.ACTIONS];
+        for (int i=0;i<count;i++) {
+            Body b=sample(seed,i);
+            Corner.Turn turn=corner.next(b,guide);
+            if (turn==null) throw new AssertionError("lost corner");
+            float[] scores=actor==null ? fixed : actor.logits(corner.observe(b,turn));
+            if (!corner.choose(b,turn,scores,plan)) continue;
+            run(b,turn);
+            if (plan.rank==0) one++;
+            if (plan.rank<3) three++;
+            checks+=plan.rank+1;
+            solved++;
+            ticks+=plan.length;
+        }
+        System.out.println("order\tseed\tstarts\tcompleted\tfirst\tfirst_three\tchecks\tticks\tcontacts\tfalls");
+        System.out.printf(Locale.ROOT,"%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t0\t0%n",
+                actor==null?"fixed":"corner",seed,count,solved,one,three,checks,ticks);
+    }
+
+    public static void main(String[] args) throws Exception {
+        CornerLab lab=new CornerLab();
+        if (args[0].equals("check")) {
+            lab.checks(weights(args[1]).new Session());
+            return;
+        }
+        if (args[0].equals("verify")) {
+            verify(args[1],args[2]);
+            return;
+        }
+        if (args[0].equals("eval")) {
+            lab.eval(args[1].equals("fixed")?null:weights(args[1]).new Session(),
+                    Long.parseLong(args[2]),Integer.parseInt(args[3]));
+            return;
+        }
+        if (!args[0].equals("sample") || args.length!=4) throw new IllegalArgumentException("sample seed count file");
+        long seed=Long.parseLong(args[1]);
+        int count=Integer.parseInt(args[2]), solved=0;
+        try (DataOutputStream output=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(Path.of(args[3]),
+                StandardOpenOption.CREATE_NEW)))) {
+            for (int i=0;i<count;i++) if (lab.labels(lab.sample(seed,i),i,output)) solved++;
+        }
+        System.out.println("seed="+seed+" "+solved+"/"+count+" solvable");
+    }
+}

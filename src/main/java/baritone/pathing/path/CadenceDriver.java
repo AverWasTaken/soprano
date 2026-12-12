@@ -50,6 +50,7 @@ final class CadenceDriver {
     enum Result { ACTIVE, ARRIVED, RESUME, REBASE, YIELD }
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
     private static final boolean PROFILE = Boolean.getBoolean("soprano.cadence.profile");
+    private static final boolean RECORD_LINE = Boolean.getBoolean("soprano.cadence.recordLine");
     private static final int WINDOW = 72;
     private static final Action[] ACTIONS = Action.values();
 
@@ -57,7 +58,7 @@ final class CadenceDriver {
         private static final String OVERRIDE = System.getProperty("soprano.cadence.model");
         private static CadenceModelChoice selected;
         private static CompletableFuture<CadenceModel> current;
-        private static volatile CadenceModel jumpModel, lineModel;
+        private static volatile CadenceModel jumpModel, lineModel, cornerModel;
 
         static synchronized boolean loading() {
             return current!=null && !current.isDone();
@@ -82,6 +83,17 @@ final class CadenceDriver {
                 for (int i=0;i<4;i++) session.logits(sample);
                 if (TRACE) System.out.println("CADENCE lineModel parameters="+lines.parameters());
                 return lines;
+            }
+        }
+
+        private static CadenceModel loadCorners() throws IOException {
+            try (InputStream input=CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1-Corner.bin")) {
+                CadenceModel corners=CadenceModel.readCorner(input);
+                var session=corners.new Session();
+                float[] sample=new float[Corner.INPUTS];
+                for (int i=0;i<4;i++) session.logits(sample);
+                if (TRACE) System.out.println("CADENCE cornerModel parameters="+corners.parameters());
+                return corners;
             }
         }
 
@@ -126,13 +138,15 @@ final class CadenceDriver {
                 CadenceModel model = CadenceModel.read(in);
                 if (jumpModel==null) jumpModel=loadJumps();
                 if (lineModel==null) lineModel=loadLines();
+                if (cornerModel==null) cornerModel=loadCorners();
                 // The first invocation can cost more than a client tick while
                 // HotSpot compiles the inner loops and starts the helper.
                 // Exercise both the matrix products and action selection here,
                 // before publishing the model to the game thread.
                 CadenceModel.Session warmup = model.new Session();
                 Frame sample = new Frame();
-                for (int i=0; i<4; i++) warmup.choose(sample);
+                for (int i=0; i<3; i++) warmup.choose(sample);
+                Trajectory.warmup(model,jumpModel,lineModel);
                 if (TRACE) System.out.println("CADENCE loaded parameters=" + model.parameters()
                         + " choice=" + (OVERRIDE == null ? choice : "override")
                         + " loadMs=" + (System.nanoTime()-started)/1_000_000);
@@ -173,6 +187,9 @@ final class CadenceDriver {
     private final Flight jump;
     private final Flight.Plan plan=new Flight.Plan();
     private final CadenceModel.Session jumpActor;
+    private final Corner corner;
+    private final CadenceModel.Session cornerActor;
+    private Corner.Turn turn;
     private int jumpTick=-1, adviceIndex, launchFrom;
     private double takeoffFloor;
     private boolean committed;
@@ -182,7 +199,7 @@ final class CadenceDriver {
     private final int reconsiderAt;
     private double lastFloor, high;
     private int ticks, stalled, contacts, airborne, settled, reached;
-    private boolean safe, sprint, stopping, settlingGoal;
+    private boolean safe, sprint, stopping, settlingGoal, changedAhead;
     private boolean needsStroke;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
     private Keys sent = Keys.NONE;
@@ -209,11 +226,13 @@ final class CadenceDriver {
         this.route=RacingLine.corners(terrain,selected);
         this.jump = new Flight(terrain,advice);
         this.jumpActor = Weights.jumpModel.new Session();
+        this.corner = new Corner(terrain,advice);
+        this.cornerActor = Weights.cornerModel.new Session();
         this.lastFloor = route.y(0);
         Passages passages=new Passages(terrain,advice);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2,advice,
                 fallLimit(behavior.ctx.player()),passages);
-        this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel,passages);
+        this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel,guard);
         this.model = model;
         this.actor = model.new Session();
         if (TRACE) System.out.println("CADENCE start from=" + from + " end=" + end);
@@ -245,7 +264,7 @@ final class CadenceDriver {
             if (!Double.isFinite(feet) || (movement instanceof MovementFall
                     ? base-feet<2 || base-feet>fallLimit(player) || Math.floor(base)!=base || Math.floor(feet)!=feet
                     || Flight.floorAt(terrain,dest.x+0.5,feet,dest.z+0.5)!=Material.STONE
-                    : Math.abs(base-feet)>1.0001)) {
+                    : Math.abs(base-feet)>1.1251)) {
                 if (TRACE) System.out.println("CADENCE boundary index="+i+" movement="
                         +movement.getClass().getSimpleName()+" reason=unsupported-height");
                 break;
@@ -277,7 +296,8 @@ final class CadenceDriver {
             if (!ExperimentalMovement.allowParkour() || !jumpsAllowed(behavior) || !Baritone.settings().allowSprint.value
                     || behavior.ctx.player().getFoodData().getFoodLevel() <= 6
                     || dx*dz!=0 && !Baritone.settings().sprintJumpingDiagonals.value || Math.hypot(dx,dz)>4
-                    || m.getSrc().y!=m.getDest().y && !ExperimentalMovement.allowParkourAscend()) return false;
+                    || m.getDest().y>m.getSrc().y && !ExperimentalMovement.allowParkourAscend()
+                    || m.getDest().y<m.getSrc().y && fallLimit(behavior.ctx.player())<1) return false;
         } else if (m instanceof MovementPillar) {
             if (!bsi.get0(m.getSrc()).is(net.minecraft.world.level.block.Blocks.LADDER)) return false;
         } else if (m instanceof MovementFall) {
@@ -369,6 +389,13 @@ final class CadenceDriver {
         Result result = next();
         long totalNs = System.nanoTime()-started+setupNs;
         setupNs=0;
+        // The lab can keep the actual rendered forecast alongside the
+        // inputs. Serialize after timing and only with profiling enabled.
+        if (RECORD_LINE && !projection.isEmpty()) {
+            StringBuilder line=new StringBuilder("CADENCE_PROJECTION ").append(drawnAt);
+            for (Vec3 p:projection) line.append(' ').append(p.x).append(' ').append(p.y).append(' ').append(p.z);
+            System.out.println(line);
+        }
         if (decisionNs >= 0) System.out.println("CADENCE profile actorNs=" + decisionNs + " controlNs=" + totalNs
                 + " playerTick=" + behavior.ctx.player().tickCount);
         return result;
@@ -405,6 +432,7 @@ final class CadenceDriver {
                     b.ground && jumpTick==plan.length ? "landed":"arcChanged",from+launchFrom,plan.target.distance(b),
                     b.ground,jumpTick,plan.length);
             jumpTick=-1;
+            turn=null;
             committed=false;
         }
         route.update(b,terrain,frame,!rolling);
@@ -433,8 +461,11 @@ final class CadenceDriver {
             if (++settled>=2) return done(Result.ARRIVED,"settled");
         } else settled=0;
         if (!eligible(behavior) || readyModel()!=model || behavior.wantsMovementHandoff() || stalled>18 || contacts>7
-                || ticks > 90+route.length()*24 || offset>Guide.MAX_DEVIATION || !stillClear()) {
+                || ticks > 90+route.length()*24 || offset>Guide.MAX_DEVIATION) {
             stopping=true;
+            changedAhead=false;
+        } else if (!stopping && !stillClear()) {
+            stopping=changedAhead=true;
         }
         if (stopping && b.ground) {
             if (exit==MotionGuard.Exit.STEP && guard.assess(b,Keys.NONE,player.getYRot(),lastFloor,route)==MotionGuard.Exit.REJECT
@@ -447,12 +478,19 @@ final class CadenceDriver {
                 safe = true;
                 return done(Result.YIELD,"pause");
             }
+            // A new obstacle several nodes ahead can shorten the usable
+            // stretch. Rebuild it on the same tick as a verified landing,
+            // without an unrelated steering input. Advancing at least one
+            // real node prevents re-entering the same refusal recursively.
+            if (changedAhead && onRoute && reached>0 && reached<advice.last()) {
+                return done(Result.REBASE,"changed-ahead");
+            }
             return done(Result.RESUME,"interrupted");
         }
 
         boolean predicted=false;
         if (!stopping && settled==0) {
-            if (jumpAhead(b)) return Result.ACTIVE;
+            if (turnAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
             if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
@@ -510,6 +548,30 @@ final class CadenceDriver {
         return Result.ACTIVE;
     }
 
+    // A turn does not press jump. Like a flight it can cross the lip
+    // before the center of the player is over the second block. Keep
+    // the verified inputs together until there is a safe place to stop.
+    private boolean turnAhead(Body b) {
+        turn=corner.next(b,route);
+        if (turn==null) return false;
+        long start=PROFILE ? System.nanoTime() : 0;
+        float[] scores=cornerActor.logits(corner.observe(b,turn));
+        if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
+        for (int i=0;i<3 && corner.choose(b,turn,scores,plan);i++) {
+            jumpTick=0;
+            launchFrom=adviceIndex;
+            takeoffFloor=b.y;
+            if (continueJump(b)) {
+                if (TRACE) System.out.println("CADENCE corner id="+plan.id+" rank="+(plan.rank+i)+" ticks="+plan.length);
+                return true;
+            }
+            scores[plan.id]=Float.NEGATIVE_INFINITY;
+        }
+        turn=null;
+        jumpTick=-1;
+        return false;
+    }
+
     private boolean jumpAhead(Body b) {
         return jumpsAllowed(behavior) && jump.targets(b,route,ExperimentalMovement.allowParkour(),target -> launch(b,target));
     }
@@ -544,8 +606,8 @@ final class CadenceDriver {
         Keys k=plan.inputs[jumpTick];
         if (k.sprint() && !b.canSprint()) k=new Keys(k.forward(),k.left(),k.jump(),false,k.sneak(),k.yaw(),0);
         if (k.jump() && (!jumpsAllowed(behavior) || !eligible(behavior))) return false;
-        if (apply(b,k,"FLIGHT")) {
-            committed=jumpTick>=plan.approach();
+        if (apply(b,k,turn==null?"FLIGHT":"CORNER")) {
+            committed=turn!=null || jumpTick>=plan.approach();
             jumpTick++;
             if (PROFILE && decisionNs<0) decisionNs=0;
             return true;
@@ -580,8 +642,11 @@ final class CadenceDriver {
         Rotation desired = new Rotation(current.getYaw()+Rotation.normalizeYaw(yaw-current.getYaw()),current.getPitch());
         Rotation actual = look.getAimProcessor().peekRotation(desired);
         Keys effective = new Keys(keys.forward(),keys.left(),keys.jump(),keys.sprint(),keys.sneak(),actual.getYaw(),actual.getPitch());
-        if (jumpTick>=0 && action.equals("FLIGHT")) {
-            if (!jump.safe(b,plan,jumpTick,effective,behavior.ctx.player().getYRot(),takeoffFloor)) return false;
+        if (jumpTick>=0 && (action.equals("FLIGHT") || action.equals("CORNER"))) {
+            float camera=behavior.ctx.player().getYRot();
+            boolean clear=turn!=null ? corner.safe(b,turn,plan,jumpTick,effective,camera)
+                    : jump.safe(b,plan,jumpTick,effective,camera,takeoffFloor);
+            if (!clear) return false;
             safe=false;
             settlingGoal=plan.target.terminal() && end==path.movements().size();
             exit=MotionGuard.Exit.RELEASE;
@@ -692,7 +757,11 @@ final class CadenceDriver {
         b.efficiency=(float)player.getAttributeValue(Attributes.MOVEMENT_EFFICIENCY);
         b.waterEfficiency=(float)player.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY);
         var jump = player.getEffect(MobEffects.JUMP_BOOST);
-        if (jump != null) b.jumpBoost=jump.getAmplifier()+1;
+        b.safeFallDistance=player.getAttributeValue(Attributes.SAFE_FALL_DISTANCE);
+        if (jump != null) {
+            b.jumpBoost=jump.getAmplifier()+1;
+            if (!jump.isInfiniteDuration()) b.jumpBoostTicks=jump.getDuration();
+        }
         b.food=player.getFoodData().getFoodLevel();
         b.soulSpeed=CalculationContext.soulSpeedLevel(player);
         b.blind=player.hasEffect(MobEffects.BLINDNESS);
