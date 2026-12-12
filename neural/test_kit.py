@@ -1,0 +1,69 @@
+"""Only matching actors and the designated Fabric client belong in the install kit."""
+
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+import zipfile
+
+from .kit import CHOICES, LOCATION, build, inspect_actor
+
+
+def actor(w, residual):
+    header = struct.pack(">5I", 0x534E4D32 if residual else 0x534E4D31, 3, 448, w, 15)
+    if residual:
+        header += struct.pack(">I", 1)
+    count = w*449 + (w+1)*w*(2 if residual else 1) + 15*(w+1)
+    body = header + bytes(4*count)
+    return body + hashlib.sha256(body).digest()
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.jar = self.root / "soprano.jar"
+        self.archive = self.root / "cadence.zip"
+        self.files = {name: self.root / f"Cadence-1-{name}.bin" for name in CHOICES}
+        for i, path in enumerate(self.files.values()):
+            path.write_bytes(actor(i+1, i!=2))
+        with zipfile.ZipFile(self.jar, "w") as jar:
+            jar.writestr("fabric.mod.json", json.dumps(dict(id="baritone", depends=dict(minecraft="~26.4",
+                                                                                       fabricloader=">=0.20.1"))))
+            jar.write(self.files["Distilled"], LOCATION)
+
+    def test_install(self):
+        (self.root / "unrelated.txt").write_text("excluded")
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive)
+        with zipfile.ZipFile(self.archive) as bundle:
+            self.assertEqual(set(bundle.namelist()), {"mods/soprano.jar", "SHA256SUMS", "Cadence-1.txt",
+                             *("baritone/cadence/"+p.name for p in self.files.values())})
+            for row in bundle.read("SHA256SUMS").decode().splitlines():
+                sha, name = row.split("  ")
+                self.assertEqual(sha, hashlib.sha256(bundle.read(name)).hexdigest())
+        with self.assertRaises(ValueError):
+            build(self.jar, self.root, self.archive)
+
+    def test_model_mismatch(self):
+        self.files["Distilled"].write_bytes(actor(17, True))
+        with self.assertRaisesRegex(ValueError, "Bundled"):
+            build(self.jar, self.root, self.archive)
+        self.assertFalse(self.archive.exists())
+
+    def test_bad_weights(self):
+        path = self.files["Full"]
+        raw = path.read_bytes()
+        for bad in (raw[:-1], raw + b"more", raw[:49]+b"X"+raw[50:]):
+            path.write_bytes(bad)
+            with self.assertRaises(ValueError):
+                inspect_actor(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

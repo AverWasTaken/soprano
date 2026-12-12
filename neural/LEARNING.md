@@ -11,8 +11,9 @@ The default is one. The same seed generates the same frames at any thread count.
 
 To check the bundled actor, run `neural/run compile` followed by
 `python -B -m unittest -v neural.test_actor neural.test_learn`.
-The actor test runs 96 lanes without human or teacher inputs. It compares
-the Java and PyTorch decisions for 1,440 observations across those lanes.
+The actor test runs 128 lanes without human or teacher inputs. It compares
+the Java and PyTorch decisions for 1,920 observations across those lanes,
+including 32 lanes through natural cave terrain.
 Set `CADENCE_TEST_ACTOR` to an external binary to check it the same way.
 
 The fixture test requires no Java classes. The remaining commands use Batch.

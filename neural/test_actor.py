@@ -50,9 +50,9 @@ class ActorTest(unittest.TestCase):
         self.assertEqual(model.spec, (3, 448, 15))
         self.assertGreater(model.actor_size(), 1_000_000)
         samples = []
-        # Sample all 96 course types through the approach, takeoff, landing
+        # Sample all 100 course types through the approach, takeoff, landing
         # and stop. The policy drives its own input stream without an expert.
-        for size, split in [(64, "validation"), (32, "challenge_validation")]:
+        for size, split in [(64, "validation"), (32, "challenge_validation"), (32, "cave_validation")]:
             with learn.simulator(learn.CLASSES, size, learn.EVAL_SEEDS[split],
                                  split, False, model.spec) as batch:
                 for tick in range(105):

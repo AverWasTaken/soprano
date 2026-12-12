@@ -1,0 +1,122 @@
+"""Build an offline, client-only Cadence-1 installation archive using the standard library."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import zipfile
+
+
+LOCATION = "assets/soprano/cadence/Cadence-1.bin"
+CHOICES = ("Full", "Distilled", "Baseline")
+
+
+def checksum(stream):
+    return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def inspect_actor(path):
+    with path.open("rb") as stream:
+        head = stream.read(20)
+        magic, schema, inputs, width, outputs = struct.unpack(">5I", head)
+        if magic == 0x534E4D32:
+            head += stream.read(4)
+            blocks, = struct.unpack_from(">I", head, 20)
+            if not 1 <= blocks <= 4:
+                raise ValueError(f"Invalid block count in {path}")
+            depth = 2 * blocks
+        elif magic == 0x534E4D31:
+            depth = 1
+        else:
+            raise ValueError(f"Unknown model type in {path}")
+        if (schema, inputs, outputs) != (3, 448, 15) or not 1 <= width <= (2048 if depth == 1 else 4096):
+            raise ValueError(f"Incompatible model in {path}")
+        size = (inputs+1)*width + depth*width*(width+1) + (width+1)*outputs
+        left = 4*size
+        sha = hashlib.sha256(head)
+        while left:
+            chunk = stream.read(min(left, 1024*1024))
+            if not chunk:
+                raise ValueError(f"Truncated model in {path}")
+            sha.update(chunk)
+            left -= len(chunk)
+        tail = stream.read(33)
+        if sha.digest() != tail:
+            raise ValueError(f"Model checksum mismatch in {path}")
+        sha.update(tail)
+        return size, sha.hexdigest()
+
+
+def build(jar, actors, output):
+    if output.suffix != ".zip" or output.exists():
+        raise ValueError("Choose a new .zip output")
+    models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in CHOICES}
+    if len({digest for _, digest in models.values()}) != len(CHOICES):
+        raise ValueError("Expected three different models")
+    with zipfile.ZipFile(jar) as mod:
+        manifest = json.loads(mod.read("fabric.mod.json"))
+        if manifest["id"] != "baritone" or manifest["depends"]["minecraft"] != "~26.4":
+            raise ValueError("Expected Soprano for Minecraft 26.4")
+        if any("MixinMovementLab" in f or "cadence/recorder/" in f for f in mod.namelist()):
+            raise ValueError("A recorder cannot be installed as the mod")
+        with mod.open(LOCATION) as embedded:
+            if checksum(embedded) != models["Distilled"][1]:
+                raise ValueError("Bundled weights do not match Distilled")
+    instructions = f"""Cadence-1 for Soprano · Minecraft Java 26.4
+Experimental build · Fabric Loader {manifest["depends"]["fabricloader"]}
+
+1. Close the game and use a separate 26.4 Fabric profile.
+2. If the profile already has Soprano or Baritone, move its jar outside the
+   mods folder. Only one copy should be installed.
+3. Copy the mods and baritone folders from this archive into the profile's
+   game folder. Keep your existing settings. The only files supplied in
+   baritone/cadence are the three movement models.
+4. Start the game. In chat, type #cadenceMovement true or turn on
+   Cadence Movement in Movement settings. Enter #goto with a destination
+   as usual. To turn it off, use #cadenceMovement false.
+
+#cadenceModel full       {models["Full"][0]:,} parameters. Highest CPU and memory use.
+#cadenceModel bundled    {models["Distilled"][0]:,} parameters. Built into the mod.
+#cadenceModel distilled  The same distilled weights loaded from the folder.
+#cadenceModel baseline   {models["Baseline"][0]:,} parameters. Earlier model for comparison.
+
+The first load runs in the background. Soprano can move normally during it.
+If the full model affects frame rate, switch to bundled. On a lower-power
+computer the mod jar alone is enough to run the bundled model.
+
+Cadence steers eligible walking routes and can take shortcuts and sprint
+jumps. Soprano still plans the trip, handles interactions and takes over for
+unsupported terrain or a rejected maneuver. The controller is experimental.
+Try a disposable single-player world first.
+"""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        tmp = Path(folder) / "client.zip"
+        with jar.open("rb") as stream:
+            files = {"mods/"+jar.name: (jar, checksum(stream))}
+        for name, (_, digest) in models.items():
+            filename = f"Cadence-1-{name}.bin"
+            files["baritone/cadence/"+filename] = (actors / filename, digest)
+        with zipfile.ZipFile(tmp, "x") as kit:
+            for name, (src, _) in files.items():
+                kit.write(src, name)
+            kit.writestr("Cadence-1.txt", instructions)
+            kit.writestr("SHA256SUMS", "".join(f"{digest}  {name}\n" for name, (_, digest) in files.items()))
+        with zipfile.ZipFile(tmp) as kit:
+            for name, (_, digest) in files.items():
+                with kit.open(name) as member:
+                    if checksum(member) != digest:
+                        raise ValueError(f"Archive did not preserve {name}")
+        tmp.rename(output)
+    print(f"{output} verified, {output.stat().st_size:,} bytes")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--jar", type=Path, required=True)
+    parser.add_argument("--models", type=Path, required=True, help="Directory containing the three .bin files")
+    parser.add_argument("--out", type=Path, required=True)
+    opts = parser.parse_args()
+    build(opts.jar, opts.models, opts.out)
