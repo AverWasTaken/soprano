@@ -6,6 +6,7 @@ import adris.altoclef.ui.gui.mc.move.MoveSession;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.BaritoneAPI;
+import baritone.behavior.look.SmoothLook;
 import baritone.command.defaults.ExecutionControlCommands;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -60,9 +61,9 @@ public final class CinematicCamera {
             }
             long now = System.nanoTime();
             if (shot == null) {
-                shot = new CinematicFollow(camera.yRot(), camera.xRot(), now);
+                shot = new CinematicFollow(camera.yRot(), now);
             }
-            shot.update(player.getX() - player.xo, player.getZ() - player.zo, player.yBodyRot, camera.xRot(), now);
+            shot.update(player.getX() - player.xo, player.getZ() - player.zo, player.yBodyRot, now);
             return shot;
         } catch (Throwable t) {
             dismiss();
@@ -79,8 +80,34 @@ public final class CinematicCamera {
                 || bot.getPathingControlManager().otherNonTemporaryActive(bot.getCustomGoalProcess());
     }
 
-    public static float distance(float clear) {
-        return shot == null ? clear : shot.distance(clear);
+    // The ordinary view and cinematic follow are mutually exclusive. Smooth Look
+    // never moves the player or changes the entity Minecraft raycasts from.
+    public static SmoothLook smoothFrame(Camera camera) {
+        try {
+            var settings = Baritone.settings();
+            if (!settings.smoothLook.value && !settings.elytraSmoothLook.value) {
+                return null;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            LocalPlayer player = mc.player;
+            if (player == null || camera.entity() != player || camera.isPanoramicMode() || MoveSession.cameraOn()) {
+                return null;
+            }
+            Baritone bot = (Baritone) BaritoneAPI.getProvider().getPrimaryBaritone();
+            SmoothLook view = bot.getLookBehavior().smoothView();
+            boolean follow = player.isFallFlying()
+                    ? settings.elytraSmoothLook.value && !settings.elytraFreeLook.value
+                    : settings.smoothLook.value && !settings.freeLook.value;
+            if (!follow || player.isDeadOrDying() || player.isSleeping() || player.isSpectator()
+                    || mc.options.keyAttack.isDown() || mc.options.keyUse.isDown() || ExecutionControlCommands.isPaused()) {
+                view.reset();
+                return null;
+            }
+            return view.frame(player.getYRot(), player.getXRot(), System.nanoTime()) ? view : null;
+        } catch (Throwable t) {
+            Safe.report("smooth look", t);
+            return null;
+        }
     }
 
     public static boolean turn(double dx, double dy) {

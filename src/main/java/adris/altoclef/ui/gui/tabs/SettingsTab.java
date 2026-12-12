@@ -427,10 +427,14 @@ public final class SettingsTab implements Tab {
         if (r == null) {
             r = Result.fail("Could not change " + name + ".");
         }
-        // the tile already shows a change that worked, so only a failure speaks up. a popover checked the text with the
-        // real parser first, so that is rare and always gets its toast
+        // The tile shows the saved choice. Explain when another setting still owns the camera.
         if (!r.ok()) {
             ctx.toast(r);
+        } else if (Boolean.parseBoolean(text) && name.equals("smoothLook")) {
+            SettingView free = byName.get("freeLook");
+            if (free != null && Boolean.parseBoolean(free.value())) {
+                ctx.toast(Result.ok("Turn off Free Look in Movement to see Smooth Look."));
+            }
         }
         if (r.ok()) {
             refreshOne(name);

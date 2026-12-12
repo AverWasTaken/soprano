@@ -1142,19 +1142,24 @@ public final class Settings {
     public final Setting<Boolean> elytraFreeLook = new Setting<>(true);
 
     /**
-     * Forces the client-sided yaw rotation to an average of the last {@link #smoothLookTicks} of server-sided rotations.
+     * Ease the camera through travel turns with a small correction. Turn freeLook off to follow the path.
      */
     public final Setting<Boolean> smoothLook = new Setting<>(false);
 
     /**
-     * Same as {@link #smoothLook} but for elytra flying.
+     * Smooth the camera in elytra flight when elytraFreeLook is off.
      */
     public final Setting<Boolean> elytraSmoothLook = new Setting<>(false);
 
     /**
-     * The number of ticks to average across for {@link #smoothLook};
+     * Approximate duration of a ninety-degree Smooth Look turn in ticks, from 1 to 12.
      */
     public final Setting<Integer> smoothLookTicks = new Setting<>(5);
+
+    /**
+     * Size of Smooth Look corrections after large turns. 0 for none, 1 for normal, 2 for exaggerated.
+     */
+    public final Setting<Float> smoothLookCorrection = new Setting<>(1.0F);
 
     /**
      * When true, the player will remain with its existing look direction as often as possible.

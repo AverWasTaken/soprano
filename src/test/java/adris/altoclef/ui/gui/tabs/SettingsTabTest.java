@@ -114,7 +114,7 @@ public class SettingsTabTest {
                 names.add(e.name());
             }
         }
-        assertEquals(47, names.size());
+        assertEquals(49, names.size());
         assertEquals(names.size(), new HashSet<>(names).size());
         assertEquals(names.size(), tab.grid().tiles().size());
         for (int i = 0; i < names.size(); i++) {
@@ -131,6 +131,8 @@ public class SettingsTabTest {
         assertEquals("0.7", tab.tileOf("taskSoundVolume").valueText());
         assertEquals("Task Result Cards", tab.tileOf("taskNotifications").name());
         assertTrue(tab.tileOf("cinematicCamera").tooltip().body().contains("F5"));
+        assertTrue(tab.tileOf("smoothLook").tooltip().body().contains("Free Look"));
+        assertEquals("1", tab.tileOf("smoothLookCorrection").valueText());
         assertTrue(tab.tileOf("pathCues").on());
         assertTrue(tab.tileOf("showWelcome").on());
         assertNotNull(tab.showAll().button());
@@ -393,7 +395,7 @@ public class SettingsTabTest {
         assertTrue(tasks.indexOf(tab.tileOf("altoAutoEat")) < tasks.indexOf(tab.tileOf("altoMobDefense")));
         click(tab.bar().back());
         assertEquals(SettingsTab.Page.HOME, tab.page());
-        assertEquals(47, tab.grid().tiles().size());
+        assertEquals(49, tab.grid().tiles().size());
     }
 
     @Test
@@ -475,7 +477,7 @@ public class SettingsTabTest {
         // clearing it brings the first page back
         p.shell.search().clearAndNotify();
         p.settle();
-        assertEquals(47, tab.grid().tiles().size());
+        assertEquals(49, tab.grid().tiles().size());
     }
 
     @Test

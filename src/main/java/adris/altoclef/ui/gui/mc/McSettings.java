@@ -348,6 +348,18 @@ final class McSettings implements SettingsAccess {
     }
 
     private static void checkRange(Settings.Setting<?> setting, String text) {
+        if (setting.getName().equals("smoothLookTicks")) {
+            int ticks = Integer.parseInt(text);
+            if (ticks < 1 || ticks > 12) {
+                throw new IllegalArgumentException("Use a turn length from 1 to 12 ticks.");
+            }
+        }
+        if (setting.getName().equals("smoothLookCorrection")) {
+            float amount = Float.parseFloat(text);
+            if (!Float.isFinite(amount) || amount < 0 || amount > 2) {
+                throw new IllegalArgumentException("Use a correction between 0 and 2.");
+            }
+        }
         if (setting.getName().equals("taskSoundVolume")) {
             float volume = Float.parseFloat(text);
             if (!Float.isFinite(volume) || volume < 0 || volume > 1) {

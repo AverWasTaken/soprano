@@ -103,6 +103,8 @@ public final class FakeFacade implements BotFacade {
             bool("allowWaterBucketFall", true, true, "Use a water bucket to catch a long fall.");
             bool("allowLadderClutch", false, false, "Place a ladder to catch a fall against a wall.");
             bool("smoothLook", false, false, "Smooth camera movement while following the path.");
+            num("smoothLookTicks", Kind.INTEGER, "Integer", "5", "5", "Time for a turn.");
+            num("smoothLookCorrection", Kind.FLOAT, "Float", "1.0", "1.0", "Size of the correction during a turn.");
             bool("allowParkourPlace", false, true, "Allow parkour placing blocks mid air. Needs allowParkour.");
             num("blockPlacementPenalty", Kind.DOUBLE, "Double", "20.0", "20.0", "Extra cost for placing a block, in ticks.");
             num("blockBreakAdditionalPenalty", Kind.DOUBLE, "Double", "2.0", "2.0", "Extra cost for breaking a block.");
