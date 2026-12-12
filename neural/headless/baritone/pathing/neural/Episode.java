@@ -67,7 +67,7 @@ final class Episode {
             overshoot = Math.max(overshoot,-frame.along);
         }
         still = frame.settled(body) ? still+1 : 0;
-        if (body.y < course.low-2.5) code=FALL;
+        if (body.y < course.low-2.5 || body.lava) code=FALL;
         else if (still >= 3) code=SUCCESS;
         else if (ticks >= course.limit || idle > 38) code=TIMEOUT;
         else if (guide.deviation() > 6) code=OFF_COURSE;

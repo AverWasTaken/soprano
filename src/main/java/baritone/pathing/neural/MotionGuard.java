@@ -18,12 +18,18 @@ public final class MotionGuard {
     private final MotionWorld world;
     private final MotionSim sim;
     private final BoxList boxes = new BoxList();
+    private final boolean allowSecondStep;
     private static final double HALF = 0.3f - 1e-6;
     private static final double MAX_DROP = 1.1251;
     private static final int HORIZON = 64;
 
     public MotionGuard(MotionWorld world) {
+        this(world,true);
+    }
+
+    public MotionGuard(MotionWorld world, boolean allowSecondStep) {
         this.world = world;
+        this.allowSecondStep = allowSecondStep;
         sim = new MotionSim(world);
     }
 
@@ -46,7 +52,7 @@ public final class MotionGuard {
             case CUSHION -> CROUCH;
             default -> Keys.NONE;
         };
-        double apex = b.y;
+        double apex = b.y + Math.max(0,b.fallDistance);
         for (int t=0; t<HORIZON; t++) {
             Keys k = t == 0 ? proposed : b.ground ? Keys.NONE : airborne;
             if (t==1 && exit==Exit.BRAKE) {
@@ -57,11 +63,13 @@ public final class MotionGuard {
             double x=b.x, y=b.y, z=b.z;
             sim.step(k,cameraYaw);
             apex = Math.max(apex,b.y);
-            if (b.y < floor-MAX_DROP || apex-b.y > 3.0001 || b.water || b.lava || b.climbing
+            if (b.y < floor-2.0001 || apex-b.y > 3.0001 || b.water || b.lava || b.climbing
                     || !clear(x,y,z,b,floor)) return false;
             // The only unsupported crossing we accept is a planned parkour
             // edge. A shortcut can go anywhere else that has a safe floor.
-            if (!floorNear(b.x,b.z,floor) && !crossing(guide,b.x,b.z)) return false;
+            if ((b.y < floor-MAX_DROP || !floorNear(b.x,b.z,floor))
+                    && !secondStep(guide,b.x,b.z,floor)
+                    && (b.y < floor-MAX_DROP || !crossing(guide,b.x,b.z))) return false;
             if (!b.ground) continue;
             if (b.vy > 0) return false; // a bounce is a new flight
             floor = apex = b.y;
@@ -137,6 +145,23 @@ public final class MotionGuard {
     private static boolean launching(Guide guide) {
         int i=guide.index();
         return Math.abs(guide.x(i+1)-guide.x(i))>1.5 || Math.abs(guide.z(i+1)-guide.z(i))>1.5;
+    }
+
+    // At a run, two adjacent descents can be one continuous fall. Only
+    // allow the extra block over an actual planned, supported lower tread.
+    private boolean secondStep(Guide guide, double x, double z, double floor) {
+        if (!allowSecondStep) return false;
+        for (int i=Math.max(2,guide.index()-1); i<=Math.min(guide.last(),guide.index()+3); i++) {
+            double y = guide.y(i);
+            if (y >= floor-MAX_DROP || y < floor-2.0001 || Math.abs(guide.x(i)-x)>0.5
+                    || Math.abs(guide.z(i)-z)>0.5) continue;
+            int step = i > 2 && guide.y(i-1)==y ? i-1 : i;
+            if (guide.y(step-1)-y>1.0001 || guide.y(step-1)<=y
+                    || guide.y(step-2)-guide.y(step-1)>1.0001 || guide.y(step-2)<=guide.y(step-1)) continue;
+            int h=block(y-1e-5);
+            if (dry(world.at(block(x),h,block(z))) && surface(x,z,h,y-1e-5,y+1e-5)) return true;
+        }
+        return false;
     }
 
     private static boolean crossing(Guide guide, double x, double z) {

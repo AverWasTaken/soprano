@@ -12,10 +12,11 @@ import static baritone.pathing.neural.Material.*;
  * with the next edge so there is no absolute position or compass leakage.
  */
 public final class Frame {
-    public static final int SCHEMA = 2;
+    public static final int SCHEMA = 3;
     public static final int LOOK = 10;
     private static final double[] RANGES = {-0.6, 0.25, 1.1, 2.1, 3.25, 4.5, 6, 8};
-    public static final int SIZE = 60 + LOOK*4 + RANGES.length*7*6;
+    private static final int STATE = 72;
+    public static final int SIZE = STATE + LOOK*4 + RANGES.length*7*6;
     public final float[] vector = new float[SIZE];
     final double[] x = new double[LOOK+1], y = new double[LOOK+1], z = new double[LOOK+1];
     private final BoxList boxes = new BoxList();
@@ -23,11 +24,12 @@ public final class Frame {
     boolean terminal;
     double along, side, distance, speed, forwardSpeed, sideSpeed, remaining, stop, turn;
     double riseIn, gapIn, dropIn, ux, uz;
+    double soulIn, soulOut, gapSpan;
     float yaw, lineYaw;
     int line;
     double lineDistance, lineGain, lineOffset, lineSpeed, lineCross, stopError;
     Material floor, cell;
-    boolean low, unknown, lowLine;
+    boolean low, unknown, lowLine, nearLava;
 
     public void point(int i, double px, double py, double pz) {
         x[i] = px; y[i] = py; z[i] = pz;
@@ -75,14 +77,27 @@ public final class Frame {
         yaw = angle(dx-lateral*uz,dz+lateral*ux,ux,uz);
         remaining = distance;
         riseIn = gapIn = dropIn = 8;
+        soulIn = floor.soul() ? 0 : 12;
+        soulOut = 12;
+        gapSpan = 0;
+        Material next = AIR;
+        double maxRise = 0, maxDrop = 0;
         turn = 0;
         for (int j=1; j<=edges; j++) {
             double delta = y[j]-y[j-1], a = x[j]-x[j-1], c = z[j]-z[j-1];
             double span = Math.sqrt(a*a + c*c);
             if (j == 2 && span > 0) turn = (a*uz - c*ux)/span;
             if (j > 1) remaining += span;
-            if (span > 1.5) gapIn = Math.min(gapIn,remaining-span);
+            if (span > 1.5 && remaining-span < gapIn) {
+                gapIn = remaining-span;
+                gapSpan = span;
+            }
             Material dest = world.at(block(x[j]),block(y[j]-0.01),block(z[j]));
+            if (j == 1) next = dest;
+            if (dest.soul()) soulIn = Math.min(soulIn,remaining);
+            else if (soulIn < 12) soulOut = Math.min(soulOut,remaining);
+            maxRise = Math.max(maxRise,y[j]-y[0]);
+            maxDrop = Math.max(maxDrop,y[0]-y[j]);
             unknown |= dest == UNKNOWN;
             if (delta > b.step + 1e-4 && dest != STAIRS && y[j]-b.y > b.step + 1e-4) {
                 riseIn = Math.min(riseIn,remaining);
@@ -91,8 +106,8 @@ public final class Frame {
         }
         aimLine(b, world);
         if (!terminal) remaining = Math.max(10,remaining);
-        low = false;
-        int n = 60;
+        low = nearLava = false;
+        int n = STATE;
         for (int i=1; i<=LOOK; i++) {
             int j = Math.min(i,edges);
             double a = x[j]-b.x, c = z[j]-b.z;
@@ -168,7 +183,21 @@ public final class Frame {
         vector[i++] = norm((lineDistance - lineSpeed*time)/2);
         vector[i++] = norm(remaining/10);
         vector[i++] = norm((x[count]-b.x)*uz/6 - (z[count]-b.z)*ux/6);
-        if (i != 60 || n != SIZE) throw new AssertionError("Observation layout");
+        // Effective speed alone cannot distinguish boots before contact, or
+        // tell the actor how long the faster ground run will last.
+        vector[i++] = norm(b.soulSpeed/3.0);
+        vector[i++] = bit(floor.soul());
+        vector[i++] = norm(soulIn/6);
+        vector[i++] = norm(soulOut/6);
+        vector[i++] = norm(gapSpan/4);
+        vector[i++] = bit(nearLava);
+        vector[i++] = norm((b.x-x[0])*ux+(b.z-z[0])*uz);
+        vector[i++] = norm(maxRise/4);
+        vector[i++] = norm(maxDrop/4);
+        vector[i++] = norm((next.friction()-0.6f)*2.5);
+        vector[i++] = norm(next.speed());
+        vector[i++] = bit(next==SLIME);
+        if (i != STATE || n != SIZE) throw new AssertionError("Observation layout");
     }
 
     // Expose a second bearing to the network. A direct line can cross an open
@@ -243,6 +272,10 @@ public final class Frame {
             Material m = world.at(bx,sy,bz);
             unknown |= m == UNKNOWN;
             if (m == AIR) continue;
+            if (m == LAVA) {
+                nearLava |= Math.abs(px-b.x)<2 && Math.abs(pz-b.z)<2;
+                material = LAVA;
+            }
             if (sy == by && (m.liquid() || m.climbable() || m == COBWEB || m == BERRY)) material = m;
             boxes.clear();
             world.boxes(bx,sy,bz,boxes);

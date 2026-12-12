@@ -29,7 +29,7 @@ public final class MotionSim {
     private Keys previous = Keys.NONE;
     private int sprintTimer, supportX, supportZ;
     private boolean supported, eyesWet;
-    private double fallDistance, liquidHeight;
+    private double liquidHeight;
     private Material stuck = AIR;
     private float inputLeft, inputForward, sin, cos;
 
@@ -40,8 +40,8 @@ public final class MotionSim {
 
     public void reset(Body body) {
         b = body;
-        fallDistance = liquidHeight = 0;
-        world.pose(b.y,0,b.leatherBoots,false);
+        liquidHeight = 0;
+        world.pose(b.y,b.fallDistance,b.leatherBoots,false);
         b.climbing = feet().climbable();
         previous = Keys.NONE;
         sprintTimer = 0;
@@ -70,7 +70,7 @@ public final class MotionSim {
 
     /** Soprano may override movement yaw while view yaw still controls the glancing-collision test. */
     public void step(Keys k, float viewYaw) {
-        world.pose(b.y,fallDistance,b.leatherBoots,previous.sneak());
+        world.pose(b.y,b.fallDistance,b.leatherBoots,previous.sneak());
         boolean wasUnderwater = eyesWet;
         if (world.hasEffects()) sampleFluids();
         b.swim = b.sprint && (b.swim ? b.water : eyesWet && feet() == WATER);
@@ -119,7 +119,7 @@ public final class MotionSim {
                 b.vy += (look - b.vy) * (look < -0.2 ? 0.085 : 0.06);
             }
         }
-        world.pose(b.y,fallDistance,b.leatherBoots,k.sneak());
+        world.pose(b.y,b.fallDistance,b.leatherBoots,k.sneak());
         double oldX = b.x, oldY = b.y, oldZ = b.z;
         if (b.water || b.lava) fluid(k, viewYaw);
         else air(k, viewYaw, ground);
@@ -130,8 +130,8 @@ public final class MotionSim {
         }
         if (world.hasEffects()) insideBlocks(oldX, oldY, oldZ);
         if (b.ground || b.climbing || b.water || b.slowFall || b.levitation > 0 || stuck != AIR) {
-            fallDistance = 0;
-        } else if (b.y < oldY) fallDistance += oldY - b.y;
+            b.fallDistance = 0;
+        } else if (b.y < oldY) b.fallDistance += oldY - b.y;
         float desired = b.swim ? 0.6f : k.sneak() ? 1.5f : 1.8f;
         if (desired > b.height && !fits(desired)) desired = fits(1.5f) ? 1.5f : 0.6f;
         b.height = desired;
@@ -284,7 +284,7 @@ public final class MotionSim {
             b.vx = b.vy = b.vz = 0;
             stuck = AIR;
         }
-        if (k.sneak() && dy <= 0 && (b.ground || fallDistance < b.step && supportAt(0,0,b.step - fallDistance))) {
+        if (k.sneak() && dy <= 0 && (b.ground || b.fallDistance < b.step && supportAt(0,0,b.step - b.fallDistance))) {
             while (dx != 0 && !supportAt(dx,0,b.step)) dx = backOff(dx);
             while (dz != 0 && !supportAt(0,dz,b.step)) dz = backOff(dz);
             while (dx != 0 && dz != 0 && !supportAt(dx,dz,b.step)) {
@@ -398,7 +398,7 @@ public final class MotionSim {
                             b.vz *= -0.05/preDrag;
                         }
                         b.vy = (-0.05-0.08) * 0.98f;
-                        fallDistance = 0;
+                        b.fallDistance = 0;
                     }
                 }
             }

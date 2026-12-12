@@ -34,7 +34,7 @@ def stream(threads, n=80, split="validation", steps=100, policy=False):
                 choices = bytearray()
                 for i in range(n):
                     label, reward, code, course = struct.unpack_from("<4f", frame, (i + 1) * stride - 16)
-                    if t == 0 and (reward != 0 or code != 0 or course != i % 40):
+                    if t == 0 and (reward != 0 or code != 0 or course != i % 48):
                         raise ValueError("Unexpected starting state")
                     completed += int(code == 1)
                     if policy:

@@ -39,7 +39,7 @@ final class Teacher {
         if (b.ground && b.jumpDelay == 0) {
             // Three empty cells need a running takeoff near the front
             // half of the launch block. Short gaps need less runway.
-            double launch = Math.hypot(f.x[1]-f.x[0],f.z[1]-f.z[0]) > 3.5 ? 0.06 : 0.32;
+            double launch = f.gapSpan > 3.5 ? 0.06 : 0.32;
             if (f.gapIn <= launch && f.gapIn >= -0.75) return LEAP;
             if (f.riseIn <= 2.1 || b.horizontal && target > b.step) {
                 return b.canSprint() && f.remaining > 3 ? LEAP : HOP;
@@ -51,13 +51,24 @@ final class Teacher {
             return BRAKE;
         }
         if (f.dropIn < 1.5 && f.remaining < 2.1) return WALK;
+        if (f.nearLava) {
+            // Keep the entire footprint over the causeway through a bend.
+            if (Math.abs(f.side)>0.30 && f.side*f.sideSpeed>0.001) return CENTER;
+            if (f.distance < 1.6 && Math.abs(f.turn) > 0.1 || Math.abs(f.sideSpeed)>0.025) return WALK;
+            return f.line>=2 ? LINE : WALK;
+        }
         boolean line = f.line >= 2 && f.lineDistance > 0.9;
         if (line) {
             if (f.floor==Material.SLIME && b.ground && !b.crouch && b.canSprint() && b.jumpDelay==0
                     && f.lineDistance>3.7) return BOUND;
             boolean icy = f.floor.friction() > 0.9;
+            // A long boosted run outpaces the air acceleration of a jump.
+            // Stay down entering a Soul Speed lane so the server can apply
+            // the modifier, then take the last boost with us on the way out.
+            boolean fastGround = b.soulSpeed > 0 && f.soulIn < 3.5 && f.soulOut > 1.8
+                    || b.soulSpeed == 0 && b.walkSpeed >= 0.135;
             double runway = icy ? 7.5 : f.lowLine ? 1.75 : 4.35;
-            if (b.ground && b.canSprint() && b.jumpDelay == 0 && b.jumpBoost == 0 && !b.slowFall
+            if (!fastGround && b.ground && b.canSprint() && b.jumpDelay == 0 && b.jumpBoost == 0 && !b.slowFall
                     && f.lineDistance > runway && Math.abs(f.lineCross) < 0.095 && f.lineSpeed >= 0.05
                     && (f.floor.friction() < 0.7 || icy && f.speed < 0.27) && b.useSpeed == 1 && b.gravity >= 0.075
                     && f.riseIn > 5.9 && f.gapIn > 5.4 && f.dropIn > 5.4) return BOUND;

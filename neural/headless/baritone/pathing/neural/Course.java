@@ -14,7 +14,8 @@ final class Course {
         STAIRS, GAP, ICE_RUN, BLUE_ICE_RUN, SLIME_RUN, HONEY_RUN, SOUL_SAND_RUN, SOUL_SPEED_RUN,
         ATTRIBUTES, ICE_PATCH, FOOTBRIDGE, CAVE_SLALOM, CAVE_STEPS, LADDER_EXIT, SHALLOW_WATER, WEB_RUN,
         SPRINT_CHAIN, MIXED_CEILING, CAVE_CHICANE, CAVERN, RIDGES, TWIN_GAP, LONG_GAP, NARROW_BEND,
-        SOUL_TRANSITION, ICE_TRANSITION, BRAKING, TERRACES, LEDGE_STOP, OFFSET_ROUTE, LOW_STAIRS
+        SOUL_TRANSITION, ICE_TRANSITION, BRAKING, TERRACES, LEDGE_STOP, OFFSET_ROUTE, LOW_STAIRS,
+        CAVE_ASCENT, CAVE_DESCENT, TALUS, GALLERY, CAVE_TURNS, ICE_CORNER, LAVA_RIM, SWITCHBACK
     }
     enum Split { train, validation, test }
     static final Kind[] KINDS = Kind.values();
@@ -50,6 +51,76 @@ final class Course {
         double startY = 0;
         guide.start(0.5,0,0.5);
         switch (kind) {
+            case CAVE_ASCENT, CAVE_DESCENT, TALUS, GALLERY -> {
+                // A sequence of irregular terraces. A whole flight fits in view,
+                // but steps can cluster faster than a player can chain jumps.
+                int levels = rnd.nextInt(4,7);
+                int top = type == Kind.CAVE_DESCENT ? levels : 0;
+                startY = low = top;
+                guide.start(0.5,top,0.5);
+                int end = 22 + split.ordinal() + 3*rnd.nextInt(4);
+                int next = rnd.nextInt(2,5), x = 0;
+                int width = rnd.nextInt(1,4);
+                int roof = rnd.nextInt(3,5);
+                int target = 0;
+                for (int z=-3; z<=end+3; z++) {
+                    if (z == next && z <= end-2) {
+                        switch (type) {
+                            case CAVE_ASCENT -> top = Math.min(levels,top+1);
+                            case CAVE_DESCENT -> top = Math.max(0,top-1);
+                            default -> top += top <= -2 || (top < 3 && rnd.nextBoolean()) ? 1 : -1;
+                        }
+                        next += switch (type) {
+                            case TALUS -> rnd.nextInt(1,5);
+                            case GALLERY -> rnd.nextInt(4,8);
+                            default -> rnd.nextInt(1,6);
+                        };
+                    }
+                    // Keep a full shoulder to both sides of a diagonal.
+                    if (type == Kind.GALLERY && z >= 3 && z < end-2) {
+                        if (z%6 == 3) target = sign*rnd.nextInt(2,5)*((z/6)%2==0 ? 1 : -1);
+                        x += Integer.signum(target-x);
+                    }
+                    int half = Math.max(width, type == Kind.GALLERY ? 2 : 0);
+                    int left = x-half-rnd.nextInt(2), right = x+half+rnd.nextInt(2);
+                    fill(left,-4,z,right,top-1,z,STONE);
+                    fill(left-1,top,z,left-1,top+roof,z,STONE);
+                    fill(right+1,top,z,right+1,top+roof,z,STONE);
+                    fill(left,top+roof,z,right,top+roof,z,STONE);
+                    low = Math.min(low,top);
+                    if (z>0 && z<=end) point(x,top,z);
+                }
+            }
+            case CAVE_TURNS, ICE_CORNER, LAVA_RIM, SWITCHBACK -> {
+                // Short and long right-angle turns, some with enough room to
+                // cut directly through. The rim must be followed even in air.
+                int first=5+split.ordinal()+3*rnd.nextInt(3), across=rnd.nextInt(5,11);
+                int last=rnd.nextInt(5,12);
+                int width=type==Kind.LAVA_RIM ? 0 : rnd.nextInt(1,3);
+                int height=type==Kind.CAVE_TURNS ? rnd.nextInt(2,5) : 5;
+                boolean icy = type==Kind.ICE_CORNER;
+                int maxZ=first+last+3;
+                for (int z=-3; z<=maxZ; z++) {
+                    for (int k=-4; k<=across+4; k++) {
+                        boolean onPath = Math.abs(k)<=width && z<=first+width
+                                || k>=-width && k<=across+width && Math.abs(z-first)<=width
+                                || Math.abs(k-across)<=width && z>=first-width;
+                        int x=sign*k;
+                        if (onPath || icy) {
+                            Material m=icy && z>=2 && z<first+last-2 ? PACKED_ICE : STONE;
+                            world.put(x,-1,z,m);
+                            if (type==Kind.CAVE_TURNS) world.put(x,height,z,STONE);
+                        } else if (type==Kind.CAVE_TURNS) {
+                            fill(x,-1,z,x,height,z,STONE);
+                        } else if (type==Kind.LAVA_RIM) {
+                            world.put(x,-1,z,LAVA);
+                        }
+                    }
+                }
+                for (int z=1; z<=first; z++) point(0,0,z);
+                for (int i=1; i<=across; i++) point(sign*i,0,first);
+                for (int z=1; z<=last; z++) point(sign*across,0,first+z);
+            }
             case CAVE_CHICANE, CAVERN -> {
                 // Stagger the gates independently of the turn points. Some
                 // chambers have low sections and some have a full sprint lane.
@@ -269,6 +340,7 @@ final class Course {
         }
         Body b = new Body();
         Loadouts.apply(b,kit);
+        if (soulLevel > 0) b.soulSpeed = soulLevel;
         plainSpeed = b.walkSpeed;
         b.x = startX+0.5+rnd.nextDouble(-0.195,0.195);
         b.y = startY;

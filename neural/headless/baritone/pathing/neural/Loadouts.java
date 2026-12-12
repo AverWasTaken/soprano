@@ -19,6 +19,7 @@ final class Loadouts {
             case LEATHER -> body.leatherBoots = true;
             case SWIFT_SNEAK_III -> body.sneakSpeed = 0.75f;
             case SOUL_SPEED_III -> {
+                body.soulSpeed = 3;
                 body.walkSpeed += 0.0615;
                 body.efficiency = 1;
             }

@@ -120,7 +120,7 @@ public final class Lab {
         sample(out,e,Keys.NONE,"Start",1);
         while (e.code==0) {
             Action action=policy.apply(e);
-            int target=g.index()+(action==Action.LINE || action==Action.BOUND ? e.frame.line : 1);
+            int target=g.index()+(action==Action.CENTER ? 0 : action==Action.LINE || action==Action.BOUND ? e.frame.line : 1);
             Keys keys=e.step(action);
             out.append(',');
             sample(out,e,keys,action.name(),target);

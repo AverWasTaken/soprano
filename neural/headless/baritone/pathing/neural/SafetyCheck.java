@@ -85,6 +85,31 @@ public final class SafetyCheck {
         world.put(0,-1,1,SLAB);
         body.z=0.93;
         check("stop on a lower slab",run,true);
+        reset(0,STONE);
+        route.start(0.5,0,0.5);
+        for (int z=1;z<=16;z++) {
+            int y=-Math.min(z,2);
+            world.put(0,-1,z,AIR);
+            world.put(0,y-1,z,STONE);
+            route.add(0.5,y,z+0.5);
+        }
+        body.z=2.34;
+        body.y=-0.4;
+        body.fallDistance=0.4;
+        body.vy=-0.304;
+        body.ground=false;
+        if (guard.assess(body,run,0,0,route)==REJECT
+                || new MotionGuard(world,false).assess(body,run,0,0,route)!=REJECT) {
+            throw new AssertionError("A second descent requires permission");
+        }
+        checks+=2;
+        body.fallDistance=1.6;
+        if (guard.assess(body,run,0,0,route)!=REJECT) throw new AssertionError("Lost the fall before this tick");
+        body.fallDistance=0.4;
+        route.start(0.5,0,0.5);
+        for (int z=1;z<=16;z++) route.add(0.5,0,z+0.5);
+        if (guard.assess(body,run,0,0,route)!=REJECT) throw new AssertionError("Unplanned second drop");
+        checks+=2;
         System.out.println(checks+" landing and hazard checks passed");
     }
 }

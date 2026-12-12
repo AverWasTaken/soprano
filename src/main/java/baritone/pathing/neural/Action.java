@@ -5,7 +5,7 @@ package baritone.pathing.neural;
 
 /** The order is part of the model contract. A network choice sets a full tick of movement keys and aim. */
 public enum Action {
-    COAST, WALK, SPRINT, BRAKE, HOP, LEAP, CREEP, LEFT, RIGHT, SURFACE, DIVE, CLIMB, LINE, BOUND;
+    COAST, WALK, SPRINT, BRAKE, HOP, LEAP, CREEP, LEFT, RIGHT, SURFACE, DIVE, CLIMB, LINE, BOUND, CENTER;
 
     static final Action[] ALL = values();
 
@@ -18,6 +18,7 @@ public enum Action {
         float yaw = switch (this) {
             case BRAKE -> Frame.angle(body.vx,body.vz,frame.ux,frame.uz);
             case LINE, BOUND -> frame.lineYaw;
+            case CENTER -> Frame.angle(frame.x[0]-body.x,frame.z[0]-body.z,frame.ux,frame.uz);
             case LEFT -> frame.yaw - 24;
             case RIGHT -> frame.yaw + 24;
             default -> frame.yaw;
