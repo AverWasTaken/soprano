@@ -1,0 +1,42 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+/** Mutable tick boundary. Attributes are effective client values before the sprint modifier. */
+public final class Body {
+    public double x, y, z, vx, vy, vz;
+    public boolean ground, horizontal, vertical, minor, sprint, crouch, swim, water, lava, climbing;
+    public float height = 1.8f;
+    public int jumpDelay;
+    public double walkSpeed = 0.1f, gravity = 0.08, bounce;
+    public float step = 0.6f, jumpStrength = 0.42f, sneakSpeed = 0.3f, useSpeed = 1,
+            frictionModifier = 1, airDragModifier = 1, efficiency, waterEfficiency;
+    public int jumpBoost, levitation, food = 20;
+    public boolean blind, itemBlocksSprint, slowFall, dolphinsGrace, weaving, leatherBoots;
+    public boolean sprintAllowed = true;
+
+    public boolean canSprint() {
+        return sprintAllowed && food > 6 && !blind && !itemBlocksSprint;
+    }
+
+    public double effectiveGravity() {
+        return slowFall && vy <= 0 ? Math.min(gravity, 0.01) : gravity;
+    }
+
+    public float jumpPower(Material floor) {
+        return jumpStrength * (floor == Material.HONEY ? 0.5f : 1) + 0.1f * jumpBoost;
+    }
+
+    public float speed(boolean sprinting) {
+        return (float)(sprinting ? walkSpeed * (1 + (double)0.3f) : walkSpeed);
+    }
+
+    public float friction(float base) {
+        return Math.max(0f, Math.min(1f, 1f - (1f - base) * frictionModifier));
+    }
+
+    public float airDrag(float base) {
+        return Math.max(0f, Math.min(1f, 1f - (1f - base) * airDragModifier));
+    }
+}

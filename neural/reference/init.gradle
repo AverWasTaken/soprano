@@ -1,0 +1,15 @@
+// A test-only mixin in the development client. No production classes call or load the oracle.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def lab = root.file('neural/reference')
+    if (!lab.isDirectory()) return // Gradle also evaluates init scripts for buildSrc.
+    root.sourceSets.main.java.srcDir(new File(lab, 'cases'))
+    root.sourceSets.main.java.srcDir(new File(lab, 'client'))
+    root.sourceSets.launch.java.srcDir(new File(lab, 'mixin'))
+    root.tasks.named('processLaunchResources') {
+        inputs.property('neuralProbe', '1')
+        filesMatching('mixins.baritone.json') {
+            filter { line -> line.replace('"MixinMinecraft",', '"MixinMinecraft", "MixinMovementLab",') }
+        }
+    }
+}
