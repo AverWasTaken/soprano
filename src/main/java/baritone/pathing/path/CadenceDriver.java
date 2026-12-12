@@ -731,6 +731,10 @@ final class CadenceDriver {
         b.vx=v.x; b.vy=v.y; b.vz=v.z;
         b.fallDistance=player.fallDistance;
         b.ground=player.onGround();
+        if (b.ground && player.mainSupportingBlockPos.isPresent()) {
+            var support=player.mainSupportingBlockPos.get();
+            b.support(support.getX(),support.getY(),support.getZ());
+        }
         b.horizontal=player.horizontalCollision;
         b.vertical=player.verticalCollision;
         b.minor=player.minorHorizontalCollision;

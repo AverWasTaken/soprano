@@ -27,8 +27,7 @@ public final class MotionSim {
     private final BoxList supportBoxes = new BoxList();
     private final FluidCurrent waterCurrent = new FluidCurrent(), lavaCurrent = new FluidCurrent();
     private Body b;
-    private int supportX, supportY, supportZ;
-    private boolean supported, eyesWet;
+    private boolean eyesWet;
     private double liquidHeight;
     private Material stuck = AIR;
     private float inputLeft, inputForward, sin, cos;
@@ -45,7 +44,7 @@ public final class MotionSim {
         b.climbing = feet().climbable();
         stuck = AIR;
         eyesWet = false;
-        supported = b.ground && findSupport(b.x, b.z);
+        b.supported = b.ground && (b.supported || findSupport(b.x,b.z));
     }
 
     private static int floor(double n) { return (int)Math.floor(n); }
@@ -63,7 +62,7 @@ public final class MotionSim {
     private Material under(float distance) {
         int y = floor(b.y - distance);
         // A short probe above a fence or wall still belongs to its supporting cell.
-        return supported ? world.at(supportX,Math.min(y,supportY),supportZ) : world.at(floor(b.x),y,floor(b.z));
+        return b.supported ? world.at(b.supportX,Math.min(y,b.supportY),b.supportZ) : world.at(floor(b.x),y,floor(b.z));
     }
 
     public void step(Keys k) { step(k, k.yaw()); }
@@ -312,7 +311,7 @@ public final class MotionSim {
         b.vertical = dy != cy;
         b.ground = b.vertical && dy < 0;
         b.climbing = feet().climbable();
-        supported = b.ground && (findSupport(b.x,b.z) || findSupport(b.x-cx,b.z-cz));
+        b.supported = b.ground && (findSupport(b.x,b.z) || findSupport(b.x-cx,b.z-cz));
         double bounce = k.sneak() ? 0 : b.bounce;
         if (hitX) b.vx = -b.vx * bounce;
         if (hitZ) b.vz = -b.vz * bounce;
@@ -369,9 +368,7 @@ public final class MotionSim {
                     double distance = u*u + dy*dy + v*v;
                     if (distance <= best && supports(ix,y,iz,x,z)) {
                         best = distance;
-                        supportX = ix;
-                        supportY = y;
-                        supportZ = iz;
+                        b.support(ix,y,iz);
                     }
                 }
             }

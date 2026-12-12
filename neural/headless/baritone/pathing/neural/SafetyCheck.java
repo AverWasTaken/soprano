@@ -484,7 +484,33 @@ public final class SafetyCheck {
         }
     }
 
+    private void iceLip() {
+        for (Material ice : new Material[]{ICE, PACKED_ICE, BLUE_ICE}) {
+            reset(3,ice);
+            Body b=body.copy();
+            b.z=1.21;
+            MotionSim live=new MotionSim(world);
+            live.reset(b);
+            live.step(run);
+            if (!b.ground || !b.supported || b.z<=1.3 || b.supportZ!=0) {
+                throw new AssertionError("last contact on "+ice);
+            }
+            // The player no longer overlaps the lip. A new forecast must
+            // still receive the same last tick of ice acceleration and drag.
+            MotionSim sim=new MotionSim(world);
+            Body next=b.copy();
+            sim.reset(next);
+            sim.step(run);
+            live.step(run);
+            if (b.ground || next.supported || next.vz!=b.vz || next.z!=b.z || next.y!=b.y) {
+                throw new AssertionError("lost ground friction on "+ice);
+            }
+            checks+=2;
+        }
+    }
+
     private void runAll() {
+        iceLip();
         reset(0,DIRT_PATH);
         body.y=-1.0/16;
         check("sprint on a dirt path",run,true);

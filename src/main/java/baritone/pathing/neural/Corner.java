@@ -12,7 +12,7 @@ import static baritone.pathing.neural.Material.*;
  * reaches the second. Commit only after checking the whole turn and stop.
  */
 public final class Corner {
-    public static final int SCHEMA=44, INPUTS=24, ACTIONS=128;
+    public static final int SCHEMA=44, INPUTS=25, ACTIONS=128;
     private static final double INVALID=Double.POSITIVE_INFINITY;
     private final MotionWorld world;
     private final MotionSim sim;
@@ -26,7 +26,7 @@ public final class Corner {
     }
 
     // U points from the start towards the opening, V from there to the landing.
-    public record Turn(double x,double z,int ux,int uz,int vx,int vz,Flight.Target target) {
+    public record Turn(double x,double z,int ux,int uz,int vx,int vz,boolean ice,Flight.Target target) {
         double u(Body b) { return (b.x-x)*ux+(b.z-z)*uz; }
         double v(Body b) { return (b.x-x)*vx+(b.z-z)*vz; }
         double du(Body b) { return b.vx*ux+b.vz*uz; }
@@ -38,8 +38,12 @@ public final class Corner {
         return true;
     }
 
+    private static boolean block(Material m) {
+        return m==STONE || m==ICE || m==PACKED_ICE || m==BLUE_ICE;
+    }
+
     private boolean ledge(int x,int y,int z) {
-        return world.at(x,y-1,z)==STONE && world.at(x,y,z)==AIR && world.at(x,y+1,z)==AIR;
+        return block(world.at(x,y-1,z)) && world.at(x,y,z)==AIR && world.at(x,y+1,z)==AIR;
     }
 
     public Turn next(Body b,Guide route) {
@@ -50,11 +54,12 @@ public final class Corner {
         if (Math.abs(dx)!=1 || Math.abs(dz)!=1) return null;
         int x=(int)Math.floor(route.x(i)),z=(int)Math.floor(route.z(i)),y=(int)b.y;
         int tx=x+(int)dx,tz=z+(int)dz;
-        if (route.x(i)!=x+0.5 || route.z(i)!=z+0.5 || !ledge(x,y,z) || !ledge(tx,y,tz)) return null;
-        boolean firstX=open(tx,y,z) && world.at(x,y,tz)==STONE;
-        if (!firstX && !(open(x,y,tz) && world.at(tx,y,z)==STONE)) return null;
+        if (route.x(i)!=x+0.5 || route.z(i)!=z+0.5 || !ledge(x,y,z) || !ledge(tx,y,tz)
+                || world.at(tx,y-1,tz)!=STONE) return null;
+        boolean firstX=open(tx,y,z) && block(world.at(x,y,tz));
+        if (!firstX && !(open(x,y,tz) && block(world.at(tx,y,z)))) return null;
         Turn turn=new Turn(x+0.5,z+0.5,firstX?(int)dx:0,firstX?0:(int)dz,firstX?0:(int)dx,firstX?(int)dz:0,
-                Flight.Target.of(route,i+1,true,world));
+                world.at(x,y-1,z).friction()>0.8, Flight.Target.of(route,i+1,true,world));
         return turn.u(b)>=-0.55 && turn.u(b)<0.8 && turn.v(b)>=-0.55 && turn.v(b)<=0.201 ? turn:null;
     }
 
@@ -83,6 +88,7 @@ public final class Corner {
         f[21]=ledge(x+2*t.ux+t.vx,y,z+2*t.uz+t.vz)?1:0;
         f[22]=ledge(x+t.ux+2*t.vx,y,z+t.uz+2*t.vz)?1:0;
         f[23]=b.sprint?1:0;
+        f[24]=t.ice ? (world.at(x,y-1,z).friction()-0.6f)*2.5f : 0;
         return f;
     }
 
@@ -96,7 +102,19 @@ public final class Corner {
         double x=pivot ? 1-u-du*exitLead : 0.85-u-0.85*du;
         double z=pivot ? 1-v-dv*exitLead : side-v-1.75*dv;
         if (!pivot) x=Math.max(x,0.13);
-        if (pivot && z<0.05 && Math.abs(x)<0.14) return Keys.NONE;
+        // Ice has poor traction. Choose a target velocity on approach
+        // and cancel lateral slide before the wall. Once the landing is
+        // under the player, normal ground steering works again.
+        if (t.ice && mode!=0 && (!pivot || v<=0.24)) {
+            double pace=(mode==3?0.047:0.077)+0.021*(profile/2);
+            double lateral=(mode==3?0.195:0.193)-0.033*(profile%2);
+            double a=(pivot ? 0.98:0.835)-u,c=(pivot ? 0.97:lateral)-v;
+            double factor=pace/Math.max(0.138,Math.hypot(a,c));
+            x=a*factor-du;
+            z=c*factor-dv;
+            if (!pivot && v<.11 && Math.abs(c)>0.048 && u>0.4) x-=Math.min(0.1,0.5*Math.abs(c));
+        } else if (pivot && z<0.05 && Math.abs(x)<0.14) return Keys.NONE;
+        if (t.ice && mode!=0) sprint=b.canSprint() && (mode!=2 || pivot);
         return new Keys(1,0,false,sprint,false,Frame.angle(x*t.ux+z*t.vx,x*t.uz+z*t.vz,t.ux,t.uz),0);
     }
 
@@ -129,7 +147,7 @@ public final class Corner {
         boolean pivot=false;
         double turns=0;
         float aim=Frame.angle(t.ux,t.uz,0,1);
-        for (int j=0;j<20;j++) {
+        for (int j=0;j<(t.ice?26:20);j++) {
             double u=t.u(b),v=t.v(b);
             pivot |= u+Math.max(0,t.du(b))*(0.7+0.28*(id%4))>=0.805;
             Keys k=keys(b,t,id,pivot);
@@ -181,7 +199,8 @@ public final class Corner {
 
     public boolean safe(Body actual,Turn turn,Flight.Plan plan,int at,Keys effective,float cameraYaw) {
         int sx=(int)Math.floor(turn.x),sz=(int)Math.floor(turn.z),h=(int)turn.target.y();
-        if (!ledge(sx+turn.ux+turn.vx,h,sz+turn.uz+turn.vz)
+        if (world.at(sx+turn.ux+turn.vx,h-1,sz+turn.uz+turn.vz)!=STONE
+                || !ledge(sx+turn.ux+turn.vx,h,sz+turn.uz+turn.vz)
                 || !open(sx+turn.ux,h,sz+turn.uz)) return false;
         Body b=actual.copy();
         sim.reset(b);

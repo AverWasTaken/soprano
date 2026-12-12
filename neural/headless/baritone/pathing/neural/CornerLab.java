@@ -67,6 +67,16 @@ public final class CornerLab {
             put(1,2,0,STONE);
             put(1,2,1,STONE);
         }
+        if (Boolean.getBoolean("corners.ice")) {
+            Material ice=switch (lane/8%3) {
+                case 0 -> ICE;
+                case 1 -> PACKED_ICE;
+                default -> BLUE_ICE;
+            };
+            put(0,-1,0,ice);
+            if (r.nextBoolean()) put(-1,-1,0,ice);
+            if (r.nextBoolean()) for (int h=-1;h<=1;h++) put(0,h,1,ice);
+        }
         return b;
     }
 
@@ -153,8 +163,29 @@ public final class CornerLab {
                 run(b,turn);
                 count++;
             }
+            for (Material ice:new Material[]{ICE,PACKED_ICE,BLUE_ICE}) {
+                for (double[] start:new double[][]{{0,0,0,0},{-.35,-.03,.08,0},
+                        {-.10,-.026,.047,0},{.16,.19,.02,0}}) {
+                    Body b=build(side,2,4,start[0],start[1],start[2],start[3]);
+                    put(-1,-1,0,ice);
+                    put(0,-1,0,ice);
+                    for (int h=-1;h<=1;h++) put(0,h,1,ice);
+                    Corner.Turn turn=corner.next(b,guide);
+                    if (turn==null || !turn.ice()
+                            || !corner.choose(b,turn,actor.logits(corner.observe(b,turn)),plan)) {
+                        throw new AssertionError(ice+" "+side+" "+Arrays.toString(start));
+                    }
+                    put(1,-1,1,ice);
+                    if (corner.next(b,guide)!=null || corner.safe(b,turn,plan,0,plan.inputs[0],0)) {
+                        throw new AssertionError("slippery landing replaced dry block");
+                    }
+                    put(1,-1,1,STONE);
+                    run(b,turn);
+                    count++;
+                }
+            }
         }
-        System.out.println(count+" mirrored corners passed, including hazards and removed ledges");
+        System.out.println(count+" mirrored corners passed, including ice, hazards and removed ledges");
     }
 
     private void eval(CadenceModel.Session actor,long seed,int count) {

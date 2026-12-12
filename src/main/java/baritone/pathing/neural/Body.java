@@ -7,6 +7,15 @@ package baritone.pathing.neural;
 public final class Body implements Cloneable {
     public double x, y, z, vx, vy, vz, fallDistance;
     public boolean ground, horizontal, vertical, minor, sprint, crouch, swim, water, lava, climbing;
+    // After walking off a lip the player can still have ground friction
+    // from the old support for one tick, even with the whole box over air.
+    boolean supported;
+    int supportX, supportY, supportZ;
+
+    public void support(int x,int y,int z) {
+        supported=true;
+        supportX=x; supportY=y; supportZ=z;
+    }
     public float height = 1.8f;
     public int jumpDelay;
     // LocalPlayer samples the old input before polling the new one. Keep

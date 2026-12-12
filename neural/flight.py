@@ -17,7 +17,7 @@ else:
     from learn import Network, load_actor, write_actor
 
 SPEC = (42, 64, 256)
-CORNER = (44, 24, 128)
+CORNER = (44, 25, 128)
 SEEDS = {"train": 7344013, "val": 8113027, "test": 9957089}
 
 

@@ -73,7 +73,7 @@ def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=Fal
             if checksum(embedded) != models["Distilled"][1]:
                 raise ValueError("Bundled weights do not match Distilled")
         helpers = {}
-        for role, spec in (("Flight",(42,64,256)), ("Line",(43,36,2)), ("Corner",(44,24,128))):
+        for role, spec in (("Flight",(42,64,256)), ("Line",(43,36,2)), ("Corner",(44,25,128))):
             member = LOCATION.replace(".bin", f"-{role}.bin")
             if member not in mod.namelist():
                 raise ValueError(f"Missing {role} model")

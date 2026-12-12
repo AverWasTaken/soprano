@@ -41,8 +41,8 @@ Flight has 6,626,560 parameters and predicts the run-up, launch
 and steering to a landing. It can ease off sprint or brake before a rise.
 The route model has 17,026 parameters and compares the original route,
 a direct pass, paths around hills, and jumps between crests. A
-[corner model](results/corners/README.md) with 177,728 parameters
-steers around a wall when the open side overlooks a drop. The totals
+[corner model](results/corners/README.md) with 302,720 parameters
+steers from solid ground or ice around a wall beside a drop. The totals
 in the table cover the walking network alone.
 
 | Command | Parameters | File in the game's `baritone/cadence/` folder |

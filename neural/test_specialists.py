@@ -27,6 +27,11 @@ def run(main, *args):
                                    timeout=45, text=True)
 
 
+def ice_turns(*args):
+    return subprocess.check_output([JAVA[0], "-Dcorners.ice=true", *JAVA[1:], PREFIX+"CornerLab", *map(str, args)],
+                                   timeout=45, text=True)
+
+
 class SpecialistTest(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(1)
@@ -118,6 +123,24 @@ class SpecialistTest(unittest.TestCase):
             rows.append(dict(zip(columns.split(),row.split())))
         self.assertEqual(rows[0]["completed"],rows[1]["completed"])
         self.assertLess(int(rows[0]["ticks"]),int(rows[1]["ticks"]))
+
+    def test_corner_ice_traction_and_ordering(self):
+        folder=self.tmp/"ice"
+        folder.mkdir()
+        ice_turns("sample",6614797,256,folder/"part-0.f32")
+        with contextlib.redirect_stdout(io.StringIO()):
+            x,y=flight.data(folder,"cpu",flight.CORNER)
+        self.assertGreater(len(y),220)
+        self.assertTrue(torch.all(x[:,24]>.94))
+        self.assertEqual(len(x[:,24].unique()),2)
+        self.check_actor("CornerLab", CORNER, x, flight.CORNER)
+        rows=[]
+        for model in (CORNER,"fixed"):
+            columns,row=ice_turns("eval",model,6614797,256).splitlines()
+            rows.append(dict(zip(columns.split(),row.split())))
+        self.assertEqual(int(rows[0]["completed"]),len(y))
+        self.assertEqual(rows[0]["completed"],rows[1]["completed"])
+        self.assertLess(int(rows[0]["checks"]),int(rows[1]["checks"]))
 
     def test_flight_checkpoint_and_resume(self):
         a, b = self.tmp/"train", self.tmp/"val"
