@@ -18,7 +18,7 @@ public final class MotionGuard {
     private final MotionWorld world;
     private final MotionSim sim;
     private final BoxList boxes = new BoxList();
-    private double stopX, stopZ;
+    private double stopX, stopY, stopZ;
     private final boolean allowSecondStep;
     private static final double HALF = 0.3f - 1e-6;
     private static final double MAX_DROP = 1.1251;
@@ -35,7 +35,7 @@ public final class MotionGuard {
     }
 
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
-        stopX = stopZ = Double.NaN;
+        stopX = stopY = stopZ = Double.NaN;
         if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.RELEASE)) return Exit.RELEASE;
         if (proposed.jump() || !actual.ground) {
             if (proposed.forward() > 0 && project(actual,proposed,cameraYaw,lastFloor,guide,Exit.CARRY)) return Exit.CARRY;
@@ -49,6 +49,18 @@ public final class MotionGuard {
     /** Valid after a successful assessment. Includes the slide following the proposed input. */
     public double stopError(Guide guide) {
         return Math.hypot(stopX-guide.x(guide.last()),stopZ-guide.z(guide.last()));
+    }
+
+    /**
+     * A turn can leave the cursor two edges back while the player already
+     * has the momentum to finish. Require a fresh, supported stop at the
+     * actual goal height before continuing without any movement keys.
+     */
+    public boolean canGlideToGoal(Body b, float cameraYaw, double floor, Guide guide) {
+        return b.ground && b.vx*b.vx + b.vz*b.vz > 0.0016
+                && guide.last()-guide.index() <= Frame.LOOK
+                && assess(b,Keys.NONE,cameraYaw,floor,guide)==Exit.RELEASE
+                && Math.abs(stopY-guide.y(guide.last())) <= 0.075 && stopError(guide) <= 0.32;
     }
 
     public boolean overshoots(Body actual, Guide guide) {
@@ -89,6 +101,7 @@ public final class MotionGuard {
             // support on both sides of the projected rest point.
             if (t >= 1 && b.vx*b.vx + b.vz*b.vz < 9e-6) {
                 stopX=b.x;
+                stopY=b.y;
                 stopZ=b.z;
                 return stable(b.x-0.1,b.y,b.z-0.1) && stable(b.x-0.1,b.y,b.z+0.1)
                         && stable(b.x+0.1,b.y,b.z-0.1) && stable(b.x+0.1,b.y,b.z+0.1);

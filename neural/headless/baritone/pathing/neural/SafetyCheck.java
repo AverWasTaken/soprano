@@ -91,7 +91,44 @@ public final class SafetyCheck {
         checks+=2;
     }
 
+    // The connected player on the second ice turn of glacierwide. The
+    // goal ends at the lip. A* still has two diagonal edges left.
+    private void iceTurn() {
+        world.clear();
+        for (int x=-2; x<=2; x++) for (int z=-2; z<=2; z++) world.put(x,-1,z,BLUE_ICE);
+        Body b = new Body();
+        b.ground=b.vertical=true;
+        b.x=-0.0301108735492;
+        b.z=0.81560729033015;
+        b.vx=0.07922175243920841;
+        b.vy=-0.0784000015258789;
+        b.vz=0.18502114927864205;
+        route.start(-1.5,0,0.5);
+        route.add(-0.5,0,1.5);
+        route.add(0.5,0,2.5);
+        Frame frame = new Frame();
+        route.update(b,world,frame,true);
+        Keys steer = new Keys(1,0,false,true,false,-15.94f,0);
+        if (frame.finalEdge() || guard.assess(b,steer,0,0,route)!=REJECT
+                || !guard.canGlideToGoal(b,0,0,route)) throw new AssertionError("Missed a safe glide");
+        Body moving=b.copy();
+        MotionSim sim=new MotionSim(world);
+        sim.reset(moving);
+        for (int t=0; t<64; t++) sim.step(Keys.NONE);
+        if (!moving.ground || Math.hypot(moving.x-0.5,moving.z-2.5)>0.32) {
+            throw new AssertionError("Glide failed to stop at the goal");
+        }
+        world.put(0,-1,2,AIR);
+        if (guard.canGlideToGoal(b,0,0,route)) throw new AssertionError("Missing landing");
+        world.put(0,-1,2,BLUE_ICE);
+        route.start(-0.5,0,1.5);
+        route.add(0.5,1,2.5);
+        if (guard.canGlideToGoal(b,0,0,route)) throw new AssertionError("Wrong goal height");
+        checks+=4;
+    }
+
     private void runAll() {
+        iceTurn();
         inputEdges();
         reset(0,STONE);
         check("sprint jump with clear landing",jump,true);

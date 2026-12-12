@@ -333,6 +333,11 @@ final class CadenceDriver {
                 stopping=true;
                 return Result.ACTIVE;
             }
+            // An immediate handoff can run the next movement in this tick.
+            // On ice even one more forward press can carry us over the lip.
+            if (!stopping && end==path.movements().size()
+                    && guard.canGlideToGoal(b,player.getYRot(),lastFloor,route)
+                    && apply(b,Keys.NONE,"goal-coast")) return Result.ACTIVE;
             if (!stopping && proposed.jump() && apply(b,Action.WALK.keys(frame,b),"veto-walk")) return Result.ACTIVE;
             return done(Result.RESUME,"veto");
         }
