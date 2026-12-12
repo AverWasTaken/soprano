@@ -42,6 +42,7 @@ enum Course {
     CHIMNEY(280,23,311,286,30,299,23), ROOM(299,-5,338,306,-5,328,-5),
     CLEFT(347,-31,316,362,-29,315,-32), DESCENT(303,-30,338,311,-35,357,-35),
     SCREE(334,-16,330,346,-21,318,-21), ARCH(273,23,347,279,24,360,23),
+    ENDURANCE(12,0,0),
     // Server and command changes after a real path is in flight. Separate
     // from timing trials because the server console has a variable delay.
     BARRIER(0,0,31), SINKHOLE(0,0,31), SURGE(0,0,31), SLOWZONE(0,0,31),
@@ -78,7 +79,11 @@ enum Course {
     }
 
     boolean modifier() {
-        return !natural && !changing() && ordinal() >= SPEED.ordinal();
+        return ordinal() >= SPEED.ordinal() && ordinal() <= DEPTH.ordinal();
+    }
+
+    boolean standard() {
+        return !unseen() && !changing() && this != ENDURANCE;
     }
 
     boolean changing() {
@@ -132,7 +137,21 @@ enum Course {
         // Clear the previous course. Catch a missed jump well below the walking surface.
         l.commands.append("fill 307 274 302 326 289 369 minecraft:air\n")
                 .append("fill 307 274 302 326 274 369 minecraft:stone\n");
-        if (this == BEND) {
+        if (this == ENDURANCE) {
+            // Four 3-wide lanes, linked at alternating ends. One goal requires
+            // repeated route-window changes and three tight turns. Parkour is off.
+            for (int x = 0; x <= 12; x += 4) {
+                l.fill(x-1, -1, -1, x+1, -1, 58, Blocks.STONE);
+            }
+            l.fill(2, -1, 56, 2, -1, 58, Blocks.STONE);
+            l.fill(6, -1, -1, 6, -1, 1, Blocks.STONE);
+            l.fill(10, -1, 56, 10, -1, 58, Blocks.STONE);
+            l.fill(-1, -1, 20, 1, -1, 30, Blocks.PACKED_ICE);
+            l.fill(3, 2, 35, 5, 2, 48, Blocks.STONE);
+            l.fill(3, -1, 17, 5, -1, 24, Blocks.STONE_SLAB);
+            l.fill(7, 0, 10, 9, 0, 16, Blocks.STONE);
+            l.fill(11, -1, 28, 13, -1, 43, Blocks.BLUE_ICE);
+        } else if (this == BEND) {
             l.fill(-1, -1, -3, 1, -1, 10, Blocks.STONE);
             l.fill(0, -1, 8, 9, -1, 10, Blocks.STONE);
             l.fill(8, -1, 8, 10, -1, 23, Blocks.STONE);

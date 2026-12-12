@@ -104,10 +104,10 @@ public final class CourseLab implements AbstractGameEventListener {
             System.out.println("SOPRANO_COURSE_JAR verified " + source);
         }
         courses = switch (SELECTION) {
-            case "all" -> Arrays.stream(Course.values()).filter(c -> !c.unseen() && !c.changing()).toList();
+            case "all" -> Arrays.stream(Course.values()).filter(Course::standard).toList();
             case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && !c.unseen()).toList();
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
-            case "tracks" -> Arrays.stream(Course.values()).filter(c -> !c.natural && !c.modifier() && !c.changing()).toList();
+            case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
             default -> Arrays.stream(SELECTION.split(","))
@@ -248,7 +248,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
             else result = "success";
         }
-        else if (tick >= (course.natural ? 460 : 260)) result = "timeout";
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.natural ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
@@ -291,7 +291,7 @@ public final class CourseLab implements AbstractGameEventListener {
         boolean jump = wasGrounded && !p.onGround() && p.getDeltaMovement().y > 0.1;
         wasGrounded = p.onGround();
         int dx = 0, dz = 1;
-        if (course.natural && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
+        if ((course.natural || course == Course.ENDURANCE) && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
             BetterBlockPos previous = path.get(path.size()-2);
             dx = Integer.signum(goal.x-previous.x);
             dz = Integer.signum(goal.z-previous.z);
