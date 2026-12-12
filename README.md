@@ -84,6 +84,10 @@ Don't want it? `#set checkForUpdates false`.
 
 ## Quick start
 
+Press **Right Shift** in a world to open Soprano. Choose **Get** for items or **Go to** to preview a route before you move. The bottom bar has **Pause**, **Resume** and **Stop**. Open **History** to see recent results and repeat a task.
+
+To use a local coding agent, open [AI Mode](USAGE.md#ai-mode), choose **Start AI Mode** and copy the private setup prompt into Codex or Claude Code on the same PC. Keep the prompt private. It gives your agent control of Soprano for this game session.
+
 Commands start with `#`.
 
 ```

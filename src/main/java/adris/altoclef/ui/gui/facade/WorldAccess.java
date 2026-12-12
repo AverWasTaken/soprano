@@ -9,6 +9,21 @@ public interface WorldAccess {
     record Position(double x, double y, double z) {
     }
 
+    // A preview is owned by the open Go to tab. Its points are a snapshot, never an executable path.
+    record Route(String message, List<Position> points) {
+        public static Route note(String message) {
+            return new Route(message, List.of());
+        }
+    }
+
+    interface Preview {
+        // null while calculating. An empty route explains why there is nothing to draw.
+        Route snapshot();
+
+        default void cancel() {
+        }
+    }
+
     // distance is -1 when the player is on the tab list but not loaded nearby
     record PlayerEntry(String name, double distance, boolean self) {
     }
@@ -63,4 +78,8 @@ public interface WorldAccess {
     Result goTo(Integer x, Integer y, Integer z);
 
     Result setGoal(Integer x, Integer y, Integer z);
+
+    default Preview previewRoute(Integer x, Integer y, Integer z) {
+        return () -> Route.note("Route preview is unavailable.");
+    }
 }

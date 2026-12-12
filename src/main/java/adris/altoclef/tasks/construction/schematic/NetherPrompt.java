@@ -45,9 +45,7 @@ public final class NetherPrompt {
         msg.append(button("[Yes]", ChatFormatting.GREEN, COMMAND + " yes " + id, "Go to the nether for them"));
         msg.append(Component.literal(" "));
         msg.append(button("[No]", ChatFormatting.RED, COMMAND + " no " + id, "Build without them"));
-        // always chat, a toast can't be clicked. the toast is the "hey, look at chat", the build waits on the answer
         Helper.HELPER.logDirect(false, msg);
-        Helper.HELPER.logToast(Helper.getPrefix(), Component.literal("The build needs things from the nether. Answer in chat"));
     }
 
     private static MutableComponent button(String text, ChatFormatting color, String command, String hover) {

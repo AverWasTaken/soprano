@@ -55,14 +55,18 @@ public final class FoodOffer {
         }
     }
 
-    public static boolean shouldAsk(Scene s, Latch latch, long now) {
+    private static boolean relevant(Scene s) {
         if (!s.settingOn()) return false;
         if (!s.userTask() || s.idleTask() || s.gamer()) return false;
-        if (s.paused() || !s.alive() || !s.overworld() || s.creativeOrSpectator() || s.peaceful()) return false;
+        if (!s.alive() || !s.overworld() || s.creativeOrSpectator() || s.peaceful()) return false;
         if (s.foodScore() > 0 || s.hunger() > ASK_AT_HUNGER) return false;
         if (s.foodHandled()) return false;
         // with a minimum set the bot already goes for food by itself
-        if (s.minimumFoodAllowed() != 0) return false;
+        return s.minimumFoodAllowed() == 0;
+    }
+
+    public static boolean shouldAsk(Scene s, Latch latch, long now) {
+        if (s.paused() || !relevant(s)) return false;
         if (latch.askedThisEpisode) return false;
         return latch.lastAskAt == NEVER || now - latch.lastAskAt >= GAP_MS;
     }
@@ -110,10 +114,13 @@ public final class FoodOffer {
     // the question that is up. 0 = none. a click from an older question carries an older id
     private long _openId;
     private long _nextId = 1;
+    private Task _owner;
 
     // holdOff: the rotten flesh question went up on this same check (RottenFleshOffer ticks first on the same beat), only
     // one question at a time
     public void tick(AltoClef mod, boolean holdOff) {
+        Task task = mod.getUserTaskChain().getCurrentTask();
+        if (_owner != task && _openId != 0) close();
         if (++_ticks < CHECK_EVERY_TICKS) return;
         _ticks = 0;
         if (!AltoClef.inGame()) return;
@@ -121,14 +128,11 @@ public final class FoodOffer {
         if (player == null) return;
         int score = eatableScore(mod.getItemStorage().getItemStacksPlayerInventory(true), rottenIsFood());
         _latch.observe(score);
-        if (score > 0) {
-            // food showed up some other way, the question is moot
-            _openId = 0;
-        }
         Scene scene = scene(mod, player, score);
+        if (!relevant(scene)) close();
         long now = System.currentTimeMillis();
-        if (!holdOff && shouldAsk(scene, _latch, now)) {
-            FoodOfferPrompt.ask(open(now));
+        if (_openId == 0 && !holdOff && shouldAsk(scene, _latch, now)) {
+            open(task);
         }
     }
 
@@ -150,19 +154,42 @@ public final class FoodOffer {
 
     public enum Answer { NONE_OPEN, STALE, TAKEN }
 
+    public long pendingId(Task task) {
+        return task == _owner ? _openId : 0;
+    }
+
+    private void close() {
+        _openId = 0;
+        _owner = null;
+    }
+
+    // A new world starts a new episode. Keep counting ids so old chat buttons stay stale.
+    public void reset() {
+        close();
+        _ticks = 0;
+        _latch.askedThisEpisode = false;
+        _latch.lastAskAt = NEVER;
+    }
+
     // closes the question when the id is the open one (or no id was typed). the command says the rest
     public Answer take(Long id) {
         if (_openId == 0) return Answer.NONE_OPEN;
         if (id != null && id != _openId) return Answer.STALE;
-        _openId = 0;
+        delivered(_openId, System.currentTimeMillis());
+        close();
         return Answer.TAKEN;
     }
 
-    // a new question goes up: remembered for the latch, and older buttons stop counting
-    long open(long now) {
-        _latch.asked(now);
+    // While a menu or another prompt is up this is only pending. If the task finishes
+    // before the offer reaches the player, it mustn't use up the episode or cooldown.
+    long open(Task task) {
+        _owner = task;
         _openId = _nextId++;
         return _openId;
+    }
+
+    public void delivered(long id, long now) {
+        if (id != 0 && id == _openId && !_latch.askedThisEpisode) _latch.asked(now);
     }
 
     Latch latch() {

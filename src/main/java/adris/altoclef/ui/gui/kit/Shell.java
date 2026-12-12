@@ -21,6 +21,7 @@ public class Shell extends Widget implements ShellContext {
     private static final int LOGO = 26;
 
     private final List<Tab> tabs;
+    private final int aiTab;
     private final Widget[] contents;
     private final StatusAccess status;
     private final KeyNames keyNames;
@@ -31,6 +32,7 @@ public class Shell extends Widget implements ShellContext {
     private final SearchField search;
     private final KeyCapture keyCapture;
     private final Segmented appearance;
+    private final Button pause;
     private final Button stop;
     private final CommandBar commandBar;
     private final Toast toast;
@@ -107,6 +109,8 @@ public class Shell extends Widget implements ShellContext {
                  IntConsumer onRebind, Clipboard clipboard, Runnable onCloseRequest) {
         super(theme);
         this.tabs = List.copyOf(tabs);
+        // Pin AI Mode visually while keeping Get as the default and Ctrl+1..9 unchanged.
+        aiTab = this.tabs.stream().map(Tab::id).toList().indexOf("ai");
         this.status = status;
         this.keyNames = keyNames;
         this.openKey = new KeyBind(currentOpenKey);
@@ -150,6 +154,8 @@ public class Shell extends Widget implements ShellContext {
                 Safe.run("appearance", () -> onAppearanceChanged.accept(theme.dark()));
             }
         });
+        pause = new Button(theme, "Pause", this::pauseClicked);
+        pause.setEnabled(false);
         stop = new Button(theme, "Stop", Button.Kind.GHOST, Icon.STOP, this::stopClicked);
         toast = new Toast(theme);
         commandBar = new CommandBar(theme, r -> toast.show(r));
@@ -158,6 +164,7 @@ public class Shell extends Widget implements ShellContext {
         kids.add(search);
         kids.add(keyCapture);
         kids.add(appearance);
+        kids.add(pause);
         kids.add(stop);
         kids.add(commandBar);
 
@@ -195,6 +202,10 @@ public class Shell extends Widget implements ShellContext {
 
     public Button stopButton() {
         return stop;
+    }
+
+    public Button pauseButton() {
+        return pause;
     }
 
     public KeyCapture keyCapture() {
@@ -265,16 +276,28 @@ public class Shell extends Widget implements ShellContext {
         return theme.px(Theme.SECTION + Theme.SECTION_BELOW);
     }
 
+    private int tabGap() {
+        return theme.px(h < theme.px(440) ? 1 : 2);
+    }
+
+    private int tabsTop() {
+        // Use the logo's bottom margin for the first heading or for extra room at minimum height.
+        boolean compact = aiTab >= 0 ? h < theme.px(440) : groupStart(0);
+        return y + headerH + (compact ? -theme.px(Theme.SPACE_2) : theme.px(Theme.SPACE_1));
+    }
+
     public int tabRowY(int i) {
-        // with group labels the first section's room above its label is partly the header's own bottom margin;
-        // without them the rows start under the header strip, not inside it
-        int top = y + headerH + (groupStart(0) ? -theme.px(Theme.SPACE_2) : theme.px(Theme.SPACE_1));
+        int top = tabsTop();
+        if (i == aiTab) return top;
+        int stride = tabRowH() + tabGap();
+        if (aiTab >= 0) top += stride;
         for (int n = 0; n <= i; n++) {
+            if (n == aiTab) continue;
             if (groupStart(n)) {
                 top += groupH();
             }
             if (n < i) {
-                top += tabRowH() + theme.px(2);
+                top += stride;
             }
         }
         return top;
@@ -287,23 +310,26 @@ public class Shell extends Widget implements ShellContext {
                 groups++;
             }
         }
-        int room = h - bottomH() - headerH - theme.px(120 + tabs.size() * 2) - groups * groupH();
-        return Math.max(theme.px(18), Math.min(theme.px(Theme.ROW_H), room / Math.max(1, tabs.size())));
+        // Use actual control positions and individually rounded gaps, especially at 0.75 scale.
+        int room = appearance.y() - theme.px(20) - 1 - tabsTop() - groups * groupH()
+                - Math.max(0, tabs.size() - 1) * tabGap();
+        return Math.max(1, Math.min(theme.px(Theme.ROW_H), room / Math.max(1, tabs.size())));
     }
 
     private String group(int i) {
         return switch (tabs.get(i).id()) {
             case "get", "goto", "follow" -> "Actions";
-            case "waypoints", "schematics" -> "Library";
+            case "waypoints", "schematics", "history" -> "Library";
             case "settings" -> "Preferences";
             default -> "";
         };
     }
 
-    // group labels cost a section each, and under about 480 design px that comes straight out of the rows. a 540p
-    // window lands just under it, so there the sidebar is a plain list
+    // The pinned button needs its own row above Actions. Drop headings before the
+    // remaining rows get too small to click comfortably on a short screen.
     private boolean groupStart(int i) {
-        return h >= theme.px(480) && !group(i).isEmpty() && (i == 0 || !group(i).equals(group(i - 1)));
+        int minHeight = theme.px(aiTab >= 0 ? 560 : 480);
+        return h >= minHeight && i < tabs.size() && !group(i).isEmpty() && (i == 0 || !group(i).equals(group(i - 1)));
     }
 
     public int sidebarW() {
@@ -470,6 +496,8 @@ public class Shell extends Widget implements ShellContext {
         int sh = theme.px(28);
         int sbw = stop.preferredWidth();
         stop.setBounds(x + w - theme.px(Theme.PAD + Theme.SPACE_3) - sbw, y + h - statusH + (statusH - sh) / 2, sbw, sh);
+        int pw = theme.px(24) + (int) Math.ceil(theme.measurer.measure("Resume", theme.label));
+        pause.setBounds(stop.x() - theme.px(Theme.GAP) - pw, stop.y(), pw, sh);
         barY.snap(tabRowY(active) + tabRowH() / 2f);
     }
 
@@ -567,6 +595,17 @@ public class Shell extends Widget implements ShellContext {
 
     // ----- status
 
+    private void pauseClicked() {
+        boolean target = !activity.paused();
+        try {
+            toast.show(status.setPaused(target));
+        } catch (Throwable e) {
+            Safe.report("status pause", e);
+            toast.show(Result.fail(target ? "Could not pause. Try #pause in chat." : "Could not resume. Try #resume in chat."));
+        }
+        pollStatus();
+    }
+
     private void stopClicked() {
         Result r = null;
         try {
@@ -578,6 +617,7 @@ public class Shell extends Widget implements ShellContext {
         if (r != null) {
             toast.show(r);
         }
+        pollStatus();
     }
 
     private void pollStatus() {
@@ -593,7 +633,13 @@ public class Shell extends Widget implements ShellContext {
         }
         activity = a;
         // red only means something when there is something to stop
-        stop.setKind(a.busy() ? Button.Kind.DANGER : Button.Kind.GHOST);
+        boolean canStop = a.busy() || a.paused();
+        stop.setKind(canStop ? Button.Kind.DANGER : Button.Kind.GHOST);
+        pause.setEnabled(canStop);
+        pause.setText(a.paused() ? "Resume" : "Pause");
+        if (!canStop && focused == pause) {
+            blur();
+        }
         TextMeasurer m = theme.measurer;
         lineW = a.line() == null || a.line().isEmpty() ? 0f : m.measure(a.line(), theme.body);
         detailW = a.detail() == null || a.detail().isEmpty() ? 0f : m.measure(a.detail(), theme.small);
@@ -825,6 +871,15 @@ public class Shell extends Widget implements ShellContext {
         drawLogo(g, pad);
 
         int rowH = tabRowH();
+        if (aiTab >= 0) {
+            float left = x + rowInset;
+            float top = tabRowY(aiTab);
+            float width = sideW - 2 * rowInset;
+            float radius = theme.pxf(Theme.ROW_RADIUS);
+            int ink = theme.color(Theme.FLOW_INK);
+            g.fillRoundRect(left, top, width, rowH, radius, Theme.fade(theme.color(Theme.FLOW), 0.13f));
+            g.strokeRoundRect(left, top, width, rowH, radius, Theme.fade(ink, 0.38f));
+        }
         // the selected row is the one lit thing in the sidebar, and it follows the same spring as the segment and
         // switch controls
         if (!tabs.isEmpty()) {
@@ -846,14 +901,20 @@ public class Shell extends Widget implements ShellContext {
             if (hv > 0.01f && av < 0.99f) {
                 g.fillRoundRect(rx, ry, rw, rowH, theme.pxf(Theme.ROW_RADIUS), Theme.fade(theme.color(Theme.HOVER), hv * 0.7f * (1f - av)));
             }
-            int col = Theme.lerp(Theme.lerp(theme.color(Theme.TEXT_2), theme.color(Theme.TEXT), hv * 0.7f), theme.color(Theme.ON_ACCENT), av);
+            int ink = theme.color(i == aiTab ? Theme.FLOW_INK : Theme.TEXT_2);
+            int col = Theme.lerp(Theme.lerp(ink, theme.color(Theme.TEXT), hv * 0.7f), theme.color(Theme.ON_ACCENT), av);
             int is = theme.px(Theme.ICON);
             Icon icon = tabIcon(t);
             if (icon != null) {
                 g.icon(icon, x + pad, ry + (rowH - is) / 2f, is, col);
             }
             String title = tabTitle(t);
-            g.text(title, x + pad + is + theme.px(Theme.SPACE_3), baselineIn(g, theme.label, ry, rowH), theme.label, col);
+            float labelX = x + pad + is + theme.px(Theme.SPACE_3);
+            g.text(title, labelX, baselineIn(g, theme.label, ry, rowH), theme.label, col);
+            float arrowX = x + sideW - pad - is;
+            if (i == aiTab && labelX + theme.measurer.measure(title, theme.label) + theme.px(Theme.GAP) <= arrowX) {
+                g.icon(Icon.CHEVRON_RIGHT, arrowX, ry + (rowH - is) / 2f, is, col);
+            }
         }
 
         appearance.draw(g, f);
@@ -914,16 +975,17 @@ public class Shell extends Widget implements ShellContext {
         int top = y + h - statusH;
         g.fillRect(x, top, w, 1, theme.color(Theme.HAIRLINE));
         int pad = theme.px(Theme.PAD);
-        busyAnim.set(activity.busy() ? 1f : 0f, now, Theme.ANIM);
+        busyAnim.set(activity.busy() && !activity.paused() ? 1f : 0f, now, Theme.ANIM);
         float bv = busyAnim.value(now);
         int is = theme.px(12);
         float iy = top + 1 + (statusH - 1 - is) / 2f;
         g.icon(Icon.RING, x + pad, iy, is, Theme.fade(theme.color(Theme.HAIRLINE_STRONG), 1f - bv));
         g.icon(Icon.DOT, x + pad, iy, is, Theme.fade(theme.color(Theme.ACCENT), bv));
 
-        float right = stop.x() - theme.px(Theme.GAP);
+        float right = pause.x() - theme.px(Theme.GAP);
+        float tx = x + pad + is + theme.px(10);
         String phase = activity.gamerPhase();
-        if (phase != null) {
+        if (phase != null && right - tx >= phaseW + theme.px(104)) {
             float pw = phaseW + theme.px(16);
             float ph = theme.px(22);
             float px = right - pw;
@@ -932,7 +994,6 @@ public class Shell extends Widget implements ShellContext {
             right = px - theme.px(Theme.GAP);
         }
 
-        float tx = x + pad + is + theme.px(10);
         float room = Math.max(0f, right - tx);
         String line = activity.line() == null ? "" : activity.line();
         float base = baselineIn(g, theme.body, top + 1, statusH - 1);
@@ -950,6 +1011,7 @@ public class Shell extends Widget implements ShellContext {
                 g.text(d, dx + dotW + theme.px(6), baselineIn(g, theme.small, top + 1, statusH - 1), theme.small, theme.color(Theme.TEXT_2));
             }
         }
+        pause.draw(g, f);
         stop.draw(g, f);
     }
 
@@ -1177,6 +1239,7 @@ public class Shell extends Widget implements ShellContext {
         kids.get(0).collectFocusable(out);
         commandBar.collectFocusable(out);
         appearance.collectFocusable(out);
+        pause.collectFocusable(out);
         stop.collectFocusable(out);
     }
 
@@ -1246,7 +1309,7 @@ public class Shell extends Widget implements ShellContext {
             cycleFocus(Keys.shift(mods));
             return true;
         }
-        // ctrl 1..6 jumps to a tab, like a browser
+        // Ctrl 1..9 jumps to a tab, like a browser.
         if (Keys.ctrl(mods) && key >= Keys.ONE && key < Keys.ONE + Math.min(9, tabs.size())) {
             switchTab(key - Keys.ONE);
             return true;
@@ -1275,8 +1338,8 @@ public class Shell extends Widget implements ShellContext {
         if (focused != null) {
             Widget f = focused;
             if (Safe.test("key", () -> f.keyDown(key, mods))) {
-                if (f instanceof KeyCapture || overlay instanceof Popover) {
-                    // enter or space just started a capture, or opened a popover: the repeat must not land in it
+                if (f instanceof KeyCapture || overlay instanceof Popover || f == pause) {
+                    // don't send repeats into a new capture or popover, or undo the pause we just requested
                     suppressedKey = key;
                 }
                 return true;

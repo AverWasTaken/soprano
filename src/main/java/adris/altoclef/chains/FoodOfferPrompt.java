@@ -14,7 +14,7 @@ public final class FoodOfferPrompt {
 
     // the command the buttons run, and what the player can type instead. HungryCommand answers it
     public static final String COMMAND = "hungry";
-    public static final String QUESTION = "Soprano noticed you're a bit hungry with no food, would you like me to get food for you?";
+    public static final String QUESTION = "You're out of food. Get some, then return to your task?";
 
     private FoodOfferPrompt() {
     }

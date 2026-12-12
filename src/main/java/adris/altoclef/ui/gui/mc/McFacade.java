@@ -1,6 +1,8 @@
 package adris.altoclef.ui.gui.mc;
 
+import adris.altoclef.ui.gui.facade.AiAccess;
 import adris.altoclef.ui.gui.facade.BotFacade;
+import adris.altoclef.ui.gui.facade.HistoryAccess;
 import adris.altoclef.ui.gui.facade.CommandsAccess;
 import adris.altoclef.ui.gui.facade.ItemsAccess;
 import adris.altoclef.ui.gui.facade.KeyNames;
@@ -106,6 +108,16 @@ public final class McFacade implements BotFacade {
     @Override
     public Clipboard clipboard() {
         return clipboard;
+    }
+
+    @Override
+    public HistoryAccess history() {
+        return TaskActivity.HISTORY;
+    }
+
+    @Override
+    public AiAccess aiMode() {
+        return McAiMode.INSTANCE;
     }
 
     @Override

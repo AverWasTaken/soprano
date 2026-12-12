@@ -22,10 +22,20 @@ public class ShellTest {
         Activity now = new Activity(false, "Idle", "", null);
         int stops;
         boolean throwOnStop;
+        boolean refusePause;
 
         @Override
         public Activity activity() {
             return now;
+        }
+
+        @Override
+        public Result setPaused(boolean paused) {
+            if (refusePause) {
+                return Result.fail("Could not pause");
+            }
+            now = new Activity(true, paused ? "Pathing paused" : "Mining", "", null, paused);
+            return Result.ok(now.line());
         }
 
         @Override
@@ -452,6 +462,36 @@ public class ShellTest {
         shell.openOverlay(pop);
         shell.keyDown(Keys.TAB, 0);
         assertNull(shell.focusedWidget());
+    }
+
+    @Test
+    public void pauseAndResumeFollowTheCommandState() {
+        Button pause = shell.pauseButton();
+        assertFalse(pause.enabled());
+        status.now = new StatusAccess.Activity(true, "Mining", "", null);
+        shell.tick();
+        assertTrue(pause.enabled());
+        assertTrue(pause.x() + pause.w() < shell.stopButton().x());
+        click(pause.x() + 10, pause.y() + 10);
+        assertEquals("Resume", pause.text());
+        draw();
+        assertTrue(canvas.texts().contains("Pathing paused"));
+        shell.focus(pause);
+        shell.keyDown(Keys.SPACE, 0);
+        shell.keyDown(Keys.SPACE, 0);
+        shell.keyUp(Keys.SPACE);
+        assertEquals("Pause", pause.text());
+        status.refusePause = true;
+        click(pause.x() + 10, pause.y() + 10);
+        assertEquals("Pause", pause.text());
+        // A hotkey or a paused builder can change the state outside the strip.
+        status.now = new StatusAccess.Activity(false, "Builder paused", "", null, true);
+        shell.tick();
+        assertTrue(pause.enabled());
+        assertEquals("Resume", pause.text());
+        status.now = new StatusAccess.Activity(false, "Idle", "", null);
+        shell.tick();
+        assertFalse(pause.enabled());
     }
 
     @Test

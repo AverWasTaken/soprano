@@ -1175,7 +1175,9 @@ public final class McSchematics implements SchematicsAccess {
             }
             // creative places from thin air, but an unchecked row is still a row the player doesn't want built
             IBuilderProcess builder = BaritoneAPI.getProvider().getPrimaryBaritone().getBuilderProcess();
-            builder.build(name, SkipItems.leaveOut(schematic, memory.excluded()), origin, rotation, mirror);
+            try (TaskActivity.Request ignored = TaskActivity.command(null)) {
+                builder.build(name, SkipItems.leaveOut(schematic, memory.excluded()), origin, rotation, mirror);
+            }
             return builder.buildSerial();
         }
 

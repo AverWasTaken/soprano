@@ -31,6 +31,7 @@ public final class StatusPanel {
         MID,
         LEAF,   // the thing actually happening
         ONLY,   // root and leaf at once
+        DONE, CURRENT, PLANNED, // siblings in a goal's checklist
         MORE    // the fold, "3 more tasks"
     }
 
@@ -122,6 +123,7 @@ public final class StatusPanel {
     private Mode mode = Mode.NONE;
     private final List<Laid> laid = new ArrayList<>();
     private float progress = -1f;
+    private int progressRow;
     private String subName;
     private String subMeta;
     private int x;
@@ -268,22 +270,23 @@ public final class StatusPanel {
         if (maxW < px(NARROW)) {
             return false;
         }
-        Row leaf = rows.get(rows.size() - 1);
+        Row leaf = currentRow();
+        boolean checklist = leaf.role() == Role.CURRENT;
         float p = progress(leaf.state());
         int bar = p >= 0f ? barTall() : 0;
         int fit = (roomH - 2 * px(PAD_Y) - bar) / rowH;
         int maxRows = Math.min(MAX_ROWS, fit);
-        if (rows.size() > maxRows && maxRows < keepTop + 2) {
+        if (rows.size() > maxRows && maxRows < (checklist ? 3 : keepTop + 2)) {
             return false;
         }
-        List<Row> shown = fold(rows, keepTop, maxRows);
+        List<Row> shown = checklist ? fitChecklist(rows, maxRows) : fold(rows, keepTop, maxRows);
         TextMeasurer m = theme.measurer;
         int lead = px(ICON) + px(ICON_GAP);
         float natural = 0f;
         for (int i = 0; i < shown.size(); i++) {
             Row r = shown.get(i);
             String meta = meta(r);
-            float nw = indent(i) + (r.role() == Role.MORE ? 0 : lead) + m.measure(r.name(), style(r.role()));
+            float nw = indent(checklist ? 0 : i) + (r.role() == Role.MORE ? 0 : lead) + m.measure(r.name(), style(r.role()));
             if (!meta.isEmpty()) {
                 nw += px(META_GAP) + m.measure(meta, metaStyle);
             }
@@ -291,19 +294,49 @@ public final class StatusPanel {
         }
         w = clamp((int) Math.ceil(px(PAD_L) + natural + px(PAD_R)), Math.min(px(MIN_W), maxW), maxW);
         int inner = w - px(PAD_L) - px(PAD_R);
+        progressRow = shown.size() - 1;
         for (int i = 0; i < shown.size(); i++) {
             Row r = shown.get(i);
-            String[] fitted = fit(r.name(), style(r.role()), meta(r), inner - indent(i) - (r.role() == Role.MORE ? 0 : lead));
-            laid.add(new Laid(i, fitted[0], fitted[1], r.role(), r.icon()));
+            int depth = checklist ? 0 : i;
+            if (r.role() == Role.CURRENT) {
+                progressRow = i;
+            }
+            String[] fitted = fit(r.name(), style(r.role()), meta(r), inner - indent(depth) - (r.role() == Role.MORE ? 0 : lead));
+            laid.add(new Laid(depth, fitted[0], fitted[1], r.role(), r.icon()));
         }
         progress = p;
         h = px(PAD_Y) + shown.size() * rowH + bar + px(PAD_Y);
         return true;
     }
 
+    private Row currentRow() {
+        for (Row row : rows) {
+            if (row.role() == Role.CURRENT) {
+                return row;
+            }
+        }
+        return rows.get(rows.size() - 1);
+    }
+
+    // A checklist has at most two checks and two plans. Lose the older check and farther plan first.
+    private static List<Row> fitChecklist(List<Row> rows, int maxRows) {
+        if (rows.size() <= maxRows) {
+            return rows;
+        }
+        List<Row> shown = new ArrayList<>(rows);
+        while (shown.size() > maxRows) {
+            if (shown.get(2).role() == Role.DONE || shown.get(shown.size() - 1).role() != Role.PLANNED) {
+                shown.remove(1);
+            } else {
+                shown.remove(shown.size() - 1);
+            }
+        }
+        return shown;
+    }
+
     // hud.css .status.compact: the leaf on top, what it's all for underneath
     private boolean layoutCompact(int roomW, int roomH) {
-        Row leaf = rows.get(rows.size() - 1);
+        Row leaf = currentRow();
         Row root = rows.get(0);
         boolean only = rows.size() == 1;
         String leafMeta = only ? meta(root) : nz(leaf.state());
@@ -419,8 +452,12 @@ public final class StatusPanel {
         int right = x + w - px(PAD_R);
         int lineColor = Theme.fade(theme.color(Theme.HAIRLINE_STRONG), 0.8f);
         TextMeasurer m = theme.measurer;
-        for (Laid l : laid) {
-            int rowTop = y + px(PAD_Y) + l.depth() * rowH;
+        for (int i = 0; i < laid.size(); i++) {
+            Laid l = laid.get(i);
+            int rowTop = y + px(PAD_Y) + i * rowH;
+            if (i > progressRow && progress >= 0f) {
+                rowTop += barTall();
+            }
             int ix = left + indent(l.depth());
             int iy = rowTop + (rowH - iconS) / 2;
             if (l.depth() > 0) {
@@ -438,9 +475,9 @@ public final class StatusPanel {
             }
         }
         if (progress >= 0f && !laid.isEmpty()) {
-            Laid leaf = laid.get(laid.size() - 1);
+            Laid leaf = laid.get(progressRow);
             int bx = left + indent(leaf.depth()) + lead;
-            int by = y + px(PAD_Y) + laid.size() * rowH + px(BAR_TOP);
+            int by = y + px(PAD_Y) + (progressRow + 1) * rowH + px(BAR_TOP);
             int bw = right - bx;
             int bh = Math.max(1, px(BAR_H));
             float br = Math.max(1f, theme.pxf(2));
@@ -579,16 +616,17 @@ public final class StatusPanel {
 
     private int labelColor(Role r) {
         return switch (r) {
-            case ROOT, ONLY, LEAF -> theme.color(Theme.TEXT);
-            case MID -> theme.color(Theme.TEXT_2);
-            case MORE -> theme.color(Theme.TEXT_3);
+            case ROOT, ONLY, LEAF, CURRENT -> theme.color(Theme.TEXT);
+            case MID, DONE -> theme.color(Theme.TEXT_2);
+            case MORE, PLANNED -> theme.color(Theme.TEXT_3);
         };
     }
 
     private int iconColor(Role r) {
         return switch (r) {
             case ROOT -> theme.color(Theme.TEXT);
-            case LEAF, ONLY -> theme.color(Theme.ACCENT_TEXT);
+            case LEAF, ONLY, CURRENT -> theme.color(Theme.ACCENT_TEXT);
+            case DONE -> theme.color(Theme.PATH_START);
             default -> theme.color(Theme.TEXT_2);
         };
     }

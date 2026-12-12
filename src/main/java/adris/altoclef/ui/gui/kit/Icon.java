@@ -59,5 +59,6 @@ public enum Icon {
     HASH,           // raw command
     FIT,            // four corners, fit to view
     EQUIP,          // a sword, point up right
-    NODES           // two boxes and a wire
+    NODES,          // two boxes and a wire
+    SPARKLES        // AI Mode
 }

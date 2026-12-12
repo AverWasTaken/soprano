@@ -105,7 +105,7 @@ public class SettingsTabTest {
     // ----- the first page
 
     @Test
-    public void firstPageIsTheFortyOneTilesInTheMocksSixSections() {
+    public void firstPageHasCommonSettingsInSixSections() {
         assertEquals(SettingsTab.Page.HOME, tab.page());
         assertEquals(List.of("Travel", "Movement", "Mining and building", "Combat and safety", "Rendering", "Chat and HUD"), titles());
         List<String> names = new ArrayList<>();
@@ -114,9 +114,9 @@ public class SettingsTabTest {
                 names.add(e.name());
             }
         }
-        assertEquals(42, names.size());
-        assertEquals(42, new HashSet<>(names).size());
-        assertEquals(42, tab.grid().tiles().size());
+        assertEquals(49, names.size());
+        assertEquals(names.size(), new HashSet<>(names).size());
+        assertEquals(names.size(), tab.grid().tiles().size());
         for (int i = 0; i < names.size(); i++) {
             assertSame(tab.tileOf(names.get(i)), tab.grid().tiles().get(i));
         }
@@ -128,6 +128,13 @@ public class SettingsTabTest {
         assertEquals("Red", tab.tileOf("colorCurrentPath").valueText());
         assertEquals("#", tab.tileOf("prefix").valueText());
         assertEquals("1", tab.tileOf("altoHudScale").valueText());
+        assertEquals("0.7", tab.tileOf("taskSoundVolume").valueText());
+        assertEquals("Task Result Cards", tab.tileOf("taskNotifications").name());
+        assertTrue(tab.tileOf("cinematicCamera").tooltip().body().contains("F5"));
+        assertTrue(tab.tileOf("smoothLook").tooltip().body().contains("Free Look"));
+        assertEquals("1", tab.tileOf("smoothLookCorrection").valueText());
+        assertTrue(tab.tileOf("pathCues").on());
+        assertTrue(tab.tileOf("showWelcome").on());
         assertNotNull(tab.showAll().button());
         assertTrue(tab.grid().children().contains(tab.showAll()));
     }
@@ -155,6 +162,47 @@ public class SettingsTabTest {
     }
 
     // ----- switches
+
+    @Test
+    public void fastModeShowsEffectiveSwitchesAndLeavesSavedChoicesIntact() {
+        Tile fast = tab.tileOf("fastMode");
+        Tile boats = tab.tileOf("allowBoats");
+        click(fast);
+        assertTrue(boats.on());
+        assertEquals("On (Fast)", boats.valueText());
+        assertTrue(boats.tooltip().body().contains("Off"));
+        click(boats);
+        assertEquals("false", view("allowBoats").value());
+        click(fast);
+        assertEquals("Off", boats.valueText());
+        assertFalse(boats.on());
+    }
+
+    @Test
+    public void previewThenApplyAndRestoreANamedProfile() {
+        Widget profiles = tab.grid().children().get(0);
+        assertTrue(profiles instanceof MovementProfileBar);
+        click(profiles.children().get(2));
+        p.type("My route");
+        p.key(Keys.ENTER);
+        p.settle();
+        assertEquals("My route", f.settings.customProfiles().get(0).name());
+        click(profiles.children().get(0));
+        p.key(Keys.HOME);
+        p.key(Keys.ENTER);
+        p.settle();
+        assertTrue(tab.tileOf("allowSprint").on());
+        click(profiles.children().get(1));
+        assertFalse(tab.tileOf("allowSprint").on());
+        assertEquals("2", view("maxFallHeightNoWater").value());
+        click(profiles.children().get(0));
+        p.key(Keys.END);
+        p.key(Keys.ENTER);
+        p.settle();
+        click(profiles.children().get(1));
+        assertTrue(tab.tileOf("allowSprint").on());
+        assertEquals("4", view("maxFallHeightNoWater").value());
+    }
 
     @Test
     public void clickingASwitchTileSavesItAndClickingAgainResetsIt() {
@@ -347,7 +395,7 @@ public class SettingsTabTest {
         assertTrue(tasks.indexOf(tab.tileOf("altoAutoEat")) < tasks.indexOf(tab.tileOf("altoMobDefense")));
         click(tab.bar().back());
         assertEquals(SettingsTab.Page.HOME, tab.page());
-        assertEquals(42, tab.grid().tiles().size());
+        assertEquals(49, tab.grid().tiles().size());
     }
 
     @Test
@@ -429,7 +477,7 @@ public class SettingsTabTest {
         // clearing it brings the first page back
         p.shell.search().clearAndNotify();
         p.settle();
-        assertEquals(42, tab.grid().tiles().size());
+        assertEquals(49, tab.grid().tiles().size());
     }
 
     @Test

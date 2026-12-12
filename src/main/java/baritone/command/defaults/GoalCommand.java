@@ -17,6 +17,7 @@
 
 package baritone.command.defaults;
 
+import baritone.Baritone;
 import baritone.api.IBaritone;
 import baritone.api.command.Command;
 import baritone.api.command.argument.IArgConsumer;
@@ -43,6 +44,7 @@ public class GoalCommand extends Command {
         ICustomGoalProcess goalProcess = baritone.getCustomGoalProcess();
         if (args.hasAny() && Arrays.asList("reset", "clear", "none").contains(args.peekString())) {
             args.requireMax(1);
+            ((Baritone) baritone).getTripBehavior().endTrip();
             if (goalProcess.getGoal() != null) {
                 goalProcess.setGoal(null);
                 logDirect("Cleared goal");
@@ -53,6 +55,7 @@ public class GoalCommand extends Command {
             args.requireMax(3);
             BetterBlockPos origin = ctx.playerFeet();
             Goal goal = args.getDatatypePost(RelativeGoal.INSTANCE, origin);
+            ((Baritone) baritone).getTripBehavior().endTrip();
             goalProcess.setGoal(goal);
             logDirect(String.format("Goal: %s", goal.toString()));
         }

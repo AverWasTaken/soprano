@@ -164,7 +164,7 @@ public class RottenFleshTest {
     public void asksOncePerEpisode() {
         RottenFleshOffer offer = new RottenFleshOffer();
         RottenFleshOffer.Latch l = offer.latch();
-        offer.open(T0);
+        offer.delivered(offer.open(null), T0);
         l.observe(true);
         assertFalse(RottenFleshOffer.shouldAsk(ok(), l, T0 + 60 * MIN));
         // picked up bread, ate it, rotten flesh is all there is again: a new episode
@@ -177,7 +177,7 @@ public class RottenFleshTest {
     public void neverTwiceInTenMinutes() {
         RottenFleshOffer offer = new RottenFleshOffer();
         RottenFleshOffer.Latch l = offer.latch();
-        offer.open(T0);
+        offer.delivered(offer.open(null), T0);
         l.observe(false);
         l.observe(true);
         assertFalse(RottenFleshOffer.shouldAsk(ok(), l, T0 + MIN));
@@ -186,11 +186,23 @@ public class RottenFleshTest {
     }
 
     @Test
+    public void unseenQuestionDoesNotSuppressTheNextTask() {
+        RottenFleshOffer offer = new RottenFleshOffer();
+        long unseen = offer.open(null);
+        assertTrue(RottenFleshOffer.shouldAsk(ok(), offer.latch(), T0));
+        long replacement = offer.open(null);
+        offer.delivered(unseen, T0);
+        assertTrue(RottenFleshOffer.shouldAsk(ok(), offer.latch(), T0));
+        offer.delivered(replacement, T0 + MIN);
+        assertFalse(RottenFleshOffer.shouldAsk(ok(), offer.latch(), T0 + MIN));
+    }
+
+    @Test
     public void buttonsOnlyAnswerTheOpenQuestionTypedAlwaysWorks() {
         RottenFleshOffer offer = new RottenFleshOffer();
         assertEquals(RottenFleshOffer.Answer.NONE_OPEN, offer.take(1L));
-        long first = offer.open(T0);
-        long second = offer.open(T0 + 20 * MIN);
+        long first = offer.open(null);
+        long second = offer.open(null);
         assertEquals(RottenFleshOffer.Answer.STALE, offer.take(first));
         assertEquals(RottenFleshOffer.Answer.TAKEN, offer.take(second));
         // a second click on the same button does nothing, so no second reply
@@ -200,13 +212,33 @@ public class RottenFleshTest {
     }
 
     @Test
+    public void leavingTheWorldDropsOffersWithoutReusingChatIds() {
+        FoodOffer food = new FoodOffer();
+        RottenFleshOffer rotten = new RottenFleshOffer();
+        long oldFood = food.open(null);
+        long oldRotten = rotten.open(null);
+        food.delivered(oldFood, T0);
+        rotten.delivered(oldRotten, T0);
+        food.reset();
+        rotten.reset();
+        assertEquals(FoodOffer.Answer.NONE_OPEN, food.take(oldFood));
+        assertEquals(RottenFleshOffer.Answer.NONE_OPEN, rotten.take(oldRotten));
+        assertFalse(food.latch().askedThisEpisode);
+        assertFalse(rotten.latch().askedThisEpisode);
+        food.open(null);
+        rotten.open(null);
+        assertEquals(FoodOffer.Answer.STALE, food.take(oldFood));
+        assertEquals(RottenFleshOffer.Answer.STALE, rotten.take(oldRotten));
+    }
+
+    @Test
     public void theTwoQuestionsHaveTheirOwnIds() {
         FoodOffer food = new FoodOffer();
         RottenFleshOffer rotten = new RottenFleshOffer();
-        long rottenId = rotten.open(T0);
+        long rottenId = rotten.open(null);
         // the get-food question isn't up, so the rotten flesh button's id answers nothing there
         assertEquals(FoodOffer.Answer.NONE_OPEN, food.take(rottenId));
-        long foodId = food.open(T0);
+        long foodId = food.open(null);
         // and answering the food question leaves the rotten flesh question open
         assertEquals(FoodOffer.Answer.TAKEN, food.take(foodId));
         assertEquals(RottenFleshOffer.Answer.TAKEN, rotten.take(rottenId));

@@ -17,6 +17,8 @@
 
 package baritone.process;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.api.BaritoneAPI;
 import baritone.api.pathing.goals.Goal;
@@ -110,6 +112,7 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
         }
         this.range = range;
         active = true;
+        TaskActivity.requested(this, "Farm crops");
         locations = null;
     }
 
@@ -344,7 +347,9 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
         }
 
         if (calcFailed) {
-            logDirect("Farm failed");
+            if (!TaskActivity.failed(this, "Can't reach the farm.")) {
+                logDirect("Farm failed");
+            }
             if (Baritone.settings().notificationOnFarmFail.value) {
                 logNotification("Farm failed", true);
             }
@@ -393,7 +398,9 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
             if (hasImmatureCrop && Baritone.settings().farmWaitForGrowth.value) {
                 return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
             }
-            logDirect("Farm failed");
+            if (!TaskActivity.failed(this, "No crops in range.")) {
+                logDirect("Farm failed");
+            }
             if (Baritone.settings().notificationOnFarmFail.value) {
                 logNotification("Farm failed", true);
             }
@@ -405,6 +412,7 @@ public final class FarmProcess extends BaritoneProcessHelper implements IFarmPro
 
     @Override
     public void onLostControl() {
+        TaskActivity.stopped(this);
         active = false;
     }
 

@@ -28,6 +28,7 @@ import baritone.api.process.IFollowProcess;
 import baritone.api.process.IGetToBlockProcess;
 import baritone.api.process.IMineProcess;
 import baritone.api.utils.interfaces.IGoalRenderPos;
+import baritone.command.defaults.ExecutionControlCommands;
 import net.minecraft.core.BlockPos;
 
 import java.util.List;
@@ -42,6 +43,10 @@ final class McStatus implements StatusAccess {
     public Activity activity() {
         try {
             IBaritone baritone = BaritoneAPI.getProvider().getPrimaryBaritone();
+            // Same two pause sources as GuiHotkey. A pause can survive with no current path or task.
+            boolean builderPaused = baritone.getBuilderProcess().isPaused();
+            // Timing and inventory work can continue even while movement is held.
+            String pauseLabel = ExecutionControlCommands.isPaused() ? "Pathing paused" : builderPaused ? "Builder paused" : null;
             AltoClef mod = AltoClef.getInstance();
             String phase = gamerPhase(mod);
             // a routine run says which step it's on, the step's own task is one level too deep for the strip. the
@@ -51,7 +56,8 @@ final class McStatus implements StatusAccess {
                 // a graph of nothing but ifs and repeats has no steps to count
                 String count = run.total() == 0 ? "Running" : "Step " + run.step() + "/" + run.total();
                 String step = count + (run.line() == null || run.line().isBlank() ? "" : ": " + run.line());
-                return new Activity(true, step, run.name() == null ? "" : run.name(), phase);
+                return pauseLabel != null ? new Activity(true, pauseLabel, step, phase, true)
+                        : new Activity(true, step, run.name() == null ? "" : run.name(), phase);
             }
             String line = null;
 
@@ -73,8 +79,12 @@ final class McStatus implements StatusAccess {
             if (line != null && line.isBlank()) {
                 line = null;
             }
+            if (pauseLabel != null) {
+                String detail = line != null ? line : goalText(baritone.getPathingBehavior().getGoal());
+                return new Activity(true, pauseLabel, detail, phase, true);
+            }
             boolean pathing = baritone.getPathingBehavior().isPathing();
-            Optional<IBaritoneProcess> process = baritone.getPathingControlManager().mostRecentInControl();
+            Optional<IBaritoneProcess> process = baritone.getPathingControlManager().mostRecentInControl().filter(IBaritoneProcess::isActive);
             if (line == null && process.isPresent()) {
                 line = processLabel(process.get());
             }
@@ -173,6 +183,13 @@ final class McStatus implements StatusAccess {
         }
         // GoalRunAway{...} and friends mean nothing to a player, the activity line already says what's going on
         return "";
+    }
+
+    @Override
+    public Result setPaused(boolean paused) {
+        String command = paused ? "pause" : "resume";
+        Result r = new McCommands().run(command);
+        return r.ok() ? Result.ok(paused ? "Pathing paused" : "Resumed", command) : r;
     }
 
     @Override

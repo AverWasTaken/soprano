@@ -9,6 +9,8 @@ import adris.altoclef.ui.gui.facade.SettingsAccess;
 import adris.altoclef.ui.gui.facade.StatusAccess;
 import adris.altoclef.ui.gui.facade.WorldAccess;
 import adris.altoclef.ui.gui.kit.Clipboard;
+import adris.altoclef.ui.gui.model.MovementProfiles;
+import adris.altoclef.ui.gui.model.MovementProfiles.Profile;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -85,6 +87,7 @@ public final class FakeFacade implements BotFacade {
     // ----- settings
 
     public final class FakeSettings implements SettingsAccess {
+        private final List<Profile> profiles = new ArrayList<>();
         public final Map<String, SettingView> map = new LinkedHashMap<>();
         public final Map<String, String> descriptions = new LinkedHashMap<>();
 
@@ -100,6 +103,8 @@ public final class FakeFacade implements BotFacade {
             bool("allowWaterBucketFall", true, true, "Use a water bucket to catch a long fall.");
             bool("allowLadderClutch", false, false, "Place a ladder to catch a fall against a wall.");
             bool("smoothLook", false, false, "Smooth camera movement while following the path.");
+            num("smoothLookTicks", Kind.INTEGER, "Integer", "5", "5", "Time for a turn.");
+            num("smoothLookCorrection", Kind.FLOAT, "Float", "1.0", "1.0", "Size of the correction during a turn.");
             bool("allowParkourPlace", false, true, "Allow parkour placing blocks mid air. Needs allowParkour.");
             num("blockPlacementPenalty", Kind.DOUBLE, "Double", "20.0", "20.0", "Extra cost for placing a block, in ticks.");
             num("blockBreakAdditionalPenalty", Kind.DOUBLE, "Double", "2.0", "2.0", "Extra cost for breaking a block.");
@@ -155,6 +160,21 @@ public final class FakeFacade implements BotFacade {
             bool("chatControl", false, false, "Run commands typed in chat without the # prefix.");
             bool("altoShowTaskChains", true, true, "Show the task list in the top left corner.");
             num("altoHudScale", Kind.FLOAT, "Float", "1.0", "1.0", "Size of the task list.");
+            bool("pathCues", true, true, "Mark route actions.");
+            bool("cinematicCamera", false, false, "Follow the task in third person.");
+            bool("showWelcome", true, true, "Show the welcome card.");
+            bool("taskNotifications", true, true, "Display task result cards.");
+            num("taskSoundVolume", Kind.FLOAT, "Float", "0.7", "0.7", "Volume for task and question chimes.");
+            MovementProfiles.PRESETS.get(1).values().forEach((key, value) -> {
+                if (!map.containsKey(key)) {
+                    if (value.equals("false") || value.equals("true")) {
+                        bool(key, Boolean.parseBoolean(value), Boolean.parseBoolean(value), "");
+                    } else {
+                        boolean decimal = value.contains(".");
+                        num(key, decimal ? Kind.DOUBLE : Kind.INTEGER, decimal ? "Double" : "Integer", value, value, "");
+                    }
+                }
+            });
         }
 
         private void put(String name, Kind kind, String type, String value, String def, List<String> options, String desc) {
@@ -277,6 +297,34 @@ public final class FakeFacade implements BotFacade {
             }
             actions.add("set reset all");
             return Result.ok("Reset " + n + " settings to default", "set reset all");
+        }
+
+        @Override
+        public List<Profile> customProfiles() {
+            return List.copyOf(profiles);
+        }
+
+        @Override
+        public Result applyProfile(Profile profile) {
+            profile.values().forEach(this::set);
+            return Result.ok("Applied " + profile.name());
+        }
+
+        @Override
+        public Result saveProfile(String name, boolean replace) {
+            if (replace) {
+                profiles.removeIf(p -> p.name().equalsIgnoreCase(name));
+            }
+            Map<String, String> values = new LinkedHashMap<>();
+            MovementProfiles.KEYS.forEach(k -> values.put(k, map.get(k).value()));
+            profiles.add(new Profile(name, "", values));
+            return Result.ok("Saved " + name);
+        }
+
+        @Override
+        public Result deleteProfile(String name) {
+            profiles.removeIf(p -> p.name().equals(name));
+            return Result.ok("Deleted " + name);
         }
 
         @Override

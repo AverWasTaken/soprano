@@ -122,7 +122,7 @@ public class TileGridPreviewTest {
             return tabs;
         });
         p.shell.setDarkMode(dark);
-        p.shell.switchTab(tabs.size() - 1);
+        p.shell.switchTab(tabs.stream().map(Tab::id).toList().indexOf("settings"));
         p.tick();
         p.settle();
         p.advance(500);

@@ -73,6 +73,7 @@ public final class PathRenderer implements IRenderer {
 
     // it has to remember last frame to be smooth about this one, and every bot has its own search going
     private static final Map<PathingBehavior, SearchGlow> SEARCH_GLOW = new WeakHashMap<>();
+    private static final Map<PathingBehavior, PathTransition> TRANSITIONS = new WeakHashMap<>();
 
     // 1 / tan(fov / 2), what the ribbon needs to turn pixels into blocks. 1.5 is a 67 degree fov, for the frame before the first event
     private static volatile float projectionM11 = 1.5F;
@@ -118,45 +119,72 @@ public final class PathRenderer implements IRenderer {
             return;
         }
 
+        PathExecutor current = behavior.getCurrent();
+        PathExecutor next = behavior.getNext();
         if (goal != null && settings.renderGoal.value) {
             drawGoal(event.getModelViewStack(), ctx, goal, partialTicks, settings.colorGoalBox.value);
+            if (settings.pathCues.value) {
+                PathExecutor last = next != null ? next : current;
+                DestinationMarker.draw(event.getModelViewStack(), ctx, goal, last == null ? null : last.getPath().getDest());
+            }
         }
 
         if (!settings.renderPath.value) {
+            TRANSITIONS.remove(behavior);
+            SEARCH_GLOW.remove(behavior);
             return;
         }
 
-        PathExecutor current = behavior.getCurrent(); // this should prevent most race conditions?
-        PathExecutor next = behavior.getNext(); // like, now it's not possible for current!=null to be true, then suddenly false because of another thread
         if (current != null && settings.renderSelectionBoxes.value) {
             drawManySelectionBoxes(event.getModelViewStack(), ctx.player(), current.toBreak(), settings.colorBlocksToBreak.value);
             drawManySelectionBoxes(event.getModelViewStack(), ctx.player(), current.toPlace(), settings.colorBlocksToPlace.value);
             drawManySelectionBoxes(event.getModelViewStack(), ctx.player(), current.toWalkInto(), settings.colorBlocksToWalkInto.value);
         }
 
-        //drawManySelectionBoxes(player, Collections.singletonList(behavior.pathStart()), partialTicks, Color.WHITE);
+        var search = behavior.getInProgress();
+        int renderBegin = current == null ? 0 : Math.max(current.getPosition() - 3, 0);
+        float opacity = 1;
+        if (settings.pathCues.value && settings.guiAnimations.value && settings.renderPathAnimated.value
+                && (current != null || search.isPresent())) {
+            PathTransition fade = TRANSITIONS.get(behavior);
+            if (fade == null || !fade.in(ctx.world())) {
+                fade = new PathTransition(ctx.world());
+                TRANSITIONS.put(behavior, fade);
+            }
+            opacity = fade.update(current, renderBegin, System.nanoTime());
+            PathExecutor outgoing = fade.outgoing();
+            if (outgoing != null && outgoing != current) {
+                drawPathWithBoats(event.getModelViewStack(), outgoing, fade.outgoingStart(),
+                        settings.colorCurrentPath.value, 0, 1 - opacity, null);
+            }
+        } else {
+            TRANSITIONS.remove(behavior);
+        }
 
         // Render the current path, if there is one
         double currentLength = 0;
         if (current != null && current.getPath() != null) {
-            int renderBegin = Math.max(current.getPosition() - 3, 0);
             IPath path = current.getPath();
-            drawPathWithBoats(event.getModelViewStack(), current, renderBegin, settings.colorCurrentPath.value, 0, true);
+            drawPathWithBoats(event.getModelViewStack(), current, renderBegin, settings.colorCurrentPath.value, 0, opacity, null);
             currentLength = PathRibbon.length(path.positions(), movementsOf(path), 0, path.positions().size() - 1, true);
         }
 
         if (next != null && next.getPath() != null) {
             // next starts where current ends, so it picks up the shimmer right where current drops it
-            drawPathWithBoats(event.getModelViewStack(), next, 0, settings.colorNextPath.value, currentLength, true);
+            drawPathWithBoats(event.getModelViewStack(), next, 0, settings.colorNextPath.value, currentLength, 1, ctx);
         }
 
         // If there is a path calculation currently running, render the path calculation process
         // the classic one flickers like crazy, which is how you know it's thinking. some people like that
-        if (settings.renderPathRibbon.value && settings.renderSearchSmooth.value) {
+        if (!settings.guiAnimations.value) {
+            SEARCH_GLOW.remove(behavior);
+            search.flatMap(IPathFinder::bestPathSoFar).ifPresent(p ->
+                    drawPath(event.getModelViewStack(), p, 0, settings.colorBestPathSoFar.value, 0, false));
+        } else if (settings.renderPathRibbon.value && settings.renderSearchSmooth.value) {
             // every frame, search or no search, because it has things to fade out after the search is over
-            SEARCH_GLOW.computeIfAbsent(behavior, b -> new SearchGlow()).render(event.getModelViewStack(), behavior.getInProgress());
+            SEARCH_GLOW.computeIfAbsent(behavior, b -> new SearchGlow()).render(event.getModelViewStack(), search);
         } else {
-            behavior.getInProgress().ifPresent(currentlyRunning -> drawSearchClassic(event.getModelViewStack(), ctx, currentlyRunning));
+            search.ifPresent(currentlyRunning -> drawSearchClassic(event.getModelViewStack(), ctx, currentlyRunning));
         }
     }
 
@@ -178,16 +206,17 @@ public final class PathRenderer implements IRenderer {
     // the path in its own color, except the stretches that'll be rowed, which get colorBoatPath. drawn as a
     // handful of sublists rather than one overlay so the two colors never fight over the same line.
     // the fade indices shift with each piece so the fade still lands on the same nodes it would have
-    private static void drawPathWithBoats(PoseStack stack, PathExecutor executor, int startIndex, Color color, double arcOffset, boolean animated) {
+    private static void drawPathWithBoats(PoseStack stack, PathExecutor executor, int startIndex, Color color, double arcOffset, float opacity, @Nullable IPlayerContext upcoming) {
         IPath path = executor.getPath();
         List<BetterBlockPos> positions = path.positions();
         List<int[]> boatRuns = executor.boatRuns();
-        if (boatRuns.isEmpty()) {
-            drawPath(stack, path, startIndex, color, arcOffset, animated);
-            return;
-        }
         // the pieces keep the movements too, so a neo before the water still bends round its wall
         List<IMovement> movements = movementsOf(path);
+        PathCues cues = PathCues.NONE;
+        if (settings.pathCues.value && movements != null) {
+            cues = new PathCues(movements, upcoming == null ? executor.toPlace() : PathCues.upcoming(executor, movements, upcoming));
+            cues.landings(stack, startIndex, color, opacity);
+        }
         int at = startIndex;
         for (int[] run : boatRuns) {
             int runStart = run[0];
@@ -196,27 +225,27 @@ public final class PathRenderer implements IRenderer {
                 continue; // already rowed that one
             }
             if (runStart > at) {
-                drawPiece(stack, positions.subList(0, runStart + 1), movements == null ? null : movements.subList(0, runStart), at, color, 10 + startIndex - at, 20 + startIndex - at, arcOffset, animated);
+                drawPiece(stack, positions.subList(0, runStart + 1), movements == null ? null : movements.subList(0, runStart), at, color, 10 + startIndex - at, 20 + startIndex - at, arcOffset, true, opacity, cues);
             }
-            drawLane(stack, executor.boatLane(run), settings.colorBoatPath.value);
+            drawLane(stack, executor.boatLane(run), settings.colorBoatPath.value, opacity);
             at = runEnd;
         }
         if (at < positions.size() - 1) {
-            drawPiece(stack, positions, movements, at, color, 10 + startIndex - at, 20 + startIndex - at, arcOffset, animated);
+            drawPiece(stack, positions, movements, at, color, 10 + startIndex - at, 20 + startIndex - at, arcOffset, true, opacity, cues);
         }
     }
 
-    private static void drawPiece(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, int fadeStart, int fadeEnd, double arcOffset, boolean animated) {
+    private static void drawPiece(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, int fadeStart, int fadeEnd, double arcOffset, boolean animated, float opacity, PathCues cues) {
         if (settings.renderPathRibbon.value) {
-            PathRibbon.draw(stack, positions, movements, startIndex, color, settings.fadePath.value, fadeStart, fadeEnd, 0.5D, arcOffset, 1.0F, 1.0F, animated, true, true);
+            PathRibbon.draw(stack, positions, movements, startIndex, color, settings.fadePath.value, fadeStart, fadeEnd, 0.5D, arcOffset, opacity, 1.0F, animated, true, true, cues);
         } else {
-            drawPathLines(stack, positions, movements, startIndex, color, settings.fadePath.value, fadeStart, fadeEnd, 0.5D);
+            drawPathLines(stack, positions, movements, startIndex, color, settings.fadePath.value, fadeStart, fadeEnd, 0.5D, opacity, cues);
         }
     }
 
     // a boat run is drawn as a lane, two lines either side of a rounded centerline. no fade on these
-    private static void drawLane(PoseStack stack, List<Vec3> lane, Color color) {
-        BufferBuilder bufferBuilder = IRenderer.startLines(color);
+    private static void drawLane(PoseStack stack, List<Vec3> lane, Color color, float opacity) {
+        BufferBuilder bufferBuilder = IRenderer.startLines(color, 0.4f * opacity);
         for (int side = -1; side <= 1; side += 2) {
             Vec3 prev = null;
             for (int i = 0; i < lane.size(); i++) {
@@ -265,22 +294,16 @@ public final class PathRenderer implements IRenderer {
     public static void drawPath(PoseStack stack, List<BetterBlockPos> positions, int startIndex, Color color, boolean fadeOut, int fadeStart0, int fadeEnd0, double offset) {
         if (settings.renderPathRibbon.value) {
             // whoever is calling this from outside might not be drawing something that walks (elytra isn't), so no steps
-            PathRibbon.draw(stack, positions, null, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, 0, 1.0F, 1.0F, true, false, true);
+            PathRibbon.draw(stack, positions, null, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, 0, 1.0F, 1.0F, true, false, true, PathCues.NONE);
         } else {
-            drawPathLines(stack, positions, null, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset);
+            drawPathLines(stack, positions, null, startIndex, color, fadeOut, fadeStart0, fadeEnd0, offset, 1, PathCues.NONE);
         }
     }
 
     // the path as the executor sees it. movements that know how they're shaped (neos swing round their wall) get drawn
     // that way instead of as a straight line, in both the ribbon and the plain lines
     private static void drawPath(PoseStack stack, IPath path, int startIndex, Color color, double arcOffset, boolean animated) {
-        List<BetterBlockPos> positions = path.positions();
-        List<IMovement> movements = movementsOf(path);
-        if (settings.renderPathRibbon.value) {
-            PathRibbon.draw(stack, positions, movements, startIndex, color, settings.fadePath.value, 10, 20, 0.5D, arcOffset, 1.0F, 1.0F, animated, true, true);
-        } else {
-            drawPathLines(stack, positions, movements, startIndex, color, settings.fadePath.value, 10, 20, 0.5D);
-        }
+        drawPiece(stack, path.positions(), movementsOf(path), startIndex, color, 10, 20, arcOffset, animated, 1, PathCues.NONE);
     }
 
     // only a verified path has movements: the ones still being searched throw, and those stay straight
@@ -295,8 +318,8 @@ public final class PathRenderer implements IRenderer {
         }
     }
 
-    private static void drawPathLines(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, int fadeStart0, int fadeEnd0, double offset) {
-        BufferBuilder bufferBuilder = IRenderer.startLines(color);
+    private static void drawPathLines(PoseStack stack, List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int startIndex, Color color, boolean fadeOut, int fadeStart0, int fadeEnd0, double offset, float opacity, PathCues cues) {
+        BufferBuilder bufferBuilder = IRenderer.startLines(color, 0.4F * opacity);
 
         int fadeStart = fadeStart0 + startIndex;
         int fadeEnd = fadeEnd0 + startIndex;
@@ -311,32 +334,34 @@ public final class PathRenderer implements IRenderer {
 
             // a curve is its own segment, and nothing gets merged into it either way
             Vec3[] curve = CurvedMovement.of(movements, i);
-            while (curve == null && next + 1 < positions.size() && (!fadeOut || next + 1 < fadeStart) &&
-                    !CurvedMovement.isCurved(movements, next) &&
+            boolean dotted = cues.placing(i);
+            while (!dotted && curve == null && next + 1 < positions.size() && (!fadeOut || next + 1 < fadeStart) &&
+                    !CurvedMovement.isCurved(movements, next) && !cues.placing(next) &&
                     (dirX == positions.get(next + 1).x - end.x &&
                             dirY == positions.get(next + 1).y - end.y &&
                             dirZ == positions.get(next + 1).z - end.z)) {
                 end = positions.get(++next);
             }
 
-            if (fadeOut) {
-                float alpha;
-
-                if (i <= fadeStart) {
-                    alpha = 0.4F;
-                } else {
-                    if (i > fadeEnd) {
-                        break;
-                    }
-                    alpha = 0.4F * (1.0F - (float) (i - fadeStart) / (float) (fadeEnd - fadeStart));
-                }
-                IRenderer.glColor(color, alpha);
+            if (fadeOut && i > fadeEnd) {
+                break;
+            }
+            if (fadeOut || cues != PathCues.NONE) {
+                float alpha = fadeOut && i > fadeStart ? 1.0F - (float) (i - fadeStart) / (fadeEnd - fadeStart) : 1;
+                IRenderer.glColor(cues.drop(i) ? PathCues.AMBER : color, alpha * 0.4F * opacity);
             }
 
             if (curve != null) {
                 // same line as everywhere else, just bent
                 for (int k = 0; k < curve.length - 1; k++) {
                     emitPathLine(bufferBuilder, stack, curve[k].x, curve[k].y, curve[k].z, curve[k + 1].x, curve[k + 1].y, curve[k + 1].z, offset);
+                }
+            } else if (dotted) {
+                int dots = (int) Math.ceil(Math.sqrt(start.distanceSq(end)) * PathCues.DOTS_PER_BLOCK);
+                for (int j = 0; j < dots; j++) {
+                    double a = (double) j / dots, b = (j + 0.5) / dots;
+                    emitPathLine(bufferBuilder, stack, start.x + dirX * a, start.y + dirY * a, start.z + dirZ * a,
+                            start.x + dirX * b, start.y + dirY * b, start.z + dirZ * b, offset);
                 }
             } else {
                 emitPathLine(bufferBuilder, stack, start.x, start.y, start.z, end.x, end.y, end.z, offset);
@@ -460,7 +485,7 @@ public final class PathRenderer implements IRenderer {
         double minY, maxY;
         double y, y1, y2;
         float breath = 1;
-        if (!settings.renderGoalAnimated.value) {
+        if (!settings.renderGoalAnimated.value || !settings.guiAnimations.value) {
             // y = 1 causes rendering issues when the player is at the same y as the top of a block for some reason
             y = 0.999F;
         } else {
@@ -536,7 +561,7 @@ public final class PathRenderer implements IRenderer {
     }
 
     private static void drawGoalXZBeacon(PoseStack stack, IPlayerContext ctx, GoalXZ goal, double minY, double maxY, float partialTicks, Color color) {
-        float time = settings.renderGoalAnimated.value ? (float) ctx.world().getGameTime() + partialTicks : 0.0F;
+        float time = settings.renderGoalAnimated.value && settings.guiAnimations.value ? (float) ctx.world().getGameTime() + partialTicks : 0.0F;
         int glowColor = (color.getRGB() & 0x00FFFFFF) | GOAL_BEACON_GLOW_ALPHA << 24;
         double height = maxY - minY;
 

@@ -1214,6 +1214,14 @@ public class GamerTask extends Task {
         return HudRules.blocksAway(facts.x() - x, facts.y() - y, facts.z() - z);
     }
 
+    public String runFailure() {
+        if (state != null && state.finished && state.phase == GamerPhase.DONE) {
+            return null;
+        }
+        return state != null && state.stuckReason != null && !state.stuckReason.isBlank()
+                ? state.stuckReason : "The run ended before the dragon was defeated.";
+    }
+
     // the run ended DONE: the task goes away with the runner and nothing of ours draws once it is idle, so the last card is
     // handed to the overlay, which keeps it up for a while (HudRules.WIN_LINGER_MILLIS). STUCK hides at once as it always did, and
     // so does a run that was already over when this one started: there is nothing in that to show off

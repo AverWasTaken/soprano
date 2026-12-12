@@ -102,9 +102,8 @@ public final class AscendHop {
         }
         Vec3 target = new Vec3(dest.x + 0.5, dest.y, dest.z + 0.5);
         float yaw = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), target, ctx.playerRotations()).getYaw();
-        // smoothLook with the camera following the aim averages the last few aims into the head, a half turn in that average is not
-        // something the view yaw model has an answer for
-        boolean braking = brakes != null && Baritone.settings().brakeAscends.value && (Baritone.settings().freeLook.value || !Baritone.settings().smoothLook.value);
+        // Smooth Look only affects the rendered camera. The yaw used by the simulation stays exact.
+        boolean braking = brakes != null && Baritone.settings().brakeAscends.value;
         if (brakes != null && !braking) {
             brakes.forget();
         }

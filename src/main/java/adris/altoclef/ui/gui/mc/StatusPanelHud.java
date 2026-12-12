@@ -5,6 +5,7 @@ import adris.altoclef.ui.gui.hud.HudObstacles;
 import adris.altoclef.ui.gui.hud.PanelPlacement;
 import adris.altoclef.ui.gui.hud.StatusPanel;
 import adris.altoclef.ui.gui.hud.ToastPlacement;
+import adris.altoclef.ui.gui.kit.Canvas;
 import adris.altoclef.ui.gui.kit.Safe;
 import baritone.api.utils.Helper;
 import baritone.utils.accessor.IBossHealthOverlay;
@@ -19,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.ChatVisiblity;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 // the status panel in the game. CommandStatusOverlay builds the rows inside guard() and hands them here, this finds
 // the room (boss bars, chat, the #gamer card), keeps a kit surface at the hud's scale and draws. same shape as
@@ -55,6 +57,9 @@ public final class StatusPanelHud {
     // every frame while altoclef is up. rows null means switched off (altoShowTaskChains), empty means nothing is
     // running (the idle pill's cue). hidden is f1 or f3: the panel keeps counting, it just doesn't draw
     public static void render(GuiGraphicsExtractor g, List<StatusPanel.Row> rows, int keepTop, String timer, boolean hidden) {
+        if (panel == null && (rows == null || rows.isEmpty())) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) {
             if (panel != null) {
@@ -86,17 +91,22 @@ public final class StatusPanelHud {
         if (p.layout(room) == StatusPanel.Mode.NONE) {
             return;
         }
+        drawSurface(surface, g, win, canvas -> p.draw(canvas, nowMs));
+    }
+
+    // Both glass panels use the same framebuffer transform and fallback, with independent failure guards.
+    static void drawSurface(KitSurface surface, GuiGraphicsExtractor g, Window win, Consumer<Canvas> draw) {
         long now = System.nanoTime();
-        float inv = 1f / guiScale;
+        float inv = 1f / Math.max(1, win.getGuiScale());
         g.pose().pushMatrix();
         g.pose().scale(inv, inv);
         boolean began = false;
         try {
-            surface.begin(g, winW, winH);
+            surface.begin(g, win.getWidth(), win.getHeight());
             began = true;
             surface.syncPreferences(now);
             surface.theme.update(now);
-            p.draw(surface.canvas(), nowMs);
+            draw.accept(surface.canvas());
         } finally {
             try {
                 if (began) {
