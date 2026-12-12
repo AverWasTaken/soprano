@@ -128,19 +128,15 @@ class Path extends PathBase {
     }
 
     private Movement runBackwards(BetterBlockPos src, BetterBlockPos dest, double cost) {
-        // Keep the precise landing when an ordinary move with the same
-        // coordinates would treat the fence as something to break or bridge.
-        if (context.cadenceParkour && src.y==dest.y) {
-            int dx=Math.abs(dest.x-src.x), dz=Math.abs(dest.z-src.z);
-            if (dx+dz>0 && dx+dz<=4 && (dx*dz>0 && dx+dz>=3
-                    || MovementCadenceJump.post(context.getBlock(src.x,src.y-1,src.z))!=null
-                    || MovementCadenceJump.post(context.getBlock(dest.x,dest.y-1,dest.z))!=null)) {
-                Movement move=new MovementCadenceJump(context,src,dest);
-                double estimate=move.calculateCost(context);
-                if (estimate<Movement.COST_INF) {
-                    move.override(Math.min(estimate,cost));
-                    return move;
-                }
+        // Reuse the search's exact landing test, including changes in
+        // support height. A separate flat-only filter here truncates valid
+        // paths on a rising pane and repeatedly replans from that pane.
+        if (context.cadenceParkour && dest.y>=src.y && dest.y<=src.y+1) {
+            Movement move=new MovementCadenceJump(context,src,dest);
+            double estimate=move.calculateCost(context);
+            if (estimate<Movement.COST_INF) {
+                move.override(Math.min(estimate,cost));
+                return move;
             }
         }
         for (Moves moves : Moves.values()) {

@@ -591,7 +591,7 @@ public enum Moves {
     }
 
     Moves(int dx, int dz) {
-        this(dx,0,dz,true,false,true);
+        this(dx,0,dz,true,true,true);
     }
 
     Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence) {

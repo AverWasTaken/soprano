@@ -211,6 +211,54 @@ public class PathPerfTest {
     }
 
     @Test
+    public void cadenceMeasuresTheActualRiseBetweenSmallLandings() {
+        flags(true,false,false,false);
+        boolean ascend=settings.allowParkourAscend.value;
+        boolean slab=settings.allowWalkOnBottomSlab.value;
+        try {
+            settings.allowParkourAscend.value=true;
+            settings.allowWalkOnBottomSlab.value=true;
+            settings.cadenceMovement.value=true;
+            settings.sprintJumpingDiagonals.value=true;
+            VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+            w.set(0,FLOOR,-8,Blocks.OAK_FENCE.defaultBlockState());
+            w.set(1,FLOOR+1,-6,Blocks.GLASS_PANE.defaultBlockState());
+            MutableMoveResult hit=new MutableMoveResult();
+            Moves.CADENCE_E1S2.apply(new Ctx(w,true),0,FLOOR+1,-8,hit);
+            assertTrue("half-block rise", hit.cost<1e6);
+            assertEquals(FLOOR+2,hit.y);
+            assertTrue(Moves.CADENCE_E1S2.dynamicY);
+            // A legal price is insufficient. The reconstructed path must
+            // still have the rising edge when handed to the executor.
+            IPath path=search(new Ctx(w,true),new GoalBlock(1,FLOOR+2,-6),null,true)
+                    .path.orElseThrow().postProcess();
+            assertEquals(new BetterBlockPos(1,FLOOR+2,-6),path.positions().getLast());
+            assertEquals(1,path.movements().size());
+            settings.allowParkourAscend.value=false;
+            MutableMoveResult blocked=new MutableMoveResult();
+            Moves.CADENCE_E1S2.apply(new Ctx(w,true),0,FLOOR+1,-8,blocked);
+            assertTrue("ascends disabled", blocked.cost>=1e6);
+            settings.allowParkourAscend.value=true;
+            w.set(0,FLOOR,-8,Blocks.STONE.defaultBlockState());
+            w.set(1,FLOOR+1,-6,Blocks.OAK_FENCE.defaultBlockState());
+            MutableMoveResult tall=new MutableMoveResult();
+            Moves.CADENCE_E1S2.apply(new Ctx(w,true),0,FLOOR+1,-8,tall);
+            assertTrue("top 1.5 blocks above takeoff", tall.cost>=1e6);
+            w.set(0,FLOOR,-6,Blocks.STONE_SLAB.defaultBlockState());
+            MutableMoveResult low=new MutableMoveResult();
+            Moves.CADENCE_S1.apply(new Ctx(w,true),0,FLOOR+1,-8,low);
+            assertTrue("drop onto a dry half slab", low.cost<1e6);
+            settings.allowWalkOnBottomSlab.value=false;
+            MutableMoveResult forbidden=new MutableMoveResult();
+            Moves.CADENCE_S1.apply(new Ctx(w,true),0,FLOOR+1,-8,forbidden);
+            assertTrue("slabs disabled", forbidden.cost>=1e6);
+        } finally {
+            settings.allowParkourAscend.value=ascend;
+            settings.allowWalkOnBottomSlab.value=slab;
+        }
+    }
+
+    @Test
     public void everythingOnSkipsNothing() {
         sameSearch(true, true, true, true, true, 42);
     }

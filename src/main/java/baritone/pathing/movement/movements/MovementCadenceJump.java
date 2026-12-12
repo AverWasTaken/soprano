@@ -43,13 +43,19 @@ public final class MovementCadenceJump extends Movement {
     }
 
     private static boolean support(CalculationContext c, BlockState state, int x, int y, int z, Material post) {
-        if (state.isAir() || MovementHelper.avoidWalkingInto(state)
+        if (state.isAir() || !state.getFluidState().isEmpty() || MovementHelper.avoidWalkingInto(state)
                 || Baritone.settings().blocksToAvoid.value.contains(state.getBlock())) return false;
         if (post != null) return true;
         return state.getBlock() != Blocks.MAGMA_BLOCK && state.getBlock() != Blocks.SLIME_BLOCK
                 && state.getBlock().getFriction() == 0.6f && state.getBlock().getSpeedFactor() == 1
                 && state.getBlock().getJumpFactor() == 1 && MovementHelper.canWalkOn(c,x,y,z,state)
-                && state.isCollisionShapeFullBlock(c.bsi.access,new BlockPos(x,y,z));
+                && (MovementHelper.isBottomSlab(state) || state.isCollisionShapeFullBlock(c.bsi.access,new BlockPos(x,y,z)));
+    }
+
+    /** Feet heights, relative to the integer path position. Half-height
+     * surfaces can change the actual rise by a full block. */
+    private static double offset(BlockState state, Material post) {
+        return tall(post) ? 0.5 : MovementHelper.isBottomSlab(state) ? -0.5 : 0;
     }
 
     private static boolean overhead(CalculationContext c, int x, int y, int z) {
@@ -69,28 +75,38 @@ public final class MovementCadenceJump extends Movement {
         int stepZ=cardinal ? dz : Math.round((float)dz/count);
         BlockState first=c.get(x+stepX,y-1,z+stepZ);
         if (!first.isAir() && (!cardinal || post(first.getBlock())==null && post(c.getBlock(x,y-1,z))==null)) return;
-        int tx=x, tz=z;
+        int tx=x, tz=z, ty=y;
         for (int i=1;i<=count;i++) {
             tx=x+(cardinal ? dx*i : Math.round((float)(dx*i)/count));
             tz=z+(cardinal ? dz*i : Math.round((float)(dz*i)/count));
-            if (!c.worldBorder.entirelyContains(tx,tz) || !c.bsi.worldContainsLoadedChunk(tx,tz)
-                    || !overhead(c,tx,y,tz)) return;
+            if (!c.worldBorder.entirelyContains(tx,tz) || !c.bsi.worldContainsLoadedChunk(tx,tz)) return;
+            // Consider a higher landing only across a real gap. An
+            // ordinary uphill step is still handled by MovementAscend.
+            if (i>=2 && (cardinal || i==count) && !c.get(tx,y,tz).isAir()) {
+                if (!c.allowParkourAscend || y>=c.maxY || !overhead(c,tx,y+1,tz)) return;
+                ty++;
+                break;
+            }
+            if (!overhead(c,tx,y,tz)) return;
             if (!c.get(tx,y-1,tz).isAir()) {
                 if (!cardinal && i<count) return;
                 break;
             }
             if (i==count || !MovementHelper.fullyPassable(c,tx,y-1,tz)) return;
         }
-        BlockState start=c.get(x,y-1,z), finish=c.get(tx,y-1,tz);
+        BlockState start=c.get(x,y-1,z), finish=c.get(tx,ty-1,tz);
         Material a=post(start.getBlock()), b=post(finish.getBlock());
-        if (cardinal && a==null && b==null || !tall(a) && tall(b) && !c.allowParkourAscend) return;
-        if (!support(c,start,x,y-1,z,a) || !support(c,finish,tx,y-1,tz,b) || !overhead(c,x,y,z)) return;
+        if (cardinal && a==null && b==null && !MovementHelper.isBottomSlab(start)
+                && !MovementHelper.isBottomSlab(finish)) return;
+        if (!support(c,start,x,y-1,z,a) || !support(c,finish,tx,ty-1,tz,b) || !overhead(c,x,y,z)) return;
+        double rise=ty-y+offset(finish,b)-offset(start,a);
+        if (rise>1 || rise>0 && !c.allowParkourAscend) return;
         double span=Math.hypot(tx-x,tz-z);
-        if (span>3.2 && (tall(a) || tall(b) || b==Material.PANE)) return;
+        if (span>3.2 && (tall(a) || b!=null || rise!=0) || rise>=1 && span>3.01) return;
         // Flight costs include the time to align on the destination. Don't
         // reward a risky post jump when a short dry walk is already available.
         out.x=tx;
-        out.y=y;
+        out.y=ty;
         out.z=tz;
         out.cost=c.biasJump(Math.max(12.0,span*SPRINT_ONE_BLOCK_COST)+c.jumpPenalty);
     }
