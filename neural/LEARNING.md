@@ -11,8 +11,9 @@ The default is one. The same seed generates the same frames at any thread count.
 
 To check the bundled actor, run `neural/run compile` followed by
 `python -B -m unittest -v neural.test_actor neural.test_learn`.
-The actor test runs 64 lanes without human or teacher inputs. It compares
-the Java and PyTorch decisions for 960 observations across those lanes.
+The actor test runs 96 lanes without human or teacher inputs. It compares
+the Java and PyTorch decisions for 1,440 observations across those lanes.
+Set `CADENCE_TEST_ACTOR` to an external binary to check it the same way.
 
 The fixture test requires no Java classes. The remaining commands use Batch.
 Choose a fresh output directory for each experiment.
@@ -24,7 +25,7 @@ python neural/learn.py train --out neural/runs/smoke --steps 8192 --seconds 120 
   --pretrain-steps 2048 --teacher-mix 0.1 --ppo-start 6144 \
   --eval-every 2048 --eval-episodes 32
 python neural/learn.py resume --out neural/runs/smoke --steps 12288 --seconds 120
-python neural/learn.py eval --model neural/runs/smoke/best.bin --split test --eval-episodes 128
+python neural/learn.py eval --model neural/runs/smoke/best.bin --split validation --eval-episodes 128
 python neural/learn.py verify --model neural/runs/smoke/best.bin --out neural/runs/smoke/logits.txt
 ```
 
@@ -34,7 +35,12 @@ python neural/learn.py verify --model neural/runs/smoke/best.bin --out neural/ru
 * DAgger uses greedy student actions, substituting the teacher independently in each
   lane with probability `--teacher-mix`. Set it to zero for fully student-driven
   states. Optional `--explore` replaces that fraction of controls with random
-  actions to expose mistakes. Each update still trains on the expert labels.
+  actions to expose mistakes. The expert labels each of the resulting states.
+* With `--distill teacher.bin`, the teacher is a frozen network. Both imitation
+  phases use it in place of the scripted demonstrator. The loss blends the
+  teacher's top action with its distribution over all 15 actions. The defaults
+  are `--temperature 2` and `--distill-weight 0.75`. Keep `teacher.bin` in the
+  run directory for resume. Its checksum is part of the checkpoint.
 * Optional PPO starts at `--ppo-start` total transitions. It samples the policy
   without a teacher and trains a shared value head. Every terminal code cuts off
   both bootstrapping and advantage accumulation across the reset. Set `--ppo-lr`
@@ -52,6 +58,38 @@ fewer falls, then higher mean return. Use `eval --min-success 0.9` for an exampl
 gate that exits with status 1 below 90%. Keep the test split for final comparisons.
 Evaluations above 2,000 episodes use consecutive groups of lane IDs with the
 same seed. Multiples of 64 give each course equal representation.
+
+## Large models and distillation
+
+`--blocks 0` uses the original two hidden layers. A value from 1 through 4
+uses an input layer followed by that many residual blocks. Each block has
+two layers and adds a scaled correction to its input. These actors use SNM2.
+The same Java loader also reads SNM1. `--bf16` uses bfloat16 on compatible
+GPUs during rollouts and updates. Scoring and export use float32.
+`--warmup-steps` increases the learning rate linearly at the start.
+`--init-actor` starts a new run from the weights of a matching architecture.
+
+The [challenge set](CHALLENGE.md) adds 32 course families. `--curriculum mixed`
+gives them half of training and validation. Use a multiple of 128 validation
+episodes for balanced coverage of both sets. These short examples check the
+workflow on a CPU. They use small networks and are intended for testing.
+
+```sh
+python neural/learn.py train --out neural/runs/teacher-check --curriculum mixed \
+  --blocks 3 --hidden 64 --steps 16384 --batch 64 --rollout 8 \
+  --pretrain-steps 4096 --eval-every 4096 --eval-episodes 128
+python neural/learn.py train --out neural/runs/student-check --curriculum mixed \
+  --distill neural/runs/teacher-check/best.bin --blocks 1 --hidden 48 \
+  --steps 16384 --batch 64 --rollout 8 --pretrain-steps 4096 --eval-every 4096 --eval-episodes 128
+python neural/learn.py eval --model neural/runs/student-check/best.bin \
+  --split challenge_validation --eval-episodes 512 --details neural/runs/student-check/lanes.tsv
+```
+
+For final comparisons `--details` writes a new TSV in lane order, preserving
+every outcome, elapsed ticks, jumps, sprint ticks, wall contacts, stalls,
+overshoot, deviation and horizontal distances. The learner stops simulating
+each finished lane. The changing batch size can affect near-tied floating-point
+decisions. Use the same mode on all models.
 
 Evaluation also records up to 32 failing lane IDs under `failures`. Replay
 one with `neural/run replay "$model" auto neural/build/miss.json 123 test`.

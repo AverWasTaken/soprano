@@ -3,6 +3,9 @@ package baritone.pathing.neural;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.stream.IntStream;
 
 /**
@@ -11,6 +14,8 @@ import java.util.stream.IntStream;
  * rows of float32 observations, teacher label, reward, terminal, course ID.
  * The learner returns N uint8 actions. Terminal rows include the next reset.
  * firstLane is local to the split. Course IDs are global across curricula.
+ * For a detailed policy evaluation, keep finished lanes at their final state.
+ * Write statistics only after the caller has finished sending actions.
  */
 public final class Batch {
     public static void main(String[] args) throws IOException {
@@ -29,6 +34,10 @@ public final class Batch {
             case "policy" -> false;
             default -> throw new IllegalArgumentException("Unknown mode");
         };
+        Path report = args.length>5 ? Path.of(args[5]) : null;
+        if (report!=null && (labels || split.fold()==Course.Split.train)) {
+            throw new IllegalArgumentException("Lane reports require a teacher-free evaluation split");
+        }
         Episode[] lanes = new Episode[n];
         for (int i=0; i<n; i++) {
             lanes[i]=new Episode(seed,split,firstLane+i);
@@ -46,14 +55,17 @@ public final class Batch {
             for (Episode e : lanes) {
                 int code = e.code;
                 float reward = e.reward;
-                if (code != 0) e.reset();
+                if (code != 0 && report == null) e.reset();
                 frame.put(e.frame.vector).put(labels ? e.expert().ordinal() : -1).put(reward).put(code)
                         .put(e.course.kind.ordinal());
             }
             out.write(buf.array());
             out.flush();
             int read = in.readNBytes(actions,0,n);
-            if (read == 0) return;
+            if (read == 0) {
+                if (report != null) report(report, lanes, firstLane);
+                return;
+            }
             if (read != n) throw new EOFException("Short action batch");
             if (threads==1 || n<64) {
                 step(lanes,actions,0,n);
@@ -67,6 +79,23 @@ public final class Batch {
     }
 
     private static void step(Episode[] lanes, byte[] actions, int start, int end) {
-        for (int i=start; i<end; i++) lanes[i].step(Action.ALL[Byte.toUnsignedInt(actions[i])]);
+        for (int i=start; i<end; i++) {
+            if (lanes[i].code == 0) lanes[i].step(Action.ALL[Byte.toUnsignedInt(actions[i])]);
+        }
+    }
+
+    private static void report(Path target, Episode[] lanes, int firstLane) throws IOException {
+        try (BufferedWriter writer = Files.newBufferedWriter(target,StandardOpenOption.CREATE_NEW)) {
+            writer.write("lane\tcourse\toutcome\tticks\tjumps\tsprint_ticks\tcollision_ticks\tstalls"
+                    + "\tovershoot\tmax_deviation\ttravelled\troute_length\n");
+            for (int i=0; i<lanes.length; i++) {
+                Episode e = lanes[i];
+                if (e.code == 0) throw new IOException("Evaluation stopped before the last lane finished");
+                writer.write((firstLane+i) + "\t" + e.course.kind + "\t" + Episode.OUTCOMES[e.code] + "\t"
+                        + e.ticks + "\t" + e.jumps + "\t" + e.sprintTicks + "\t" + e.collisions + "\t"
+                        + e.stalled + "\t" + e.overshoot + "\t" + e.maxDeviation + "\t" + e.travelled
+                        + "\t" + e.guide.length() + "\n");
+            }
+        }
     }
 }

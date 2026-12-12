@@ -1,5 +1,6 @@
 """Cross-check Java actor decisions against PyTorch on reachable simulator states."""
 
+import csv
 import os
 from pathlib import Path
 import subprocess
@@ -16,6 +17,31 @@ BUNDLED = Path(__file__).resolve().parents[1] / "src/main/resources/assets/sopra
 
 
 class ActorTest(unittest.TestCase):
+    @torch.no_grad()
+    def test_detailed_report_matches_ordinary_evaluation(self):
+        torch.set_num_threads(1)
+        # A policy that coasts deliberately mixes different terminal ticks.
+        # Some lanes arrive with momentum and others stall in place.
+        model = learn.Network((3, 448, 15), 4)
+        for parameter in model.parameters():
+            parameter.zero_()
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "lanes.tsv"
+            args = learn.parse_args(["eval", "--model", "fixture", "--details", str(path),
+                                     "--split", "challenge_validation", "--eval-episodes", "2011"])
+            scored = learn.evaluate_details(model, args)
+            self.assertEqual(scored, learn.evaluate(model, args, args.split, lambda: False))
+            with path.open() as stream:
+                rows = list(csv.DictReader(stream, delimiter="\t"))
+            self.assertEqual([int(row["lane"]) for row in rows], list(range(2011)))
+            self.assertEqual(rows[2000]["course"], "KEYHOLE")
+            self.assertEqual(sum(row["outcome"] == "fall" for row in rows), scored["falls"])
+            self.assertEqual(sum(row["outcome"] == "timeout" for row in rows), scored["timeouts"])
+            self.assertAlmostEqual(np.mean([int(row["ticks"]) for row in rows]), scored["length_mean"])
+            self.assertGreater(sum(int(row["stalls"]) for row in rows), 0)
+            with self.assertRaises(FileExistsError):
+                learn.evaluate_details(model, args)
+
     @torch.no_grad()
     def test_game_actor_on_simulated_movement(self):
         torch.set_num_threads(1)

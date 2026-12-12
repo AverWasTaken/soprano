@@ -11,6 +11,7 @@ import shutil
 import signal
 import struct
 import subprocess
+from tempfile import TemporaryDirectory
 import time
 
 import numpy as np
@@ -175,10 +176,12 @@ class Batch:
 
 
 @contextmanager
-def simulator(classpath, size, seed, split, teacher, expected=None, offset=0):
+def simulator(classpath, size, seed, split, teacher, expected=None, offset=0, report=None):
     cmd = java_command(classpath, size, seed, split, "teacher" if teacher else "policy")
-    if offset:
+    if offset or report is not None:
         cmd.append(str(offset))
+    if report is not None:
+        cmd.append(str(report))
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           start_new_session=True) as process:
         try:
@@ -196,7 +199,7 @@ def simulator(classpath, size, seed, split, teacher, expected=None, offset=0):
 
 
 @torch.no_grad()
-def evaluate(model, args, split, stop, episodes=None):
+def evaluate(model, args, split, stop, episodes=None, reports=None):
     # Finish one episode in each lane, even if other lanes have already reset.
     n = episodes if episodes is not None else args.eval_episodes
     result = np.zeros(n, dtype=int)
@@ -206,14 +209,23 @@ def evaluate(model, args, split, stop, episodes=None):
     for offset in range(0, n, 2000):
         size = min(2000, n - offset)
         rows = slice(offset, offset + size)
-        with simulator(args.classpath, size, EVAL_SEEDS[split], split, False, model.spec, offset) as env:
+        report = reports / f"{offset:08d}.tsv" if reports is not None else None
+        with simulator(args.classpath, size, EVAL_SEEDS[split], split, False, model.spec, offset, report) as env:
             courses[rows] = env.courses
+            actions = np.zeros(size, dtype=np.uint8)
             for _ in range(args.eval_max_ticks):
                 if stop():
                     return None
-                logits, _ = model(torch.from_numpy(env.obs).to(args.device))
                 active = result[rows] == 0
-                env.step(logits.argmax(-1).cpu().numpy())
+                if report is None:
+                    logits, _ = model(torch.from_numpy(env.obs).to(args.device))
+                    env.step(logits.argmax(-1).cpu().numpy())
+                else:
+                    # Scored lanes finish once. Avoid running a large network
+                    # on thousands of inactive observations for every late tick.
+                    logits, _ = model(torch.from_numpy(env.obs[active]).to(args.device))
+                    actions[active] = logits.argmax(-1).cpu().numpy()
+                    env.step(actions)
                 returns[rows][active] += env.rewards[active]
                 lengths[rows][active] += 1
                 result[rows][active] = env.codes[active]
@@ -236,6 +248,34 @@ def evaluate(model, args, split, stop, episodes=None):
                 for i in np.flatnonzero(result != 1)[:32]]
     return dict(split=split, failures=failures, **summary(slice(None)),
                 by_course={str(k): summary(courses == k) for k in np.unique(courses)})
+
+
+def evaluate_details(model, args):
+    """Preserve lane order and keep incomplete reports out of the final output."""
+    target = args.details
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        raise FileExistsError(f"Choose a new path for the report: {target}")
+    with TemporaryDirectory(dir=target.parent) as tmp:
+        folder = Path(tmp)
+        metrics = evaluate(model, args, args.split, lambda: False, reports=folder)
+        combined = folder / "combined"
+        count = 0
+        with combined.open("w", encoding="utf-8") as out:
+            for path in sorted(folder.glob("*.tsv")):
+                with path.open(encoding="utf-8") as stream:
+                    header = next(stream)
+                    if count == 0:
+                        out.write(header)
+                    for row in stream:
+                        if int(row.split("\t", 1)[0]) != count:
+                            raise ValueError("Lane report is out of order")
+                        out.write(row)
+                        count += 1
+        if count != metrics["episodes"]:
+            raise ValueError("Incomplete lane report")
+        combined.replace(target)
+    return metrics
 
 
 def validate(model, args, stop):
@@ -612,6 +652,7 @@ def parse_args(argv):
     new.add_argument("--ppo-anchor", type=float, default=0.0, help="KL penalty to the pre-PPO policy")
     new.add_argument("--eval-every", type=positive, default=131072)
     evaluate_cmd.add_argument("--split", choices=EVAL_SEEDS, default="validation")
+    evaluate_cmd.add_argument("--details", type=Path, help="write one TSV row per finished lane")
     evaluate_cmd.add_argument("--min-success", type=float, default=0.0)
     verify.add_argument("--samples", type=positive, default=16)
     verify.add_argument("--out", type=Path, required=True)
@@ -648,7 +689,8 @@ def main(argv=None):
         np.savetxt(args.out, np.column_stack((obs, logits.numpy())), fmt="%.9g")
     elif args.command == "eval":
         model = load_actor(args.model).to(args.device)
-        metrics = evaluate(model, args, args.split, lambda: False)
+        metrics = (evaluate_details(model, args) if args.details
+                   else evaluate(model, args, args.split, lambda: False))
         print(json.dumps(metrics, allow_nan=False))
         return int(metrics["success"] < args.min_success)
     else:
