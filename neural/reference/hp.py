@@ -38,6 +38,9 @@ if courses:
     artifact = os.getenv('CADENCE_JAR')
     if artifact and (model or not Path(artifact).is_absolute() or not Path(artifact).is_file()):
         raise SystemExit('CADENCE_JAR requires a built API jar and no model override')
+    for flag in ('CADENCE_FIRST', 'CADENCE_FAST'):
+        if os.getenv(flag, '0') not in ('0', '1'):
+            raise SystemExit(f'{flag} must be 0 or 1')
     record = os.getenv('CADENCE_RECORD', '0') == '1'
     if record and not all(shutil.which(t) for t in ('ffmpeg', 'ffprobe')):
         raise SystemExit('CADENCE_RECORD=1 needs ffmpeg and ffprobe')
@@ -109,6 +112,10 @@ def gradle(extra, heap):
                 port = next(arg.split('=', 1)[1] for arg in extra if arg.startswith('-Ppt.port='))
                 item += (f' -Dsoprano.lab.courses={selection} -Dsoprano.lab.run={run_dir}'
                          f' -Dsoprano.lab.port={port} -Dsoprano.cadence.trace=true')
+                if os.getenv('CADENCE_FIRST') == '1':
+                    item += ' -Dsoprano.lab.cadenceFirst=true'
+                if os.getenv('CADENCE_FAST') == '1':
+                    item += ' -Dsoprano.lab.fast=true'
                 if model:
                     # Snapshot the tested weights. pt.jvmExtra also splits paths on spaces.
                     weights = run_dir / 'cadence.bin'

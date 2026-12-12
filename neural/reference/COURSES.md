@@ -11,9 +11,15 @@ neural/reference/hp.sh courses modifiers
 neural/reference/hp.sh courses unseen
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
+CADENCE_FIRST=1 CADENCE_FAST=1 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/reference/hp.sh courses caves
 ```
 
-With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides disable fast mode and forbid breaking or placing blocks. Both can sprint except on `nosprint`.
+With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
+
+By default Fast Mode is off. `CADENCE_FAST=1` turns it on for both sides,
+including the usual executor's sprint jumps, head hitters and shortcuts.
+`CADENCE_FIRST=1` reverses the order of every pair to check for effects of
+warmup and path caching. Each start marker records the active preset.
 
 The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
 

@@ -31,6 +31,8 @@ import java.util.stream.Collectors;
 /** Development client only. Observe real path execution at the end of each client tick. */
 public final class CourseLab implements AbstractGameEventListener {
     private static final String SELECTION = System.getProperty("soprano.lab.courses");
+    private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
+    private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
     private static CourseLab lab;
     private static boolean done;
 
@@ -122,7 +124,7 @@ public final class CourseLab implements AbstractGameEventListener {
         bot.getPathingBehavior().forceCancel();
         bot.getInputOverrideHandler().clearAllKeys();
         course = courses.get(trial / 2);
-        enabled = trial % 2 == 1;
+        enabled = trial % 2 == (FIRST ? 0 : 1);
         goal = new GoalBlock(course.goal);
         layout = course.prepare(dir.resolve("server/cmd.txt"), enabled);
         waiting = ready = 0;
@@ -130,7 +132,7 @@ public final class CourseLab implements AbstractGameEventListener {
 
     private void begin(Minecraft mc, LocalPlayer player) throws IOException {
         Settings settings = BaritoneAPI.getSettings();
-        settings.fastMode.value = false;
+        settings.fastMode.value = FAST;
         settings.allowBreak.value = false;
         settings.allowPlace.value = false;
         settings.allowSprint.value = course != Course.NOSPRINT;
@@ -144,7 +146,7 @@ public final class CourseLab implements AbstractGameEventListener {
         calcFailed = wasInGoal = gateOpened = false;
         events.clear();
         path = firstPath = List.of();
-        mark("BEGIN", player, " sprintJumping=" + settings.sprintJumping.value
+        mark("BEGIN", player, " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value);
         sample(mc, player, false, "");
         bot.getCustomGoalProcess().setGoalAndPath(goal);
