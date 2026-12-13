@@ -65,8 +65,9 @@ The route model has 115,971 parameters. It estimates speed, side contacts
 and the risk of getting stuck. It compares the original route with a direct
 pass, lower shoulders, flat detours and jumps between crests. It can also
 compare passes ending up to three blocks higher or two lower. A
-[corner model](results/corners/README.md) with 302,720 parameters
-steers from solid ground or ice around a wall beside a drop. A
+[corner model](results/corners/README.md) with 650,624 parameters
+steers into tight passages. It can also turn around a wall beside a drop
+from solid ground or ice. A
 [wall jump model](results/neos/README.md) with 801,152 parameters
 chooses when to launch, turn and brake around a one- or two-block wall.
 It can start on a single block without a runway. The totals

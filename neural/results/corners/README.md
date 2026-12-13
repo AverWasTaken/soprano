@@ -1,92 +1,83 @@
 # Cadence-1 Corner
 
-In the cave tests a wall blocked the inside of a diagonal. On the other
-side was a drop of two blocks or more. The player could still get through.
-The back of the player's collision box can touch the first ledge as its
-front reaches the next one. A test directly under the player's center
-rejected the move, so the previous controller kept turning back.
+In a one-block-wide tunnel a diagonal turn can make the player's shoulder
+catch the wall, even when the previous jump cleared the step. The earlier
+[ledge model](ledge/README.md) activated beside a drop. This version can
+also steer into a passage with solid ground under the entire turn.
 
-[Corner](../../../src/main/java/baritone/pathing/neural/Corner.java) handles
-these level, one-block diagonals. Its inputs describe the approach in the
-direction of the turn, including velocity, remaining room, ground speed,
-support, ice friction and where to go after the turn. It ranks 128 combinations of when
-to turn, where to aim, and when to sprint or slow down. They use ordinary
-walking controls without jumping. All walking models share this network.
+[Corner](../../../src/main/java/baritone/pathing/neural/Corner.java)
+uses 25 inputs to rank 128 combinations of heading, timing, sprint and brake
+controls. The player can approach from the side or diagonally. The new
+observation uses the sign of the friction input to distinguish solid
+ground from a ledge. The original dry and icy ledge values stay the same.
+A fresh simulation checks the next turn, including the slide with the
+keys released. A missing floor, blocked exit or unexpected slide invalidates
+the maneuver. The game checks again on each tick using the actual mouse
+angle. Ice is allowed on the incoming ledge. The exit requires solid ground.
 
-Each choice must clear the wall and reach the second ledge without losing
-more than 0.09 blocks of height. The simulator releases all inputs and
-checks that the player can stop there. Every tick, the game repeats that
-check with the measured player, effective aim and current collision boxes.
-A broken landing or newly exposed hazard invalidates the maneuver.
-An icy approach can require steering against the current sideways slide.
-The player can retain the last block's friction for a tick over open air,
-so the client and each restarted prediction carry the supporting cell.
-This turn requires a full, ordinary landing. It rejects an icy exit.
-The cyan line uses the chosen sequence until it reaches the other side.
+## Minecraft 26.4
 
-## Training
+[Sixteen paired trips per build](minecraft-turns.tsv) cover two confined
+cave routes, a covered staircase, a deep staircase and twelve uphill bends.
+Each Cadence run used Distilled. The Soprano control ran on the same map.
+Ticks count the whole trip including planning. Contacts count every tick
+with a horizontal collision, including a slight touch. Active movement
+excludes waiting for a path and settling at the goal.
 
-[CornerLab](../../headless/baritone/pathing/neural/CornerLab.java)
-generated two sets of 65,536 approaches with randomized offsets, velocities,
-effects, surrounding blocks and exit directions. One starts on solid ground.
-The second uses ice, packed ice and blue ice. The simulator tried all 128
-choices at each start. It found at least one safe turn for 64,811 ordinary
-starts and 61,366 icy starts. These supplied the labels. The optimizer saw
-no global compass directions, course identifiers or game recordings.
+| Build | Driver | Finished | Ticks | Contacts | Clean climbs | Cadence inputs / active |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Before | Cadence | 16 / 16 | 1,413 | 4 | 23 / 23 | 1,176 / 1,176 |
+| Before | Soprano | 16 / 16 | 1,566 | 70 | 13 / 23 | — |
+| After | Cadence | 16 / 16 | 1,410 | 0 | 23 / 23 | 1,174 / 1,174 |
+| After | Soprano | 16 / 16 | 1,572 | 75 | 13 / 23 | — |
 
-The CPU run trained 302,720 parameters for [40 epochs](progress.jsonl).
-[Epoch 40](selected.json) gave the best validation result. Of 16,384 new
-starts, 15,817 had at least one legal turn. The first prediction was legal
-on 91.41% of those starts, and the first three included a legal option on
-96.38%. A uniform random choice would pass 50.29% of those same starts.
-The game checks each choice before executing it and can decline all of them.
+The earlier run had two contacts in Basin and two in Crawl. The new
+run had none in either cave and cleared all 23 climbs. It took three
+fewer ticks than the earlier run across the whole set. The main gain is
+cleaner turns. The new run took 162 fewer ticks than Soprano and used
+Cadence for every active input. The 95th percentile for controller time
+was 4.41 ms. The 95th percentile for inference alone was 3.56 ms.
+No controller tick exceeded the 50 ms game tick.
 
-The exported [actor](../../../src/main/resources/assets/soprano/cadence/Cadence-1-Corner.bin)
-has SHA-256 `3a4ffaf0bfca9cdc5134daaf07ce6c15714549ce1d8e61d5d94b19a6eed76114`.
-Java's largest absolute difference from PyTorch on 128 verification rows
-was below 0.00000716.
+These development runs have one attempt per course. The two Soprano
+controls show how timing can vary between launches.
 
-## Test on new approaches
+## Training and tests
 
-Each order tried 16,384 starts per surface group. The test replays the
-selected turn, rechecks it from the actual state every tick and fails on
-a wall contact, drift or missed landing. The first-choice percentages and
-check counts use completed turns. Each solver tries all 128 choices when
-none passes. These unsuccessful starts remain in the completion totals.
+The [training run](progress.jsonl) used 65,536 starts per terrain type
+and evaluated the validation set at the end of each of 52 epochs.
+[Epoch 36](selected.json) was selected before testing. The dry
+passages randomize the approach, ceiling, wall, movement speed, starting
+velocity and sprint permission across eight directions. The model uses
+384 units and two residual blocks, with 650,624 parameters. The
+[Java check](verify.log) compares 128 sets of scores to PyTorch.
 
-| Order | Completed | First choice passes | Checks | Ticks | Contacts | Falls |
-|---|---:|---:|---:|---:|---:|---:|
-| [Ground](turns.tsv) · Corner | 16,183 | 15,484 (95.7%) | 18,496 | 110,096 | 0 | 0 |
-| Ground · Fixed | 16,183 | 12,238 (75.6%) | 66,805 | 112,505 | 0 | 0 |
-| [Ice](ice.tsv) · Corner | 15,360 | 13,380 (87.1%) | 23,532 | 163,574 | 0 | 0 |
-| Ice · Fixed | 15,360 | 9,169 (59.7%) | 136,831 | 177,943 | 0 | 0 |
+Each row below uses 16,384 held-out starts. All three orders try the same
+safe actions. The earlier network sees its original ledge features when
+asked to rank a level turn. Only the current build uses this new turn in
+Minecraft. First and First three count starts that found a safe turn in
+that many choices. Checks and ticks count successful turns.
 
-On ice the learned order saved 14,369 ticks and 82.8% of checks on
-completed turns. The table measures simulated movements. The real cave
-runs also include the approach, terrain changes and time spent pathfinding.
+| Terrain | Order | Finished | First | First three | Checks | Ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Dry ledge | [Corner](held-plain-current.tsv) | 16,177 | 15,894 | 16,076 | 17,060 | 109,345 |
+| Dry ledge | [Earlier weights](held-plain-previous.tsv) | 16,177 | 15,419 | 15,935 | 18,585 | 109,667 |
+| Dry ledge | [Fixed order](held-plain-fixed.tsv) | 16,177 | 12,230 | 12,230 | 67,268 | 111,989 |
+| Icy ledge | [Corner](held-ice-current.tsv) | 15,406 | 13,534 | 14,568 | 23,829 | 165,665 |
+| Icy ledge | [Earlier weights](held-ice-previous.tsv) | 15,406 | 13,444 | 14,486 | 24,186 | 165,337 |
+| Icy ledge | [Fixed order](held-ice-fixed.tsv) | 15,406 | 9,300 | 10,399 | 135,016 | 179,278 |
+| Level passage | [Corner](held-supported-current.tsv) | 16,376 | 16,249 | 16,343 | 16,688 | 87,528 |
+| Level passage | [Earlier weights](held-supported-previous.tsv) | 16,376 | 14,740 | 15,746 | 22,957 | 89,969 |
+| Level passage | [Fixed order](held-supported-fixed.tsv) | 16,376 | 13,236 | 13,276 | 48,954 | 90,195 |
 
 ## Reproduce
 
-Use the [training environment](../../LEARNING.md) and a new output directory.
+Run from the project root in the [training environment](../../LEARNING.md).
+Supply the old weights to repeat the comparison. Set `QUICK=1` for a short
+test of training, export and inference.
 
 ```sh
-neural/run compile
-d=$(mktemp -d)
-mkdir "$d/train" "$d/val"
-lab=baritone.pathing.neural.CornerLab
-java -Xmx256m -cp neural/build/classes "$lab" sample 7237493 65536 "$d/train/part-0.f32"
-java -Dcorners.ice=true -Xmx256m -cp neural/build/classes "$lab" sample 5857027 65536 "$d/train/part-1.f32"
-java -Dcorners.ice=true -Xmx256m -cp neural/build/classes "$lab" sample 6614797 8192 "$d/val/part-1.f32"
-java -Xmx256m -cp neural/build/classes "$lab" sample 6387217 8192 "$d/val/part-0.f32"
-OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 neural/flight.py train --corner \
-  --train "$d/train" --val "$d/val" --out "$d/result" --device cpu \
-  --width 256 --blocks 2 --epochs 40 --batch 1024 --seed 7371 --temperature 0.33 --lr 0.002 --seconds 480
-model="$d/result/best.bin"
-python3 neural/flight.py verify "$model" "$d/val" "$d/reference.txt"
-java -Xmx256m -cp neural/build/classes "$lab" verify "$model" "$d/reference.txt"
-java -Xmx256m -cp neural/build/classes "$lab" check "$model"
-java -Xmx256m -cp neural/build/classes "$lab" eval "$model" 3888061 16384
-java -Xmx256m -cp neural/build/classes "$lab" eval fixed 3888061 16384
-java -Dcorners.ice=true -Xmx256m -cp neural/build/classes "$lab" eval "$model" 4095593 16384
-java -Dcorners.ice=true -Xmx256m -cp neural/build/classes "$lab" eval fixed 4095593 16384
+git show b113975ae:src/main/resources/assets/soprano/cadence/Cadence-1-Corner.bin > neural/build/ledge.bin
+PY=python3 bash neural/train-corners.sh neural/build/turn-replica neural/build/ledge.bin
+sha256sum -c neural/results/corners/model.sha256
 ```

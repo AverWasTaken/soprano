@@ -7,10 +7,11 @@ import java.util.function.Supplier;
 import static baritone.pathing.neural.Material.*;
 
 /**
- * Take a level diagonal with a wall on one side and an open drop on the
- * other. A check under the center of the player alone rejects this move:
- * the trailing edge can still be on the first ledge as the leading edge
- * reaches the second. Commit only after checking the whole turn and stop.
+ * Steer around an inside wall on level ground or between two ledges.
+ * On a diagonal the trailing edge can still be on the first ledge as
+ * the leading edge reaches the second. On continuous ground the same
+ * footprint can catch a wall before the center enters a passage.
+ * Commit only after checking the whole turn and stop.
  */
 public final class Corner {
     public static final int SCHEMA=44, INPUTS=25, ACTIONS=128;
@@ -27,7 +28,7 @@ public final class Corner {
     }
 
     // U points from the start towards the opening, V from there to the landing.
-    public record Turn(double x,double z,int ux,int uz,int vx,int vz,boolean ice,Flight.Target target) {
+    public record Turn(double x,double z,int ux,int uz,int vx,int vz,boolean ice,boolean supported,Flight.Target target) {
         double u(Body b) { return (b.x-x)*ux+(b.z-z)*uz; }
         double v(Body b) { return (b.x-x)*vx+(b.z-z)*vz; }
         double du(Body b) { return b.vx*ux+b.vz*uz; }
@@ -51,6 +52,47 @@ public final class Corner {
     }
 
     public Turn next(Body b,Guide route) {
+        Turn gap=overDrop(b,route);
+        if (gap!=null || !b.ground || b.water || b.climbing || b.vy>0 || b.crouch || b.height!=1.8f
+                || b.y!=Math.floor(b.y)) return gap;
+        // The route cursor can already be inside the next cell while
+        // the side of the player is still on the wrong side of the wall.
+        int i=route.index();
+        for (int p=Math.max(1,i);p<=i+1 && p<route.last();p++) {
+            Turn turn=inside(b,route,p);
+            if (turn!=null) return turn;
+        }
+        return null;
+    }
+
+    // A diagonal or a straight run turns into a corridor. Use the support
+    // opposite the inside wall as the origin even when A* skipped it.
+    private Turn inside(Body b,Guide route,int p) {
+        if (route.y(p-1)!=b.y || route.y(p)!=b.y || route.y(p+1)!=b.y
+                || route.shallow(p) || route.shallow(p+1)) return null;
+        double x=route.x(p),z=route.z(p);
+        if (x!=Math.floor(x)+.5 || z!=Math.floor(z)+.5) return null;
+        double vx=route.x(p+1)-x,vz=route.z(p+1)-z;
+        if (!(vx==0 && Math.abs(vz)==1 || vz==0 && Math.abs(vx)==1)) return null;
+        double dx=x-route.x(p-1),dz=z-route.z(p-1);
+        double ux=vx==0 ? dx : 0, uz=vz==0 ? dz : 0;
+        double entry=dx*vx+dz*vz;
+        if (Math.abs(ux)+Math.abs(uz)!=1 || entry!=0 && entry!=1) return null;
+        double u=(b.x-x)*ux+(b.z-z)*uz+1,v=(b.x-x)*vx+(b.z-z)*vz;
+        if (u<-.55 || u>=.8 || v<-.58 || v>.20) return null;
+        int px=(int)Math.floor(x),pz=(int)Math.floor(z),h=(int)b.y;
+        int sx=px-(int)ux,sz=pz-(int)uz,tx=px+(int)vx,tz=pz+(int)vz;
+        if (!block(world.at(sx+(int)vx,h,sz+(int)vz)) || !dry(sx,h,sz)
+                || !dry(px,h,pz) || !dry(tx,h,tz)) return null;
+        return new Turn(x-ux,z-uz,(int)ux,(int)uz,(int)vx,(int)vz,false,true,
+                Flight.Target.of(route,p+1,true,world));
+    }
+
+    private boolean dry(int x,int y,int z) {
+        return world.at(x,y-1,z)==STONE && ledge(x,y,z);
+    }
+
+    private Turn overDrop(Body b,Guide route) {
         int i=route.index();
         // RacingLine inserts a steering point at the open side of a bend.
         // Compare the actual supports on either side of that point. A
@@ -70,7 +112,7 @@ public final class Corner {
         boolean firstX=open(tx,y,z) && block(world.at(x,y,tz));
         if (!firstX && !(open(x,y,tz) && block(world.at(tx,y,z)))) return null;
         Turn turn=new Turn(x+0.5,z+0.5,firstX?(int)dx:0,firstX?0:(int)dz,firstX?0:(int)dx,firstX?(int)dz:0,
-                world.at(x,y-1,z).friction()>0.8, Flight.Target.of(route,next,true,world));
+                world.at(x,y-1,z).friction()>0.8, false,Flight.Target.of(route,next,true,world));
         return turn.u(b)>=-0.55 && turn.u(b)<0.8 && turn.v(b)>=-0.55 && turn.v(b)<=0.201 ? turn:null;
     }
 
@@ -99,7 +141,9 @@ public final class Corner {
         f[21]=ledge(x+2*t.ux+t.vx,y,z+2*t.uz+t.vz)?1:0;
         f[22]=ledge(x+t.ux+2*t.vx,y,z+t.uz+2*t.vz)?1:0;
         f[23]=b.sprint?1:0;
-        f[24]=t.ice ? (world.at(x,y-1,z).friction()-0.6f)*2.5f : 0;
+        // Negative means the turn has continuous support. Otherwise
+        // retain the ledge observation, including positive ice friction.
+        f[24]=t.supported ? -1 : t.ice ? (world.at(x,y-1,z).friction()-0.6f)*2.5f : 0;
         return f;
     }
 
@@ -219,9 +263,9 @@ public final class Corner {
 
     public boolean safe(Body actual,Turn turn,Flight.Plan plan,int at,Keys effective,float cameraYaw) {
         int sx=(int)Math.floor(turn.x),sz=(int)Math.floor(turn.z),h=(int)turn.target.y();
-        if (world.at(sx+turn.ux+turn.vx,h-1,sz+turn.uz+turn.vz)!=STONE
-                || !ledge(sx+turn.ux+turn.vx,h,sz+turn.uz+turn.vz)
-                || !open(sx+turn.ux,h,sz+turn.uz)) return false;
+        int px=sx+turn.ux,pz=sz+turn.uz;
+        if (!dry(px+turn.vx,h,pz+turn.vz)) return false;
+        if (turn.supported ? !dry(px,h,pz) : !open(px,h,pz)) return false;
         Body b=actual.copy();
         sim.reset(b);
         double floor=plan.target.y();
