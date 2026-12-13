@@ -187,6 +187,7 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 
 | Group | Pairs | What to look for |
 | --- | ---: | --- |
+| `elbows` | 12 | Turn into a higher corridor or clear a lower shelf. Includes left and right turns, short approaches, low ceilings, effects and sprint restrictions. |
 | `ascents` | 12 | Check the feet against each riser on [short approaches, stairs, diagonals and a low roof](BENCHMARK_OUTSIDE.md). |
 | `outside` | 10 | Travel directly on a [generated 26.4 landscape](BENCHMARK_OUTSIDE.md) across hills and between trees. |
 | `detours` | 8 | Choose a side of a hill or cross it. The wide lane gives room for a long detour. |
@@ -195,6 +196,8 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 | `streams` | 7 | Wade downstream or across [a flowing channel](STREAMS.md), with and without Depth Strider. |
 | `parkour` | 12 | Chain jumps between fences, isolated panes and walls. Stop on a single post. |
 | `skyline` | 12 | Mix rising posts, slabs, bars, diagonal turns and changes of surface. |
+| `frost` | 8 | Jump from ice to a ledge, a fence or a pane and land on single blocks of ice. |
+| `circuits` | 4 | Travel 56 blocks over combinations of fences, panes, steps, ice and wall jumps. Also available as a [practice world](PRACTICE.md). |
 | `village` | 9 | Compare full blocks with paths, tilled soil, carpet and shallow snow. A changed farmland block fails `farmrow`. |
 | `switches` | 10 | Come down from a high point, including a quarter turn on panes, a loop on fences and two tracks with Jump Boost II. |
 | `neos` | 12 | Jump around a wall one or two columns long and turn back onto the landing. |
@@ -408,7 +411,8 @@ python3 neural/view.py --physics --out neural/build/Watch/Physics.html
 python3 neural/report.py --game neural/results/minecraft \
   --matched neural/results/simulator/seven.tsv \
   --runways neural/results/runways --interactions neural/results/interactions \
-  --landings neural/results/landings --physics \
+  --landings neural/results/landings --field neural/results/field \
+  --risers neural/results/risers --physics \
   --embed neural/build/Watch --out neural/build/Cadence-1-Results.html
 ```
 
@@ -418,15 +422,16 @@ through `DecompressionStream`. It opens the selected race or training
 gallery and releases it when returning to the results.
 
 For the desktop kit, use the smaller page as `Watch/Results.html`. Build
-the Java lab with `python3 neural/pack.py --desktop`, then assemble the
-checked mod, the six selectable models and the local galleries.
+the Java lab with `python3 neural/pack.py --desktop`. Generate the
+[practice world](PRACTICE.md) and assemble it with the checked mod,
+the six selectable models and the local galleries.
 
 ```sh
 python3 neural/kit.py --jar dist/soprano-api-fabric-1.3.0.jar \
   --models neural/build/models --takeoffs --lab neural/build/Cadence-1-Lab.jar \
   --viewers neural/build/Watch/Simulator.html neural/build/Watch/Minecraft.html \
   --report neural/build/Watch/Results.html --physics neural/build/Watch/Physics.html \
-  --out neural/build/Cadence-1-26.4.zip
+  --practice neural/build/Cadence-1-Parkour.zip --out neural/build/Cadence-1-26.4.zip
 ```
 
 ### Check the in-game commands

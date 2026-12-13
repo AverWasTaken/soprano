@@ -54,7 +54,7 @@
   #notice { color:#853015; background:#fff3e8; border:1px solid #efc09a; border-radius:10px;
     overflow-wrap:anywhere; margin-bottom:12px; padding:8px 12px; white-space:pre-line }
   .heading { padding:14px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 14px }
-  #library { max-width:min(390px,68vw); font-size:17px; letter-spacing:-.015em }
+  #library { max-width:min(550px,76vw); font-size:17px; letter-spacing:-.015em }
   #scores { max-width:min(925px,95vw); width:100%; max-height:90svh; padding:0; color:inherit;
     background:var(--paper); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 68px #10273748 }
   #scores::backdrop { background:#10283877 }
@@ -828,7 +828,7 @@ function showTick(i) {
   const exit=exits.get(t.guard);
   $("driver").hidden=!(t.controller || exit);
   $("driver").textContent=t.controller || exit || "";
-  $("driver").classList.toggle("flagged",t.guard==="REJECT");
+  $("driver").classList.toggle("flagged",t.guard==="REJECT" || t.controller==="Wall contact");
   $("driver").title=exit ? "Predicted safe exit for this input. The replay keeps the model’s original choice." : "";
   $("ground").textContent=t.ground ? "Grounded" : "Airborne";
   $("ground").classList.toggle("active",t.ground);
@@ -982,7 +982,8 @@ function setReplay(data,name) {
   $("target").title=physics?"Distance to the recorded player in blocks":"";
   $("distance").title=physics?"Velocity difference in blocks per tick":"";
   if (other) {
-    const title=r=>r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
+    const title=r=>physics ? r.policy+" · "+r.outcome :
+      r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
     const choices=players(run);
     const multi=choices.length>2;
     $("watchLabel").hidden=multi;
@@ -994,6 +995,10 @@ function setReplay(data,name) {
       setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,label:run.label,source:run.source,profile:run.profile,
         lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,paired:run.paired,scenes:run.scenes,...choices[a],
         comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
+      if (physics) {
+        const index=library.findIndex(({data})=>data.source==="reference" && data.course===run.course);
+        if (index>=0) $("library").selectedIndex=index;
+      }
       camera=oldCamera;
       if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
       rebuild();
@@ -1047,7 +1052,7 @@ function setReplay(data,name) {
   $("cut").setAttribute("aria-pressed",!$("cut").hidden);
   run.floor=boxes.reduce((y,b)=>Math.min(y,b[1]),run.positions[0][1]);
   $("course").textContent=run.label || run.course || name;
-  $("outcome").hidden=!run.outcome;
+  $("outcome").hidden=!run.outcome || physics && !!other;
   $("outcome").textContent=run.outcome;
   $("outcome").classList.toggle("neutral",run.outcome!=="success");
   const profile=typeof run.profile==="string" ? run.profile.replaceAll("_"," ") : "";
@@ -1077,7 +1082,9 @@ const library=[];
 function players(data) {
   const {policy,ticks,route,outcome,duration}=data;
   const others=data.comparison ? [data.comparison,...(data.alternatives||[])] : [];
-  return [{policy,ticks,route,outcome,duration},...others];
+  const first={policy,ticks,route,outcome,duration};
+  if (data.source==="reference") first.course=data.course;
+  return [first,...others];
 }
 const duration=p=>p.duration??p.ticks.length-1;
 function withPlayers(data,watched,ghost) {
@@ -1088,6 +1095,35 @@ function withPlayers(data,watched,ghost) {
     p.policy===label || (stock(label) && stock(p.policy)))),1)[0];
   const selected=take(watched), comparison=take(ghost);
   return {...data,...selected,comparison,alternatives:choices};
+}
+// Replay different inputs against the same measured launch. The underlying
+// library stays one row per recording, including in the physics check list.
+const riseAction={press:"Keep sprinting",back:"Hold back",turn:"Turn on takeoff",
+  left:"Turn left",right:"Turn right",speed:"Turn with Speed II"};
+function riseName(data) {
+  return data?.source==="reference" && data.course?.match(/^ice-rise-(ice|packed_ice|blue_ice)-(press|back|turn|left|right|speed)$/);
+}
+function risePair(data) {
+  const id=riseName(data);
+  if (!id || data.comparison || !["press","back","turn"].includes(id[2])) return null;
+  const start=data.ticks[0], fields=["x","y","z","vx","vy","vz","ground","sprint","height","yaw","pitch"];
+  const take=r=>{
+    const ticks=r.ticks.map((t,i)=>i && t.controller==="Wall contact" ? {...t,event:"Wall contact"} : t);
+    const n=ticks.filter(t=>t.event==="Wall contact").length;
+    return {policy:riseAction[riseName(r)[2]],course:r.course,route:r.route,ticks,
+      outcome:n===1 ? "1 wall contact tick" : n+" wall contact ticks"};
+  };
+  const peers=[];
+  for (const action of ["turn","press","back"]) {
+    if (action===id[2]) continue;
+    const key="ice-rise-"+id[1]+"-"+action;
+    const peer=library.find(({data:r})=>r.source==="reference" && r.course===key && r.profile===data.profile &&
+      r.tps===data.tps && r.ticks?.length===data.ticks.length && fields.every(f=>r.ticks[0][f]===start[f]) &&
+      JSON.stringify(r.boxes)===JSON.stringify(data.boxes));
+    if (peer) peers.push(take(peer.data));
+  }
+  if (!peers.length) return null;
+  return {...data,...take(data),comparison:peers[0],alternatives:peers.slice(1)};
 }
 let courseRequest=0;
 async function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
@@ -1126,7 +1162,7 @@ async function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.pol
     }
   }
   picker.removeAttribute("aria-busy");
-  setReplay(withPlayers(data,watched,ghost),item?.name);
+  setReplay(risePair(data) || withPlayers(data,watched,ghost),item?.name);
   present();
 }
 $("library").onchange=e=>chooseCourse(e.target.selectedIndex);
@@ -1134,6 +1170,10 @@ function courseLabel(data,name) {
   if (data.source==="reference") {
     const pretty=s=>s.toLowerCase().replaceAll("_"," ").replaceAll("-"," ").replace(/\b(iii|ii)\b/g,x=>x.toUpperCase())
       .replace(/^./,x=>x.toUpperCase());
+    const rise=riseName(data);
+    if (rise) return "Ice rise · "+pretty(rise[1])+" · "+riseAction[rise[2]];
+    const strafe=data.course.match(/^rise-strafe-(\w+)(-back)?-(left|right)$/);
+    if (strafe) return "Step · "+pretty(strafe[1])+" · "+(strafe[2]?"Back then ":"Strafe ")+strafe[3];
     const ice=data.course.match(/^ice-stop-(\w+)-(\w+)$/);
     if (ice) return "Ice stop · "+pretty(ice[1])+" · "+({brake:"Brake once",coast:"Coast",align:"Steer once",twice:"Steer twice",press:"Sprint five ticks"})[ice[2]];
     const bubbles=data.course.match(/^bubble(-exit)?--([12])$/);
@@ -1156,7 +1196,7 @@ function scoreTable() {
   $("scoresTitle").textContent=physics?"Physics checks":"Course times";
   $("closeScores").setAttribute("aria-label",physics?"Close physics checks":"Close course times");
   $("scoreGuide").textContent=physics?
-    "Each simulation starts at the recorded position and runs without corrections. Inspect the position and velocity errors at any tick.":
+    "Each simulation starts at the recorded position and runs without corrections. Search for “ice rise” to compare three jumps from the same start.":
     "Times are in ticks. A check marks the fastest finish. Select a course to watch it.";
   $("scoreMiss").parentElement.hidden=physics;
   $("scoreSort").querySelector('[value="gap"]').hidden=physics;

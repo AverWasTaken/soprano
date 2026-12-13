@@ -13,6 +13,11 @@ public final class Verify {
 
     public static void main(String[] args) throws IOException {
         Locale.setDefault(Locale.ROOT);
+        if (args.length>0 && args[0].equals("--approaches")) {
+            if (args.length<3) throw new IllegalArgumentException("--approaches model.bin capture.tsv[.gz] ...");
+            for (int i=2;i<args.length;i++) ApproachCheck.check(Path.of(args[1]),Path.of(args[i]));
+            return;
+        }
         Path file = Path.of(args.length == 0 ? "neural/reference/minecraft-26.4.tsv.gz" : args[0]);
         Path recordings = args.length > 1 ? Path.of(args[1]) : null;
         int failures = compare(file,true,null);
@@ -31,11 +36,15 @@ public final class Verify {
                 throw new IOException("Expected a 26.4 client trace");
             }
             // Each capture includes the earlier suites in their original order.
-            boolean ground = header.contains(Trials.GROUND_MARKER);
+            boolean strafe = header.contains(Trials.STRAFE_MARKER);
+            boolean turns = strafe || header.contains(Trials.TURN_MARKER);
+            boolean ground = turns || header.contains(Trials.GROUND_MARKER);
             boolean thin = ground || header.contains(Trials.THIN_MARKER);
             if (correct && !thin) System.out.println("Legacy capture omits the thin-block trials.");
             if (correct && !ground) System.out.println("Legacy capture omits the ground-surface trials.");
-            for (Trials.Trial trial : Trials.all(thin, ground)) {
+            if (correct && !turns) System.out.println("Legacy capture omits the icy takeoff turns.");
+            if (correct && !strafe) System.out.println("Legacy capture omits the strafe takeoffs.");
+            for (Trials.Trial trial : Trials.all(thin, ground, turns, strafe)) {
                 // The loopback scenario puts Dev on a stone staging pad at
                 // y=200. The reference player can land there after leaving
                 // a track forty blocks above it. Include the entire fall.

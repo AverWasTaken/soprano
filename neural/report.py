@@ -72,7 +72,7 @@ def measures(row, fields):
     return {key: float(row[key]) if row[key] != "" else None for key in fields.split()}
 
 
-def records(game, matched, inline, *, runways=None, interactions=None, landings=None, field=None):
+def records(game, matched, inline, *, runways=None, interactions=None, landings=None, field=None, risers=None):
     runs = read(game / "runs.tsv")
     jar = runs[0]["jar_sha256"]
     models = {}
@@ -135,7 +135,8 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
         if any("off" not in p or "on" not in p for p in pairs.values()):
             raise ValueError("Missing trial")
         data["courses"] = list(pairs.values())
-    for key, folder in (("runways", runways), ("interactions", interactions), ("landings", landings), ("field", field)):
+    for key, folder in (("runways", runways), ("interactions", interactions), ("landings", landings),
+                        ("field", field), ("risers", risers)):
         if not folder:
             continue
         # These stress tests had their own selection rules. Never fold them
@@ -166,10 +167,11 @@ def galleries(directory, physics=False):
 
 
 def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, field=None,
-           embed=None, physics=False):
+           risers=None, embed=None, physics=False):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
-    data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings, field=field)
+    data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings,
+                   field=field, risers=risers)
     data["physics"] = physics
     if physics:
         reference = (embed or output.parent) / "Physics.html"
@@ -197,6 +199,7 @@ def main():
     parser.add_argument("--runways", type=Path, help="Add a separate comparison of high-speed stops")
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
     parser.add_argument("--landings", type=Path, help="Add a separate comparison for ice and slime regressions")
+    parser.add_argument("--risers", type=Path, help="Retest the two early failures on a cave staircase")
     parser.add_argument("--field", type=Path, help="Add real climbs, outdoor routes, detours and parkour")
     parser.add_argument("--embed", type=Path, help="Include replay pages from this folder for single-file playback")
     parser.add_argument("--physics", action="store_true", help="Include Physics.html alongside the game and training replays")
@@ -214,7 +217,8 @@ def main():
         seven_way(args.recount_seven, args.matched)
     if args.out:
         render(args.game, args.matched, args.out, args.inline, runways=args.runways,
-               interactions=args.interactions, landings=args.landings, field=args.field, embed=args.embed, physics=args.physics)
+               interactions=args.interactions, landings=args.landings, field=args.field, risers=args.risers,
+               embed=args.embed, physics=args.physics)
     if not args.out and not args.recount and not args.recount_seven:
         parser.error("Provide --out, --recount or --recount-seven")
 

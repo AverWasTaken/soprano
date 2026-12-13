@@ -25,6 +25,8 @@ class ReferenceTest(unittest.TestCase):
                 physics(page)
 
         ice = {}
+        rises = {}
+        strafes = {}
         with gzip.open(ROOT / "reference/minecraft-26.4.tsv.gz", "rt") as recording:
             self.assertIn("Minecraft 26.4 LocalPlayer", next(recording))
             rows = csv.DictReader(recording, delimiter="\t")
@@ -39,11 +41,34 @@ class ReferenceTest(unittest.TestCase):
                         error = math.dist([float(row[k]) for k in keys], [tick[k] for k in keys])
                         self.assertAlmostEqual(error, tick[field], delta=1e-15)
                         self.assertLessEqual(error, 1e-5)
+                    if trial["course"].startswith("ice-rise-"):
+                        rises.setdefault(trial["course"], []).append(row)
+                    if trial["course"].startswith("rise-strafe-"):
+                        strafes.setdefault(trial["course"], []).append(row)
                     for key in ("ground", "sprint"):
                         self.assertEqual(tick[key], row[key] == "true")
                 if trial["course"].startswith("ice-stop-"):
                     ice[trial["course"]] = trial
             self.assertIsNone(next(rows, None))
+
+        self.assertEqual(len(rises), 18)
+        for rows in rises.values():
+            action = rows[0]["trial"].rsplit("-", 1)[1]
+            self.assertEqual(len(rows), 24)
+            self.assertEqual(float(rows[-1]["y"]), 1.)
+            self.assertEqual(rows[-1]["ground"], "true")
+            self.assertEqual(sum(r["horizontal"] == "true" for r in rows), {"press": 2, "back": 1}.get(action, 0))
+
+        self.assertEqual(len(strafes), 16)
+        for name, rows in strafes.items():
+            self.assertEqual(len(rows), 24)
+            steer = int("-back-" in name)
+            sign = 1 if name.endswith("-left") else -1
+            self.assertEqual(int(rows[steer]["left"]), sign)
+            self.assertEqual(rows[steer]["sprint"], "true")
+            self.assertTrue(all(r["horizontal"] == "false" for r in rows))
+            self.assertEqual((rows[8]["ground"], float(rows[8]["y"])), ("true", 1.))
+            self.assertEqual((rows[-1]["ground"], float(rows[-1]["y"])), ("true", 1.))
 
         for label in "distilled medium baseline direct".split():
             endings, starts = {}, set()

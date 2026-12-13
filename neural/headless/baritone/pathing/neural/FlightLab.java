@@ -17,19 +17,34 @@ public final class FlightLab {
         SLAB_HOPS, ISLANDS, ZIGZAG, CORNER, LOW_BEAM,
         STAIRCASE, TERRACES, SINGLE_RISE, RISING_TURN,
         POST_SWITCH, PANE_DIAGONAL, WIDE_GAPS, BENT_LEDGE, SKY_STEPS, LOW_STEP, ASCENT_LINE, FLAT_BEND,
-        FENCE_DROP, GLASS_SLALOM, WALL_TURN, SLAB_DROP, POST_DESCENT, SWITCHBACK, FALLING_SPIRAL, REBOUND
+        FENCE_DROP, GLASS_SLALOM, WALL_TURN, SLAB_DROP, POST_DESCENT, SWITCHBACK, FALLING_SPIRAL, REBOUND,
+        ICE_LONG, ICE_STEP, ICE_RISE, ICE_SLANT, ICE_FENCE, ICE_PANE, ICE_LANDING, BLUE_LANDING,
+        ICE_CHAIN, ICE_WEAVE, ICE_BENDS, ICE_RAIL, ICE_CREST, ICE_LEDGE
     }
 
     // Preserve the lane IDs and seeds of the original training distribution.
-    // This second set measures transfer to previously unseen descending jumps.
-    private static final Kind[] KINDS=Boolean.getBoolean("flight.descents")
-            ? Arrays.copyOfRange(Kind.values(),Kind.FENCE_DROP.ordinal(),Kind.values().length)
+    // Rush starts within 0.2 blocks of a full step with momentum.
+    private static final boolean BENDS=Boolean.getBoolean("flight.bends");
+    private static final boolean RUSH=Boolean.getBoolean("flight.rush");
+    private static final boolean DRY=RUSH || Boolean.getBoolean("flight.dry");
+    private static final boolean BRAKE=Boolean.getBoolean("flight.brake");
+    // Only the .f32 row identifier changes when combining two datasets.
+    private static final int SAMPLE_OFFSET=Integer.getInteger("flight.sampleOffset",0);
+    private static final Kind[] KINDS=Boolean.getBoolean("flight.climbs")
+            ? new Kind[]{Kind.STAIRCASE,Kind.TERRACES,Kind.RISING_TURN,Kind.LOW_STEP,Kind.ASCENT_LINE}
+            : BENDS ? new Kind[]{Kind.RISING_TURN}
+            : DRY ? new Kind[]{Kind.SINGLE_RISE} : BRAKE ? new Kind[]{Kind.ICE_STEP} : Boolean.getBoolean("flight.ice")
+            ? Arrays.copyOfRange(Kind.values(),Kind.ICE_LONG.ordinal(),Kind.values().length)
+            : Boolean.getBoolean("flight.descents")
+            ? Arrays.copyOfRange(Kind.values(),Kind.FENCE_DROP.ordinal(),Kind.ICE_LONG.ordinal())
             : Arrays.copyOf(Kind.values(),Kind.FENCE_DROP.ordinal());
     private static final boolean EXPLORE=Boolean.getBoolean("flight.explore");
     private static final boolean AUDIT=Boolean.getBoolean("flight.audit");
+    private static final float MOUSE=Float.parseFloat(System.getProperty("flight.mouse","0"));
     private final GridWorld grid=new GridWorld(-21,-5,-6,46,20,46);
     private final Flight flight=new Flight(grid);
     private final Flight.Plan plan=new Flight.Plan();
+    private CadenceModel.Session approach;
     private final MotionSim sim=new MotionSim(grid);
     private final Guide guide=new Guide(20);
     private final float[] scores=new float[Flight.ACTIONS];
@@ -44,9 +59,169 @@ public final class FlightLab {
         guide.add(x+0.5,y+(m==SLAB ? -0.5 : base(m)*0.5),z+0.5);
     }
 
+    /** One transfer from a runway, varying release speed, alignment and
+     * surface independently. Some starts are already past the last viable
+     * launch. Count refusals separately from an actual fall. */
+    private Body ice(Kind kind,SplittableRandom r) {
+        if (kind.ordinal()>=Kind.ICE_CHAIN.ordinal()) return iceChain(kind,r);
+        Material ice=switch(r.nextInt(3)) {
+            case 0 -> ICE;
+            case 1 -> PACKED_ICE;
+            default -> BLUE_ICE;
+        };
+        boolean catchIce=kind==Kind.ICE_LANDING || kind==Kind.BLUE_LANDING;
+        Material from=catchIce ? STONE : ice;
+        Material to=switch(kind) {
+            case ICE_LANDING -> ICE;
+            case BLUE_LANDING -> BLUE_ICE;
+            case ICE_FENCE -> FENCE;
+            case ICE_PANE -> PANE;
+            default -> STONE;
+        };
+        int side=kind==Kind.ICE_SLANT ? (r.nextBoolean() ? 1:-1) : 0;
+        int span=switch(kind) {
+            case ICE_LONG -> 4;
+            case ICE_STEP -> 1;
+            case ICE_RISE -> 2;
+            default -> r.nextInt(2,4);
+        };
+        int high=kind==Kind.ICE_RISE || kind==Kind.ICE_STEP ? 1:0;
+        for (int i=-1;i<=1;i++) for (int j=-4;j<=0;j++) grid.put(i,-1,j,from);
+        guide.start(0.5,0,0.5);
+        post(side,high,span,to);
+        Body b=new Body();
+        b.x=r.nextDouble(0.38,0.62);
+        b.z=kind==Kind.ICE_STEP ? r.nextDouble(-1.45,0.35) : r.nextDouble(-0.32,0.77);
+        b.ground=b.vertical=true;
+        b.vy=-0.08*0.98f;
+        b.vx=r.nextDouble(-0.04,0.04);
+        b.vz=r.nextDouble(0.02,catchIce ? 0.16:0.31);
+        if (BRAKE) {
+            // A separate stress split. Include rushed and
+            // easier approaches so a sharp turn is not always desirable.
+            b.z=r.nextDouble(.08,.43);
+            b.vz=r.nextDouble(.16,.33);
+        }
+        b.previousForward=b.sprint=true;
+        if (r.nextInt(5)==0) b.walkSpeed=0.14f;
+        if (r.nextInt(9)==0) b.jumpBoost=1;
+        return b;
+    }
+
+    /** Chained examples keep the exact residual speed of the previous
+     * landing. Each jump starts or ends on a slippery surface. */
+    private Body iceChain(Kind kind,SplittableRandom r) {
+        Material pad=r.nextBoolean() ? PACKED_ICE:BLUE_ICE;
+        int x=0,z=0,sign=r.nextBoolean()?1:-1;
+        grid.put(0,-1,0,pad);
+        guide.start(0.5,0,0.5);
+        int count=r.nextInt(4,8);
+        for (int i=1;i<=count;i++) {
+            int dx=0,dz=r.nextInt(2,4),rise=0;
+            Material m=switch(r.nextInt(3)) { case 0 -> ICE; case 1 -> PACKED_ICE; default -> BLUE_ICE; };
+            switch(kind) {
+                case ICE_WEAVE -> {
+                    dx=(i%2==0?-sign:sign)*r.nextInt(1,3);
+                    dz=2;
+                }
+                case ICE_BENDS -> {
+                    if (i%3==2) { dx=sign*dz; dz=0; }
+                    if (i%2==1) m=STONE;
+                }
+                case ICE_RAIL -> {
+                    if (i%2==1) m=switch(r.nextInt(3)) { case 0 -> FENCE; case 1 -> PANE; default -> WALL; };
+                    dz=2;
+                }
+                case ICE_CREST -> {
+                    if (i%2==1) { m=STONE; rise=1; }
+                    dz=2;
+                }
+                case ICE_LEDGE -> {
+                    if (i%2==1) m=SLAB;
+                    dx=r.nextInt(-1,2);
+                }
+                default -> {}
+            }
+            x+=dx;
+            z+=dz;
+            post(x,rise,z,m);
+        }
+        Body b=new Body();
+        b.x=r.nextDouble(.38,.62); b.z=r.nextDouble(.3,.7);
+        b.ground=b.vertical=true;
+        b.vy=-0.08*0.98f;
+        if (r.nextInt(4)!=0) {
+            b.vx=r.nextDouble(-.05,.05);
+            b.vz=r.nextDouble(-.02,.13);
+            b.sprint=b.previousForward=true;
+        }
+        if (r.nextInt(5)==0) b.walkSpeed=r.nextFloat(.088f,.14f);
+        if (r.nextInt(7)==0) b.jumpBoost=1;
+        return b;
+    }
+
+    // Deliberately short approaches to a single dry ledge. These samples also vary the double-tap sprint state.
+    private Body lateRise(SplittableRandom r) {
+        for (int x=-1;x<=1;x++) for (int z=-2;z<=0;z++) grid.put(x,-1,z,STONE);
+        guide.start(.5,0,.5);
+        post(0,1,1,STONE);
+        Body b=new Body();
+        b.x=r.nextDouble(.35,.65);
+        b.z=r.nextDouble(RUSH ? .5 : -.15,.675);
+        b.vx=r.nextDouble(-.055,.055);
+        b.vz=r.nextDouble(RUSH ? .13 : .08,.31);
+        b.vertical=b.ground=true;
+        b.vy=-.08*.98f;
+        b.sprint=b.previousForward=r.nextInt(5)!=0;
+        if (!b.previousForward && r.nextBoolean()) b.sprintTriggerTime=r.nextInt(2,7);
+        if (r.nextInt(6)==0) b.walkSpeed=.14f;
+        if (r.nextInt(6)==0) b.jumpBoost=r.nextInt(1,3);
+        return b;
+    }
+
+    // Enter an inside corner and turn onto a block one level higher.
+    // Aiming straight at the landing can put the player into the wall.
+    private Body bend(SplittableRandom r) {
+        boolean swap=r.nextBoolean();
+        int side=r.nextBoolean()?1:-1, walk=r.nextBoolean()?1:-1;
+        int ux=swap?walk:0,uz=swap?0:walk,vx=swap?0:side,vz=swap?side:0;
+        int ceiling=r.nextInt(3)==0 ? 3 : r.nextBoolean()?4:6;
+        for (int u=-4;u<=1;u++) for (int v=-1;v<=2;v++) {
+            int x=u*ux+v*vx,z=u*uz+v*vz;
+            grid.put(x,-1,z,STONE);
+            if (u<0 && v>0) {
+                grid.put(x,0,z,STONE);
+                grid.put(x,1,z,STONE);
+            }
+            if (u==0 && v>0) grid.put(x,0,z,STONE);
+            if (ceiling<6) grid.put(x,ceiling,z,STONE);
+        }
+        guide.start(.5-ux,0,.5-uz);
+        guide.add(.5,0,.5);
+        guide.add(.5+vx,1,.5+vz);
+        double lead=r.nextDouble(.53,1.44),cross=r.nextDouble(-.145,.145);
+        double speed=r.nextDouble(.045,.195),drift=r.nextDouble(-.035,.035);
+        Body b=new Body();
+        b.x=.5-ux*lead+vx*cross;
+        b.z=.5-uz*lead+vz*cross;
+        b.vx=ux*speed+vx*drift;
+        b.vz=uz*speed+vz*drift;
+        b.vy=-.08*.98f;
+        b.ground=b.vertical=true;
+        b.sprintAllowed=r.nextInt(6)!=0;
+        b.previousForward=r.nextInt(5)!=0;
+        b.sprint=b.previousForward && b.sprintAllowed;
+        if (r.nextInt(5)==0) b.walkSpeed=r.nextBoolean() ? .14f : .085f;
+        if (r.nextInt(6)==0) b.jumpBoost=r.nextInt(1,3);
+        return b;
+    }
+
     private Body build(Kind kind, long seed, int lane) {
         grid.clear();
         SplittableRandom r=new SplittableRandom(seed+0x9E3779B97F4A7C15L*(lane+1L));
+        if (BENDS) return bend(r);
+        if (DRY) return lateRise(r);
+        if (kind.ordinal()>=Kind.ICE_LONG.ordinal()) return ice(kind,r);
         int n=r.nextInt(4,9);
         Material post=switch(kind) {
             case FENCE_LINE,FENCE_BENDS,FENCE_DROP,POST_DESCENT -> FENCE;
@@ -192,7 +367,7 @@ public final class FlightLab {
 
     private static boolean climb(Kind k) {
         return switch(k) {
-            case STAIRCASE,TERRACES,SINGLE_RISE,RISING_TURN,LOW_STEP,ASCENT_LINE -> true;
+            case STAIRCASE,TERRACES,SINGLE_RISE,RISING_TURN,LOW_STEP,ASCENT_LINE,ICE_STEP -> true;
             default -> false;
         };
     }
@@ -212,7 +387,7 @@ public final class FlightLab {
 
     private void sample(DataOutputStream data, int lane, Kind kind, Body b, Flight.Target target) throws IOException {
         row.clear();
-        row.putFloat(lane).putFloat(kind.ordinal());
+        row.putFloat(lane+SAMPLE_OFFSET).putFloat(kind.ordinal());
         for (float x:flight.observe(b,target)) row.putFloat(x);
         for (double c:cost) row.putFloat((float)c);
         data.write(row.array());
@@ -225,12 +400,15 @@ public final class FlightLab {
         stats[0]++;
         if (replay!=null) begin(replay,grid,guide,kind.name(),lane,seed,b,
                 oracle ? "Simulated expert" : model==null ? "Fixed order" : "Cadence-1 Flight");
-        for (int i=1;i<=guide.last();i++) {
+        for (int i=BENDS ? 2:1;i<=guide.last();i++) {
             Flight.Target target=Flight.Target.of(guide,i,!climb(kind),grid);
+            if (BENDS && !Boolean.getBoolean("flight.straight")) target=target.bend(guide,i,grid);
             stats[2]++;
             int best=oracle || data!=null ? labels(b,target) : -1;
             if (data!=null) sample(data,lane,kind,b,target);
             boolean chosen;
+            long noise=41*seed+101L*lane+17L*i;
+            Flight.Aim live=!oracle && MOUSE>0 ? mouse(noise,MOUSE) : null;
             if (oracle) {
                 // During training, also collect observations after valid but
                 // imperfect jumps. Never perturb a validation or test rollout.
@@ -248,12 +426,14 @@ public final class FlightLab {
                 plan.rank=0;
             } else {
                 if (model!=null) {
-                    System.arraycopy(model.logits(flight.observe(b,target)),0,scores,0,scores.length);
+                    float[] prediction=approach==null ? model.logits(flight.observe(b,target))
+                            : flight.scores(b,target,model,approach);
+                    System.arraycopy(prediction,0,scores,0,scores.length);
                 } else {
                     // A fixed order without any fitted parameters.
                     for (int p=0;p<scores.length;p++) scores[p]=-p;
                 }
-                chosen=flight.choose(b,target,scores,true,plan);
+                chosen=flight.choose(b,target,scores,true,plan,live==null ? null : ()->mouse(noise,MOUSE));
             }
             if (!chosen) {
                 if (Boolean.getBoolean("flight.failures")) {
@@ -270,6 +450,7 @@ public final class FlightLab {
             double floor=b.y;
             for (int j=0;j<plan.length;j++) {
                 Keys k=plan.inputs[j];
+                if (live!=null && live.turn(plan.requested[j])!=k.yaw()) throw new AssertionError("mouse drift");
                 if (AUDIT && (!flight.safe(b,plan,j,k,k.yaw(),floor) || plan.difference(j,b)>1e-7)) {
                     throw new AssertionError(kind+" "+lane+" leg="+i+" step="+j+" id="+plan.id);
                 }
@@ -284,6 +465,15 @@ public final class FlightLab {
                 return false;
             }
             stats[3]++;
+        }
+        // Keep the slide after landing visible in the late-step gallery.
+        // Evaluation measures through touchdown for every policy.
+        if (replay!=null && (BRAKE || DRY || BENDS)) {
+            for (int i=0;i<18;i++) {
+                b.sprint=false;
+                sim.step(Keys.NONE);
+                tick(replay,b,Keys.NONE,guide.last(),plan,plan.length+i+1);
+            }
         }
         stats[1]++;
         return true;
@@ -316,6 +506,7 @@ public final class FlightLab {
     static void tick(StringBuilder out,Body b,Keys k,int i,Flight.Plan p,int at) {
         if (p!=null) out.append(',');
         String key=k.forward()==0 ? "Coast" : k.forward()<0 ? "Brake" : k.sprint()?"Sprint":"Walk";
+        if (k.left()!=0) key+=k.left()>0 ? " + Left":" + Right";
         out.append("{\"x\":").append(b.x).append(",\"y\":").append(b.y).append(",\"z\":").append(b.z)
                 .append(",\"vx\":").append(b.vx).append(",\"vy\":").append(b.vy).append(",\"vz\":").append(b.vz)
                 .append(",\"height\":").append(b.height).append(",\"ground\":").append(b.ground).append(",\"sprint\":").append(b.sprint)
@@ -488,8 +679,207 @@ public final class FlightLab {
         }
     }
 
-    private void check() {
+    // A reproducible stress test with up to one degree of look offset.
+    // The game supplies an exact fork of LookBehavior's processor instead.
+    static Flight.Aim mouse(long seed,float units) {
+        SplittableRandom jitter=new SplittableRandom(seed);
+        return new Flight.Aim() {
+            private float yaw;
+
+            public float turn(Keys k) {
+                float goal=k.forward()==0 ? yaw : k.yaw();
+                float delta=(float)Math.IEEEremainder(goal-yaw,360);
+                double offset=jitter.nextDouble(-1,1);
+                if (Math.abs(offset)<.2) offset*=4;
+                yaw+=units*Math.round((delta+(float)offset)/units);
+                return yaw;
+            }
+        };
+    }
+
+    private int checkSlipperyApproach() {
         int checks=0;
+        for (Material ice:new Material[]{ICE,PACKED_ICE,BLUE_ICE}) {
+            // A low shelf in the gap can catch a short jump and leave
+            // the player's toes against the far bank. A long jump needs
+            // to arrive at the upper height and retain a safe runout.
+            grid.clear();
+            guide.start(.5,0,-1.5);
+            for (int z=-2;z<=0;z++) {
+                grid.put(0,-1,z,ice);
+                if (z>-2) guide.add(.5,0,z+.5);
+            }
+            grid.put(0,-2,3,STONE);
+            for (int z=4;z<=6;z++) {
+                grid.put(0,-1,z,STONE);
+                guide.add(.5,0,z+.5);
+            }
+            Body b=new Body();
+            b.x=.64;
+            b.z=-.285;
+            b.vx=-.003;
+            b.vz=.147;
+            b.vy=-.0784;
+            b.ground=b.vertical=true;
+            guide.update(b,grid,new Frame(),false);
+            Flight takeoff=new Flight(grid,guide);
+            if (takeoff.targets(b,guide,false,t->true)) throw new AssertionError("Unpermitted ice gap");
+            if (!takeoff.targets(b,guide,true,t->takeoff.choose(b,t,scores,true,plan))
+                    || plan.target.z()!=4.5 || !plan.target.precise()) {
+                throw new AssertionError("No jump from "+ice);
+            }
+            sim.reset(b);
+            for (int i=0;i<plan.length;i++) {
+                Keys k=plan.inputs[i];
+                if (!takeoff.safe(b,plan,i,k,k.yaw(),0)) throw new AssertionError("Icy lip "+ice);
+                if (!k.sprint()) b.sprint=false;
+                sim.step(k);
+                if (b.horizontal) throw new AssertionError("Clipped dry bank from "+ice);
+            }
+            if (!b.ground || b.y!=0 || Math.floor(b.z)!=4) throw new AssertionError("Landed low from "+ice);
+            checks+=3;
+        }
+        return checks;
+    }
+
+    private int checkIceStep() {
+        int checks=0;
+        for (Material ice:new Material[]{ICE,PACKED_ICE,BLUE_ICE}) {
+            grid.clear();
+            guide.start(.5,0,.5);
+            for (int z=-3;z<=0;z++) grid.put(0,-1,z,ice);
+            grid.put(0,0,1,STONE);
+            guide.add(.5,1,1.5);
+            Body initial=new Body();
+            initial.x=.5;
+            initial.z=.31;
+            initial.vz=.285;
+            initial.vy=-.08*.98f;
+            initial.sprint=initial.previousForward=initial.vertical=initial.ground=true;
+            Flight.Target target=Flight.Target.of(guide,1,false,grid);
+            // Both conventional takeoffs touch the front face in the client.
+            if (Double.isFinite(flight.evaluate(initial,target,0,plan))
+                    || Double.isFinite(flight.evaluate(initial,target,24,plan))) {
+                throw new AssertionError("Unbraked approach reached the step on "+ice);
+            }
+            for (int seed:new int[]{11,37,199}) {
+                Body b=initial.copy();
+                Flight.Aim live=mouse(seed,.15f);
+                if (!flight.choose(b,target,scores,true,plan,()->mouse(seed,.15f))
+                        || !plan.sprintJump || Math.abs(plan.inputs[0].yaw())<100) {
+                    throw new AssertionError("Missing counter impulse on "+ice);
+                }
+                sim.reset(b);
+                for (int i=0;i<plan.length;i++) {
+                    Keys k=plan.inputs[i];
+                    if (k.yaw()!=live.turn(plan.requested[i]) || !flight.safe(b,plan,i,k,k.yaw(),0)) {
+                        throw new AssertionError("Mouse turn changed the takeoff on "+ice);
+                    }
+                    if (!k.sprint()) b.sprint=false;
+                    sim.step(k);
+                    if (b.horizontal) throw new AssertionError("Foot contact on "+ice);
+                }
+                if (!b.ground || b.y!=1) throw new AssertionError("Missed step from "+ice);
+                checks++;
+            }
+            initial.sprintAllowed=initial.sprint=false;
+            if (flight.choose(initial,target,scores,true,plan) && plan.sprintJump) {
+                throw new AssertionError("Disallowed sprint takeoff on "+ice);
+            }
+            checks++;
+        }
+        return checks;
+    }
+
+    private int checkDryBrake() {
+        grid.clear();
+        grid.put(0,-1,0,STONE);
+        grid.put(0,0,1,STONE);
+        Flight.Target goal=new Flight.Target(.5,1,1.5,.5,1,1.5,false,STONE);
+        for (int side:new int[]{-1,1}) {
+            Body b=new Body();
+            b.x=.5+.06*side;
+            b.z=.634;
+            b.vx=-.008*side;
+            b.vz=.18;
+            b.vy=-.08*.98f;
+            b.ground=b.vertical=true;
+            if (Double.isFinite(flight.evaluate(b,goal,24,plan))) {
+                throw new AssertionError("Plain backward jump should press into the step");
+            }
+            float[] order=new float[Flight.ACTIONS];
+            order[side<0 ? 152:153]=1;
+            if (!flight.choose(b,goal,order,true,plan,()->mouse(62,.15f))
+                    || plan.approach()!=1 || plan.inputs[0].jump() || !plan.inputs[0].sprint()
+                    || !plan.inputs[1].jump() || plan.inputs[1].sprint()) {
+                throw new AssertionError("Missed the ground brake on a short dry approach");
+            }
+            Body blocked=b.copy();
+            grid.put(0,2,1,STONE);
+            if (flight.safe(blocked,plan,0,plan.inputs[0],0,0)) {
+                throw new AssertionError("Retained a brake after the ceiling changed");
+            }
+            grid.put(0,2,1,AIR);
+            sim.reset(b);
+            for (int i=0;i<plan.length;i++) {
+                Keys k=plan.inputs[i];
+                if (!flight.safe(b,plan,i,k,k.yaw(),0)) throw new AssertionError("Unstable dry arc at "+i);
+                if (!k.sprint()) b.sprint=false;
+                sim.step(k);
+                if (b.horizontal) throw new AssertionError("Clipped the dry step");
+            }
+            if (!b.ground || b.y!=1) throw new AssertionError("Missed the dry step");
+        }
+        return 2;
+    }
+
+    private int checkBends() {
+        // Exercise the same discovery path as the client, including
+        // detecting the inside wall and rechecking a committed landing.
+        SplittableRandom random=new SplittableRandom(3557819);
+        Set<Integer> bearings=new HashSet<>();
+        int clean=0,walking=0;
+        for (int lane=0;lane<256;lane++) {
+            grid.clear();
+            Body b=bend(random);
+            Guide route=RacingLine.corners(grid,guide);
+            long noise=13007L*lane;
+            if (!flight.targets(b,route,false,t->t.bent()
+                    && flight.choose(b,t,scores,true,plan,()->mouse(noise,.15f)))) continue;
+            int lead=plan.approach();
+            if (lead<1 || lead>8 || !plan.target.bent() || !plan.inputs[lead].jump()) {
+                throw new AssertionError("Invalid rising turn at lane "+lane);
+            }
+            int x=(int)Math.floor(route.x(2)),z=(int)Math.floor(route.z(2));
+            int fromX=(int)Math.floor(route.x(0)),fromZ=(int)Math.floor(route.z(0));
+            bearings.add(27*fromX+9*fromZ+3*x+z);
+            if (!b.sprintAllowed) walking++;
+            grid.put(x,2,z,STONE);
+            if (flight.safe(b,plan,0,plan.inputs[0],0,0)) {
+                throw new AssertionError("Obstructed exit at lane "+lane);
+            }
+            grid.put(x,2,z,AIR);
+            sim.reset(b);
+            for (int i=0;i<plan.length;i++) {
+                Keys k=plan.inputs[i];
+                if (!b.sprintAllowed && k.sprint() || !flight.safe(b,plan,i,k,k.yaw(),0)) {
+                    throw new AssertionError("Unsafe rising turn at lane "+lane+" tick "+i);
+                }
+                if (!k.sprint()) b.sprint=false;
+                sim.step(k);
+                if (b.horizontal || plan.difference(i+1,b)>1e-7) throw new AssertionError("Corner contact or drift");
+            }
+            if (!b.ground || b.y!=1) throw new AssertionError("Missed raised tunnel");
+            clean++;
+        }
+        if (bearings.size()!=8 || clean<240 || walking<16) {
+            throw new AssertionError("Too few clean turns "+clean+" bearings "+bearings.size()+" walking "+walking);
+        }
+        return clean;
+    }
+
+    private void check() {
+        int checks=checkSlipperyApproach()+checkIceStep()+checkDryBrake()+checkBends();
         Body boosted=build(Kind.FENCE_DROP,4380571,8);
         Flight.Target lower=Flight.Target.of(guide,1,true,grid);
         boosted.safeFallDistance=5;
@@ -503,7 +893,7 @@ public final class FlightLab {
         boosted.safeFallDistance=3;
         if (flight.choose(boosted,lower,scores,true,plan)) throw new AssertionError("reduced safe fall attribute");
         checks+=3;
-        for (Material surface:new Material[]{FENCE,WALL,PANE,STONE}) {
+        for (Material surface:new Material[]{FENCE,WALL,PANE,STONE,ICE,PACKED_ICE,BLUE_ICE}) {
             grid.clear();
             grid.put(0,-1,0,surface);
             grid.put(0,-1,3,surface);
@@ -624,6 +1014,8 @@ public final class FlightLab {
         boolean sample=args[0].equals("sample"),replay=args[0].equals("replay");
         boolean oracle=sample || args[1].equals("oracle");
         CadenceModel weights=oracle || args[1].equals("fixed") ? null : read(args[1]);
+        String specialist=System.getProperty("flight.approach");
+        CadenceModel partner=specialist==null || weights==null ? null : read(specialist);
         long seed=Long.parseLong(args[2]);
         int lanes=Integer.parseInt(args[3]);
         boolean gallery=args[0].equals("gallery");
@@ -632,6 +1024,7 @@ public final class FlightLab {
             if (gallery) Files.createDirectory(path);
             FlightLab lab=new FlightLab();
             CadenceModel.Session session=weights==null ? null : weights.new Session();
+            if (partner!=null) lab.approach=partner.new Session();
             for (int i=0;i<(gallery ? KINDS.length : 1);i++) {
                 int lane=lanes+i;
                 StringBuilder out=new StringBuilder();
@@ -654,6 +1047,7 @@ public final class FlightLab {
                 int index=w;
                 results.add(pool.submit(()-> {
                     var task=new FlightLab();
+                    if (partner!=null) task.approach=partner.new Session();
                     var session=weights==null ? null : weights.new Session();
                     int[][] counts=new int[KINDS.length][task.stats.length];
                     try (var data=sample ? new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(

@@ -1,8 +1,10 @@
 # Ground surfaces in the 26.4 movement lab
 
 The recorder appends 20 `ground-*` trials (830 ticks). The `ground=true`
-header makes `Verify` require all 280 trials. A capture with only `thin=true`
-still checks the earlier 260 and provides no evidence for these surfaces.
+header requires the original 280 trials. The later [ice rise tests](RISERS.md)
+bring this total to 298 when `turns=true` is present and 314 with
+`strafe=true`. A capture with only `thin=true` checks the earlier 260
+and provides no evidence for these surfaces.
 
 | Grid material | Client block | Collision height |
 | --- | --- | --- |

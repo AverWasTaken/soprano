@@ -139,6 +139,9 @@ public final class CornerLab {
     }
 
     private void checks(CadenceModel.Session actor) {
+        Guide finished=new Guide(1);
+        finished.start(0.5,0,0.5);
+        if (corner.next(new Body(),finished)!=null) throw new AssertionError("Turn past end of route");
         int count=0;
         for (int side=0;side<8;side++) {
             // Rest, an oncoming sprint and moving along a wall. Repeat
@@ -163,6 +166,23 @@ public final class CornerLab {
                 run(b,turn);
                 count++;
             }
+            // A corner in a cave can have a lower step on the outside
+            // and a two-block wall on the inside. The steering hint
+            // must not turn the lower floor into a landing target.
+            Body incoming=build(side,1,1,-.26,-.42,.116,.093);
+            Guide bent=RacingLine.corners(world,guide);
+            if (bent==guide || !bent.corner(1)) throw new AssertionError("No lower shoulder");
+            Corner.Turn across=corner.next(incoming,bent);
+            if (across==null || !corner.choose(incoming,across,actor.logits(corner.observe(incoming,across)),plan)) {
+                throw new AssertionError("Lost cave turn "+side);
+            }
+            put(1,-2,0,LAVA);
+            if (corner.next(incoming,bent)!=null || corner.safe(incoming,across,plan,0,plan.inputs[0],0)) {
+                throw new AssertionError("Accepted a newly flooded turn");
+            }
+            put(1,-2,0,STONE);
+            run(incoming,across);
+            count++;
             for (Material ice:new Material[]{ICE,PACKED_ICE,BLUE_ICE}) {
                 for (double[] start:new double[][]{{0,0,0,0},{-.35,-.03,.08,0},
                         {-.10,-.026,.047,0},{.16,.19,.02,0}}) {

@@ -58,19 +58,19 @@ final class CadenceDriver {
         private static final String OVERRIDE = System.getProperty("soprano.cadence.model");
         private static CadenceModelChoice selected;
         private static CompletableFuture<CadenceModel> current;
-        private static volatile CadenceModel jumpModel, lineModel, cornerModel, neoModel;
+        private static volatile CadenceModel jumpModel, approachModel, lineModel, cornerModel, neoModel;
 
         static synchronized boolean loading() {
             return current!=null && !current.isDone();
         }
 
-        private static CadenceModel loadJumps() throws IOException {
-            try (InputStream input=CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1-Flight.bin")) {
+        private static CadenceModel loadJumps(String name) throws IOException {
+            try (InputStream input=CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1-"+name+".bin")) {
                 CadenceModel jumps=CadenceModel.readFlight(input);
                 var session=jumps.new Session();
                 float[] sample=new float[Flight.INPUTS];
                 for (int i=0;i<4;i++) session.logits(sample);
-                if (TRACE) System.out.println("CADENCE jumpModel parameters="+jumps.parameters());
+                if (TRACE) System.out.println("CADENCE jumpModel parameters="+jumps.parameters()+" surface="+name);
                 return jumps;
             }
         }
@@ -126,11 +126,13 @@ final class CadenceDriver {
             return current.getNow(null);
         }
 
+        private static InputStream bundled() {
+            return CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1.bin");
+        }
+
         private static InputStream open(Minecraft mc, CadenceModelChoice choice) throws IOException {
             if (OVERRIDE != null) return Files.newInputStream(Path.of(OVERRIDE));
-            if (choice == CadenceModelChoice.BUNDLED) {
-                return CadenceDriver.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1.bin");
-            }
+            if (choice == CadenceModelChoice.BUNDLED) return bundled();
             String suffix = switch (choice) {
                 case FULL -> "Full";
                 case DISTILLED -> "Distilled";
@@ -145,9 +147,25 @@ final class CadenceDriver {
 
         static CadenceModel load(Minecraft mc, CadenceModelChoice choice) {
             long started = System.nanoTime();
-            try (InputStream in = open(mc,choice)) {
-                CadenceModel model = CadenceModel.read(in);
-                if (jumpModel==null) jumpModel=loadJumps();
+            boolean fallback=false;
+            String requested=OVERRIDE==null ? choice.name():"override";
+            try {
+                CadenceModel model;
+                try (InputStream in=open(mc,choice)) {
+                    model=CadenceModel.read(in);
+                } catch (IOException | RuntimeException error) {
+                    // Keep the learned controller in charge when only the
+                    // optional file is missing or corrupt. Never label the
+                    // included student as the model the player requested.
+                    if (OVERRIDE==null && choice==CadenceModelChoice.BUNDLED) throw error;
+                    System.err.println("Cadence-1 failed to read "+requested+". "+error.getMessage());
+                    try (InputStream in=bundled()) {
+                        model=CadenceModel.read(in);
+                    }
+                    fallback=true;
+                }
+                if (jumpModel==null) jumpModel=loadJumps("Flight");
+                if (approachModel==null) approachModel=loadJumps("Approach");
                 if (lineModel==null) lineModel=loadLines();
                 if (cornerModel==null) cornerModel=loadCorners();
                 if (neoModel==null) neoModel=loadNeos();
@@ -159,8 +177,10 @@ final class CadenceDriver {
                 Frame sample = new Frame();
                 for (int i=0; i<3; i++) warmup.choose(sample);
                 Trajectory.warmup(model,jumpModel,lineModel);
+                if (fallback) mc.execute(() -> Baritone.settings().logger.value.accept(Component.literal(
+                        "Cadence-1 could not load "+requested+". Using the bundled model. Check the game log.")));
                 if (TRACE) System.out.println("CADENCE loaded parameters=" + model.parameters()
-                        + " choice=" + (OVERRIDE == null ? choice : "override")
+                        + " choice=" + (fallback ? "BUNDLED" : requested)
                         + " loadMs=" + (System.nanoTime()-started)/1_000_000);
                 return model;
             } catch (IOException | RuntimeException error) {
@@ -198,7 +218,7 @@ final class CadenceDriver {
     private final Guide advice, route;
     private final Flight jump;
     private final Flight.Plan plan=new Flight.Plan();
-    private final CadenceModel.Session jumpActor;
+    private final CadenceModel.Session jumpActor, approachActor;
     private final Corner corner;
     private final CadenceModel.Session cornerActor;
     private Corner.Turn turn;
@@ -242,6 +262,7 @@ final class CadenceDriver {
         this.route=RacingLine.corners(terrain,selected);
         this.jump = new Flight(terrain,advice);
         this.jumpActor = Weights.jumpModel.new Session();
+        this.approachActor = Weights.approachModel.new Session();
         this.corner = new Corner(terrain,advice);
         this.cornerActor = Weights.cornerModel.new Session();
         this.neo = new Neo(terrain,advice);
@@ -250,7 +271,7 @@ final class CadenceDriver {
         Passages passages=new Passages(terrain,advice,ford);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2,advice,
                 fallLimit(behavior.ctx.player()),passages);
-        this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel,guard);
+        this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel,Weights.approachModel,guard);
         this.model = model;
         this.actor = model.new Session();
         if (TRACE) System.out.println("CADENCE start from=" + from + " end=" + end);
@@ -604,7 +625,7 @@ final class CadenceDriver {
         long start=PROFILE ? System.nanoTime() : 0;
         float[] scores=cornerActor.logits(corner.observe(b,turn));
         if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
-        for (int i=0;i<3 && corner.choose(b,turn,scores,plan);i++) {
+        for (int i=0;i<3 && corner.choose(b,turn,scores,plan,this::copyAim);i++) {
             jumpTick=0;
             launchFrom=adviceIndex;
             takeoffFloor=b.y;
@@ -619,12 +640,13 @@ final class CadenceDriver {
         return false;
     }
 
-    private Neo.Aim copyAim() {
+    private Flight.Aim copyAim() {
         var processor=behavior.baritone.getLookBehavior().getAimProcessor().fork();
-        return new Neo.Aim() {
+        return new Flight.Aim() {
             private Rotation prev=behavior.ctx.playerRotations();
 
-            public float turn(float yaw) {
+            public float turn(Keys request) {
+                float yaw=request.forward()==0 ? prev.getYaw() : request.yaw();
                 prev=processor.nextRotation(turnTarget(prev,yaw));
                 return prev.getYaw();
             }
@@ -667,11 +689,11 @@ final class CadenceDriver {
 
     private boolean launch(Body b, Flight.Target target) {
         long start=PROFILE ? System.nanoTime() : 0;
-        float[] scores=jumpActor.logits(jump.observe(b,target));
+        float[] scores=jump.scores(b,target,jumpActor,approachActor);
         if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
         boolean diagonals=Baritone.settings().sprintJumpingDiagonals.value;
         for (int attempt=0;attempt<3;attempt++) {
-            if (!jump.choose(b,target,scores,diagonals,plan)) break;
+            if (!jump.choose(b,target,scores,diagonals,plan,this::copyAim)) break;
             jumpTick=0;
             takeoffFloor=b.y;
             launchFrom=adviceIndex;
@@ -692,7 +714,7 @@ final class CadenceDriver {
 
     private boolean continueJump(Body b) {
         if (jumpTick<0 || jumpTick>=plan.length) return false;
-        Keys k=wrap==null ? plan.inputs[jumpTick] : neo.requested(jumpTick);
+        Keys k=plan.requested[jumpTick];
         if (k.sprint() && !b.canSprint()) k=new Keys(k.forward(),k.left(),k.jump(),false,k.sneak(),k.yaw(),0);
         if (k.jump() && (!jumpsAllowed(behavior) || !eligible(behavior))) return false;
         if (apply(b,k,turn!=null ? "CORNER" : wrap!=null ? "NEO" : "FLIGHT")) {

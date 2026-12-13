@@ -42,12 +42,16 @@ public final class MovementCadenceJump extends Movement {
         return m == Material.FENCE || m == Material.WALL;
     }
 
+    private static boolean ice(BlockState state) {
+        return state.is(Blocks.ICE) || state.is(Blocks.PACKED_ICE) || state.is(Blocks.BLUE_ICE);
+    }
+
     private static boolean support(CalculationContext c, BlockState state, int x, int y, int z, Material post) {
         if (state.isAir() || !state.getFluidState().isEmpty() || MovementHelper.avoidWalkingInto(state)
                 || Baritone.settings().blocksToAvoid.value.contains(state.getBlock())) return false;
         if (post != null) return true;
         return state.getBlock() != Blocks.MAGMA_BLOCK && state.getBlock() != Blocks.SLIME_BLOCK
-                && state.getBlock().getFriction() == 0.6f && state.getBlock().getSpeedFactor() == 1
+                && (state.getBlock().getFriction() == 0.6f || ice(state)) && state.getBlock().getSpeedFactor() == 1
                 && state.getBlock().getJumpFactor() == 1 && MovementHelper.canWalkOn(c,x,y,z,state)
                 && (MovementHelper.isBottomSlab(state) || state.isCollisionShapeFullBlock(c.bsi.access,new BlockPos(x,y,z)));
     }
@@ -90,7 +94,8 @@ public final class MovementCadenceJump extends Movement {
     }
 
     private static boolean neoEnd(CalculationContext c,int x,int y,int z) {
-        return wallBlock(c,x,y-1,z) && support(c,c.get(x,y-1,z),x,y-1,z,null)
+        // Neo does not use Flight's long sliding-stop check.
+        return wallBlock(c,x,y-1,z) && !ice(c.get(x,y-1,z)) && support(c,c.get(x,y-1,z),x,y-1,z,null)
                 && overhead(c,x,y,z) && MovementHelper.fullyPassable(c,x,y+3,z);
     }
 
@@ -163,13 +168,16 @@ public final class MovementCadenceJump extends Movement {
                 if (!cardinal && i<count) return;
                 break;
             }
-            // A narrow landing can be one cell lower with nothing in
-            // the takeoff plane. Avoid adding new falls to regular paths.
+            // Permit a full block one level below across a real void.
+            // A floor just under the first step is a walk or descent,
+            // not a reason to turn ordinary terrain into parkour.
             if (i>=2 && (cardinal || i==count) && c.maxFallHeightNoWater>=1) {
                 BlockState low=c.get(tx,y-2,tz);
                 BlockState takeoff=c.get(x,y-1,z);
-                if (post(low.getBlock())!=null || MovementHelper.isBottomSlab(low)
-                        || !low.isAir() && (post(takeoff.getBlock())!=null || MovementHelper.isBottomSlab(takeoff))) {
+                if (!low.isAir() && (post(low.getBlock())!=null || MovementHelper.isBottomSlab(low)
+                        || post(takeoff.getBlock())!=null || MovementHelper.isBottomSlab(takeoff)
+                        || c.get(x+stepX,y-2,z+stepZ).isAir()
+                        && low.isCollisionShapeFullBlock(c.bsi.access,new BlockPos(tx,y-2,tz)))) {
                     ty--;
                     break;
                 }
@@ -178,10 +186,10 @@ public final class MovementCadenceJump extends Movement {
         }
         BlockState start=c.get(x,y-1,z), finish=c.get(tx,ty-1,tz);
         Material a=post(start.getBlock()), b=post(finish.getBlock());
-        if (cardinal && a==null && b==null && !MovementHelper.isBottomSlab(start)
+        if (cardinal && ty>=y && a==null && b==null && !MovementHelper.isBottomSlab(start)
                 && !MovementHelper.isBottomSlab(finish)) return;
         if (!support(c,start,x,y-1,z,a) || !support(c,finish,tx,ty-1,tz,b) || !overhead(c,x,y,z)) return;
-        if (!cardinal && a==null && b==null && ty==y && !MovementHelper.isBottomSlab(start)
+        if (!cardinal && a==null && b==null && ty<=y && !MovementHelper.isBottomSlab(start)
                 && !MovementHelper.isBottomSlab(finish) && !diagonalRoom(c,x,y,z,dx,dz)) return;
         double rise=ty-y+offset(finish,b)-offset(start,a);
         if (rise>1 || rise < -1 || rise>0 && !c.allowParkourAscend || rise<0 && c.maxFallHeightNoWater<1) return;

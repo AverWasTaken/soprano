@@ -10,10 +10,12 @@ from .reference.benchmark import actions, category, geometry, movement, quantile
 class BenchmarkTest(unittest.TestCase):
     def test_keep_field_suites_independent(self):
         for name, group in (("tornfield", "flanks"), ("eastbank", "flanks"), ("widelane", "detours"),
+                            ("bendfirst", "elbows"), ("shelfwalk", "elbows"),
                             ("stepnear", "ascents"), ("crosshill", "outside"), ("postfinish", "parkour"),
                             ("pillars", "skyline"), ("hairpin", "skyline"), ("farmrow","village"),
                             ("highbank","foothills"), ("bluff","foothills"), ("railneo","neos"),
-                            ("millrace","streams"), ("reedbed","streams")):
+                            ("millrace","streams"), ("reedbed","streams"), ("floe","frost"), ("slick","frost"),
+                            ("catwalk","circuits"), ("encore","circuits")):
             self.assertEqual(category(name), group)
 
     def setUp(self):

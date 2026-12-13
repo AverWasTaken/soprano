@@ -56,7 +56,34 @@ def inspect_stream(stream, path, spec):
     return size, sha.hexdigest()
 
 
-def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False, physics=None):
+def practice_files(world, stage):
+    """Stage a fresh save. Player data, launcher files and the one-time builder stay out."""
+    files = {}
+    with zipfile.ZipFile(world) as arena:
+        root = "Cadence-1 Parkour/"
+        if (root+"level.dat" not in arena.namelist()
+                or root+"datapacks/cadence/data/cadence/function/tick.mcfunction" not in arena.namelist()
+                or not any(name.startswith(root+"dimensions/minecraft/overworld/region/") for name in arena.namelist())):
+            raise ValueError("Expected the 26.4 Cadence practice world")
+        for entry in arena.infolist():
+            name = entry.filename
+            parts = name.split("/")
+            if (not name.startswith(root) or "\\" in name or ":" in name or set(parts) & {"", ".", ".."}
+                    or parts[1] not in {"level.dat", "data", "dimensions", "datapacks"}
+                    or Path(name).suffix not in {".dat", ".mca", ".mcmeta", ".json", ".mcfunction"}
+                    or name.endswith("build.mcfunction")):
+                raise ValueError(f"Unexpected file in the practice world {name}")
+            target = Path(stage) / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with arena.open(entry) as source, target.open("xb") as copy:
+                while chunk := source.read(1024*1024):
+                    copy.write(chunk)
+            with target.open("rb") as member:
+                files["saves/"+name] = (target, checksum(member))
+    return files
+
+
+def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False, physics=None, practice=None):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
     names = CHOICES + (TAKEOFFS if takeoffs else ())
@@ -73,7 +100,8 @@ def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=Fal
             if checksum(embedded) != models["Distilled"][1]:
                 raise ValueError("Bundled weights do not match Distilled")
         helpers = {}
-        for role, spec in (("Flight",(42,64,256)), ("Line",(46,192,3)), ("Corner",(44,25,128)), ("Neo",(45,32,512))):
+        for role, spec in (("Flight",(42,64,256)), ("Approach",(42,64,256)),
+                           ("Line",(46,192,3)), ("Corner",(44,25,128)), ("Neo",(45,32,512))):
             member = LOCATION.replace(".bin", f"-{role}.bin")
             if member not in mod.namelist():
                 raise ValueError(f"Missing {role} model")
@@ -97,9 +125,11 @@ prediction as it steers and jumps. It changes with each decision.
 #cadencePreview false hides the arrow. #cadencePreview true restores it
 while #renderPath is on.
 
-The mod contains a jump model with {helpers["Flight"]:,} weights, a route
-timer with {helpers["Line"]:,}, a corner model with {helpers["Corner"]:,} and
-a wall-jump model with {helpers["Neo"]:,}.
+The mod includes two jump models with {helpers["Flight"]:,} weights for
+ordinary surfaces and {helpers["Approach"]:,} for ice, close steps and rising
+tunnel turns. The route timer has
+{helpers["Line"]:,} weights, the corner model has {helpers["Corner"]:,} and
+the wall-jump model has {helpers["Neo"]:,}.
 They work with every model below.
 
 #cadenceModel bundled       {models["Distilled"][0]:,} parameters. Built into the mod.
@@ -129,6 +159,23 @@ Use the separate settings above to keep Fast Mode off. Soprano still
 plans the trip and handles placing, breaking, interactions, and movements
 Cadence cannot check safely. Try a disposable single-player world first.
 """
+    if practice:
+        instructions += """
+Practice in a new world
+
+Copy the Cadence-1 Parkour folder inside saves to the profile's saves
+folder. Keep any existing world with that name. Pick a new folder name
+for this copy if necessary. Choose Cadence-1 Parkour in Singleplayer.
+Open chat and choose a lane. Try it yourself or click the suggested
+#goto command and press Enter. The timer starts when you move forward.
+Land on the lime block to finish. A missed jump returns you to the start.
+
+For Cadence, use #allowParkour true and #allowNeos true. Use
+#allowBreak false and #allowPlace false for these courses. Keep diagonal
+sprint jumps and bottom slabs enabled. These settings also apply to other
+worlds on this profile. Use #cancel to stop the bot. Enter /trigger race
+set 5 on one line to reopen the menu, or /trigger race set 6 to retry.
+"""
     if viewers:
         instructions += """
 Watch the runs without starting Minecraft
@@ -144,7 +191,9 @@ work offline. The Watch folder can stay outside your game folder.
             raise ValueError("Expected a verified physics replay page")
         instructions += """
 Open Watch/Physics.html to inspect a movement test. Choose Find a test
-and search for Ice stop, Depth Strider or Lower slab. The position and
+and search for Ice rise to see how turning for one tick changes a jump.
+Swap the two runs to compare the same instant. Try Ice stop, Depth
+Strider or Lower slab for other physics checks. The position and
 velocity errors compare the continuous simulation with Minecraft 26.4
 at the selected tick. Some inputs deliberately make the player fall.
 """
@@ -216,9 +265,11 @@ Esc returns to the lab. The timer measures simulation ticks.
                     raise ValueError(f"Expected an offline replay bundle at {page}")
                 with page.open("rb") as stream:
                     files[f"Watch/{name}.html"] = (page, checksum(stream))
+        if practice:
+            files.update(practice_files(practice, folder))
         with zipfile.ZipFile(tmp, "x") as kit:
             for name, (src, _) in files.items():
-                kit.write(src, name, compress_type=zipfile.ZIP_DEFLATED if name.startswith("Watch/") else zipfile.ZIP_STORED)
+                kit.write(src, name, compress_type=zipfile.ZIP_DEFLATED if name.startswith(("Watch/", "saves/")) else zipfile.ZIP_STORED)
             kit.writestr("Cadence-1.txt", instructions)
             kit.writestr("SHA256SUMS", "".join(f"{digest}  {name}\n" for name, (_, digest) in files.items()))
         with zipfile.ZipFile(tmp) as kit:
@@ -240,6 +291,7 @@ if __name__ == "__main__":
     parser.add_argument("--lab", type=Path, help="Include the executable desktop simulator outside mods")
     parser.add_argument("--report", type=Path, help="Include a matched comparison with links to both galleries")
     parser.add_argument("--physics", type=Path, help="Include a verified comparison with recorded player movement")
+    parser.add_argument("--practice", type=Path, help="Include the tested practice save")
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
-    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report, opts.takeoffs, opts.physics)
+    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report, opts.takeoffs, opts.physics, opts.practice)

@@ -10,6 +10,7 @@ leave the line by up to 15 blocks while keeping the original destination.
 | Group | Pairs | Question |
 | --- | ---: | --- |
 | `ascents` | 12 | Can the player rise above a full block before touching its side? |
+| `elbows` | 12 | Can it wait for the opening before jumping into a tunnel or crossing a low shelf? |
 | `outside` | 10 | Can it cross unedited forests, slopes, valleys and riverbanks? |
 | `streams` | 7 | Can it stay in control in a shallow stream, even after a drop and during the last wet tick? |
 | `detours` | 8 | Can it keep momentum through bends and jump between nearby crests? |
@@ -19,6 +20,8 @@ leave the line by up to 15 blocks while keeping the original destination.
 | `skyline` | 12 | Can it combine rising posts, turns, narrow beams, half slabs and low ceilings on new layouts? |
 | `switches` | 10 | Can it step down from high posts and handle Jump Boost II on fences and glass? |
 | `neos` | 12 | Can the player clear a wall with or without a run-up and turn around the next one? |
+| `frost` | 8 | Can a running player jump from slippery ground and check the whole slide at the destination? |
+| `circuits` | 4 | Can Cadence clear several types of obstacle on one uninterrupted route through the [practice lanes](PRACTICE.md)? |
 | `village` | 9 | Can it keep moving over dirt paths, shallow snow and carpet while leaving tilled soil intact? |
 
 ```sh

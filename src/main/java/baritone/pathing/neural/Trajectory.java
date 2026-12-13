@@ -17,7 +17,7 @@ public final class Trajectory {
     private final Flight jump;
     private final Flight.Plan following=new Flight.Plan();
     private final Frame frame=new Frame();
-    private final CadenceModel.Session ground, air;
+    private final CadenceModel.Session ground, air, approach;
     private boolean queried;
     private Action next;
     private final double[] x=new double[Flight.HORIZON+AHEAD+1];
@@ -25,16 +25,22 @@ public final class Trajectory {
     private int count;
 
     public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch) {
-        this(world,advice,actor,launch,new MotionGuard(world,true,advice));
+        this(world,advice,actor,launch,launch,new MotionGuard(world,true,advice));
     }
 
     public Trajectory(MotionWorld world, Guide advice, CadenceModel actor, CadenceModel launch,MotionGuard live) {
+        this(world,advice,actor,launch,launch,live);
+    }
+
+    public Trajectory(MotionWorld world, Guide advice, CadenceModel actor,
+                      CadenceModel launch, CadenceModel braking, MotionGuard live) {
         this.world=world;
         sim=new MotionSim(world);
         guard=live.fork();
         jump=new Flight(world,advice);
         ground=actor.new Session();
         air=launch.new Session();
+        approach=braking==launch ? air:braking.new Session();
     }
 
     /**
@@ -88,7 +94,7 @@ public final class Trajectory {
             // Speculate at most one takeoff. The controller can consider
             // additional, nearer landings at the actual decision point.
             boolean attempted=jump.targets(b,line,parkour,target -> {
-                jump.choose(b,target,air.logits(jump.observe(b,target)),diagonal,following);
+                jump.choose(b,target,jump.scores(b,target,air,approach),diagonal,following);
                 return true;
             });
             if (attempted) return;
@@ -153,8 +159,7 @@ public final class Trajectory {
         if (!queried) decide(b,line,jumps,parkour,diagonal);
         double landing=b.y;
         if (following.length>0) {
-            if (!jumps || following.target.precise() && !parkour || !diagonal && following.sprintJump
-                    && Math.abs(Math.IEEEremainder(following.inputs[following.approach()].yaw(),90))>10) return;
+            if (!jumps || following.target.precise() && !parkour || !diagonal && following.diagonalLaunch()) return;
             if (!jump.safe(b,following,0,following.inputs[0],camera,landing)) return;
             for (int i=0;i<following.length && count<=AHEAD;i++) {
                 if (!step(b,following.inputs[i],camera,landing,line,true)) break;

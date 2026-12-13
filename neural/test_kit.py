@@ -38,6 +38,7 @@ class InstallTest(unittest.TestCase):
                                                                                        fabricloader=">=0.20.1"))))
             jar.write(self.files["Distilled"], LOCATION)
             jar.writestr(LOCATION.replace(".bin","-Flight.bin"), actor(3, True, (42,64,256)))
+            jar.writestr(LOCATION.replace(".bin","-Approach.bin"), actor(3, True, (42,64,256)))
             jar.writestr(LOCATION.replace(".bin","-Line.bin"), actor(3, False, (46,192,3)))
             jar.writestr(LOCATION.replace(".bin","-Neo.bin"), actor(3, True, (45,32,512)))
             jar.writestr(LOCATION.replace(".bin","-Corner.bin"), actor(3, True, (44,25,128)))
@@ -89,6 +90,24 @@ class InstallTest(unittest.TestCase):
         pages[0].write_text("No recordings")
         with self.assertRaisesRegex(ValueError, "bundle"):
             build(self.jar, self.root, self.root / "bad.zip", pages)
+
+    def test_practice_save_is_ready_to_copy_and_contains_no_player_data(self):
+        arena = self.root / "world.zip"
+        world = "Cadence-1 Parkour/"
+        with zipfile.ZipFile(arena, "x") as z:
+            for suffix in ("level.dat", "dimensions/minecraft/overworld/region/r.0.0.mca",
+                           "datapacks/cadence/data/cadence/function/tick.mcfunction"):
+                z.writestr(world+suffix, "test")
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, practice=arena)
+        with zipfile.ZipFile(self.archive) as kit:
+            self.assertEqual(kit.read("saves/"+world+"level.dat"), b"test")
+            self.assertIn(b"/trigger race set 6", kit.read("Cadence-1.txt"))
+            self.assertIn("saves/"+world+"level.dat", kit.read("SHA256SUMS").decode())
+        with zipfile.ZipFile(arena, "a") as z:
+            z.writestr(world+"players/data/sample.dat", "unwanted")
+        with self.assertRaisesRegex(ValueError, "Unexpected file"):
+            build(self.jar, self.root, self.root / "bad-world.zip", practice=arena)
 
     def test_bad_weights(self):
         path = self.files["Full"]

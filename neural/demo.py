@@ -27,21 +27,28 @@ CHALLENGES = {"FOLDED_GALLERY": 0, "LOW_ARCHES": 2, "PINCHED_RIDGE": 7, "NEEDLE_
 CAVES = {"NATURAL_OPEN": 0, "NATURAL_TUNNEL": 1, "NATURAL_ASCENT": 2, "NATURAL_DESCENT": 791}
 
 
-def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False):
+def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False, ice=False, braking=None):
     """Show one validation map per Flight family with the same start for each player."""
     lab = ["java", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-cp", ROOT / "neural/build/classes",
            "baritone.pathing.neural.FlightLab", "gallery"]
-    if descents:
-        lab.insert(1, "-Dflight.descents=true")
-        folder = folder / "descents"
+    if braking not in (None, "dry", "brake", "rush", "bends") or sum((descents, ice, bool(braking))) > 1:
+        raise ValueError("Choose one Flight family at a time")
+    if descents or ice or braking:
+        name = braking or ("ice" if ice else "descents")
+        lab.insert(1, f"-Dflight.{name}=true")
+        folder = folder / name
         folder.mkdir()
     players = [("Flight", FLIGHT), ("Fixed order", "fixed")]
+    if ice or braking:
+        players.insert(0, ("Flight Approach", BUNDLED.with_name("Cadence-1-Approach.bin")))
     if compact:
         players.append(("Flight Compact", compact.resolve()))
     players.append(("Simulated expert", "oracle"))
     for i, (_, actor) in enumerate(players):
         subprocess.run([*lab, actor, str(seed), str(start), folder / f"jumps-{i}"], cwd=ROOT, check=True)
-    return races(folder, players)
+    titles = {"dry": "Late step · Stone", "brake": "Late step · Ice",
+              "rush": "Brake before takeoff", "bends": "Uphill cave turn"}
+    return races(folder, players, titles.get(braking))
 
 
 def neos(folder):
@@ -57,11 +64,11 @@ def neos(folder):
     return races(folder, players)
 
 
-def races(folder, players):
+def races(folder, players, title=None):
     files = []
     for case in sorted((folder / "jumps-0").glob("*.json"), key=lambda f: int(f.stem.split("-")[1])):
         data = json.loads(case.read_bytes())
-        data.update(policy=players[0][0], label="Parkour · " + data["course"].replace("_", " ").capitalize())
+        data.update(policy=players[0][0], label=title or "Parkour · " + data["course"].replace("_", " ").capitalize())
         opponents = []
         for i, (label, _) in enumerate(players[1:], 1):
             other = json.loads((folder / f"jumps-{i}" / case.name).read_bytes())
@@ -117,7 +124,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, default=BUNDLED, help="Actor .bin, defaults to the in-game actor")
     parser.add_argument("--label", default="Cadence-1", help="Name of the first actor")
-    parser.add_argument("--parkour", action="store_true", help="Add Flight jumps, fixed order and the simulator expert")
+    parser.add_argument("--parkour", action="store_true", help="Add post, ice and wall jumps with fixed and expert comparisons")
     parser.add_argument("--flight-compact", type=Path, help="Also race the compact Flight network")
     parser.add_argument("--first-jump", type=int, default=0, help="First procedural lane of the parkour set")
     parser.add_argument("--compare", nargs=2, action="append", metavar=("LABEL", "ACTOR"), default=[],
@@ -146,7 +153,8 @@ def main():
         parser.error("Use a different name for each model")
     required = [path for _, path in actors]
     if args.parkour:
-        required.append(FLIGHT)
+        required.extend([FLIGHT, BUNDLED.with_name("Cadence-1-Approach.bin"),
+                         BUNDLED.with_name("Cadence-1-Neo.bin")])
     if args.flight_compact:
         required.append(args.flight_compact)
     for path in required:
@@ -167,6 +175,12 @@ def main():
             replays = parkour(Path(folder), args.flight_compact, args.first_jump) + replays
             downhill = parkour(Path(folder), args.flight_compact, args.first_jump, seed=4380571, descents=True)
             replays.extend(downhill)
+            replays.extend(parkour(Path(folder), args.flight_compact, args.first_jump, seed=3291803, ice=True))
+            # These validation starts needed more than a straight reverse impulse.
+            replays.extend(parkour(Path(folder), start=16, seed=8425843, braking="dry"))
+            replays.extend(parkour(Path(folder), start=0, seed=3308867, braking="brake"))
+            replays.extend(parkour(Path(folder), start=7, seed=2654699, braking="rush"))
+            replays.extend(parkour(Path(folder), start=0, seed=6631999, braking="bends"))
             replays.extend(neos(Path(folder)))
         bundle(replays, logs, args.out, lazy=True)
     print(args.out.resolve())

@@ -551,8 +551,8 @@ public final class Settings {
      * Choose the Cadence-1 movement model. BUNDLED uses the compact student included in the mod. FULL and
      * TAKEOFF_FULL are large teachers. MEDIUM and TAKEOFF are the larger and compact students of
      * TAKEOFF_FULL. DISTILLED uses the bundled weights from disk. BASELINE is the earlier model. External
-     * models load from baritone/cadence in the game directory. Missing models leave movement with
-     * Soprano.
+     * models load from baritone/cadence in the game directory. If the file is missing or damaged,
+     * Cadence warns you and uses the bundled student.
      */
     public final Setting<CadenceModelChoice> cadenceModel = new Setting<>(CadenceModelChoice.BUNDLED);
 

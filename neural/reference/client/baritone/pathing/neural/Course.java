@@ -74,6 +74,10 @@ enum Course {
     STEPNEAR(0,1,9), STEPODD(0,1,13), STEPFAR(0,1,27),
     FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27),
     STEPHOOK(8,4,19), STEPDIAG(11,4,21), STEPSPEED(0,5,23), STEPWALK(0,5,23), STEPROOF(0,4,24),
+    // Turn into a raised tunnel, or cross a low shelf alongside its wall.
+    BENDLEFT(-10,1,8), BENDRIGHT(10,1,10), BENDROOF(-10,1,9), BENDWALK(10,1,11),
+    BENDSPEED(-10,1,12), BENDBOOST(10,1,8), BENDSLOW(-10,1,13), BENDFIRST(10,1,1),
+    SHELFLEFT(-10,0,9), SHELFRIGHT(10,0,8), SHELFSPEED(-10,0,10), SHELFWALK(10,0,11),
     // Surface of the live-only expedition world. outside.py selects these
     // by geometry. The dry paths themselves never enter the game.
     HILLTOP(348,70,376,419,84,384,70), DOWNHILL(424,86,403,356,71,392,71),
@@ -111,7 +115,11 @@ enum Course {
     WASH(0,0,47), GULLY(0,0,48), BLUFF(0,0,49), ORCHARD(4,0,47),
     // Controlled currents. The bank and riverbed are solid in both modes.
     RILL(0,-2,23), STONYRUN(2,-2,23), MILLRACE(0,-2,25), WETBOOTS(0,-2,23),
-    LEFTFLOW(0,-1,24), RIGHTFLOW(0,-1,24), REEDBED(0,-1,24);
+    LEFTFLOW(0,-1,24), RIGHTFLOW(0,-1,24), REEDBED(0,-1,24),
+    SLICK(0,0,17), FROSTBITE(0,0,18), ICERISER(0,1,16), ICETURN(4,0,17),
+    COLDRAIL(0,0,18), CRYSTAL(0,0,18), FLOE(0,0,22), BLUETOP(0,0,22),
+    // One continuous path through the same layouts as the practice world.
+    CATWALK(1), SKYLIFT(2), GLISSADE(3), ENCORE(4);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -134,14 +142,22 @@ enum Course {
         allowSprint = Boolean.parseBoolean(fields[9]);
     }
 
+    Course(int lane) {
+        this(0,0,56,Boolean.getBoolean("soprano.lab.practice") ? lane*16-40 : 0);
+    }
+
     Course(int x, int y, int z) {
+        this(x,y,z,0);
+    }
+
+    Course(int x, int y, int z, int shift) {
         natural = false;
-        start = origin(0, 0, 0);
-        goal = origin(x, y, z);
+        start = origin(shift, 0, 0);
+        goal = origin(shift+x, y, z);
         bottom = start.getY();
         id = name().toLowerCase(Locale.ROOT);
         kit = "";
-        allowSprint = !id.equals("nosprint") && !id.equals("stepwalk");
+        allowSprint = !id.equals("nosprint") && !id.equals("stepwalk") && !id.equals("bendwalk") && !id.equals("shelfwalk");
     }
 
     Course(int x, int y, int z, int gx, int gy, int gz, int low) {
@@ -169,7 +185,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !outside() && !parkour() && !detour() && !village() && !stream();
+                && !ascent() && !elbow() && !outside() && !parkour() && !detour() && !village() && !stream();
     }
 
     boolean landing() {
@@ -210,7 +226,15 @@ enum Course {
     }
 
     boolean parkour() {
-        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline() || switches() || neo();
+        return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline() || switches() || neo() || iceJump() || circuit();
+    }
+
+    boolean circuit() {
+        return ordinal()>=CATWALK.ordinal() && ordinal()<=ENCORE.ordinal();
+    }
+
+    boolean iceJump() {
+        return ordinal()>=SLICK.ordinal() && ordinal()<=BLUETOP.ordinal();
     }
 
     boolean neo() {
@@ -277,6 +301,10 @@ enum Course {
         return ordinal() >= STEPNEAR.ordinal() && ordinal() <= STEPROOF.ordinal();
     }
 
+    boolean elbow() {
+        return ordinal()>=BENDLEFT.ordinal() && ordinal()<=SHELFWALK.ordinal();
+    }
+
     boolean outside() {
         return ordinal() >= HILLTOP.ordinal() && ordinal() <= CROSSHILL.ordinal();
     }
@@ -321,6 +349,14 @@ enum Course {
 
     Layout prepare(Path console, boolean enabled) throws IOException {
         Layout l = new Layout();
+        if (circuit() && Boolean.getBoolean("soprano.lab.practice")) {
+            // Validate the blocks already present in the zip. Send only
+            // the menu command, never the generated fill commands.
+            l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
+            int lane=ordinal()-CATWALK.ordinal()+1;
+            Files.writeString(console,"execute as Dev at @s run trigger race set "+lane+"\n",StandardOpenOption.APPEND);
+            return l;
+        }
         l.commands.append("effect clear Dev\n");
         if (natural) {
             // Surface routes acknowledge setup on the existing staging pad.
@@ -361,7 +397,9 @@ enum Course {
         l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
                 .append("fill 313 274 302 330 289 369 minecraft:air\n")
                 .append("fill 294 274 302 330 274 369 minecraft:stone\n");
-        if (parkour()) {
+        if (circuit()) {
+            l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
+        } else if (parkour()) {
             l.parkourMap();
         } else if (detour()) {
             // Extend the controlled platform beyond the 15-block corridor.
@@ -447,6 +485,8 @@ enum Course {
                 }
                 default -> throw new IllegalStateException(id);
             }
+        } else if (elbow()) {
+            l.elbowMap();
         } else if (ascent()) {
             switch (this) {
                 case STEPNEAR -> l.rises(1, 1);
@@ -567,10 +607,10 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
-            case SLIMEGAPS, TURNBOOST -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SLIMEGAPS, TURNBOOST, BENDBOOST -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
-            case SLOWNESS -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
+            case SLOWNESS, BENDSLOW -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
             // The route planner excludes honey as support. Give it a dry bypass.
             case HONEY -> l.fill(-2, -1, 4, 2, -1, 19, Blocks.HONEY_BLOCK);
@@ -704,7 +744,61 @@ enum Course {
             fill(left+1,-2,from+1,right-1,-2,to-1,Blocks.AIR);
         }
 
+        private void iceMap() {
+            // Approach the lip at running speed. Some starts already have
+            // momentum from stone before the last three slippery blocks.
+            fill(-1,-1,-3,1,-1,7,Blocks.SMOOTH_QUARTZ);
+            Block from=switch (Course.this) {
+                case FLOE, BLUETOP -> Blocks.SMOOTH_QUARTZ;
+                case FROSTBITE, CRYSTAL -> Blocks.ICE;
+                case COLDRAIL, ICERISER -> Blocks.PACKED_ICE;
+                default -> Blocks.BLUE_ICE;
+            };
+            fill(-1,-1,Course.this==SLICK ? -3:5,1,-1,7,from);
+            if (Course.this==ICERISER) {
+                fill(-1,-1,8,1,0,18,Blocks.STONE);
+            } else if (Course.this==COLDRAIL || Course.this==CRYSTAL) {
+                Block landing=Course.this==COLDRAIL ? Blocks.OAK_FENCE:Blocks.GLASS_PANE;
+                for (int i=9;i<=13;i+=2) fill(0,-1,i,0,-1,i,landing);
+            } else if (Course.this==FLOE || Course.this==BLUETOP) {
+                Block landing=Course.this==FLOE ? Blocks.ICE:Blocks.BLUE_ICE;
+                for (int i=10;i<=16;i+=3) fill(0,-1,i,0,-1,i,landing);
+            } else if (Course.this==FROSTBITE) {
+                fill(0,-1,10,0,-1,12,Blocks.PACKED_ICE);
+            } else if (Course.this==ICETURN) {
+                fill(1,-1,9,1,-1,9,Blocks.STONE);
+                fill(3,-1,10,3,-1,10,Blocks.ICE);
+                fill(4,-1,12,4,-1,12,Blocks.STONE);
+            } else {
+                fill(-1,-1,11,1,-1,14,Blocks.STONE);
+            }
+            finishPlatform();
+        }
+
+        private void circuitMap(Path maps) throws IOException {
+            int count=0;
+            for (String row:Files.readAllLines(maps)) {
+                String[] p=row.strip().split("\\s+");
+                if (!p[0].equals(id)) continue;
+                if (p.length!=5 && p.length!=8) throw new IOException(row);
+                Block block=BuiltInRegistries.BLOCK.getOptional(
+                        net.minecraft.resources.Identifier.withDefaultNamespace(p[1]))
+                        .orElseThrow(() -> new IOException(row));
+                int x=Integer.parseInt(p[2]), y=Integer.parseInt(p[3]), z=Integer.parseInt(p[4]);
+                if (p.length==5) fill(x,y,z,x,y,z,block);
+                else fill(x,y,z,Integer.parseInt(p[5]),Integer.parseInt(p[6]),Integer.parseInt(p[7]),block);
+                count++;
+            }
+            if (count==0 || expected.get(goal.below())!=Blocks.CONCRETE.lime()) {
+                throw new IOException("Missing circuit or finish for "+id);
+            }
+        }
+
         private void parkourMap() {
+            if (iceJump()) {
+                iceMap();
+                return;
+            }
             if (neo()) {
                 neoMap();
                 return;
@@ -808,6 +902,25 @@ enum Course {
             }
         }
 
+        private void elbowMap() {
+            int at=goal.getZ()-start.getZ(), side=Integer.signum(goal.getX()-start.getX());
+            int end=goal.getX()-start.getX()+3*side, left=Math.min(side,end), right=Math.max(side,end);
+            boolean shelf=goal.getY()==start.getY();
+            // The incoming corridor is one block wide. The exit is on the
+            // other side of a solid inside wall. Do not leave a bypass.
+            fill(0,-1,-3,0,-1,at-1,Blocks.STONE);
+            fill(-side,-1,-3,-side,3,at+1,Blocks.STONE);
+            fill(left,-1,-3,right,3,at-1,Blocks.STONE);
+            fill(Math.min(0,end),-1,at+1,Math.max(0,end),3,at+1,Blocks.STONE);
+            int floor=shelf ? -2:-1;
+            fill(0,floor,at,0,floor,at,Blocks.STONE);
+            fill(left,-1,at,right,shelf ? -1:0,at,Blocks.STONE);
+            if (Course.this==BENDROOF || Course.this==BENDBOOST) {
+                // Just enough room for the head above the higher floor.
+                fill(Math.min(0,end),3,-3,Math.max(0,end),3,at,Blocks.STONE);
+            }
+        }
+
         private void rises(int first, int depth) {
             int end = goal.getZ() - start.getZ() + 3;
             fill(-2,-1,-3,2,-1,end,Blocks.STONE);
@@ -880,7 +993,7 @@ enum Course {
             commands.append('\n');
             for (int i = x; i <= endX; i++) {
                 for (int j = y; j <= endY; j++) {
-                    for (int k = z; k <= endZ; k++) expected.put(START.offset(i, j, k), block);
+                    for (int k = z; k <= endZ; k++) expected.put((circuit() ? start : START).offset(i, j, k), block);
                 }
             }
         }
@@ -901,10 +1014,11 @@ enum Course {
             }
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
-                    || Course.this == STEPSPEED || Course.this == NEOSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
-                    || (Course.this == SLOWNESS || Course.this == NEOSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
+                    || Course.this == STEPSPEED || Course.this == BENDSPEED || Course.this == SHELFSPEED
+                    || Course.this == NEOSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+                    || (Course.this == SLOWNESS || Course.this == BENDSLOW || Course.this == NEOSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST
-                            || boostedPosts() || kit.equals("JUMP_II"))
+                            || Course.this == BENDBOOST || boostedPosts() || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)
                     || boostedPosts() && p.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)<5
                     || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)

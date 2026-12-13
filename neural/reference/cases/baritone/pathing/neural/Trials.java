@@ -109,12 +109,14 @@ public final class Trials {
 
     static final String THIN_MARKER = ", thin=true";
     static final String GROUND_MARKER = ", ground=true";
+    static final String TURN_MARKER = ", turns=true";
+    static final String STRAFE_MARKER = ", strafe=true";
 
     public static List<Trial> all() {
-        return all(true, true);
+        return all(true, true, true, true);
     }
 
-    static List<Trial> all(boolean includeThin, boolean includeGround) {
+    static List<Trial> all(boolean includeThin, boolean includeGround, boolean includeTurns, boolean includeStrafe) {
         List<Trial> list = new ArrayList<>();
         list.add(ground("walk-stop", FLOOR, NORMAL, t -> t < 23 ? new Keys(1,0,false,false,false,0,0) : Keys.NONE));
         list.add(ground("sprint-stop", FLOOR, NORMAL, RUN));
@@ -257,7 +259,64 @@ public final class Trials {
         list.add(slowApproach("brake", t -> t==0 ? new Keys(-1,0,false,false,false,drift,0) : Keys.NONE));
         if (includeThin) thin(list);
         if (includeGround) groundSurfaces(list);
+        if (includeTurns) iceTurns(list);
+        if (includeStrafe) strafeRise(list);
         return List.copyOf(list);
+    }
+
+    // Freeze the actual key sequences used to test the direction of the
+    // sprint impulse. No controller, simulation or predicted state is needed
+    // to drive these trials in the Minecraft client.
+    private static void iceTurns(List<Trial> trials) {
+        for (Material surface:new Material[]{ICE,PACKED_ICE,BLUE_ICE}) {
+            Terrain slope=p -> {
+                p.fill(-2,-1,-3,2,-1,0,surface);
+                p.fill(-2,-1,1,2,0,9,STONE);
+            };
+            String prefix="ice-rise-"+surface.name().toLowerCase(java.util.Locale.ROOT)+"-";
+            for (int action=0;action<3;action++) {
+                String name=switch (action) { case 0 -> "press"; case 1 -> "back"; default -> "turn"; };
+                Keys takeoff=switch (action) {
+                    case 0 -> run(true);
+                    case 1 -> new Keys(-1,0,true,false,false,0,0);
+                    default -> new Keys(1,0,true,true,false,180,0);
+                };
+                trials.add(new Trial(prefix+name,slope,NORMAL,.5,0,.31,24,
+                        t -> t==0 ? takeoff : t<9 ? run(false) : Keys.NONE,0,.285));
+            }
+            for (int sign:new int[]{-1,1}) {
+                Keys takeoff=new Keys(1,0,true,true,false,150*sign,0);
+                Keys correct=new Keys(1,0,false,true,false,-47*sign,0);
+                trials.add(new Trial(prefix+(sign<0 ? "right":"left"),slope,NORMAL,.5+.08*sign,0,.35,
+                        24,t -> t==0 ? takeoff : t<9 ? correct : Keys.NONE,0,.238));
+            }
+            trials.add(new Trial(prefix+"speed",slope,Loadout.SPEED_II,.5,0,.31,24,
+                    t -> t==0 ? new Keys(1,0,true,true,false,180,0) : t<9 ? run(false) : Keys.NONE,0,.305));
+        }
+    }
+
+    // Fixed digital controls for a last-moment strafe on a rise. These
+    // use the same real player and surface on both sides of each mirror.
+    private static void strafeRise(List<Trial> trials) {
+        for (Material surface:new Material[]{STONE,ICE,PACKED_ICE,BLUE_ICE}) {
+            Terrain hill=p -> {
+                p.fill(-2,-1,-3,2,-1,0,surface);
+                p.fill(-2,-1,1,2,0,9,STONE);
+            };
+            String name="rise-strafe-"+surface.name().toLowerCase(java.util.Locale.ROOT);
+            boolean dry=surface==STONE;
+            for (int sign:new int[]{-1,1}) {
+                String side=sign==1?"-left":"-right";
+                Keys takeoff=new Keys(1,sign,true,true,false,(dry?-128:-143)*sign,0);
+                Keys air=new Keys(1,0,false,true,false,(dry?42:47)*sign,0);
+                trials.add(new Trial(name+side,hill,NORMAL,.5,0,dry?.63:.41,24,
+                        t -> t==0 ? takeoff : t<9 ? air : Keys.NONE,0,dry?.23:.208));
+                Keys back=new Keys(-1,0,true,false,false,0,0);
+                Keys brake=new Keys(1,sign,false,true,false,-125*sign,0);
+                trials.add(new Trial(name+"-back"+side,hill,NORMAL,.5,0,dry?.61:.4,24,
+                        t -> t==0 ? back : t==1 ? brake : t<9 ? run(false) : Keys.NONE,0,dry?.165:.185));
+            }
+        }
     }
 
     private static void groundSurfaces(List<Trial> trials) {

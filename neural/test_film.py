@@ -31,6 +31,15 @@ class FilmTest(unittest.TestCase):
         self.assertIn("0:00:01.30,0:00:04.00",script)
         self.assertEqual(timestamp(659),"0:01:05.90")
 
+    def test_solo_records_only_cadence_at_capture_width(self):
+        script = captions(1, "Catwalk", [pairs(self.root)["flat"]["on"]], 30)
+        self.assertIn("PlayResY: 840", script)
+        self.assertIn(r"\pos(1258,810)", script)
+        self.assertIn("Cadence-1", script)
+        self.assertIn("20 ticks", script)
+        self.assertNotIn("Soprano Fast", script)
+        self.assertNotIn("27 ticks", script)
+
     def test_missing_pair(self):
         self.ticks.write_text("\n".join(self.ticks.read_text().splitlines()[:2]))
         with self.assertRaisesRegex(ValueError,"Missing paired"):

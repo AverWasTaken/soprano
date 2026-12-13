@@ -31,6 +31,11 @@ courses = '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1
 
 if courses:
     selection = os.getenv('SOPRANO_COURSES', 'all')
+    practice = os.getenv('CADENCE_PRACTICE')
+    if practice:
+        if selection != 'circuits' or not Path(practice).is_absolute() or not Path(practice).is_file():
+            raise SystemExit('Use CADENCE_PRACTICE with the absolute practice zip and the circuits group')
+        write_server = pt.write_server_dir
     revisit = None
     lane = re.fullmatch(r'(validation|test|audit|reserve)([0-9]{1,7})', selection)
     if lane:
@@ -87,9 +92,31 @@ if courses:
     recorder = None
 
 
+def practice_server(folder, seed, port):
+    """Open a new copy of the generated save in the disposable loopback lab."""
+    write_server(folder, seed, port)
+    world = Path(folder) / 'world'
+    world.mkdir()
+    with zipfile.ZipFile(practice) as archive:
+        for entry in archive.infolist():
+            path = Path(entry.filename)
+            if (len(path.parts) < 2 or path.parts[0] != 'Cadence-1 Parkour' or '..' in path.parts
+                    or path.parts[1] not in ('level.dat', 'data', 'datapacks', 'dimensions')):
+                raise ValueError('Unexpected practice file')
+            target = world.joinpath(*path.parts[1:])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(entry) as source, target.open('xb') as dest:
+                shutil.copyfileobj(source, dest)
+    if not (world / 'level.dat').is_file():
+        raise ValueError('No practice world')
+    (Path(folder).parent / 'practice.sha256').write_text(hashlib.sha256(Path(practice).read_bytes()).hexdigest()+'\n')
+
+
 def course_display(rdir):
     global run_dir, xvfb, display
     run_dir = Path(rdir)
+    if set(selection.split(',')) & {'circuits', 'catwalk', 'skylift', 'glissade', 'encore'}:
+        shutil.copyfile(lab / 'circuits.txt', run_dir / 'circuits.txt')
     if choice != 'BUNDLED':
         digest = hashlib.sha256()
         with installed.open('rb') as weights:
@@ -124,6 +151,9 @@ def course_command(cmd_path, cmd):
                 '-t', '700', str(run_dir / 'courses.mp4')
             ], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=log,
                 start_new_session=True)
+    if practice and cmd == 'fill 307 279 300 317 279 312 minecraft:stone':
+        # Only the isolated staging cell. Never rebuild a practice lane.
+        cmd = 'setblock 312 279 306 minecraft:stone'
     send_cmd(cmd_path, cmd)
 
 
@@ -171,6 +201,8 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.fast=true'
                 if os.getenv('CADENCE_COMMANDS') == '1':
                     item += ' -Dsoprano.lab.checkCommands=true'
+                if practice:
+                    item += ' -Dsoprano.lab.practice=true'
                 if revisit:
                     item += ' -Dsoprano.lab.revisit=' + revisit
                 if chase:
@@ -183,6 +215,16 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.cadence.model=' + str(weights)
             else:
                 item += ' -Dsoprano.lab.reference=' + str(out / 'client.tsv')
+                if os.getenv('CADENCE_APPROACHES') == '1':
+                    for capture in ("approaches.tsv", "tunnels.tsv"):
+                        if (out / capture).exists():
+                            raise FileExistsError(f"Archive the previous {capture} before another check")
+                    item += ' -Dsoprano.lab.approaches=true'
+                    if 'CADENCE_APPROACH_SEED' in os.environ:
+                        seed = os.environ['CADENCE_APPROACH_SEED']
+                        if not re.fullmatch('[1-9][0-9]{0,17}', seed):
+                            raise ValueError('Use a positive seed of at most 18 digits')
+                        item += ' -Dsoprano.lab.approachSeed=' + seed
         options.append(item)
     return original_gradle(options, heap)
 
@@ -197,6 +239,8 @@ def verify_head(commit):
 pt.gradle_cmd = gradle
 pt.prep_worktree = verify_head  # Never checkout or alter an existing branch.
 if courses:
+    if practice:
+        pt.write_server_dir = practice_server
     pt.start_xvfb = course_display
     pt.send_cmd = course_command
     pt.shutdown = course_shutdown

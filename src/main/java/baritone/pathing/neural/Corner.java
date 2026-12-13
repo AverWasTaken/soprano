@@ -3,6 +3,7 @@
  */
 package baritone.pathing.neural;
 
+import java.util.function.Supplier;
 import static baritone.pathing.neural.Material.*;
 
 /**
@@ -34,8 +35,11 @@ public final class Corner {
     }
 
     private boolean open(int x,int y,int z) {
-        for (int h=y-2;h<=y+1;h++) if (world.at(x,h,z)!=AIR) return false;
-        return true;
+        for (int h=y-1;h<=y+1;h++) if (world.at(x,h,z)!=AIR) return false;
+        // A dry lower shelf leaves the same clearance as open air. A turn
+        // must still carry the player across without dropping onto it.
+        Material below=world.at(x,y-2,z);
+        return below==AIR || below==STONE;
     }
 
     private static boolean block(Material m) {
@@ -48,9 +52,16 @@ public final class Corner {
 
     public Turn next(Body b,Guide route) {
         int i=route.index();
-        if (!b.ground || b.vy>0 || b.water || b.climbing || b.crouch || b.height!=1.8f
-                || b.y!=route.y(i) || b.y!=route.y(i+1) || b.y!=Math.floor(b.y)) return null;
-        double dx=route.x(i+1)-route.x(i),dz=route.z(i+1)-route.z(i);
+        // RacingLine inserts a steering point at the open side of a bend.
+        // Compare the actual supports on either side of that point. A
+        // one-block hurdle with a jump target stays with Flight.
+        int next=i+1;
+        if (next>route.last()) return null;
+        if (route.corner(next)) next++;
+        if (next>route.last() || route.shallow(next) || !b.ground || b.vy>0 || b.water || b.climbing
+                || b.crouch || b.height!=1.8f || b.y!=route.y(i) || b.y!=route.y(next)
+                || b.y!=Math.floor(b.y)) return null;
+        double dx=route.x(next)-route.x(i),dz=route.z(next)-route.z(i);
         if (Math.abs(dx)!=1 || Math.abs(dz)!=1) return null;
         int x=(int)Math.floor(route.x(i)),z=(int)Math.floor(route.z(i)),y=(int)b.y;
         int tx=x+(int)dx,tz=z+(int)dz;
@@ -59,7 +70,7 @@ public final class Corner {
         boolean firstX=open(tx,y,z) && block(world.at(x,y,tz));
         if (!firstX && !(open(x,y,tz) && block(world.at(tx,y,z)))) return null;
         Turn turn=new Turn(x+0.5,z+0.5,firstX?(int)dx:0,firstX?0:(int)dz,firstX?0:(int)dx,firstX?(int)dz:0,
-                world.at(x,y-1,z).friction()>0.8, Flight.Target.of(route,i+1,true,world));
+                world.at(x,y-1,z).friction()>0.8, Flight.Target.of(route,next,true,world));
         return turn.u(b)>=-0.55 && turn.u(b)<0.8 && turn.v(b)>=-0.55 && turn.v(b)<=0.201 ? turn:null;
     }
 
@@ -142,6 +153,10 @@ public final class Corner {
     }
 
     public double evaluate(Body actual,Turn t,int id,Flight.Plan out) {
+        return evaluate(actual,t,id,out,null);
+    }
+
+    private double evaluate(Body actual,Turn t,int id,Flight.Plan out,Flight.Aim mouse) {
         Body b=actual.copy();
         sim.reset(b);
         boolean pivot=false;
@@ -152,7 +167,7 @@ public final class Corner {
             pivot |= u+Math.max(0,t.du(b))*(0.7+0.28*(id%4))>=0.805;
             Keys k=keys(b,t,id,pivot);
             if (out!=null) {
-                out.inputs[j]=k;
+                k=out.record(j,k,mouse);
                 out.x[j]=b.x; out.y[j]=b.y; out.z[j]=b.z;
             }
             if (k.forward()!=0) {
@@ -180,6 +195,10 @@ public final class Corner {
     }
 
     public boolean choose(Body b,Turn t,float[] scores,Flight.Plan out) {
+        return choose(b,t,scores,out,null);
+    }
+
+    public boolean choose(Body b,Turn t,float[] scores,Flight.Plan out,Supplier<Flight.Aim> mouse) {
         System.arraycopy(scores,0,ranks,0,ACTIONS);
         for (int rank=0;rank<ACTIONS;rank++) {
             int id=-1;
@@ -188,7 +207,8 @@ public final class Corner {
             }
             if (id<0) break;
             ranks[id]=Float.NEGATIVE_INFINITY;
-            if (Double.isFinite(evaluate(b,t,id,out))) {
+            if (Double.isFinite(evaluate(b,t,id,out))
+                    && (mouse==null || Double.isFinite(evaluate(b,t,id,out,mouse.get())))) {
                 out.rank=rank;
                 return true;
             }

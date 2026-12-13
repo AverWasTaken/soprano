@@ -73,22 +73,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     def title(x,y,label,color,size=24,anchor=4,first=0):
         return (f"Dialogue: 0,{timestamp(first)},{timestamp(frames)},Line,,0,0,0,,"
                 rf"{{\an{anchor}\pos({x},{y})\fs{size}\c&H{color}&}}{label}" + "\n")
+    solo = len(players) == 1
+    if solo:
+        text = text.replace("PlayResY: 480", "PlayResY: 840")
     text += title(22,28,f"{index:02}", "BCC5A0", 21)
     text += title(78,28,name,"FFFFFF",27)
     text += title(1258,28,"Minecraft Java 26.4     /     Live course test","DFD5BA",20,6)
     for i, player in enumerate(players):
         x = 640*i
-        color = ("DBCEB7","BDFFD6")[i]
-        text += title(x+22,450,player.title,color)
+        color = "BDFFD6" if solo or i else "DBCEB7"
+        y = 810 if solo else 450
+        text += title(x+22,y,player.title,color)
         if player.result != "success":
             color = "87B3FF"
         outcome = f"{player.ticks} ticks" if player.result == "success" else f"{player.result}  /  {player.ticks} ticks"
-        text += title(x+617,450,outcome,color,24,6,round(player.seconds*10)+3)
+        if solo:
+            outcome = "Goal request to stop    /    " + outcome
+        text += title(1258 if solo else x+617,y,outcome,color,24,6,round(player.seconds*10)+3)
     return text
 
 
-def save_clip(src, folder, index, name, pair):
-    players = pair["off"], pair["on"]
+def save_clip(src, folder, index, name, pair, solo=False):
+    players = (pair["on"],) if solo else (pair["off"], pair["on"])
+    size = "1280:720" if solo else "640:360"
     frames = math.ceil(max(p.seconds for p in players)*10)+15
     (folder/"titles.ass").write_text(captions(index,name,players,frames))
     args = ["ffmpeg","-hide_banner","-loglevel","error","-nostdin","-filter_complex_threads","1"]
@@ -100,10 +107,13 @@ def save_clip(src, folder, index, name, pair):
         # Keep input durations open. FFmpeg can apply an input -t again
         # after the freeze, cutting the results and the end of the race.
         args.extend(["-threads","1","-ss",f"{p.start-.3:.3f}","-i",str(src)])
-        filters.append(f"[{i}:v]trim=end_frame={count},setpts=N/(10*TB),scale=640:360,setsar=1,"
+        filters.append(f"[{i}:v]trim=end_frame={count},setpts=N/(10*TB),scale={size},setsar=1,"
                        f"tpad=stop_mode=clone:stop={frames},trim=end_frame={frames},setpts=N/(10*TB)[v{i}]")
-    filters.append("[v0][v1]hstack=inputs=2,pad=1280:480:0:56:color=0x102C3E,"
-                   "drawbox=x=639:y=56:w=2:h=360:color=0x102C3E:t=fill,ass=titles.ass[v]")
+    if solo:
+        filters.append("[v0]pad=1280:840:0:56:color=0x102C3E,ass=titles.ass[v]")
+    else:
+        filters.append("[v0][v1]hstack=inputs=2,pad=1280:480:0:56:color=0x102C3E,"
+                       "drawbox=x=639:y=56:w=2:h=360:color=0x102C3E:t=fill,ass=titles.ass[v]")
     target = f"clip{index}.mp4"
     args.extend(["-filter_complex",";".join(filters),"-map","[v]","-an","-r","10","-c:v","libx264",
                  "-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-threads","2",target])
@@ -116,6 +126,7 @@ def main():
     cli.add_argument("run", type=Path)
     cli.add_argument("--clip", nargs=2, action="append", metavar=("COURSE","TITLE"), required=True)
     cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--solo", action="store_true", help="Show only the Cadence run at full resolution")
     args = cli.parse_args()
     if args.out.exists() or args.out.suffix != ".mp4":
         cli.error("Choose a new mp4 file")
@@ -136,7 +147,7 @@ def main():
             if any(p.start+p.seconds>seconds+.05 for p in pair.values()):
                 cli.error(f"Incomplete footage for {course}")
             print(timestamp(total), course, pair["off"].ticks, pair["on"].ticks, flush=True)
-            filename, frames = save_clip(video,folder,i,title,pair)
+            filename, frames = save_clip(video,folder,i,title,pair,args.solo)
             names.append(f"file '{filename}'\n")
             total += frames
         (folder/"clips.txt").write_text("".join(names))

@@ -143,9 +143,9 @@ td.miss { color:var(--bad) }
 "use strict";
 const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
-const modeNames={normal:"Normal",fast:"Fast Mode",field:"Field & parkour",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
+const modeNames={normal:"Normal",fast:"Fast Mode",field:"Field & parkour",risers:"Cave stairs",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
-                ascents:"One-block climbs",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",streams:"Shallow currents",
+                ascents:"One-block climbs",elbows:"Cave turns",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",streams:"Shallow currents",frost:"Ice parkour",circuits:"Long parkour courses",
                 unseen:"Unseen caves",expedition:"Long caves",landings:"Original regressions",turns:"New ice turns"};
 const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
 const roles={
@@ -232,6 +232,7 @@ function paint() {
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
   const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
+    mode==="risers"?"These two climbs revisit a natural staircase where the original simulator trials timed out. Both goals use the same approach. They have a separate score from the unseen caves. ":
     mode==="field"?"These tracks measure clean climbs, side routes and precision landings. Some jumps are unreachable for stock Soprano. Only shared finishes count for speed. ":
     mode==="landings"?"The three original landings come from validation. The new turns vary direction, runout, ice, ceiling height and effects. All finish at an edge except the slime course. ":
     mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";

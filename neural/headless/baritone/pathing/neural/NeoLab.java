@@ -149,20 +149,8 @@ public final class NeoLab {
         if (!b.ground || launches!=1 || b.y!=e.y() || e.goal().distance(b)>.47) throw new AssertionError("missed turn");
     }
 
-    // Approximate the default mouse steps and stochastic aim offsets.
-    // In the real client we fork the actual aim processor instead.
-    private static Neo.Aim mouse(long seed) {
-        SplittableRandom jitter=new SplittableRandom(seed);
-        return new Neo.Aim() {
-            private float yaw;
-            public float turn(float requested) {
-                float delta=(float)Math.IEEEremainder(requested-yaw,360);
-                double offset=jitter.nextDouble(-1,1);
-                if (Math.abs(offset)<.2) offset*=4;
-                yaw+=.15f*Math.round((delta+(float)offset)/.15f);
-                return yaw;
-            }
-        };
+    private static Flight.Aim mouse(long seed) {
+        return FlightLab.mouse(seed,.15f);
     }
 
     private void checks(CadenceModel.Session actor) {
@@ -197,9 +185,9 @@ public final class NeoLab {
             Neo.Edge e=edge(b);
             float[] scores=actor==null ? new float[Neo.ACTIONS] : actor.logits(neo.observe(b,e));
             if (!neo.choose(b,e,scores,plan,()->mouse(seed))) throw new AssertionError("aim seed "+seed);
-            Neo.Aim live=mouse(seed);
+            Flight.Aim live=mouse(seed);
             for(int t=0;t<plan.length;t++) {
-                if(live.turn(neo.requested(t).yaw())!=plan.inputs[t].yaw()) throw new AssertionError("mouse drift");
+                if(live.turn(plan.requested[t])!=plan.inputs[t].yaw()) throw new AssertionError("mouse drift");
             }
             run(b,e);
             turns++;

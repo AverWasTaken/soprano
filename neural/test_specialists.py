@@ -18,6 +18,7 @@ from neural.test_environment import JAVA, PREFIX
 
 ASSETS = Path(__file__).resolve().parents[1] / "src/main/resources/assets/soprano/cadence"
 JUMP = ASSETS/"Cadence-1-Flight.bin"
+APPROACH = ASSETS/"Cadence-1-Approach.bin"
 LINE = ASSETS/"Cadence-1-Line.bin"
 NEO = ASSETS/"Cadence-1-Neo.bin"
 CORNER = ASSETS/"Cadence-1-Corner.bin"
@@ -116,6 +117,69 @@ class SpecialistTest(unittest.TestCase):
             self.assertLess(min(heights), heights[0])
             self.assertLessEqual(max(abs(a-b) for a,b in zip(heights,heights[1:])), 1.)
             self.assertEqual(m["ticks"][0], m["alternatives"][0]["ticks"][0])
+
+    def test_ice_landing_brakes_and_transfer(self):
+        directory = self.tmp/"jumps"
+        subprocess.run([JAVA[0], "-Dflight.ice=true", *JAVA[1:], PREFIX+"FlightLab", "sample",
+                        str(directory), "3291803", "70", "2"], check=True, stdout=subprocess.DEVNULL)
+        with contextlib.redirect_stdout(io.StringIO()):
+            x, y = flight.data(directory, "cpu")
+        self.assertGreaterEqual(len(x), 128)
+        self.check_actor("FlightLab", APPROACH, x, flight.SPEC)
+        files = demo.parkour(self.tmp, seed=3291803, ice=True)
+        maps = [json.loads(f.read_bytes()) for f in files]
+        self.assertEqual(len({m["course"] for m in maps}), 14)
+        self.assertTrue(any(len(m["route"])>=5 for m in maps))
+        self.assertEqual(maps[0]["policy"], "Flight Approach")
+        self.assertEqual(maps[0]["comparison"]["policy"], "Flight")
+        for m in maps:
+            self.assertEqual(m["ticks"][0], m["alternatives"][0]["ticks"][0])
+            self.assertGreaterEqual(len(m["route"]), 2)
+            if m["outcome"] == "success":
+                self.assertTrue(m["ticks"][-1]["ground"])
+                self.assertAlmostEqual(m["ticks"][-1]["y"], m["route"][-1][1])
+
+    def test_late_step_replay_includes_release_and_strafe(self):
+        for mode, seed, lane in (("dry", 8425843, 16), ("brake", 3308867, 0)):
+            with self.subTest(mode=mode):
+                files = demo.parkour(self.tmp, start=lane, seed=seed, braking=mode)
+                self.assertEqual(len(files), 1)
+                replay = json.loads(files[0].read_bytes())
+                self.assertEqual(replay["policy"], "Flight Approach")
+                self.assertEqual(replay["outcome"], "success")
+                self.assertTrue(any("Left" in t["action"] or "Right" in t["action"] for t in replay["ticks"]))
+                for frame in replay["ticks"][-18:]:
+                    self.assertTrue(frame["ground"])
+                    self.assertEqual(frame["y"], 1)
+                    self.assertEqual(frame["action"], "Coast")
+                stop = replay["ticks"][-1]
+                self.assertLessEqual(max(abs(stop["x"]-.5), abs(stop["z"]-1.5)), .32)
+
+    def test_ground_brake_and_rising_turn(self):
+        for mode, seed, lane in (("rush", 2654699, 7), ("bends", 6631999, 0)):
+            with self.subTest(mode=mode):
+                files = demo.parkour(self.tmp, start=lane, seed=seed, braking=mode)
+                self.assertEqual(len(files), 1)
+                replay = json.loads(files[0].read_bytes())
+                self.assertEqual(replay["policy"], "Flight Approach")
+                self.assertEqual(replay["outcome"], "success")
+                frames = replay["ticks"]
+                jumps = [i for i,t in enumerate(frames) if "Jump" in t["action"]]
+                self.assertEqual(len(jumps), 1)
+                if mode == "rush":
+                    self.assertEqual(jumps, [2])
+                    self.assertTrue(frames[1]["ground"])
+                    self.assertGreater(abs(frames[1]["yaw"]), 130)
+                    self.assertEqual(frames[2]["action"], "Brake + Jump")
+                    self.assertFalse(frames[2]["sprint"])
+                else:
+                    self.assertIn(jumps[0], range(2, 10))
+                    self.assertEqual(len(replay["route"]), 3)
+                    self.assertTrue(all(t["ground"] for t in frames[:jumps[0]]))
+                end = replay["route"][-1]
+                self.assertTrue(all(t["ground"] and t["action"] == "Coast" and t["y"] == end[1]
+                                    for t in frames[-18:]))
+                self.assertLessEqual(max(abs(frames[-1]["x"]-end[0]), abs(frames[-1]["z"]-end[2])), .32)
 
     def test_corner_export_footprint_and_mirrors(self):
         run("CornerLab", "check", CORNER)

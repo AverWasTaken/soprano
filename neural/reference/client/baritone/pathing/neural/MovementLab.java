@@ -67,11 +67,14 @@ public final class MovementLab {
             Files.createDirectories(out.getParent());
             try (BufferedWriter writer = Files.newBufferedWriter(tmp)) {
                 writer.write("# Minecraft " + version + " LocalPlayer.commonTick + tick, sprintWindow="
-                        + mc.options.sprintWindow().get() + Trials.THIN_MARKER + Trials.GROUND_MARKER + "\n");
+                        + mc.options.sprintWindow().get() + Trials.THIN_MARKER + Trials.GROUND_MARKER + Trials.TURN_MARKER + Trials.STRAFE_MARKER + "\n");
                 writer.write("trial\ttick\tx\ty\tz\tvx\tvy\tvz\tground\thorizontal\tvertical\tminor\tsprint\tdelay\tcrouch\tswim\twater\tlava\tclimb\theight\tforward\tleft\tjump\tctrl\tshift\tyaw\tpitch\tspeed\tefficiency\tsneakSpeed\twaterEfficiency\tusing\n");
-                for (Trials.Trial trial : Trials.all()) run(mc, trial, writer);
+                for (Trials.Trial trial : Trials.all()) run(mc, trial, writer, null);
             }
             Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+            if (Boolean.getBoolean("soprano.lab.approaches")) {
+                ApproachLab.check(mc, out.resolveSibling("approaches.tsv"));
+            }
             System.out.println("SOPRANO_REFERENCE_DONE " + Trials.all().size() + " trials");
         } catch (Throwable failure) {
             failure.printStackTrace();
@@ -79,7 +82,7 @@ public final class MovementLab {
         }
     }
 
-    private static void run(Minecraft mc, Trials.Trial trial, BufferedWriter writer) throws IOException {
+    static void run(Minecraft mc, Trials.Trial trial, BufferedWriter writer, ApproachLab.Measurement audit) throws IOException {
         LocalPlayer primary = mc.player;
         ClientLevel level = mc.level;
         Map<BlockPos, BlockState> undo = new HashMap<>();
@@ -119,10 +122,16 @@ public final class MovementLab {
             for (int t = 0; t < trial.ticks(); t++) {
                 Keys k = trial.keys().apply(t);
                 keys.sample = k;
+                // CadenceDriver explicitly releases sprint before a non-sprint input.
+                if (audit != null && !k.sprint()) actor.setSprinting(false);
                 actor.setYRot(k.yaw());
                 actor.setXRot(k.pitch());
                 actor.commonTick();
                 actor.tick();
+                if (audit != null) {
+                    audit.tick(actor, t, k);
+                    continue;
+                }
                 Vec3 v = actor.getDeltaMovement();
                 writer.write(trial.name() + "\t" + t + "\t" + (actor.getX() - ORIGIN.getX()) + "\t"
                         + (actor.getY() - ORIGIN.getY()) + "\t" + (actor.getZ() - ORIGIN.getZ()) + "\t"

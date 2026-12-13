@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 /** Development client only. Observe real path execution at the end of each client tick. */
 public final class CourseLab implements AbstractGameEventListener {
     private static final String SELECTION = System.getProperty("soprano.lab.courses");
+    private static final boolean PRACTICE = Boolean.getBoolean("soprano.lab.practice");
     private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
     private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
@@ -94,6 +95,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private int trial, waiting, ready, tick, settled;
     private long started;
     private int requested, applied, held, resumed;
+    private int menuStep;
 
     private CourseLab() throws IOException {
         String expected = System.getProperty("soprano.lab.jar");
@@ -114,7 +116,9 @@ public final class CourseLab implements AbstractGameEventListener {
             case "unseen" -> Arrays.stream(Course.values()).filter(Course::unseen).toList();
             case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
             case "outside" -> Arrays.stream(Course.values()).filter(Course::outside).toList();
-            case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline() && !c.switches() && !c.neo()).toList();
+            case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline() && !c.switches() && !c.neo() && !c.iceJump() && !c.circuit()).toList();
+            case "circuits" -> Arrays.stream(Course.values()).filter(Course::circuit).toList();
+            case "frost" -> Arrays.stream(Course.values()).filter(Course::iceJump).toList();
             case "streams" -> Arrays.stream(Course.values()).filter(Course::stream).toList();
             case "neos" -> Arrays.stream(Course.values()).filter(Course::neo).toList();
             case "switches" -> Arrays.stream(Course.values()).filter(Course::switches).toList();
@@ -124,6 +128,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "foothills" -> Arrays.stream(Course.values()).filter(Course::foothill).toList();
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
+            case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
@@ -154,6 +159,16 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns"
                 + "\thorizontal\tminor\n");
         if (Boolean.getBoolean("soprano.lab.checkCommands")) checkCommands();
+        if (PRACTICE) {
+            // Check the same suggestions a player accepts from the lobby.
+            for (String command : List.of("#allowParkour true", "#allowNeos true", "#allowBreak false", "#allowPlace false")) {
+                localCommand(command);
+            }
+            Settings s = BaritoneAPI.getSettings();
+            if (!s.allowParkour.value || !s.allowNeos.value || s.allowBreak.value || s.allowPlace.value) {
+                throw new IllegalStateException("Practice menu settings did not take effect");
+            }
+        }
         bot.getGameEventHandler().registerEventListener(this);
         // Start the asynchronous load during course setup. No movement goal is active.
         // Research actors use the JVM model override.
@@ -199,7 +214,7 @@ public final class CourseLab implements AbstractGameEventListener {
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
             boolean open = (!course.natural || course.outside()) && course != Course.CAVE && course != Course.TUNNEL
-                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF;
+                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF && !course.elbow();
             Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
         }
         enabled = trial % 2 == (FIRST ? 0 : 1);
@@ -217,7 +232,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
                 || course == Course.SLIMEGAPS || course.gapControl() || course.parkour();
-        settings.allowNeos.value = course.neo();
+        settings.allowNeos.value = course.neo() || course.circuit();
         settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;
@@ -231,7 +246,11 @@ public final class CourseLab implements AbstractGameEventListener {
         mark("BEGIN", player, " model=" + MODEL + " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value);
         sample(mc, player, false, "");
-        bot.getCustomGoalProcess().setGoalAndPath(goal);
+        if (PRACTICE) {
+            localCommand("#goto "+course.goal.getX()+" "+course.goal.getY()+" "+course.goal.getZ());
+        } else {
+            bot.getCustomGoalProcess().setGoalAndPath(goal);
+        }
     }
 
     @Override
@@ -282,6 +301,50 @@ public final class CourseLab implements AbstractGameEventListener {
         }
     }
 
+    // Exercise a real empty space between fences, automatic return, retry
+    // and lobby selection before starting either clock. Let setup time out
+    // on a missing response instead of masking a broken menu with a reset.
+    private boolean practiceReady(LocalPlayer p, boolean staged) throws IOException {
+        if (menuStep == 7) return true;
+        String command;
+        switch (menuStep) {
+            case 0 -> {
+                if (!staged || waiting < 10) return false;
+                command = "tp Dev 288.5 280 312.5 0 10";
+            }
+            case 1 -> {
+                if (p.getY() < 279 && Math.abs(p.getZ()-312.5) < .2) menuStep++;
+                return false;
+            }
+            case 2 -> {
+                if (!staged) return false;
+                command = "tp Dev 288.5 280 308.5 0 10";
+            }
+            case 3 -> {
+                if (!atStart(p, course.start.offset(0, 0, 2))) return false;
+                command = "execute as Dev at @s run trigger race set 6";
+            }
+            case 4 -> {
+                if (!staged) return false;
+                command = "execute as Dev at @s run trigger race set 5";
+            }
+            case 5 -> {
+                if (!atStart(p, Course.START.offset(0, 0, -10))) return false;
+                command = "execute as Dev at @s run trigger race set 1";
+            }
+            case 6 -> {
+                if (!staged) return false;
+                System.out.println("SOPRANO_PRACTICE passed fall retry lobby selection");
+                menuStep++;
+                return true;
+            }
+            default -> throw new IllegalStateException();
+        }
+        Files.writeString(dir.resolve("server/cmd.txt"), command + "\n", StandardOpenOption.APPEND);
+        menuStep++;
+        return false;
+    }
+
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
         if (layout != null) {
@@ -292,6 +355,7 @@ public final class CourseLab implements AbstractGameEventListener {
             // after those expire, only between attempts. Keep both the
             // recorded failure and the original setup deadline.
             boolean staged=atStart(p,course.start) && p.getHealth()>=p.getMaxHealth();
+            if (PRACTICE && trial == 0 && !practiceReady(p, staged)) return;
             if (!staged && (waiting==50 || waiting==150)) {
                 System.out.println("SOPRANO_STAGE_RESET course="+course.id+" mode="+mode()+" at="+p.position()
                         +" health="+p.getHealth()+" waiting="+waiting);
@@ -336,7 +400,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (!course.soilIntact(mc.level)) result = "trampled";
             else result = "success";
         }
-        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() ? 600
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() || course.circuit() ? 600
                 : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;

@@ -19,18 +19,6 @@ public final class Neo {
     private final MotionSim sim;
     private final MotionGuard guard;
     private final float[] inputs=new float[INPUTS], ranks=new float[ACTIONS];
-    private final Keys[] requested=new Keys[Flight.HORIZON];
-
-    /** A fresh copy of the live aim processor for one candidate. */
-    @FunctionalInterface
-    public interface Aim {
-        float turn(float yaw);
-    }
-
-    // The player requests this direction. The verified plan and preview
-    // contain the resulting mouse steps, including future aim offsets.
-    public Keys requested(int tick) { return requested[tick]; }
-
     public Neo(MotionWorld world,Guide original) {
         this.world=world;
         sim=new MotionSim(world);
@@ -185,7 +173,7 @@ public final class Neo {
         return evaluate(actual,e,id,out,null);
     }
 
-    private double evaluate(Body actual,Edge e,int id,Flight.Plan out,Aim aim) {
+    private double evaluate(Body actual,Edge e,int id,Flight.Plan out,Flight.Aim aim) {
         Body b=actual.copy();
         sim.reset(b);
         boolean landed=false;
@@ -197,9 +185,7 @@ public final class Neo {
             Keys k=keys(b,e,id,t,landed);
             if (k==null) return INVALID;
             if (out!=null) {
-                requested[j]=k;
-                if (aim!=null) k=new Keys(k.forward(),k.left(),k.jump(),k.sprint(),k.sneak(),aim.turn(k.yaw()),0);
-                out.inputs[j]=k;
+                k=out.record(j,k,aim);
                 out.x[j]=b.x; out.y[j]=b.y; out.z[j]=b.z;
             }
             double diff=Math.IEEEremainder(k.yaw()-yaw,360);
@@ -226,7 +212,7 @@ public final class Neo {
         return choose(b,e,scores,out,null);
     }
 
-    public boolean choose(Body b,Edge e,float[] scores,Flight.Plan out,Supplier<Aim> mouse) {
+    public boolean choose(Body b,Edge e,float[] scores,Flight.Plan out,Supplier<Flight.Aim> mouse) {
         System.arraycopy(scores,0,ranks,0,ACTIONS);
         for (int rank=0;rank<ACTIONS;rank++) {
             int id=-1;

@@ -61,6 +61,7 @@ public final class Guide {
     public double y(int i) { return y[i]; }
     public double z(int i) { return z[i]; }
     public boolean shallow(int i) { return shallow[i]; }
+    boolean corner(int i) { return corner[i]; }
     void turn(double px,double py,double pz) {
         add(px,py,pz);
         corner[last]=true;

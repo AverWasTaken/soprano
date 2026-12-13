@@ -260,6 +260,58 @@ public class PathPerfTest {
     }
 
     @Test
+    public void iceTakeoffCarriesThroughThePlannerToAPost() {
+        flags(true,false,false,false);
+        settings.cadenceMovement.value=true;
+        for (var ice:List.of(Blocks.ICE,Blocks.PACKED_ICE,Blocks.BLUE_ICE)) {
+            VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+            w.set(0,FLOOR,-8,ice.defaultBlockState());
+            // Two 3-block jumps. A single 4-block jump could skip the pane.
+            w.set(0,FLOOR,-5,Blocks.GLASS_PANE.defaultBlockState());
+            w.set(0,FLOOR,-2,ice.defaultBlockState());
+            IPath path=search(new Ctx(w,true),new GoalBlock(0,FLOOR+1,-2),null,true)
+                    .path.orElseThrow().postProcess();
+            assertEquals(new BetterBlockPos(0,FLOOR+1,-2),path.positions().getLast());
+            assertEquals(new BetterBlockPos(0,FLOOR+1,-5),path.positions().get(1));
+            assertEquals(2,path.movements().size());
+            assertTrue(path.movements().stream().allMatch(m->m instanceof MovementCadenceJump));
+        }
+    }
+
+    @Test
+    public void descendingIslandsNeedARealGapAndASafeLanding() {
+        flags(true,false,false,false);
+        settings.cadenceMovement.value=true;
+        settings.sprintJumpingDiagonals.value=true;
+        VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+        w.set(0,FLOOR,-8,Blocks.SMOOTH_QUARTZ.defaultBlockState());
+        w.set(0,FLOOR-1,-6,Blocks.STONE.defaultBlockState());
+        w.set(1,FLOOR-2,-4,Blocks.STONE.defaultBlockState());
+        IPath path=search(new Ctx(w,true),new GoalBlock(1,FLOOR-1,-4),null,true)
+                .path.orElseThrow().postProcess();
+        assertEquals(new BetterBlockPos(1,FLOOR-1,-4),path.positions().getLast());
+        assertEquals(2,path.movements().size());
+        assertTrue(path.movements().stream().allMatch(m->m instanceof MovementCadenceJump));
+        Ctx noDrops=new Ctx(w,true);
+        noDrops.maxFallHeightNoWater=0;
+        MutableMoveResult high=new MutableMoveResult();
+        Moves.CADENCE_S1.apply(noDrops,0,FLOOR+1,-8,high);
+        assertTrue("no permission to drop",high.cost>=1e6);
+
+        w.set(0,FLOOR-1,-7,Blocks.STONE.defaultBlockState());
+        MutableMoveResult walk=new MutableMoveResult();
+        Moves.CADENCE_S1.apply(new Ctx(w,true),0,FLOOR+1,-8,walk);
+        assertTrue("ordinary step down",walk.cost>=1e6);
+        w.set(0,FLOOR-1,-7,Blocks.AIR.defaultBlockState());
+        for (var hazard:List.of(Blocks.LAVA,Blocks.WATER,Blocks.MAGMA_BLOCK,Blocks.SLIME_BLOCK)) {
+            w.set(0,FLOOR-1,-6,hazard.defaultBlockState());
+            MutableMoveResult bad=new MutableMoveResult();
+            Moves.CADENCE_S1.apply(new Ctx(w,true),0,FLOOR+1,-8,bad);
+            assertTrue("unsafe landing "+hazard,bad.cost>=1e6);
+        }
+    }
+
+    @Test
     public void diagonalTakeoffChecksBothShoulders() {
         flags(true,false,false,false);
         settings.cadenceMovement.value=true;

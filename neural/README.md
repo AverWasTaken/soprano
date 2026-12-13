@@ -24,10 +24,13 @@ changes, new terrain and server corrections can change the arrow.
 | `#cadenceMovement false` | Use the regular Soprano executor. |
 | `#cadenceMovement true` | Give movement back to Cadence. |
 
-A missing, incompatible or damaged actor leaves the original controls available. A JVM
-override, `-Dsoprano.cadence.model=/absolute/path/to/Cadence-1.bin`, loads
-a different actor once at first use. Add `-Dsoprano.cadence.trace=true` for
-per-tick diagnostic logs.
+A JVM override, `-Dsoprano.cadence.model=/absolute/path/to/Cadence-1.bin`,
+loads a different actor once at first use. If the optional file is missing,
+incompatible or damaged, Cadence shows a warning and uses the included
+student. To retry an external model after installing its file, select
+`bundled` and switch back. A JVM override needs a restart. If the mod's
+own weights fail verification, Soprano retains its original movement.
+Add `-Dsoprano.cadence.trace=true` for per-tick diagnostic logs.
 
 The **Cadence Model** menu and `#cadenceModel` command choose the actor.
 The mod runs on its own with the [Distilled](results/student/README.md)
@@ -40,6 +43,16 @@ Every walking model below also uses [Flight](results/parkour/README.md)
 for jumps and a [time estimator](results/lines/README.md) for comparing routes.
 Flight has 6,626,560 parameters and predicts the run-up, launch
 and steering to a landing. It can ease off sprint or brake before a rise.
+[Flight Approach](results/parkour/approach/README.md) has 1,740,544 parameters.
+It handles jumps starting or ending on ice, packed ice or blue ice and
+short approaches to dry steps. At an uphill turn it can keep going until
+its feet clear the inside wall, then face the raised tunnel and jump.
+It can brake in midair and checks the
+whole slide after landing. If holding back would push the feet into a
+step, it can turn the sprint impulse against its momentum for one tick.
+Adding a short strafe lets it control how much forward speed it keeps.
+When space is tight it can brake for one tick on the ground and release
+sprint just as it jumps.
 The route model has 94,307 parameters. It estimates speed, side contacts
 and the risk of getting stuck. It compares the original route with a direct
 pass, lower shoulders, flat detours and jumps between crests. A
@@ -117,6 +130,13 @@ damaging fall under Soprano's health and cost settings. Keep Fast Mode
 off to avoid opting into these falls. The separate parkour and wall jump
 settings work without Fast Mode.
 
+## Practice in Minecraft
+
+The [four-lane practice save](reference/PRACTICE.md) uses the same
+56-block courses as the long parkour benchmark. Choose a lane in chat,
+run it yourself or select the suggested `#goto` command. The timer saves
+personal bests. A missed landing puts you back at the start.
+
 ## Reproduce the checks
 
 From the worktree root, use a JDK with Java 17 support. The standalone commands
@@ -139,11 +159,12 @@ neural/run eval teacher 100 validation
 `verify` reads the versioned client trace twice. The first pass restores the
 observed player after each tick. The second never corrects drift. Both compare
 position, velocity, collision flags, sprint, pose, fluid contact, jump delay and
-relevant attributes. The 280 scripts cover 28,813 ticks, including 126 fixed
+relevant attributes. The 314 scripts cover 29,629 ticks, including 126 fixed
 randomized input sequences on mixed block geometry, crosscurrents with Depth
 Strider, both directions of bubble columns, 20 [fence, wall and pane
 trials](reference/THIN.md), 20 [path, farmland, carpet and snow
-trials](reference/GROUND.md) and 23 ice stops starting with measured momentum.
+trials](reference/GROUND.md), 34 [turns and strafes at a step](reference/RISERS.md)
+and 23 ice stops starting with measured momentum.
 These include [sideways slides](results/landings-brake/README.md)
 and [a slow drift past the goal](results/runways-before/README.md).
 Passing this corpus is evidence for the
@@ -171,6 +192,16 @@ The paired benchmark uses the actual connected player and server-issued gear.
 See [real game tests](reference/COURSES.md). The oracle is outside the normal
 mod source sets.
 
+Check the jump networks on a short set of new maps with a fresh output
+folder. Leave out `QUICK=1` for the [full evaluation](results/parkour/approach/README.md).
+These checks use the same model inputs and physical limits as the jump
+planner. The paired Minecraft runs also include pathfinding, interruptions
+and tasks such as placing a block.
+
+```sh
+QUICK=1 bash neural/check-approach.sh neural/build/jump-check
+```
+
 ## Train and watch
 
 ### Run your own course
@@ -193,6 +224,9 @@ Normal or Fast Mode to compare the models with Soprano, or Simulator to
 see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
 The stock ghost switches to the run recorded alongside the selected model.
+**Field & parkour** shows how often Cadence owned movement, how many
+climbs cleared the block cleanly and how far the player went off the route.
+**Cave stairs** revisits two difficult goals up the same staircase.
 **Speed & stops** shows the extra high-speed approaches. **Landings** shows
 the retests of the original ice and slime failures and six additional icy turns.
 Use **One-tick brake**, **Sideways correction** or **Two inputs under a low
@@ -252,6 +286,12 @@ courses, including [four natural cave routes](CAVES.md), and inspect the
 training history of the bundled model. The file works
 offline. To view another training run, add
 `--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
+
+Add `--parkour` for 54 more replays, including narrow fences, descending
+jumps, icy landings and single or double wall jumps. Try **Brake before
+takeoff** and **Uphill cave turn** to step through a jump. On slippery courses
+you can watch Flight Approach race the general jump model. Use the ghost menu
+to compare against a fixed action order or the simulated expert.
 
 The gallery can overlay a second policy as a ghost. More models add player
 and ghost selectors. **Compare courses** lists the finish times side by
