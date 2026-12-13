@@ -9,6 +9,38 @@ except ImportError:
 if np is not None:
     from .reference.expedition import Trip, differences, tagged
     from .reference.terrain import graph, material
+    from .reference.outside import PASSABLE, audit_endpoints
+
+
+@unittest.skipIf(np is None, "The terrain extractor requires NumPy")
+class OutdoorAuditTest(unittest.TestCase):
+    def setUp(self):
+        self.name = "test"
+        self.ends = {"run": ((0, 0), (2, 0))}
+        self.fixed = {(0, 0): 87, (1, 0): 87, (2, 0): 87}
+
+    def test_clear_original_site_can_gain_non_solid_plants(self):
+        self.assertIn("leaf_litter", PASSABLE)
+        for name in ("oak_leaves", "oak_log", "water", "lava"):
+            self.assertNotIn(name, PASSABLE)
+        self.assertEqual(audit_endpoints(self, self.ends, self.fixed, self.fixed, set(self.fixed)), [])
+        self.assertEqual(audit_endpoints(self, self.ends, self.fixed, self.fixed, {(2, 0)}), ["run@0,0"])
+
+    def test_height_change_or_blockage_still_fails_at_the_original_site(self):
+        for bad in (None, 86, 88):
+            live = self.fixed.copy()
+            if bad is None:
+                del live[(0, 0)]
+            else:
+                live[0, 0] = bad
+            with self.assertRaisesRegex(ValueError, "changed or blocked"):
+                audit_endpoints(self, self.ends, self.fixed, live, set(live))
+
+    def test_a_disconnected_route_still_fails(self):
+        live = self.fixed.copy()
+        del live[(1, 0)]
+        with self.assertRaisesRegex(ValueError, "No dry surface path"):
+            audit_endpoints(self, self.ends, self.fixed, live, set(live))
 
 
 @unittest.skipIf(np is None, "The terrain extractor requires NumPy")

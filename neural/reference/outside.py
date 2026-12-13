@@ -130,6 +130,22 @@ def route(top, start, goal):
     raise ValueError(f"No dry surface path from {start} to {goal}")
 
 
+def audit_endpoints(run, endpoints, reference, live, clear):
+    """Keep the original feet positions. Report non-solid plants in their clearance."""
+    plants = []
+    for name, (start, goal) in endpoints.items():
+        for p in (start, goal):
+            # surface() includes a cell in live only with full support and
+            # three PASSABLE blocks. A leaf-litter layer can replace air
+            # without changing collision or the player's starting height.
+            if live.get(p) != reference[p]:
+                raise ValueError(f"{run.name} {name} has a changed or blocked endpoint at {p}")
+            if p not in clear:
+                plants.append(f"{name}@{p[0]},{p[1]}")
+        route(live, start, goal)
+    return plants
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--audit", nargs="+", type=Path, default=[],
@@ -167,12 +183,9 @@ def main():
         if f"- seed: `{EXPEDITION_SEED}`" not in summary or "scenario passed" not in summary:
             raise ValueError(f"Expected a completed run on seed {EXPEDITION_SEED} in {run}")
         live, clear, _, _ = surface(run / "server")
-        for name, (start, goal) in endpoints.items():
-            for p in (start, goal):
-                if live.get(p) != top[p] or p not in clear:
-                    raise ValueError(f"{run.name} {name} has a changed or blocked endpoint at {p}")
-            route(live, start, goal)
-        print(run.name, len(endpoints), "dry connections with unchanged clear endpoints")
+        plants = audit_endpoints(run, endpoints, top, live, clear)
+        print(run.name, len(endpoints), "dry connections with fixed endpoint heights",
+              "passable vegetation", ",".join(plants) or "none")
 
 
 if __name__ == "__main__":
