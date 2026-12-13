@@ -19,6 +19,29 @@ class FilmTest(unittest.TestCase):
         self.ticks.write_text("course\tmode\tresult\ttick\telapsed_ns\n"
                               "flat\ton\tsuccess\t20\t1013000000\nflat\toff\tmiss\t27\t1350000000\n")
 
+    def test_sprint_label_matches_the_recorded_setting(self):
+        log = self.root / "gradle.log"
+        log.write_text(log.read_text().replace("fastMode=true", "fastMode=false sprintPreset=true"))
+        self.assertEqual(pairs(self.root)["flat"]["off"].title,"Soprano + sprint jumps")
+        self.assertEqual(pairs(self.root)["flat"]["on"].title,"Cadence-1")
+
+    def test_only_grounded_sprint_takeoffs_change_the_counter(self):
+        self.ticks.write_text("course\tmode\tresult\ttick\telapsed_ns\tsprint\tjump\tground\tkeys\ty\n"
+                              "flat\ton\t\t0\t0\tfalse\tfalse\ttrue\t\t0\n"
+                              "flat\ton\t\t1\t50000000\ttrue\ttrue\tfalse\tJump\t.42\n"
+                              "flat\ton\t\t2\t100000000\ttrue\ttrue\tfalse\tJump\t.75\n"
+                              "flat\ton\tsuccess\t20\t1013000000\ttrue\tfalse\ttrue\t\t0\n"
+                              "flat\toff\t\t0\t0\tfalse\tfalse\ttrue\t\t0\n"
+                              "flat\toff\t\t1\t50000000\tfalse\ttrue\tfalse\tJump\t.42\n"
+                              "flat\toff\tmiss\t27\t1350000000\tfalse\tfalse\ttrue\t\t0\n")
+        flat = pairs(self.root)["flat"]
+        self.assertEqual(flat["on"].sprint_jumps, (.05,))
+        self.assertEqual(flat["off"].sprint_jumps, ())
+        script = captions(1, "Takeoff", [flat["off"],flat["on"]], 56, fps=20)
+        self.assertEqual(script.count("Sprint jumps  1"), 1)
+        self.assertIn("0:00:00.35,0:00:02.80", script)
+        self.assertNotIn("Sprint jumps  2", script)
+
     def test_clocks_and_outcomes(self):
         flat = pairs(self.root)["flat"]
         self.assertAlmostEqual(flat["on"].start,1.3,places=5)

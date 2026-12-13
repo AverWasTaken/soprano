@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .reference.benchmark import actions, category, geometry, movement, quantiles, summarize, wall_time
+from .reference.benchmark import actions, category, geometry, movement, quantiles, sprint_preset, summarize, wall_time
 
 
 class BenchmarkTest(unittest.TestCase):
@@ -132,6 +132,21 @@ class BenchmarkTest(unittest.TestCase):
                      [self.rows[0] | {"cadence_actions": 1}] + self.rows[1:]]:
             with self.assertRaises(ValueError):
                 list(summarize(rows, self.times))
+
+    def test_sprint_control_is_separate_from_fast_and_normal(self):
+        rows = [dict(course="flat",mode=m) for m in ("on","off")]
+        starts = ["SOPRANO_COURSE_BEGIN course=flat mode=" + row["mode"]
+                  + " fastMode=false sprintJumping=true parkour=false sprintPreset=true "
+                    "allowSprint=true diagonalJumps=true wallMs=11223" for row in rows]
+        self.assertTrue(sprint_preset(starts, rows, "false"))
+        self.assertFalse(sprint_preset([s.split(" sprintPreset")[0] for s in starts], rows, "false"))
+        with self.assertRaises(ValueError):
+            sprint_preset(starts, rows, "true")
+        for key in ("sprintJumping","sprintPreset","allowSprint","diagonalJumps"):
+            with self.assertRaises(ValueError):
+                sprint_preset([starts[0], starts[1].replace(key+"=true",key+"=false")], rows, "false")
+        with self.assertRaises(ValueError):
+            sprint_preset(starts[:1], rows, "false")
 
     def test_percentiles(self):
         samples = [{"actor_ns": t, "control_ns": t+200000} for t in (0, 0, 3000000)]

@@ -9,6 +9,11 @@ import re
 import subprocess
 import tempfile
 
+if __package__:
+    from .courses import takeoff
+else:
+    from courses import takeoff
+
 
 @dataclass(frozen=True)
 class Attempt:
@@ -17,6 +22,7 @@ class Attempt:
     ticks: int
     result: str
     title: str
+    sprint_jumps: tuple[float, ...] | None = None
 
 
 def pairs(run):
@@ -34,21 +40,32 @@ def pairs(run):
                 continue
             course, mode, model, fast, stamp = event.groups()
             title = "Soprano Fast" if fast == "true" else "Soprano"
+            if " sprintPreset=true " in line:
+                title = "Soprano + sprint jumps"
             if mode == "on":
                 title = "Cadence-1" if model == "BUNDLED" else "Cadence-1 " + model.title()
             marks[course, mode] = int(stamp)/1000 - start, title
     result = {}
     with (run / "course-ticks.tsv").open() as file:
+        previous, last = None, None
         for row in csv.DictReader(file, delimiter="\t"):
+            name, mode = row["course"], row["mode"]
+            if last != (name, mode):
+                previous = None
+                jumps = [] if row["tick"] == "0" and "sprint" in row and "jump" in row else None
+                last = name, mode
+            if jumps is not None and previous and row["sprint"] == "true" and takeoff(previous, row):
+                jumps.append(int(row["elapsed_ns"])/1e9)
+            previous = row
             if not row["result"]:
                 continue
-            name, mode = row["course"], row["mode"]
             offset, title = marks[name, mode]
             length = int(row["elapsed_ns"])/1e9
             ticks = int(row["tick"])
             if offset < .3 or abs(length-ticks/20) > max(.5, length*.1):
                 raise ValueError(f"Check recording alignment for {name}")
-            result.setdefault(name, {})[mode] = Attempt(offset, length, ticks, row["result"], title)
+            result.setdefault(name, {})[mode] = Attempt(
+                offset, length, ticks, row["result"], title, None if jumps is None else tuple(jumps))
     if not result or any(set(pair) != {"on","off"} for pair in result.values()):
         raise ValueError("Missing paired recordings")
     return result
@@ -72,8 +89,9 @@ Style: Line,DejaVu Sans,24,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    def title(x,y,label,color,size=24,anchor=4,first=0):
-        return (f"Dialogue: 0,{timestamp(first, fps)},{timestamp(frames, fps)},Line,,0,0,0,,"
+    def title(x,y,label,color,size=24,anchor=4,first=0,until=None):
+        last = frames if until is None else until
+        return (f"Dialogue: 0,{timestamp(first, fps)},{timestamp(last, fps)},Line,,0,0,0,,"
                 rf"{{\an{anchor}\pos({x},{y})\fs{size}\c&H{color}&}}{label}" + "\n")
     solo = len(players) == 1
     if solo:
@@ -86,12 +104,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         color = "BDFFD6" if solo or i else "DBCEB7"
         y = 810 if solo else 450
         text += title(x+22,y,player.title,color)
+        if player.sprint_jumps is not None and not solo:
+            # Match the same pre-roll and capture clock as the real video.
+            # A held key in midair never counts as another takeoff.
+            changes = [0] + [round(.3*fps)+round(t*fps) for t in player.sprint_jumps]
+            for count, (start, end) in enumerate(zip(changes, changes[1:] + [frames])):
+                if start < end:
+                    text += title(x+350,y,f"Sprint jumps  {count}",color,19,5,start,end)
         if player.result != "success":
             color = "87B3FF"
         outcome = f"{player.ticks} ticks" if player.result == "success" else f"{player.result}  /  {player.ticks} ticks"
         if solo:
             outcome = "Goal request to stop    /    " + outcome
-        text += title(1258 if solo else x+617,y,outcome,color,24,6,round(player.seconds*fps)+round(.3*fps))
+        text += title(1258 if solo else x+617,y,outcome,color,24 if player.result=="success" else 20,6,round(player.seconds*fps)+round(.3*fps))
     return text
 
 

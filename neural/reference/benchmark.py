@@ -155,6 +155,26 @@ def movement(samples, controls):
                 cadence_exit_actions=sum(action.islower() for action in controls.values()))
 
 
+def sprint_preset(starts, rows, fast):
+    """Legacy runs and the two individual sprint drills do not set the global switch."""
+    if not any(" sprintPreset=true " in s for s in starts):
+        return False
+    settings = {}
+    for line in starts:
+        fields = dict(re.findall(r"\b(\w+)=(\w+)", line))
+        key = fields.get("course"), fields.get("mode")
+        if (key in settings or fast != "false" or fields.get("fastMode") != "false"
+                or fields.get("sprintPreset") != "true" or fields.get("sprintJumping") != "true"
+                or fields.get("allowSprint") not in ("false", "true") or fields.get("diagonalJumps") != "true"):
+            raise ValueError(f"Invalid sprint jumping control on {key}")
+        settings[key] = fields["allowSprint"], fields.get("parkour")
+    if set(settings) != {(r["course"], r["mode"]) for r in rows} or any(
+        settings.get((name,"on")) != settings.get((name,"off")) for name,_ in settings
+    ):
+        raise ValueError("Mismatched sprint or parkour permissions")
+    return True
+
+
 def run_data(path):
     report = (path / "summary.md").read_text()
     if "scenario passed" not in report:
@@ -166,9 +186,12 @@ def run_data(path):
         if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
             raise ValueError(f"Artifact checksum mismatch in {path}")
     loaded = []
+    starts = []
     checked = False
     with (path / "gradle.log").open(errors="replace") as log:
         for line in log:
+            if "SOPRANO_COURSE_BEGIN " in line:
+                starts.append(line)
             if "CADENCE_FORECAST " in line:
                 raise ValueError("Exclude instrumented physics checks from timed trials")
             if "SOPRANO_COURSE_JAR verified " in line:
@@ -205,7 +228,8 @@ def run_data(path):
     rows = read(path / "courses.tsv")
     if not any(int(r["cadence_actions"]) for r in rows):
         raise ValueError(f"No Cadence actions in {path}")
-    meta = dict(run=path.name, model=choice, preset="fast" if fast == "true" else "normal")
+    jumps = sprint_preset(starts, rows, fast)
+    meta = dict(run=path.name, model=choice, preset="fast" if fast == "true" else "sprint" if jumps else "normal")
     info = dict(**meta, seed=seed, first=rows[0]["mode"], parameters=params, load_ms=load_ms,
                 jar_sha256=digest, model_sha256=model)
     region = path / "region.sha256"

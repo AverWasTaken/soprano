@@ -48,6 +48,18 @@ class HighlightsTest(unittest.TestCase):
         payload = self.out.read_text().partition('id="bundle">')[2].partition("</script>")[0]
         self.assertEqual(json.loads(payload)[-1]["data"], [dict(step=1,loss=2), dict(step=2,loss=1)])
 
+    def test_sprint_races_have_their_own_control(self):
+        normal = self.race
+        sprint = normal | dict(profile="Sprint jumping", comparison=self.ghost | dict(policy="Soprano + sprint jumps"))
+        self.page(self.game, [sprint,normal], lazy=True)
+        ordinary, = select(self.game, ["widelane"], True)
+        jumps, = select(self.game, ["widelane"], True, sprint=True)
+        self.assertEqual(ordinary["comparison"]["policy"], "Stock Soprano")
+        self.assertEqual(jumps["comparison"]["policy"], "Soprano + sprint jumps")
+        self.page(self.game, [normal | dict(profile="Sprint jumping")], lazy=True)
+        with self.assertRaisesRegex(ValueError, "Distilled"):
+            select(self.game, ["widelane"], True, sprint=True)
+
     def test_before_after_keeps_the_earlier_control_and_terrain(self):
         label = "Earlier Cadence"
         old = self.ghost | dict(policy=label)

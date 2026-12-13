@@ -1,6 +1,7 @@
 """The results page must refer to the actor and recorded controls actually measured."""
 
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -41,6 +42,8 @@ class ReportTest(unittest.TestCase):
         render(self.root, self.file, self.page)
         page = self.page.read_text()
         self.assertNotIn("test</script>", page)
+        ids = re.findall(r'<[^>]+\bid="([^"]+)"', page)
+        self.assertEqual(len(set(ids)), len(ids), "Tables for different tests must have distinct IDs")
         data = json.loads(page.partition('id="scores">')[2].partition('</script>')[0])
         self.assertEqual(len(data["courses"]), 2)
         self.assertEqual(data["courses"][0]["on"]["cadence_sprint_jumps"], 1)

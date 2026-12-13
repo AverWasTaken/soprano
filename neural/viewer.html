@@ -1290,7 +1290,7 @@ function courseLabel(data,name) {
   const names={stairturn:"Stair turn",stairsummit:"Stair summit",icestop:"Ice stop",longgap:"Long gap",
     nosprint:"No sprint",soulsand:"Soul sand",slowzone:"Slow zone",sprintlock:"Sprint lock",
     pausegap:"Pause over gap",cancelgap:"Cancel over gap",slowness:"Slowness"};
-  const prefix=data.profile==="Fast Mode" ? "Fast · " : "";
+  const prefix=data.profile==="Fast Mode" ? "Fast · " : data.profile==="Sprint jumping" ? "Sprint · " : "";
   if (data.label) return prefix+data.label;
   if (Object.hasOwn(names,label)) return prefix+names[label];
   return prefix+label.replace(/^(audit|test|validation|reserve)(\d+)$/,"$1 $2").replace(/\b\w/g,c=>c.toUpperCase());
@@ -1552,11 +1552,12 @@ const embedded=JSON.parse($("bundle").textContent);
 $("bundle").textContent="";
 async function fromResults() {
   const params=new URLSearchParams(location.hash.slice(1));
-  const course=params.get("course"), fast=params.get("preset")==="fast", player=params.get("player");
+  const course=params.get("course"), setting=params.get("preset")||"normal", player=params.get("player");
   if (!course) return;
   const policy=name=>!name ? undefined : name==="Direct" ? "Direct control" : "Cadence-1 "+name;
   const label=policy(player);
-  const index=library.findIndex(({data})=>data.course===course && (data.profile==="Fast Mode")===fast &&
+  const mode=d=>d.profile==="Fast Mode"?"fast":d.profile==="Sprint jumping"?"sprint":"normal";
+  const index=library.findIndex(({data})=>data.course===course && mode(data)===setting &&
     (!label || players(data).some(p=>p.policy===label)));
   if (index<0) return;
   const request=courseRequest+1;

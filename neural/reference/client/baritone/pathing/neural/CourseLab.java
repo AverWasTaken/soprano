@@ -36,6 +36,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final boolean PRACTICE = Boolean.getBoolean("soprano.lab.practice");
     private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
+    private static final boolean JUMPS = Boolean.getBoolean("soprano.lab.sprintJumping");
     private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
@@ -243,7 +244,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
                 || course == Course.SLIMEGAPS || course.gapControl() || course.parkour();
         settings.allowNeos.value = course.neo() || course.circuit();
-        settings.sprintJumping.value = course == Course.SPRINT || course == Course.SPRINTLOCK;
+        settings.sprintJumping.value = JUMPS || course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;
         tick = settled = 0;
@@ -254,7 +255,8 @@ public final class CourseLab implements AbstractGameEventListener {
         travelled.clear();
         path = firstPath = List.of();
         mark("BEGIN", player, " model=" + MODEL + " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
-                + " parkour=" + settings.allowParkour.value);
+                + " parkour=" + settings.allowParkour.value + " sprintPreset=" + JUMPS
+                + " allowSprint=" + settings.allowSprint.value + " diagonalJumps=" + settings.sprintJumpingDiagonals.value);
         sample(mc, player, false, "");
         if (PRACTICE) {
             localCommand("#goto "+course.goal.getX()+" "+course.goal.getY()+" "+course.goal.getZ());

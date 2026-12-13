@@ -207,9 +207,10 @@ work offline. The Watch folder can stay outside your game folder.
             raise ValueError("Expected an offline highlights gallery")
         instructions += """
 Start with Watch/Highlights.html for a short selection of real runs and
-simulations. On Wide ridges, choose Max from A* to find the biggest
+simulations. Sprint-labelled races turn on Soprano's sprint jumps.
+On Wide ridges, choose Max from A* to find the biggest
 detour. Compare the cyan line with the original path. Space plays the race.
-On Long terraces, choose Before & after, then 1-block drops to see
+On the ordinary Long terraces race, choose Before & after, then 1-block drops to see
 how the two versions of Cadence handle each landing. Use the course list to try
 the fence circuit or the covered staircase.
 """
@@ -240,7 +241,8 @@ at the selected tick. Some inputs deliberately make the player fall.
                     results["weights"].get(name) != sha for name, (_, sha) in models.items()):
                 raise ValueError("Expected matching game and model checksums in the results page")
         instructions += """
-Open Watch/Results.html for completion, speed and decision times. Choose
+Open Watch/Results.html for completion, speed and decision times. In Jump
+settings, compare Soprano with sprint jumping on and off. Choose
 a course in the table to open its recorded movement. To watch the compact
 student race its large teacher, choose vs Full and Distilled. This also
 times jumps that every model finished even when Soprano missed them.

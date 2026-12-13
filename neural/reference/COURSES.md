@@ -27,10 +27,45 @@ CADENCE_CHOICE=FULL CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/referen
 
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
 
-By default Fast Mode is off. `CADENCE_FAST=1` turns it on for both sides,
-including the usual executor's sprint jumps, head hitters and shortcuts.
-`CADENCE_FIRST=1` reverses the order of every pair to check for effects of
-warmup and path caching. Each start marker records the active preset.
+By default Fast Mode is off. The normal control uses Soprano's default
+`sprintJumping false` except in `sprint` and `sprintlock`, which are
+explicit sprint-jump drills. Cadence can choose sprint jumps on its own.
+The default contrast therefore includes the cost of that setting.
+
+To measure Soprano with sprint jumping turned on, set
+`CADENCE_SPRINT_JUMPING=1`. This changes the same single setting for
+both players. It preserves sprint permission, parkour, block interaction,
+route goals and stopping criteria for each course. Use the same order
+and starting region across the two runs.
+
+```sh
+export CADENCE_JAR="$PWD/neural/build/Soprano-Cadence-1-26.4.jar"
+export CADENCE_CHOICE=DISTILLED CADENCE_FIRST=1 CADENCE_SAME_TERRAIN=1
+CADENCE_SPRINT_JUMPING=0 neural/reference/hp.sh courses all
+CADENCE_SPRINT_JUMPING=1 neural/reference/hp.sh courses all
+```
+
+`CADENCE_FAST=1` turns on Fast Mode for both players, including Soprano's
+sprint jumps, head hitters and shortcuts. This changes more than one
+setting. Use it in a separate run. `CADENCE_FIRST=1` sends Cadence first.
+With it unset Soprano starts each pair.
+
+Each start marker logs `fastMode`, the raw `sprintJumping` setting,
+`parkour`, `sprintPreset`, `allowSprint` and `diagonalJumps`.
+Fast Mode takes effect even when the raw sprint-jumping setting reads false.
+The analyser checks both players' permissions before accepting a
+sprint-preset run. A sprint jump requires a Jump input, rising feet,
+leaving the ground and sprint active on takeoff.
+
+Use [jumping.py](jumping.py) to compare the same Distilled trials in
+the results directories. It matches the mod, model, seed, region, course
+and order for Normal and sprint jumping. The optional Fast Mode table
+recomputes timing on the smaller set that also finished in Fast Mode.
+A failure is always included in completion counts.
+
+```sh
+python3 -B neural/reference/jumping.py --results neural/results --out neural/build/jump-tables
+```
 
 The tracks are rebuilt above the world at Y 280. The caves use unedited underground terrain on the fixed Java 26.4 world seed `4254578806446279791`. Their endpoints were chosen by searching walkable cells in a previous server save. The paths between them come from the live planner on each attempt. No saved chunks or coordinates are used to train the model. Night vision makes the recording legible. The names are `grotto`, `ravine`, `karst`, `vein`, `deepslate`, `basin`, `crawl`, `gallery`, `switchback` and `shaft`.
 

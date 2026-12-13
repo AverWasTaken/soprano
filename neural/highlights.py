@@ -41,12 +41,12 @@ def records(page):
     raise ValueError(f"Incomplete gallery at {page}")
 
 
-def select(page, keys, live):
+def select(page, keys, live, *, sprint=False):
     chosen = {}
     for item in records(page):
         info = item["data"]
         key = info["course"] if live else info.get("label", info["course"])
-        if key not in keys or info.get("profile") == "Fast Mode":
+        if key not in keys or info.get("profile") == "Fast Mode" or (info.get("profile") == "Sprint jumping") != sprint:
             continue
         if key in chosen:
             raise ValueError(f"Duplicate replay for {key}")
@@ -54,7 +54,7 @@ def select(page, keys, live):
                 if "compressed" in item else info)
         if live:
             if (data["policy"] != "Cadence-1 Distilled"
-                    or data["comparison"]["policy"] != "Stock Soprano"
+                    or data["comparison"]["policy"] != ("Soprano + sprint jumps" if sprint else "Stock Soprano")
                     or data.get("source") in ("simulator", "reference")):
                 raise ValueError(f"Expected the paired Distilled race for {key}")
         elif data.get("source") != "simulator":
@@ -82,7 +82,7 @@ def select(page, keys, live):
     return [chosen[key] for key in keys]
 
 
-def sampler(game, simulator, output, game_keys=GAME, sim_keys=SIM, logs=None):
+def sampler(game, simulator, output, game_keys=GAME, sim_keys=SIM, logs=None, *, sprint=False):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
     if logs is None:
@@ -91,7 +91,8 @@ def sampler(game, simulator, output, game_keys=GAME, sim_keys=SIM, logs=None):
                 ("Flight Approach", RESULTS / "parkour/approach/progress.jsonl")]
     with tempfile.TemporaryDirectory() as folder:
         files, charts = [], []
-        for race in select(game, game_keys, True) + select(simulator, sim_keys, False):
+        races = select(game, ("flat", *game_keys), True, sprint=True) if sprint else []
+        for race in races + select(game, game_keys, True) + select(simulator, sim_keys, False):
             path = Path(folder) / f"race-{len(files)}.json"
             path.write_text(json.dumps(race, allow_nan=False))
             files.append(path)
@@ -109,7 +110,8 @@ def sampler(game, simulator, output, game_keys=GAME, sim_keys=SIM, logs=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="Folder with Minecraft.html and Simulator.html")
+    parser.add_argument("--sprint", action="store_true", help="Include the extra runs with Soprano sprint jumps enabled")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    sampler(args.folder / "Minecraft.html", args.folder / "Simulator.html", args.out)
+    sampler(args.folder / "Minecraft.html", args.folder / "Simulator.html", args.out, sprint=args.sprint)
     print(args.out.resolve())

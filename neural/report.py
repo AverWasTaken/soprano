@@ -11,12 +11,12 @@ if __package__:
     from .compare import checked_comparison
     from .recording import title
     from .reference.benchmark import read
-    from .reference import approaches as starts
+    from .reference import approaches as starts, jumping
 else:
     from compare import checked_comparison
     from recording import title
     from reference.benchmark import read
-    from reference import approaches as starts
+    from reference import approaches as starts, jumping
 
 
 HERE = Path(__file__).resolve().parent
@@ -231,12 +231,16 @@ def jump_checks(folder):
 
 
 def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, field=None,
-           risers=None, embed=None, physics=False, approaches=None):
+           risers=None, embed=None, physics=False, approaches=None, settings=None):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
     data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings,
                    field=field, risers=risers)
     data["physics"] = physics
+    if settings:
+        data["jumping"] = jumping.report(settings, data["jar"], data["weights"]["Distilled"], inline)
+        for name, item in data["jumping"].get("courses", {}).items():
+            item["label"] = title(name)
     if approaches is not None and not inline:
         data["approaches"] = jump_checks(approaches)
     if physics:
@@ -268,6 +272,7 @@ def main():
     parser.add_argument("--risers", type=Path, help="Retest the two early failures on a cave staircase")
     parser.add_argument("--approaches", type=Path, help="Include verified starts under different roofs and effects")
     parser.add_argument("--field", type=Path, help="Add real climbs, outdoor routes, detours and parkour")
+    parser.add_argument("--settings", type=Path, help="Results root with paired sprint jumping controls")
     parser.add_argument("--embed", type=Path, help="Include replay pages from this folder for single-file playback")
     parser.add_argument("--physics", action="store_true", help="Include Physics.html alongside the game and training replays")
     recount = parser.add_mutually_exclusive_group()
@@ -285,7 +290,7 @@ def main():
     if args.out:
         render(args.game, args.matched, args.out, args.inline, runways=args.runways,
                interactions=args.interactions, landings=args.landings, field=args.field, risers=args.risers,
-               embed=args.embed, physics=args.physics, approaches=args.approaches)
+               embed=args.embed, physics=args.physics, approaches=args.approaches, settings=args.settings)
     if not args.out and not args.recount and not args.recount_seven:
         parser.error("Provide --out, --recount or --recount-seven")
 

@@ -295,6 +295,20 @@ class RecordingTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "world seeds"):
                 list(combined([second, fast], [], both_presets=True))
 
+    def test_sprint_jumping_keeps_its_own_replay(self):
+        log = self.run_dir / "gradle.log"
+        marker = "SOPRANO_COURSE_BEGIN course=flat mode=on tick=0 playerTick=53 model=DISTILLED fastMode=false"
+        log.write_text(marker + "\n" + log.read_text())
+        with TemporaryDirectory() as temp:
+            second = Path(temp) / "jumps"
+            shutil.copytree(self.run_dir, second)
+            (second / "gradle.log").write_text(log.read_text().replace(
+                "fastMode=false","fastMode=false sprintJumping=true sprintPreset=true allowSprint=true"))
+            races = dict(combined([self.run_dir, second], [], both_presets=True))
+            self.assertEqual(races["sprint-flat"]["profile"], "Sprint jumping")
+            self.assertEqual(races["sprint-flat"]["comparison"]["policy"], "Soprano + sprint jumps")
+            self.assertEqual(races["flat"]["comparison"]["policy"], "Stock Soprano")
+
     def test_real_tick_latency(self):
         log = self.run_dir / "gradle.log"
         marker = "SOPRANO_COURSE_BEGIN course=flat mode=on tick=0 playerTick=53 model=FULL fastMode=false"

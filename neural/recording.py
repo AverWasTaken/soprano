@@ -313,7 +313,8 @@ def models(run):
         for line in log:
             match = re.search(r"SOPRANO_COURSE_BEGIN course=(\w+) mode=on .*?model=(\w+) fastMode=(\w+)", line)
             if match:
-                choices[match[1]] = (match[2].title().replace("_", "-"), match[3])
+                preset = "fast" if match[3] == "true" else "sprint" if " sprintPreset=true " in line else "normal"
+                choices[match[1]] = (match[2].title().replace("_", "-"), preset)
     return choices
 
 
@@ -346,16 +347,19 @@ def index_pairs(runs, selected, both_presets, folder, previous):
         for name, data in replays(run, selected):
             if name not in choices:
                 raise ValueError(f"Missing model setting for {name} in {run}")
-            model, fast = choices[name]
+            model, preset = choices[name]
             if seed and seeds.setdefault(name, seed[1]) != seed[1]:
                 raise ValueError(f"Different world seeds on {name}")
-            key = "fast-" + name if both_presets and fast == "true" else name
+            key = preset + "-" + name if both_presets and preset != "normal" else name
             data["policy"] = "Direct control" if model == "Direct" else "Cadence-1 " + model
             if old:
                 if key not in library:
                     raise ValueError(f"No current recording for {key}")
                 data["policy"] = "Earlier Cadence"
-            if fast == "true":
+            if preset == "sprint":
+                data["comparison"]["policy"] = "Soprano + sprint jumps"
+                data["profile"] = "Sprint jumping"
+            if preset == "fast":
                 data["comparison"]["policy"] = "Soprano Fast"
                 data["profile"] = "Fast Mode"
             file = library.setdefault(key, folder / f"{key}.jsonl")
@@ -391,7 +395,7 @@ def main():
     parser.add_argument("--previous", type=Path, action="append", default=[],
                         help="Pair an earlier build with the same course. Repeat for each earlier game run.")
     parser.add_argument("--both-presets", action="store_true",
-                        help="With --compare, keep Fast Mode in a separate row for each course")
+                        help="With --compare, separate Normal, sprint jumping and Fast Mode on each course")
     parser.add_argument("--out", type=Path, default=Path("neural/build/Minecraft-26.4.html"))
     args = parser.parse_args()
     if (args.both_presets or args.previous) and not args.compare:
