@@ -775,9 +775,9 @@ final class CadenceDriver {
         // descending ground. A riser may still require a low head hit.
         if (guard.clippedJump() && !riseAhead(b)) return false;
         if (plan == MotionGuard.Exit.REJECT) {
-            if (TRACE) System.out.printf(Locale.ROOT,
-                    "CADENCE veto t=%d action=%s index=%d xyz=%.3f,%.3f,%.3f speed=%.3f yaw=%.2f jump=%b%n",
-                    ticks,action,from+route.index(),b.x,b.y,b.z,Math.hypot(b.vx,b.vz),actual.getYaw(),keys.jump());
+            if (TRACE) System.out.println(String.format(Locale.ROOT,
+                    "CADENCE veto t=%d action=%s index=%d xyz=%.3f,%.3f,%.3f speed=%.3f yaw=%.2f jump=%b",
+                    ticks,action,from+route.index(),b.x,b.y,b.z,Math.hypot(b.vx,b.vz),actual.getYaw(),keys.jump()));
             return false;
         }
         boolean finalApproach = !stopping && end==path.movements().size() && frame.finalEdge();
@@ -826,10 +826,11 @@ final class CadenceDriver {
         }
         behavior.baritone.getLookBehavior().updateTarget(desired,false);
         predict(b,effective);
-        if (TRACE) System.out.printf(Locale.ROOT,
-                "CADENCE tick=%d action=%s index=%d offset=%.3f yaw=%.2f jump=%b sprint=%b exit=%s playerTick=%d%n",
+        // One write keeps asynchronous chunk saves out of the middle of an input row.
+        if (TRACE) System.out.println(String.format(Locale.ROOT,
+                "CADENCE tick=%d action=%s index=%d offset=%.3f yaw=%.2f jump=%b sprint=%b exit=%s playerTick=%d",
                 ticks,action,from+adviceIndex,offset,effective.yaw(),keys.jump(),sprint,exit,
-                behavior.ctx.player().tickCount);
+                behavior.ctx.player().tickCount));
         return true;
     }
 
