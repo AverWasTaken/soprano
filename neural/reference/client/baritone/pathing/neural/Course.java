@@ -121,7 +121,10 @@ enum Course {
     // One continuous path through the same layouts as the practice world.
     CATWALK(1), SKYLIFT(2), GLISSADE(3), ENCORE(4),
     RIGHTGRADE(0,1,39), LEFTGRADE(0,1,45), TWINRISE(0,2,48), TREELINE(3,3,49),
-    HIGHPASS(-2,1,46), DOWNBANK(0,-1,43), DOWNCUT(0,-2,45), LOWPASS(0,-1,44);
+    HIGHPASS(-2,1,46), DOWNBANK(0,-1,43), DOWNCUT(0,-2,45), LOWPASS(0,-1,44),
+    // Vary both the run-up to the beam and the space between successive rises.
+    BEAMSHORT(0,5,17), BEAMSPEED(0,6,26), BEAMSLOW(0,5,30), BEAMWALK(0,6,23),
+    BEAMLIFT(0,6,22), BEAMRUN(0,5,32), BEAMHIGH(0,5,28), BEAMWIDE(0,6,30);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -159,7 +162,8 @@ enum Course {
         bottom = start.getY();
         id = name().toLowerCase(Locale.ROOT);
         kit = "";
-        allowSprint = !id.equals("nosprint") && !id.equals("stepwalk") && !id.equals("bendwalk") && !id.equals("shelfwalk");
+        allowSprint = !id.equals("nosprint") && !id.equals("stepwalk") && !id.equals("bendwalk")
+                && !id.equals("shelfwalk") && !id.equals("beamwalk");
     }
 
     Course(int x, int y, int z, int gx, int gy, int gz, int low) {
@@ -187,7 +191,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !elbow() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
+                && !ascent() && !elbow() && !beam() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
 
     boolean landing() {
@@ -275,6 +279,14 @@ enum Course {
 
     boolean foothill() {
         return ordinal()>=HIGHBANK.ordinal() && ordinal()<=ORCHARD.ordinal();
+    }
+
+    boolean beam() {
+        return ordinal()>=BEAMSHORT.ordinal() && ordinal()<=BEAMWIDE.ordinal();
+    }
+
+    private boolean lowBoost() {
+        return this==BEAMLIFT || this==BEAMRUN || this==BEAMWIDE;
     }
 
     boolean grade() {
@@ -495,6 +507,18 @@ enum Course {
                 }
                 default -> throw new IllegalStateException(id);
             }
+        } else if (beam()) {
+            switch (this) {
+                case BEAMSHORT -> l.rises(2,2);
+                case BEAMSPEED -> l.rises(8,2);
+                case BEAMSLOW -> l.rises(5,4);
+                case BEAMWALK -> l.rises(4,2);
+                case BEAMLIFT -> l.rises(5,2);
+                case BEAMRUN -> l.rises(12,3);
+                case BEAMHIGH -> l.rises(8,3);
+                case BEAMWIDE -> l.rises(2,4);
+                default -> throw new AssertionError(this);
+            }
         } else if (elbow()) {
             l.elbowMap();
         } else if (ascent()) {
@@ -617,10 +641,11 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
-            case SLIMEGAPS, TURNBOOST, BENDBOOST -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED, BEAMSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case BEAMLIFT, BEAMRUN, BEAMWIDE -> l.commands.append("effect give Dev minecraft:jump_boost 120 0 true\n");
+            case SLIMEGAPS, TURNBOOST, BENDBOOST, BEAMHIGH -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
-            case SLOWNESS, BENDSLOW -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
+            case SLOWNESS, BENDSLOW, BEAMSLOW -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
             // The route planner excludes honey as support. Give it a dry bypass.
             case HONEY -> l.fill(-2, -1, 4, 2, -1, 19, Blocks.HONEY_BLOCK);
@@ -980,7 +1005,7 @@ enum Course {
             for (int i = 0; i < goal.getY() - start.getY(); i++) {
                 int face = first + i * depth;
                 fill(-2,i,face,2,i,end,Blocks.STONE);
-                if (Course.this == STEPROOF) {
+                if (Course.this == STEPROOF || beam()) {
                     // Three clear blocks at takeoff, two over the new tread.
                     fill(-2,i+3,face-depth+1,2,i+3,face,Blocks.STONE);
                 }
@@ -1068,11 +1093,14 @@ enum Course {
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
                     || Course.this == STEPSPEED || Course.this == BENDSPEED || Course.this == SHELFSPEED
-                    || Course.this == NEOSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
-                    || (Course.this == SLOWNESS || Course.this == BENDSLOW || Course.this == NEOSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
+                    || Course.this == NEOSPEED || Course.this == BEAMSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+                    || (Course.this == SLOWNESS || Course.this == BENDSLOW || Course.this == NEOSLOW
+                            || Course.this == BEAMSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST
-                            || Course.this == BENDBOOST || boostedPosts() || kit.equals("JUMP_II"))
+                            || Course.this == BENDBOOST || Course.this == BEAMHIGH || lowBoost() || boostedPosts() || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)
+                    || beam() && p.hasEffect(MobEffects.JUMP_BOOST)
+                            && p.getEffect(MobEffects.JUMP_BOOST).getAmplifier()!=(lowBoost()?0:1)
                     || boostedPosts() && p.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)<5
                     || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)
                     != p.hasEffect(MobEffects.SLOW_FALLING)

@@ -10,6 +10,7 @@ from .reference.benchmark import actions, category, geometry, movement, quantile
 class BenchmarkTest(unittest.TestCase):
     def test_keep_field_suites_independent(self):
         for name, group in (("tornfield", "flanks"), ("eastbank", "flanks"), ("widelane", "detours"),
+                            ("beamshort", "beams"), ("beamwide", "beams"),
                             ("bendfirst", "elbows"), ("shelfwalk", "elbows"),
                             ("stepnear", "ascents"), ("crosshill", "outside"), ("postfinish", "parkour"),
                             ("pillars", "skyline"), ("hairpin", "skyline"), ("farmrow","village"),

@@ -27,6 +27,7 @@ EXPEDITION = set("outcrop fault squeeze horseshoe traverse crosscut undulation n
 LANDINGS = {"slimegaps", "glacier", "glacierwide"}
 TURNS = set("turnleft turnright turnpack turnspeed turnboost turnlow".split())
 FIELD_GROUPS = {
+    "beams": "beamshort beamspeed beamslow beamwalk beamlift beamrun beamhigh beamwide",
     "elbows": "bendleft bendright bendroof bendwalk bendspeed bendboost bendslow bendfirst shelfleft shelfright shelfspeed shelfwalk",
     "ascents": "stepnear stepodd stepfar fourup eightup doubledeep tripledeep stephook stepdiag stepspeed stepwalk steproof",
     "outside": "hilltop downhill contour meadow ridgeline woodline grove hollow riverbank crosshill",
