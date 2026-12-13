@@ -1,0 +1,18 @@
+course start_xyz goal_xyz lowest_y direct_xz dry_xz up down canopy bank
+hilltop 348,70,376 419,84,384 70 71.4 74.3 14 0 0 0
+downhill 424,86,403 356,71,392 71 68.9 72.6 1 16 5 0
+contour 363,72,408 411,89,436 72 55.6 67.8 19 2 0 0
+meadow 286,69,386 348,70,372 69 63.6 67.8 1 0 0 0
+ridgeline 415,87,307 420,85,368 78 61.2 73.5 7 9 5 0
+woodline 348,71,359 288,69,363 69 60.1 68.0 0 2 3 0
+grove 278,70,337 320,69,298 69 57.3 61.1 2 3 14 0
+hollow 278,74,264 345,72,281 66 69.1 83.7 7 9 20 7
+riverbank 268,72,288 265,69,358 66 70.1 77.2 6 9 31 26
+crosshill 344,70,400 396,77,361 70 65.0 68.2 7 0 0 0
+20261213-085514-59dfdbc55 10 dry connections with fixed endpoint heights passable vegetation none
+20261213-112331-929c4780f 10 dry connections with fixed endpoint heights passable vegetation none
+20261213-125609-929c4780f 10 dry connections with fixed endpoint heights passable vegetation none
+20261213-142918-929c4780f 10 dry connections with fixed endpoint heights passable vegetation none
+20261213-160157-929c4780f 10 dry connections with fixed endpoint heights passable vegetation none
+20261213-173454-929c4780f 10 dry connections with fixed endpoint heights passable vegetation none
+20261213-190741-929c4780f 10 dry connections with fixed endpoint heights passable vegetation none

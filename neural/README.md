@@ -8,11 +8,21 @@ a different line up to **15 blocks** from the route.
 
 ## In the game
 
-The **starter kit** has everything needed to play, practice and try
-new routes in the desktop lab. It reads Distilled and the two jump
-networks directly from the mod. **Highlights** opens a selection of
-replays and training graphs. The **full kit** adds the larger models,
-the earlier walking model and the complete set of recorded comparisons.
+Install the **26.4 Fabric** [nightly](https://soprano.jusjcb.xyz/#download).
+The mod includes Distilled and all five helper networks. It runs locally
+on your CPU. No extra weights, Python installation or account are needed.
+
+To try a different model, download its `.bin` from
+[Hugging Face](https://huggingface.co/SopranoMC/Cadence-1). Open **Movement
+model** on the title screen, then **Open folder**. Put the file there
+without renaming it. Reopen the picker to see the installed models.
+For a command-line example, see [the model card](MODEL_CARD.md).
+The [technical report](https://soprano.jusjcb.xyz/models/cadence-1/paper)
+and [measurements](results/README.md) cover training, game speed and
+the comparison with standard Soprano with sprint jumping enabled.
+
+The optional local developer kits add desktop replays and a practice
+world. They are built separately from the mod.
 
 In this experimental build **Cadence Movement** starts on. Use the usual
 `#goto` command. The original A* path shows the planned route. The **cyan
@@ -38,7 +48,7 @@ student. To retry an external model after installing its file, select
 own weights fail verification, Soprano retains its original movement.
 Add `-Dsoprano.cadence.trace=true` for per-tick diagnostic logs.
 
-The **Cadence Model** menu and `#cadenceModel` command choose the actor.
+The **Movement model** picker and `#cadenceModel` command choose the actor.
 The mod runs on its own with the [Distilled](results/student/README.md)
 student. The full kit also has the [original teacher](results/full/README.md)
 and the [takeoff experiment](results/launch/README.md). The second teacher
@@ -151,9 +161,9 @@ damaging fall under Soprano's health and cost settings. Keep Fast Mode
 off to avoid opting into these falls. The separate parkour and wall jump
 settings work without Fast Mode.
 
-## Practice in Minecraft
+## Local practice world
 
-The [four-lane practice save](reference/PRACTICE.md) uses the same
+The locally generated [four-lane practice save](reference/PRACTICE.md) uses the same
 56-block courses as the long parkour benchmark. Choose a lane in chat,
 run it yourself or select the suggested `#goto` command. The timer saves
 personal bests. A missed landing puts you back at the start.

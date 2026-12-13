@@ -1,13 +1,35 @@
 # Cadence-1 in Minecraft Java 26.4
 
-The two films show the default model in the packaged Fabric jar from
+The earlier films show the default model in the packaged Fabric jar from
 `0c2929c9e`. The [attempts](courses.tsv) include the stock controls and the
 SHA-256 digests of both full recordings. The lab captured its own Xvfb
 window at 20 fps. It used the rear camera and hid chat for these runs.
 The edits align the two starts by the recorder clock and freeze each view
 after its finish. A tick at normal speed takes 50 ms.
 
-## Races
+## Races with sprint jumping enabled
+
+[Watch all ten races](https://huggingface.co/SopranoMC/Cadence-1/resolve/main/examples/sprint-jumps.mp4).
+The [recording data](sprint.tsv) include every attempt, total and moving
+ticks, sprint jumps, side contacts and the greatest route deviation.
+Soprano is on the left and Cadence-1 Distilled on the right. Both have
+`sprintJumping` enabled and Fast Mode off. The player starts from rest.
+The recording aligns the two starts and holds the last frame of the
+first finisher until the other side finishes.
+
+On the flat run both sprint jumped seven times and spent 95 ticks moving.
+Soprano finished one tick earlier. On Wide Lane, Cadence went 12.01 blocks
+from the planned route, sprint jumped 11 times to Soprano’s 13 and
+finished in 169 ticks to Soprano’s 230. In the cave turn, Cadence made
+eight sprint jumps. Soprano jumped once without sprinting. Cadence saved
+19 ticks there. Two routes produced no path for Soprano.
+
+We selected these examples during development. See the broader
+[controlled comparison](../jumping/comparison.tsv) before drawing
+conclusions about speed. The recordings below predate that control
+and generally leave standard Soprano’s sprint jumping at its default.
+
+## Earlier recordings
 
 The red line shows the original route. Cyan shows the current forecast.
 On Wide Lane, Cadence cut straight over the ridges. It moved as far as
