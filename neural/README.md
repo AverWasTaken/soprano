@@ -65,7 +65,8 @@ jumps fit, the walking network can add [one or two steps](results/parkour/approa
 to make room for takeoff.
 
 On a [one-block descent](results/downhills/README.md), Flight can use
-a stretch of solid floor as its landing target. It compares the jump
+a stretch of solid floor as its landing target. On a [natural hillside](results/fixed-ground/README.md)
+it used four sprint jumps, saving seven ticks over the earlier build. It compares the jump
 with running for the same number of ticks. It must gain ground and have
 room to stop. Speed II can make running faster. Closely spaced steps
 leave less room to jump, so the walking model can keep sprinting if

@@ -46,8 +46,8 @@ five matching initial routes and 22 more over all ten. The two worlds
 differed on the other five. On Ridgeline the initial route had two
 rises in the snapshot world and seven in the later world. Cadence took
 46 more ticks there and the stock control took 35 more. Comparing all
-ten totals cannot isolate a change in the controller. The subsequent
-model comparison starts every player from a copy of the same generated
+ten totals cannot isolate a change in the controller. The [subsequent comparison](../fixed-ground/README.md)
+starts every player from a copy of the same generated
 region to avoid this source of variation.
 
 The terrain checker also found a non-solid layer of leaf litter at the
