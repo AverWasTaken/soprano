@@ -487,7 +487,11 @@ final class CadenceDriver {
         }
         ticks++;
         if (busy(behavior)) {
-            if (b.ground || !committed || jumpTick<0) {
+            boolean planned = committed && jumpTick>=0;
+            // An ordinary hop can also depend on holding forward to reach
+            // support, or crouching to avoid bouncing off a slime landing.
+            boolean needsInput = exit==MotionGuard.Exit.CARRY || exit==MotionGuard.Exit.CUSHION;
+            if (b.ground || !(planned || needsInput)) {
                 // Before takeoff or after landing, leave the interaction and its aim alone.
                 stopping = true;
                 releaseMovement();
@@ -501,7 +505,9 @@ final class CadenceDriver {
             keys.setInputForceState(Input.CLICK_LEFT,false);
             keys.setInputForceState(Input.CLICK_RIGHT,false);
             if (keys.sprintLocked()) b.sprintAllowed=false;
-            if (TRACE) System.out.println("CADENCE landingBeforeInteraction playerTick=" + player.tickCount);
+            if (TRACE) System.out.println("CADENCE landingBeforeInteraction playerTick=" + player.tickCount
+                    + " exit=" + (planned ? "FLIGHT" : exit));
+            if (!planned) return completeLanding(b);
         }
         if (jumpTick>=0) {
             if (jumpTick<plan.length && (committed || !behavior.wantsMovementHandoff()
@@ -615,8 +621,12 @@ final class CadenceDriver {
             }
             return done(Result.RESUME,"veto");
         }
-        // A pause or a fresh unsafe choice in the air cannot cancel the
-        // landing we committed to. Recheck the previously simulated exit.
+        return completeLanding(b);
+    }
+
+    // A pause, interaction or veto in the air cannot cancel the landing
+    // we committed to. Recheck the previously simulated exit every tick.
+    private Result completeLanding(Body b) {
         Keys continuation = switch (exit) {
             case STEP -> guard.onLadder(b) ? sent : Keys.NONE;
             case CARRY -> new Keys(1,0,false,sent.sprint() && b.canSprint(),false,sent.yaw(),0);

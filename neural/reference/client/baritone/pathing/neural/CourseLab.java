@@ -93,6 +93,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private Course.Layout layout;
     private GoalBlock goal;
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
+    private boolean releaseAirClick;
     private double previousY;
     private int trial, waiting, ready, tick, settled;
     private long started;
@@ -423,11 +424,19 @@ public final class CourseLab implements AbstractGameEventListener {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
         }
+        // Input overrides persist until their owner releases them. A one-tick
+        // request must not pin the button through the rest of the course.
+        if (releaseAirClick) {
+            bot.getInputOverrideHandler().setInputForceState(baritone.api.utils.input.Input.CLICK_LEFT,false);
+            releaseAirClick = false;
+            mark("AIR_RELEASE",p,"");
+        }
         if (AIR_CLICK && enabled && result.isEmpty() && wasGrounded && !p.onGround()
                 && p.input.keyPresses.jump() && p.getY()>previousY) {
             // The pathing tick runs before the click handler. Force an interaction
             // after launch so the next decision has to protect the landing.
             bot.getInputOverrideHandler().setInputForceState(baritone.api.utils.input.Input.CLICK_LEFT,true);
+            releaseAirClick = true;
             mark("AIR_CLICK",p,"");
         }
         sample(mc, p, inGoal, result);

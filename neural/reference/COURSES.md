@@ -29,10 +29,15 @@ CADENCE_CHOICE=FULL CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/referen
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
 
 Use `CADENCE_AIR_CLICK=1` only for the landing regression test. The
-recorder forces an interaction on the first airborne tick after each
-Cadence takeoff. Check `SOPRANO_COURSE_AIR_CLICK`, then
+recorder presses attack on the first airborne tick of each jump and
+releases it one tick later. Check `SOPRANO_COURSE_AIR_CLICK` and
+`SOPRANO_COURSE_AIR_RELEASE`. On committed flights look for
 `CADENCE landingBeforeInteraction`, continued flight inputs and a
-grounded `CADENCE landed`. Keep these runs outside the timing tables.
+grounded `CADENCE landed`. Run `python3 neural/reference/airclicks.py <run>` to check the trace.
+An ordinary jump can also need forward input until landing or a crouch
+on slime. Include `slime,slimegaps,glacier,glacierwide` to exercise
+these cases. If releasing movement was already safe, the interaction
+can proceed immediately. Keep these runs outside the timing tables.
 
 By default Fast Mode is off. The normal control uses Soprano's default
 `sprintJumping false` except in `sprint` and `sprintlock`, which are
