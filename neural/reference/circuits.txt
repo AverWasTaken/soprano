@@ -1,0 +1,106 @@
+# Each line specifies one solid block or an inclusive box.
+# course material x y z [maxX maxY maxZ]
+# Relative to the player's feet at the start, heading south.
+# The lime finish is 56 blocks ahead in every lane.
+
+# A straight sequence of rails followed by a weaving return line.
+catwalk smooth_quartz -1 -1 -3 1 -1 3
+catwalk oak_fence 0 -1 5
+catwalk oak_fence 0 -1 7
+catwalk oak_fence 0 -1 9
+catwalk oak_fence 0 -1 11
+catwalk smooth_quartz -1 -1 13 1 -1 16
+catwalk glass_pane 1 -1 18
+catwalk glass_pane 2 -1 20
+catwalk glass_pane 1 -1 22
+catwalk glass_pane 0 -1 24
+catwalk cyan_concrete 0 -1 26 0 -1 29
+catwalk cobblestone_wall -1 -1 31
+catwalk cobblestone_wall -2 -1 33
+catwalk cobblestone_wall -3 -1 35
+catwalk cobblestone_wall -2 -1 37
+catwalk smooth_quartz -2 -1 39 0 -1 41
+catwalk cyan_concrete 0 -1 44
+catwalk oak_fence 0 -1 46
+catwalk glass_pane 0 -1 48
+catwalk cobblestone_wall 0 -1 50
+catwalk smooth_quartz -1 -1 52 1 -1 58
+catwalk lime_concrete 0 -1 56
+
+# Two crests. The second descent changes direction on a post.
+skylift smooth_quartz -1 -1 -3 1 -1 3
+skylift oak_fence 0 -1 5
+skylift oak_fence 0 0 7
+skylift oak_fence 0 1 9
+skylift oak_fence 0 2 11
+skylift smooth_quartz -1 2 13 1 2 15
+skylift orange_concrete 2 2 17
+skylift orange_concrete 4 2 17
+skylift orange_concrete 4 1 19
+skylift orange_concrete 3 0 21
+skylift orange_concrete 2 -1 23
+skylift smooth_quartz 0 -1 25 2 -1 28
+skylift glass_pane 0 0 30
+skylift glass_pane -1 1 32
+skylift glass_pane -2 2 34
+skylift glass_pane -3 2 36
+skylift glass_pane -4 1 38
+skylift glass_pane -3 0 40
+skylift glass_pane -2 -1 42
+skylift smooth_quartz -2 -1 44 0 -1 46
+skylift stone_slab 0 -1 48
+skylift stone_slab 0 0 50
+skylift stone_slab 0 -1 52
+skylift smooth_quartz -1 -1 54 1 -1 58
+skylift lime_concrete 0 -1 56
+
+# Braking on single blue ice blocks, then a running jump to a fence.
+glissade smooth_quartz -1 -1 -3 1 -1 4
+glissade packed_ice -1 -1 5 1 -1 7
+glissade blue_ice 0 -1 10
+glissade blue_ice 0 -1 13
+glissade blue_ice 0 -1 16
+glissade smooth_quartz -1 -1 19 1 -1 21
+glissade blue_ice -1 -1 22 1 -1 25
+glissade oak_fence 0 -1 27
+glissade oak_fence 0 -1 29
+glissade oak_fence 0 -1 31
+glissade smooth_quartz -1 -1 33 1 -1 35
+glissade packed_ice -1 -1 36 1 -1 38
+glissade light_blue_concrete 1 -1 40
+glissade packed_ice 3 -1 41
+glissade light_blue_concrete 4 -1 43
+glissade glass_pane 3 -1 45
+glissade glass_pane 2 -1 47
+glissade glass_pane 1 -1 49
+glissade glass_pane 0 -1 51
+glissade smooth_quartz -1 -1 53 1 -1 58
+glissade lime_concrete 0 -1 56
+
+# Alternate the open side of the walls. The final pair has no runway.
+encore smooth_quartz -1 -1 -3 1 -1 2
+encore smooth_quartz 0 -1 3 0 -1 4
+encore orange_concrete 0 -1 5 2 3 5
+encore smooth_quartz 0 -1 6 0 -1 7
+encore orange_concrete -2 -1 8 0 3 9
+encore smooth_quartz 0 -1 10 0 -1 12
+encore oak_fence 0 -1 14
+encore glass_pane 0 -1 16
+encore smooth_quartz 0 -1 18 0 -1 20
+encore orange_concrete 0 -1 21 2 3 22
+encore smooth_quartz 0 -1 23 0 -1 24
+encore cobblestone_wall 0 -1 26
+encore cobblestone_wall 1 0 28
+encore cobblestone_wall 2 1 30
+encore cobblestone_wall 1 0 32
+encore cobblestone_wall 0 -1 34
+encore smooth_quartz 0 -1 36 0 -1 37
+encore packed_ice 0 -1 38 0 -1 40
+encore cyan_concrete 0 -1 44 0 -1 46
+encore orange_concrete -2 -1 47 0 3 47
+encore smooth_quartz 0 -1 48
+encore orange_concrete 0 -1 49 2 3 50
+encore smooth_quartz 0 -1 51
+encore orange_concrete -2 -1 52 0 3 53
+encore smooth_quartz 0 -1 54 0 -1 58
+encore lime_concrete 0 -1 56

@@ -186,6 +186,14 @@ public final class PathRenderer implements IRenderer {
         } else {
             search.ifPresent(currentlyRunning -> drawSearchClassic(event.getModelViewStack(), ctx, currentlyRunning));
         }
+
+        // Only the executor steering now has a forecast. Keep it above the route and out of its crossfade.
+        if (current != null && settings.cadenceMovement.value && settings.cadencePreview.value) {
+            List<Vec3> preview = current.cadencePreview();
+            if (preview.size() >= 2) {
+                PathRibbon.drawCadence(event.getModelViewStack(), preview, ctx.player().getPosition(partialTicks));
+            }
+        }
     }
 
     private static void drawSearchClassic(PoseStack stack, IPlayerContext ctx, IPathFinder currentlyRunning) {

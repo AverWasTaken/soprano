@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cadence-1 · Course results</title>
+<style>
+:root {
+  --soft:var(--secondary,#eaf1f6); --muted-text:var(--muted-foreground,#546879);
+  --line:var(--border,#cedae1); --good:var(--chart-2,#087966); --bad:var(--chart-5,#b44e22);
+  --ink:var(--foreground,#173444); --blue:var(--chart-1,#416bc5); --face:var(--card,#fff);
+  --round:var(--radius,8px); --num:var(--font-mono,ui-monospace,monospace);
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; font:14px/1.45 var(--font-sans,system-ui,sans-serif); color:var(--ink) }
+body.page { max-width:980px; margin:32px auto; width:92% }
+h1,h2,p { margin:0 }
+h1 { font-size:clamp(23px,4vw,32px); letter-spacing:-.04em; font-weight:660 }
+h2 { font-size:19px; font-weight:650 }
+a { color:var(--blue); text-underline-offset:3px }
+header,.row,nav { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+header { justify-content:space-between; padding-bottom:16px; border-bottom:1px solid var(--line);margin-bottom:20px }
+nav { gap:20px }
+.row { justify-content:space-between }
+.tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+#choices { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:3px; background:var(--soft); border-radius:var(--round) }
+button,select,input { font:inherit; border:1px solid var(--line); background:var(--face); color:inherit;
+  min-height:34px; border-radius:calc(var(--round) * .72); padding:5px 10px; max-width:100% }
+button,select { cursor:pointer }
+button { border-color:transparent; background:transparent }
+button[aria-pressed=true] { background:var(--face); box-shadow:0 1px 4px #18334522; font-weight:600 }
+button:hover { color:var(--blue) }
+.select-model { padding:0; min-height:0; text-align:left; font-weight:640; border:0; color:var(--blue);
+  text-decoration:underline; text-underline-offset:3px; text-decoration-color:var(--line) }
+.select-model:hover { text-decoration-color:currentColor }
+.select-model[aria-pressed=true] { color:var(--ink); background:none; box-shadow:none; text-decoration:none }
+.grid.active { background:var(--soft); border-radius:5px; box-shadow:0 0 0 4px var(--soft) }
+.active .meter { background:var(--face) }
+:focus-visible { outline:2px solid var(--ring,#1a79ae); outline-offset:2px }
+select { font-size:13px }
+option { background:var(--face); color:var(--ink) }
+#scope { font-size:13px; line-height:1.4; margin:12px 0 6px; color:var(--muted-text) }
+#chart { font-variant-numeric:tabular-nums }
+.grid { display:grid; grid-template-columns:1.15fr 1.15fr 2.15fr 1.6fr; gap:12px; align-items:center;
+  border-bottom:1px solid var(--line); min-height:54px; padding:8px 0 }
+.grid>div { min-width:0 }
+.grid>div:first-child,.grid>div:nth-child(2) { overflow-wrap:anywhere }
+.grid small,.sub { font-size:12px; color:var(--muted-text); display:block; line-height:1.35 }
+#head { padding:6px 0; min-height:32px; font-size:12px; font-weight:550; color:var(--muted-text) }
+#head span { align-self:end }
+strong { font-weight:640 }
+.pair { display:flex; justify-content:space-between; align-items:center; gap:7px }
+.pair b { font-size:13px; font-weight:590; white-space:nowrap }
+.meter { height:10px; border-radius:2px; background:var(--soft); position:relative; flex:auto; min-width:20px }
+.meter.signed::after { content:""; position:absolute; top:-3px; bottom:-3px; left:50%; width:1px; background:var(--muted-text); opacity:.65 }
+.meter i { height:100%; display:block; position:absolute; border-radius:2px }
+.signed + b { min-width:56px; text-align:right }
+#note { font-size:13px; color:var(--muted-text); margin-top:10px }
+#detail, #jumpRaces, #settingsPanel { margin-top:24px }
+#settingsPanel p { margin:12px 0; max-width:98ch }
+#settingsPanel .grid { grid-template-columns:1.1fr 1.3fr 1.85fr 1fr; font-variant-numeric:tabular-nums }
+#settingsPanel .grid.sub { display:grid; min-height:auto; line-height:1.28 }
+#settingsPanel .sub, #jumpScope { font-size:13px; color:var(--muted-text) }
+#jumpEffect { font-weight:570 }
+#takeoff { margin-top:16px; border-block:1px solid var(--line); padding-block:10px }
+#takeoff summary { cursor:pointer; color:var(--blue); font-weight:600 }
+#takeoff p { margin:12px 0; color:var(--muted-text); max-width:88ch }
+#takeoff .row { margin:12px 0 }
+#takeoff output { color:var(--ink); font-variant-numeric:tabular-nums }
+#takeoff td i { display:inline-block; height:6px; width:48px; border-radius:2px; margin-right:7px; vertical-align:middle;
+  background:linear-gradient(to right,var(--good) var(--rate),var(--line) var(--rate)) }
+#detail p { margin:10px 0 16px; max-width:84ch; color:var(--muted-text) }
+#detail #role { color:var(--ink); margin-bottom:4px }
+#detail #role + p { margin-top:5px }
+#inputs { display:flex; flex-wrap:wrap; gap:12px 28px; margin:18px 0; font-size:13px; color:var(--muted-text) }
+#inputs strong { display:block; color:var(--ink); font-size:18px; font-variant-numeric:tabular-nums }
+.scroll { overflow:auto; border-block:1px solid var(--line) }
+table { border-spacing:0; width:100%; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums }
+th,td { border-bottom:1px solid var(--line); padding:9px 11px; font-size:13px }
+th { background:var(--soft); font-weight:600 }
+th:first-child,td:first-child { text-align:left; position:sticky; left:0; background:var(--face) }
+tr:last-child td { border-bottom:0 }
+tbody tr:is(:hover,:focus-within)>td { background:var(--soft) }
+th:first-child { background:var(--soft) }
+td.miss { color:var(--bad) }
+td:not(:first-child) a { color:inherit; text-decoration:underline dotted var(--blue); text-underline-offset:4px }
+td:not(:first-child) a:hover { color:var(--blue); text-decoration-style:solid }
+#guide { padding-top:20px; font-size:13px; color:var(--muted-text) }
+@media(max-width:585px) {
+  .grid { grid-template-columns:1fr 1.05fr 1.3fr 1fr; gap:7px; font-size:13px; min-height:61px }
+  .grid small,#head { font-size:11px }
+  .pair { align-items:stretch; flex-direction:column-reverse; gap:6px }
+  .meter { height:7px; flex:none }
+  .signed + b { min-width:0; text-align:left }
+  .row { justify-content:flex-start }
+  select { min-width:0; padding-inline:5px }
+  .tools { gap:6px }
+}
+</style>
+</head>
+<body>
+<header hidden id="page">
+  <h1>Cadence-1</h1>
+  <nav aria-label="Recordings"><a href="Simulator.html">Simulator &amp; training</a><a href="Minecraft.html">Minecraft replays</a><a id="physics" hidden href="Physics.html">Physics checks</a></nav>
+</header>
+<div class="row">
+  <div id="choices" role="group" aria-label="Evaluation setting"></div>
+  <div class="tools" id="modelControls">
+    <select id="group" aria-label="Course group"></select>
+    <select id="against" aria-label="Compare with"></select>
+    <select id="metric" aria-label="Time measure">
+      <option value="common_ticks">Total ticks</option>
+      <option value="travel_ticks">Travel ticks</option>
+      <option value="elapsed_ms">Wall time</option>
+    </select>
+  </div>
+</div>
+<section id="settingsPanel" hidden>
+  <div class="row">
+    <h2>Sprint jumping</h2>
+    <div class="tools">
+      <select id="jumpGroup" aria-label="Compare sprint jumping by course group"></select>
+      <select id="jumpPool" aria-label="Settings to compare">
+        <option value="jump_setting">Change only sprint jumping</option>
+        <option value="all_settings">Include Fast Mode</option>
+      </select>
+    </div>
+  </div>
+  <p id="jumpScope" aria-live="polite"></p>
+  <div class="grid sub">
+    <span>Setting</span><span>Total ticks<br>Soprano / Cadence</span><span>Cadence time saved</span><span>Sprint jumps</span>
+  </div>
+  <div id="jumpBars"></div>
+  <p id="jumpEffect" aria-live="polite"></p>
+  <p id="jumpMix"></p>
+  <p class="sub">Pairs show Soprano first and Cadence second. Both have the same sprint permissions.
+    Normal leaves Soprano’s optional sprint jumps off except on dedicated sprint drills.
+    Cadence can choose its own jumps in both runs. A jump counts only when the player actually takes off while sprinting.
+    <span id="jumpFast">Fast Mode also changes planning, shortcuts and which drops are allowed.</span>
+  </p>
+  <div id="jumpRaces" hidden>
+    <div class="row">
+      <h2>Recorded pairs</h2>
+      <select id="jumpView" aria-label="Watch races with this setting"></select>
+    </div>
+    <p id="jumpCaption" class="sub"></p>
+    <div class="scroll"><table>
+      <thead><tr><th>Watch course</th><th>Soprano ticks</th><th>Cadence ticks</th><th>Saved</th>
+        <th>Soprano jumps</th><th>Cadence jumps</th><th>Timed</th></tr></thead>
+      <tbody id="jumpTable"></tbody>
+    </table></div>
+  </div>
+</section>
+<div id="modelPanel">
+<p id="scope" aria-live="polite"></p>
+<div id="chart">
+  <div id="head" class="grid"><span>Cadence-1</span><span>Completed</span><span id="vs">Time saved</span><span id="last"></span></div>
+  <div id="bars"></div>
+</div>
+<p id="note"></p>
+<nav id="runoutTests" hidden aria-label="Slow drift through the ice goal">
+  <a href="Physics.html#course=ice-stop-runout-coast">Slow drift past the goal</a>
+  <a href="Physics.html#course=ice-stop-runout-brake">Same start with one brake</a>
+</nav>
+<nav id="iceTests" hidden aria-label="Recorded ice approaches">
+  <a id="braking" href="Physics.html#course=ice-stop-medium-brake">One-tick brake</a>
+  <a href="Physics.html#course=ice-stop-offset-align">Sideways correction</a>
+  <a href="Physics.html#course=ice-stop-roof-twice">Two inputs under a low ceiling</a>
+</nav>
+<details id="takeoff" hidden>
+  <summary id="testCount"></summary>
+  <p>Each test starts with a measured position and speed. The Minecraft player runs the chosen jump, then releases the keys for 18 ticks. A clean landing clears the face without side contact and stays on the landing surface. A declined jump has no safe takeoff among the options checked.</p>
+  <div class="row">
+    <select id="loadout" aria-label="Movement effect for takeoff tests"></select>
+    <output id="jumpTotal"></output>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Approach</th><th>Clean landings</th><th>Declined</th><th>Failed</th><th>First choice</th><th>No sprint input</th></tr></thead>
+    <tbody id="landingTable"></tbody>
+  </table></div>
+  <p id="jumpHistory"></p>
+  <p id="jumpSetup" hidden></p>
+</details>
+<section id="detail" hidden>
+  <div class="row">
+    <h2 id="detailTitle">Course details</h2>
+    <div class="tools">
+      <select id="player" aria-label="Model details"></select>
+      <select id="order" aria-label="Sort courses">
+        <option value="delta">Biggest difference</option>
+        <option value="time">Longest runs</option>
+        <option value="distance">Furthest from plan</option>
+        <option value="climbs">Most climbs</option>
+        <option value="contacts">Most side contacts</option>
+        <option value="handoff">Most stock inputs</option>
+        <option value="guard">Most safety checks rejected</option>
+        <option value="name">Course name</option>
+      </select>
+    </div>
+  </div>
+  <p id="role" hidden></p>
+  <div id="inputs" hidden aria-label="Input and landing measurements"></div>
+  <p id="explain"></p>
+  <div class="scroll"><table><thead id="labels"></thead><tbody id="table"></tbody></table></div>
+  <footer id="guide"></footer>
+</section>
+</div>
+<script type="application/json" id="scores">null</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("scores").textContent);
+const modeNames={jumping:"Jump settings",normal:"Normal",fast:"Fast Mode",field:"Field & parkour",risers:"Cave stairs",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
+const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
+                ascents:"One-block climbs",elbows:"Cave turns",beams:"Covered stairs",downhills:"Small descents",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",grades:"Different elevations",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",streams:"Shallow currents",frost:"Ice parkour",circuits:"Long parkour courses",
+                unseen:"Unseen caves",expedition:"Long caves",landings:"Original regressions",turns:"New ice turns"};
+const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
+const roles={
+  Distilled:"Distilled is the compact student bundled with the mod. It learned from Full.",
+  Full:"Full is the original large teacher. Its in-game setting is full.",
+  Medium:"Medium is the larger student of Takeoff-Full. Its in-game setting is medium.",
+  Takeoff:"Takeoff is the compact student of Takeoff-Full. Its in-game setting is takeoff.",
+  "Takeoff-Full":"Takeoff-Full learned from simulated alternatives for when to run or jump. Its in-game setting is takeoff_full.",
+  Baseline:"Baseline is the earlier neural model. Each control run uses Soprano with Cadence turned off.",
+  Direct:"Direct learned from the scripted pilot without a neural teacher. It is a research control available in the replays."
+};
+let mode=data.jumping?"jumping":data.modes.normal?"normal":Object.keys(data.modes)[0];
+let gameReference="", simulationReference=models.includes("Baseline")?"Baseline":models[0];
+const n=value=>value==null?"—":value.toLocaleString("en-US");
+const delta=value=>value==null?"—":(value>0?"+":"")+value.toFixed(1)+"%";
+function add(parent,tag,text,cls) {
+  const el=document.createElement(tag);
+  if (text!=null) el.textContent=text;
+  if (cls) el.className=cls;
+  parent.appendChild(el);
+  return el;
+}
+function bar(parent,value,label,extent,bipolar) {
+  const row=add(parent,"div",null,"pair");
+  const meter=add(row,"div",null,"meter"+(bipolar?" signed":""));
+  const fill=add(meter,"i");
+  const width=value==null?0:Math.min(1,Math.abs(value)/extent)*(bipolar?50:100);
+  fill.style.width=width+"%";
+  fill.style.left=(bipolar?(value<0?50-width:50):0)+"%";
+  fill.style.background=bipolar?(value<0?"var(--bad)":"var(--good)"):"var(--blue)";
+  add(row,"b",label);
+}
+const settingNames={normal:"Normal",sprint:"Sprint jumps",fast:"Fast Mode"};
+function paintSettings() {
+  const panel=data.jumping, group=$("jumpGroup").value;
+  const rows=panel.totals.filter(r=>r.group===group);
+  const hasFast=rows.some(r=>r.preset==="fast");
+  $("jumpPool").hidden=!hasFast;
+  const pool=hasFast ? $("jumpPool").value : "jump_setting";
+  const shown=rows.filter(r=>r.pool===pool);
+  const first=shown[0], second=shown[1];
+  const common=first.common;
+  $("jumpScope").textContent="Distilled vs Soprano · "+n(first.attempts)+" courses · "+n(common)+" finished by both players under every setting shown";
+  const peak=Math.max(1,...shown.map(r=>Math.abs(r.saved/r.off_ticks*100||0)));
+  $("jumpBars").replaceChildren();
+  for(const r of shown) {
+    const row=add($("jumpBars"),"div",null,"grid");
+    row.classList.toggle("active",r.preset==="sprint");
+    const label=add(row,"div");
+    add(label,"strong",settingNames[r.preset]);
+    add(label,"small",n(r.off_success)+" / "+n(r.on_success)+" done");
+    const times=add(row,"div");
+    add(times,"strong",common?n(r.off_ticks)+" / "+n(r.on_ticks):"—");
+    const saved=common?r.saved/r.off_ticks*100:null;
+    bar(row,saved,delta(saved),peak,true);
+    const jumps=add(row,"div");
+    add(jumps,"strong",common?n(r.off_sprint_jumps)+" / "+n(r.on_sprint_jumps):"—");
+  }
+  const faster=(value)=>value===0?"even":n(Math.abs(value))+" ticks "+(value>0?"ahead":"behind");
+  const change=second.off_ticks-first.off_ticks;
+  $("jumpEffect").textContent=common?
+    "With sprint jumping on, Soprano took "+(change===0?"the same time":n(Math.abs(change))+" "+(change<0?"fewer":"more")+" ticks")+
+    " and Cadence finished "+faster(second.saved)+". With the normal settings Cadence finished "+faster(first.saved)+".":
+    "No course in this group had a successful finish for both players under every setting shown.";
+  const fewer=second.fewer_jumps+second.equal_jumps;
+  const more=second.more_jumps;
+  const part=(count,saved)=>n(count)+" "+(count===1?"course":"courses")+" ("+faster(saved)+")";
+  $("jumpMix").textContent=common?
+    "With sprint jumping enabled, Cadence won "+n(second.faster)+", tied "+n(second.tied)+" and lost "+n(common-second.faster-second.tied)+
+    ". It made as many sprint jumps or fewer on "+part(fewer,second.fewer_saved+second.equal_saved)+
+    " and more on "+part(more,second.more_saved)+". These counts describe how each player ran the routes." : "";
+  $("jumpFast").hidden=shown.length<3;
+  if (data.inline) return;
+  const view=$("jumpView"), old=view.value;
+  view.replaceChildren(...shown.map(r=>new Option(settingNames[r.preset], r.preset)));
+  view.value=shown.some(r=>r.preset===old)?old:"sprint";
+  const name=view.value;
+  const members=panel.groups[group];
+  const races=Object.entries(panel.courses).filter(([key,r])=>members.includes(r.section)
+    || (["field","minecraft"].includes(r.section)&&members.includes(r.group)));
+  const finished=r=>r.off.result==="success"&&r.on.result==="success";
+  const diff=r=>finished(r)?r.off.ticks-r.on.ticks:null;
+  const selected=shown.find(r=>r.preset===name);
+  const tick=t=>t.result==="success"?n(t.ticks):t.result;
+  $("jumpCaption").textContent=n(selected.paired)+" pairs finished with "+settingNames[name]+
+    ". The chart times only shared finishes. Each link opens its own recorded pair.";
+  $("jumpTable").replaceChildren();
+  const score=r=>Math.abs(diff(r[name])||0);
+  races.sort((a,b)=>score(b[1])-score(a[1])||a[0].localeCompare(b[0]));
+  for(const [course,settings] of races) {
+    const tr=add($("jumpTable"),"tr"), r=settings[name];
+    const link=add(add(tr,"td"),"a",settings.label);
+    link.href="Minecraft.html#"+new URLSearchParams({course,preset:name,player:"Distilled"});
+    link.title=course;
+    for (const t of [r.off,r.on]) add(tr,"td",tick(t),t.result==="success"?"":"miss");
+    add(tr,"td",n(diff(r)));
+    add(tr,"td",n(r.off.sprint_jumps));
+    add(tr,"td",n(r.on.sprint_jumps));
+    add(tr,"td",shown.every(s=>finished(settings[s.preset]))?"Yes":"—");
+  }
+}
+function choose(next) {
+  const previous=$("group").value;
+  mode=next;
+  for (const button of $("choices").children) button.setAttribute("aria-pressed",button.value===mode);
+  $("settingsPanel").hidden=mode!=="jumping";
+  $("modelPanel").hidden=$("modelControls").hidden=mode==="jumping";
+  if (mode==="jumping") { paintSettings(); return; }
+  const options=Object.keys(data.modes[mode]);
+  $("group").replaceChildren(...options.map(k=>new Option(headings[k]||k,k)));
+  $("group").hidden=options.length===1;
+  if (options.includes(previous)) $("group").value=previous;
+  $("metric").hidden=mode==="sim";
+  const references=models.map(name=>new Option("vs "+name,name));
+  if (mode!=="sim") references.unshift(new Option(mode==="fast"?"vs Soprano Fast":"vs stock Soprano",""));
+  $("against").replaceChildren(...references);
+  $("against").value=mode==="sim"?simulationReference:gameReference;
+  paint();
+}
+function compare() {
+  const name=$("against").value;
+  if (mode==="sim") simulationReference=name;
+  else gameReference=name;
+  paint();
+}
+function paint() {
+  const lab=mode==="sim", group=$("group").value, actors=data.modes[mode][group];
+  const against=$("against").value, stock=mode==="fast"?"Soprano Fast":"stock Soprano";
+  if (!lab && against===$("player").value) $("player").value=models.find(name=>name!==against);
+  const metric=lab?"common_ticks":$("metric").value;
+  const count=metric==="elapsed_ms"?"clocked":metric==="travel_ticks"?"timed":"common";
+  const scores=name=>lab||!against?actors[name].on:actors[name].on.shared;
+  const rows=models.map(name=>{
+    const {on,off}=actors[name], reference=against?scores(against):off;
+    const totals=scores(name), a=totals[metric], b=reference[metric];
+    const saved=a==null||!b?null:(b-a)*100/b;
+    return {name,on,off,saved,total:totals[count]?a:null,value:lab?on.attempts-on.success:on.control_p95};
+  });
+  const first=scores(models[0]);
+  $("scope").textContent=(lab?"Raw model decisions":"Minecraft 26.4")+" · "+n(rows[0].on.attempts)
+    +(lab?" attempts":" courses")+" per model · "+n(first[count])+" common finishes timed";
+  $("vs").textContent="Saved vs "+(against||(mode==="fast"?"Fast":"stock"));
+  $("last").textContent=lab?"Misses":"p95 control (ms)";
+  const extent=Math.max(.5,...rows.map(r=>Math.abs(r.saved||0)));
+  const peak=Math.max(.1,...rows.map(r=>r.value||0));
+  $("bars").replaceChildren();
+  for (const {name,on,off,saved,value,total} of rows) {
+    const tr=add($("bars"),"div",null,"grid");
+    const title=add(tr,"div");
+    if (lab || data.inline) add(title,"strong",name);
+    else {
+      const button=add(title,"button",name,"select-model");
+      const active=$("player").value===name;
+      tr.classList.toggle("active",active);
+      button.setAttribute("aria-pressed",active);
+      button.title="View "+name+" course results";
+      button.onclick=()=>{
+        if (name===against) $("against").value=$("player").value;
+        $("player").value=name;
+        compare();
+        $("player").focus({preventScroll:true});
+        $("detail").scrollIntoView({block:"start"});
+      };
+    }
+    add(title,"small",(data.sizes[name]/1e6).toFixed(data.sizes[name]<1e7?2:1)+"M");
+    const finished=add(tr,"div");
+    add(finished,"strong",n(on.success)+" / "+n(on.attempts));
+    if (against) add(finished,"small",total==null?"No shared time":
+      metric==="elapsed_ms"?(total/1000).toFixed(2)+" s":n(total)+" ticks");
+    else add(finished,"small",n(off.success)+" control");
+    bar(tr,saved,delta(saved),extent,true);
+    bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
+  }
+  const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
+    mode==="risers"?"These two climbs revisit a natural staircase where the original simulator trials timed out. Both goals use the same approach. They have a separate score from the unseen caves. ":
+    mode==="field"?"These tracks measure clean climbs, side routes and precision landings. Stock Soprano cannot plan some jumps. ":
+    mode==="landings"?"The three original landings come from validation. The new turns vary direction, runout, ice, ceiling height and effects. All finish at an edge except the slime course. ":
+    mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";
+  const time=metric==="elapsed_ms"?"elapsed time":metric==="travel_ticks"?"travel time":"total ticks";
+  const reference=against||"each model’s paired "+stock+" run";
+  const timing=against?"Speed uses courses all models finished, even when Soprano failed. ":
+    "Speed uses courses all models and their paired controls finished. "+(!first[count]?"Select a model as the reference to time courses stock missed. ":"");
+  $("note").textContent=lab?
+    "Positive values mean fewer total ticks than "+against+" on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
+    context+(mode==="fast"?"Fast Mode enables sprint jumps for Soprano. ":
+      "Soprano’s optional sprint jumps are off except on sprint drills. Cadence chooses its own jumps. ")+
+    timing+"Positive values mean "+(metric==="common_ticks"?"fewer ":"less ")+time+" than "+reference+". Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
+  if (!data.inline) detail(lab,group,actors,against||stock,against);
+}
+function takeoffTable() {
+  const rows=data.approaches.groups.filter(r=>$("loadout").value==="all" || r.kit===$("loadout").value);
+  const sum=(key,group=rows)=>group.reduce((s,t)=>s+t[key],0);
+  $("jumpTotal").textContent=n(sum("landed"))+" clean out of "+n(sum("starts"))+" starts";
+  const shapes={surface:{STONE:"Stone",ICE:"Ice",PACKED_ICE:"Packed ice",BLUE_ICE:"Blue ice"},
+    tunnel:{3:"Turn · low roof",4:"Turn · middle roof",6:"Turn · high roof"},
+    covered:{1:"Covered · 1-block tread",2:"Covered · 2-block tread",3:"Covered · 3-block tread"}};
+  $("landingTable").replaceChildren();
+  for (const [series,kinds] of Object.entries(shapes)) for (const [shape,label] of Object.entries(kinds)) {
+    const group=rows.filter(r=>r.series===series && r.shape===shape);
+    if (!group.length) continue;
+    const tr=add($("landingTable"),"tr"), landed=sum("landed",group), tested=sum("starts",group);
+    add(tr,"td",label);
+    const result=add(tr,"td");
+    add(result,"i").style.setProperty("--rate",100*landed/tested+"%");
+    result.append(n(landed)+" / "+n(tested));
+    for (const key of ["declined","failed","first"]) add(tr,"td",n(sum(key,group)));
+    add(tr,"td",n(landed-sum("sprint_launch",group)));
+  }
+  const matched=sum("matched");
+  $("jumpHistory").textContent="All walking models share these jump weights. First choice and sprint inputs count clean landings only. "+
+    (matched ? "On "+n(matched)+" starts shared with the earlier turn model, Cadence gained "+n(sum("gained"))+
+      " clean landings and lost "+n(sum("lost"))+"." : "The earlier turn model did not run these starts.");
+  const extra=(data.approaches.setup || []).filter(r=>$("loadout").value==="all" || r.kit===$("loadout").value);
+  $("jumpSetup").hidden=!extra.length;
+  if (extra.length) {
+    const gained=sum("gained",extra), skipped=sum("declined",extra), total=sum("starts",extra);
+    $("jumpSetup").textContent="On a second run of the same covered stairs, the Distilled walking model helped choose a setup step "+
+      "whenever the jump model declined. One step rescued "+n(sum("one",extra))+" starts and two steps rescued "+
+      n(sum("two",extra))+". Together they landed "+n(sum("landed",extra))+" of "+n(total)+
+      ", up from "+n(sum("landed",extra)-gained)+". Cadence still declined "+n(skipped)+".";
+  }
+}
+function detail(lab,group,actors,baseline,against) {
+  const player=$("player").value, sort=$("order").value;
+  const on=actors[player].on, off=against?actors[against].on:actors[player].off;
+  const tally=against && !lab?on.shared.record[against]:on;
+  $("player").hidden=$("order").hidden=lab;
+  $("role").hidden=lab;
+  $("inputs").hidden=true;
+  $("role").textContent=roles[player]||"";
+  $("iceTests").hidden=!data.physics || mode!=="landings";
+  $("runoutTests").hidden=!data.physics || mode!=="runways";
+  $("takeoff").hidden=!data.approaches || !(mode==="risers" || mode==="field" && ["all","ascents","elbows","beams","grades","frost"].includes(group));
+  const sample=["Distilled","Medium","Direct","Baseline"].includes(player)?player.toLowerCase():"medium";
+  $("braking").href="Physics.html#course=ice-stop-"+sample+"-brake";
+  $("braking").textContent="One-tick brake · "+sample[0].toUpperCase()+sample.slice(1);
+  $("labels").replaceChildren();
+  $("table").replaceChildren();
+  const th=add($("labels"),"tr");
+  function columns(labels) { for (const title of labels) add(th,"th",title); }
+  function cells(tr,items) { for (const item of items) add(tr,"td",n(item)); }
+  if (lab) {
+    $("detailTitle").textContent="Raw decisions";
+    $("explain").textContent="The movement network acts alone. All models start on the same lanes. Time is measured on lanes everyone finished.";
+    const split=Object.hasOwn(on,"common_checkpoint_ticks");
+    columns(["Model","Falls","Timeouts","Off course","Stalls","Overshoots",...(split?["Approach","Last 11 blocks"]:[]),"Mean ticks"]);
+    for (const name of models) {
+      const t=actors[name].on, tr=add($("table"),"tr");
+      const mean=value=>t.common?(value/t.common).toFixed(2):"—";
+      cells(tr,[name,t.falls,t.timeouts,t.off_course,t.stalls,t.overshoot_gt_half,
+        ...(split?[mean(t.common_checkpoint_ticks),mean(t.common_remaining_ticks)]:[]),mean(t.common_ticks)]);
+    }
+    $("guide").textContent=split?
+      "Approach is the mean time in ticks to reach the line 11 blocks before the goal. The final stretch includes braking and stopping. Overshoots count any pass more than half a block beyond the target, even if the player recovers.":
+      "Reserve caves use 5,120 layouts across eight worlds with different starting conditions and equipment. The other sets include earlier regression cases. A simulated fall includes dropping more than two blocks from the previous footing.";
+    return;
+  }
+  $("detailTitle").textContent="Minecraft courses";
+  const courses=data.courses.filter(c=>c.preset===mode && (group==="all"||c.group===group));
+  const selected=courses.filter(c=>c.model===player);
+  if (against) {
+    const times=new Map(courses.filter(c=>c.model===against).map(c=>[c.name,c.on]));
+    for (let i=0;i<selected.length;i++) selected[i]={...selected[i],off:times.get(selected[i].name)};
+  }
+  const ticks=selected.reduce((sum,c)=>sum+c.on.ticks,0);
+  const measured=selected.length>0 && selected.every(c=>c.on.active!=null && c.on.unknown===0 && c.on.contacts!=null);
+  const slopes=group==="downhills" && measured && selected.every(c=>c.on.down_steps!=null);
+  if (measured) {
+    const sum=key=>selected.reduce((total,c)=>total+c.on[key],0);
+    const count=sum("active"), owned=count-sum("unowned");
+    const clean=sum("clean_ascents"), climbs=sum("ascents");
+    const strip=$("inputs");
+    strip.replaceChildren();
+    strip.hidden=false;
+    for (const [label,value] of [
+      ["Cadence inputs",count?n(owned)+" / "+n(count):"—"],
+      slopes?["Sprint jumps down",n(sum("step_jumps"))+" / "+n(sum("down_steps"))]:["Jump plan inputs",n(sum("flight"))],
+      ["Safety inputs",n(sum("recovery"))],
+      slopes?["Held sprint",n(sum("held_sprints"))+" / "+n(sum("down_steps"))]:["Clean climbs",climbs?n(clean)+" / "+n(climbs):"—"],
+      ["Side contact ticks",n(sum("contacts"))]]) {
+      const metric=add(strip,"div");
+      add(metric,"strong",value);
+      add(metric,"span",label);
+    }
+  }
+  function failures(t) {
+    const reasons=[["falls","below the course"],["damage","with damage"],["lava","in lava or on fire"],
+      ["miss","outside the goal"],["timeouts","over time"],["no_path","without a path"]];
+    const parts=reasons.filter(([k])=>t[k]).map(([k,title])=>n(t[k])+" "+title);
+    const other=t.attempts-t.success-reasons.reduce((s,[k])=>s+t[k],0);
+    if (other>0) parts.push(n(other)+" other");
+    return parts.length?parts.join(", "):"none";
+  }
+  $("explain").textContent=player+" finished "+n(tally.faster)+" faster, tied "+n(tally.ties)+" and finished "+n(tally.slower)
+    +" slower than "+baseline+" by total ticks on common finishes. Failed attempts for "+player+" ("+failures(on)+") and "
+    +baseline+" ("+failures(off)+") include any damage, even on planned drops. "
+    +"Cadence sent "+n(on.cadence_actions)+" inputs across "+n(ticks)+" ticks, including "
+    +n(on.cadence_exit_actions)+" safety overrides. It made "+n(on.cadence_sprint_jumps)
+    +" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs. "
+    +(on.decisions?"Policy scoring took "+on.actor_p95.toFixed(2)+" ms at p95. "
+    +n(on.control_over50)+" of "+n(on.decisions)+" timed decisions exceeded 50 ms.":"No network calls were timed on these courses.");
+  const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
+  const time=c=>Math.max(c.off.ticks,c.on.ticks);
+  const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,
+    climbs:c=>c.on.ascents??-1,contacts:c=>c.on.contacts??-1,handoff:c=>c.on.unowned??-1,delta:diff}[sort];
+  selected.sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):rank(b)-rank(a));
+  columns(["Watch course",against||(mode==="fast"?"Fast":"Stock"),player,"Ticks saved",
+    ...(measured?["Cadence inputs",slopes?"Jumped down":"Clean climbs","Contacts"]:["Actions"]),"Sprint jumps","Vetoes","Off path","Shorter by"]);
+  for (const {name,label,on,off} of selected) {
+    const tr=add($("table"),"tr");
+    const link=add(add(tr,"td"),"a",label);
+    link.title=name;
+    const target=new URLSearchParams({course:name,preset:mode==="fast"?"fast":"normal",player});
+    if (against) target.set("ghost",against);
+    link.href="Minecraft.html#"+target;
+    for (const t of [off,on]) {
+      const won=t.result==="success";
+      const cell=add(tr,"td",won?n(t.ticks):t.result,won?"":"miss");
+      if (t.elapsed_ms!=null) cell.title=(t.elapsed_ms/1000).toFixed(2)+" s elapsed";
+      if (t===on && (t.since!=null || !t.cadence_actions)) {
+        const detail=!t.cadence_actions?"Soprano only":t.since===0?"On a Cadence input":
+          n(t.since)+(t.since===1?" tick":" ticks")+" after Cadence";
+        cell.title=[cell.title,detail+(t.last?" ("+t.last+")":"")].filter(Boolean).join(" · ");
+        if (!won) add(cell,"small",detail,"sub");
+      }
+    }
+    const saved=off.result==="success" && on.result==="success"?off.ticks-on.ticks:null;
+    function moment(value,focus,title) {
+      const td=add(tr,"td");
+      if (value==null || !focus) { td.textContent=n(value); return; }
+      const momentLink=add(td,"a",n(value));
+      momentLink.href=link.getAttribute("href")+"&focus="+focus;
+      momentLink.title=title;
+      momentLink.setAttribute("aria-label",label+" · "+title+" · "+n(value));
+    }
+    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved)]);
+    if (measured) {
+      cells(tr,[on.active?n(on.active-on.unowned)+" / "+n(on.active):null]);
+      if (slopes) moment(on.down_steps?n(on.step_jumps)+" / "+n(on.down_steps):null,"descent","Watch the first one-block drop");
+      else moment(on.ascents?n(on.clean_ascents)+" / "+n(on.ascents):null,"climb","Watch the first climb");
+      moment(on.contacts,on.contacts?"contact":null,"Watch the first side contact");
+    } else cells(tr,[n(on.cadence_actions)+" / "+n(on.ticks)]);
+    cells(tr,[on.cadence_sprint_jumps,on.cadence_vetoes]);
+    moment(on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl","detour","Watch the largest detour from A*");
+    cells(tr,[on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
+  }
+  $("guide").textContent=(slopes?"Jumped down counts sprint jumps divided by dry one-block descents. Held sprint covers the last four approach ticks through landing. ":"")+"Select a course to race against "+baseline+". The table shows each pair’s total ticks, including courses missed by other players. Underlined numbers jump to the recorded moment. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
+}
+if (data) {
+  $("physics").hidden=!data.physics;
+  if (data.approaches) {
+    const rows=data.approaches.groups;
+    $("testCount").textContent="Flight Approach · "+n(rows.reduce((s,r)=>s+r.starts,0))+" Minecraft takeoff tests";
+    const names={all:"All effects",NORMAL:"Normal",SPEED_II:"Speed II",SLOWNESS:"Slowness",
+                 HUNGRY:"No sprint from hunger",JUMP_I:"Jump Boost I",JUMP_II:"Jump Boost II"};
+    for (const [key,label] of Object.entries(names))
+      if (key==="all" || rows.some(r=>r.kit===key)) $("loadout").add(new Option(label,key));
+    $("loadout").onchange=takeoffTable;
+    takeoffTable();
+  }
+  $("detail").hidden=$("page").hidden=data.inline;
+  if (!data.inline) document.body.classList.add("page");
+  for (const key of Object.keys(modeNames)) {
+    if (!data.modes[key] && !(key==="jumping" && data.jumping)) continue;
+    const button=add($("choices"),"button",modeNames[key]);
+    button.value=key;
+    button.onclick=()=>choose(key);
+  }
+  if (data.jumping) {
+    const names=[...new Set(data.jumping.totals.map(r=>r.group))];
+    $("jumpGroup").replaceChildren(...names.map(g=>new Option(g,g)));
+    $("jumpRaces").hidden=data.inline;
+    for(const id of ["jumpView","jumpGroup","jumpPool"]) $(id).onchange=paintSettings;
+  }
+  for (const name of models) $("player").add(new Option(name,name));
+  $("against").onchange=compare;
+  $("player").onchange=()=>{
+    if ($("player").value===$("against").value) $("against").value="";
+    compare();
+  };
+  for (const id of ["group","metric","order"]) $(id).onchange=paint;
+  choose(mode);
+}
+</script>
+</body>
+</html>

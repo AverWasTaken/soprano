@@ -13,6 +13,8 @@ import adris.altoclef.ui.gui.kit.Spring;
 import adris.altoclef.ui.gui.kit.TextStyle;
 import adris.altoclef.ui.gui.kit.Theme;
 import adris.altoclef.ui.gui.kit.Weight;
+import adris.altoclef.ui.gui.model.CadenceModelCatalog;
+import baritone.api.Settings.CadenceModelChoice;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
@@ -43,7 +45,7 @@ import java.util.Set;
 // friend request badges and the realms notification icons are dropped for now, they'd need vanilla's sprites
 public final class TitleMenu {
 
-    private enum Role { PLAY, SECOND, REALMS, EXTRA, OPTIONS, QUIT, LANGUAGE, ACCESSIBILITY, MUSIC, COPYRIGHT, MENU_SWITCH }
+    private enum Role { PLAY, SECOND, REALMS, EXTRA, OPTIONS, QUIT, LANGUAGE, ACCESSIBILITY, MUSIC, COPYRIGHT, MENU_SWITCH, MODEL }
 
     private static final class Piece {
         final TitleTile tile;
@@ -104,6 +106,14 @@ public final class TitleMenu {
     private static final int TRACK_H = 16;
     private static final int KNOB = 12;
 
+    // the model chip, design px. the switch's row mirrored into the left corner, a bit taller because it's a pill
+    // you're meant to find and not a preference you're meant to skip past
+    private static final int MODEL_H = 20;
+    private static final int MODEL_PAD = 9;
+    private static final int MODEL_ICON = 12;
+    private static final int MODEL_GAP = 6;
+    private static final int MODEL_WARN = 0xFFF2C94C;
+
     // the backdrop is all soft gradients, so it bakes small once and stretches
     private static final int SHADE_W = 480;
     private static final int SHADE_H = 270;
@@ -123,6 +133,10 @@ public final class TitleMenu {
     private Piece copyright;
     private Piece menuSwitch;
     private boolean menuOn;
+    private Piece model;
+    // a stat per optional model file, once per init. the chip only reads the setting per frame
+    private Map<CadenceModelChoice, CadenceModelCatalog.Status> modelScan = Map.of();
+    private final String modelOverride = CadenceModelChip.override();
     private final Map<String, Spring> springs = new HashMap<>();
     private String mpReason;
     private int guiScale = 1;
@@ -228,6 +242,34 @@ public final class TitleMenu {
         classify(children);
         music = musicPiece();
         menuSwitch = menuSwitchPiece();
+        model = modelPiece();
+    }
+
+    // same trick as musicPiece. the label is the model's name, the tile's message is what the narrator reads
+    private Piece modelPiece() {
+        modelScan = CadenceModelChip.scan();
+        String name = CadenceModelChip.modelPart(modelScan, modelOverride);
+        Button b = Button.builder(modelMessage(name), btn -> CadenceModelChip.open()).build();
+        return new Piece(new TitleTile(b, guiScale), Role.MODEL, Icon.RUN, 0, 0, "model", name, false);
+    }
+
+    // the picker or #set can change it while this screen waits underneath, same as syncMenuSwitch
+    private void syncModel() {
+        if (model == null) {
+            return;
+        }
+        String name = CadenceModelChip.modelPart(modelScan, modelOverride);
+        if (name.equals(model.label)) {
+            return;
+        }
+        model.label = name;
+        Component msg = modelMessage(name);
+        model.tile.target.setMessage(msg);
+        model.tile.setMessage(msg);
+    }
+
+    private static Component modelMessage(String name) {
+        return Component.literal("Movement model: " + name + ". Opens the model picker.");
     }
 
     // ours, not vanilla's: a button that never joins the screen, it's only there so the tile has something to press
@@ -310,6 +352,9 @@ public final class TitleMenu {
     // the bottom right corner goes after the update card in the tab order, the switch first because it's on top
     public List<TitleTile> tilesAfterCard() {
         List<TitleTile> out = new ArrayList<>();
+        if (model != null) {
+            out.add(model.tile);
+        }
         if (menuSwitch != null) {
             out.add(menuSwitch.tile);
         }
@@ -341,6 +386,7 @@ public final class TitleMenu {
         music = null;
         copyright = null;
         menuSwitch = null;
+        model = null;
         return ours;
     }
 
@@ -402,8 +448,8 @@ public final class TitleMenu {
             case LANGUAGE -> new Piece(tile, role, Icon.LANGUAGE, 0, 0, "language", label, false);
             case ACCESSIBILITY -> new Piece(tile, role, Icon.ACCESSIBILITY, 0, 0, "accessibility", label, false);
             case COPYRIGHT -> new Piece(tile, role, null, 0, 0, "copyright", label, false);
-            // roleOf never says music or the switch, those aren't vanilla's
-            case EXTRA, MUSIC, MENU_SWITCH -> new Piece(tile, role, Icon.PUZZLE, TILE_0, TILE_1, extraId(label), label, false);
+            // roleOf never says music, the switch or the model chip, those aren't vanilla's
+            case EXTRA, MUSIC, MENU_SWITCH, MODEL -> new Piece(tile, role, Icon.PUZZLE, TILE_0, TILE_1, extraId(label), label, false);
         };
         switch (role) {
             case LANGUAGE -> language = p;
@@ -608,6 +654,9 @@ public final class TitleMenu {
                 hover = hit(menuSwitch);
             }
             if (hover == null) {
+                hover = hit(model);
+            }
+            if (hover == null) {
                 hover = hit(copyright);
             }
         }
@@ -733,6 +782,7 @@ public final class TitleMenu {
         corner(accessibility, a11yX, inset, b);
         corner(language, langX, inset, b);
         int ch = Math.round(c.lineHeight(copyStyle));
+        layoutModel(c, h, inset, ch);
         if (menuSwitch != null) {
             // the row above the copyright line. the dock's pill ends 72 design px up (70 with the parallax) and this
             // row's top is about 65 up, so once the entry animation has lifted the dock the two can't touch
@@ -756,6 +806,27 @@ public final class TitleMenu {
             copyright.r = 0;
             copyright.tile.place(copyright.x, copyright.y, cw, ch);
         }
+    }
+
+    // bottom left, the row above the version line, the menu switch's mirror image. its bottom sits where the switch's
+    // does so the dock clears it for the same reason. the dock is at most 90% of the window and centred, so on a narrow
+    // window the label gets cut before the pill can reach the copyright side
+    private void layoutModel(Canvas c, int h, int inset, int ch) {
+        if (model == null) {
+            return;
+        }
+        syncModel();
+        model.tile.mirror();
+        int mh = r(MODEL_H);
+        int head = (int) Math.ceil(c.measure("Movement model: ", copyStyle));
+        int name = (int) Math.ceil(c.measure(model.label, labelStyle));
+        int mw = r(MODEL_PAD) + r(MODEL_ICON) + r(MODEL_GAP) + head + name + r(MODEL_GAP) + r(MODEL_ICON) + r(MODEL_PAD) / 2;
+        model.x = inset;
+        model.y = h - inset - ch - r(4) - mh;
+        model.w = Math.min(mw, Math.max(mh, width / 2 - inset));
+        model.h = mh;
+        model.r = mh / 2;
+        model.tile.place(model.x, model.y, model.w, model.h);
     }
 
     private static void corner(Piece p, int x, int y, int b) {
@@ -812,6 +883,7 @@ public final class TitleMenu {
         paintCorners(c);
         paintLines(c);
         paintMenuSwitch(c);
+        paintModel(c);
         Piece focus = focused();
         paintRing(c, focus);
         paintLabel(c, focus, now);
@@ -937,6 +1009,35 @@ public final class TitleMenu {
         c.fillRoundRect(kx, ty + gap, knob, knob, knob / 2f, Theme.fade(Theme.ON_ACCENT, eCorner));
     }
 
+    // a glass pill like the corner buttons: the running man, "Movement model:" in the copyright grey, the name in white
+    // (yellow when its file is gone and Distilled is standing in), a chevron saying this opens something
+    private void paintModel(Canvas c) {
+        Piece p = model;
+        if (p == null) {
+            return;
+        }
+        boolean lit = hover == p || focused() == p;
+        c.shadow(p.x, p.y, p.w, p.h, p.r, Theme.fade(SHADOW, eCorner));
+        c.fillRoundRect(p.x, p.y, p.w, p.h, p.r, Theme.fade(lit ? GLASS_HOVER : GLASS, eCorner));
+        c.strokeRoundRect(p.x, p.y, p.w, p.h, p.r, Theme.fade(HAIRLINE, eCorner));
+        int ic = r(MODEL_ICON);
+        int iy = p.y + Math.round((p.h - ic) / 2f);
+        int left = p.x + r(MODEL_PAD);
+        int right = p.x + p.w - r(MODEL_PAD) / 2 - ic;
+        c.icon(Icon.RUN, left, iy, ic, Theme.alpha(WHITE, eCorner));
+        c.icon(Icon.CHEVRON_RIGHT, right, iy, ic, Theme.fade(lit ? WHITE : COPYRIGHT, eCorner));
+        float tx = left + ic + r(MODEL_GAP);
+        float baseline = p.y + Math.round((p.h - c.lineHeight(copyStyle)) / 2f) + c.ascent(copyStyle);
+        c.pushClip(tx, p.y, Math.max(0, right - r(MODEL_GAP) - tx), p.h);
+        try {
+            tx += c.text("Movement model: ", tx, baseline, copyStyle, Theme.fade(lit ? WHITE : COPYRIGHT, eCorner));
+            boolean warn = CadenceModelChip.warn(modelScan, modelOverride);
+            c.text(p.label, tx, baseline, labelStyle, Theme.fade(warn ? MODEL_WARN : WHITE, eCorner));
+        } finally {
+            c.popClip();
+        }
+    }
+
     // keyboard focus only: a click focuses the widget too, and that must not put a ring on it
     private Piece focused() {
         if (!mc.getLastInputType().isKeyboard()) {
@@ -959,6 +1060,9 @@ public final class TitleMenu {
         if (menuSwitch != null && menuSwitch.tile.isFocused()) {
             return menuSwitch;
         }
+        if (model != null && model.tile.isFocused()) {
+            return model;
+        }
         if (copyright != null && copyright.tile.isFocused()) {
             return copyright;
         }
@@ -970,7 +1074,7 @@ public final class TitleMenu {
         if (p == null || p == copyright) {
             return;
         }
-        boolean corner = p == language || p == accessibility || p == music || p == menuSwitch;
+        boolean corner = p == language || p == accessibility || p == music || p == menuSwitch || p == model;
         int col = Theme.fade(RING, corner ? eCorner : eDock);
         int off = r(3);
         for (int k = 2; k >= 1; k--) {
@@ -1029,7 +1133,7 @@ public final class TitleMenu {
 
     private boolean labelled(Piece p) {
         // the switch has its name written right next to it, a label on top would just say it twice
-        return p != null && p != copyright && p != menuSwitch;
+        return p != null && p != copyright && p != menuSwitch && p != model;
     }
 
     // greedy word wrap, the same one the mock uses for the disabled reason

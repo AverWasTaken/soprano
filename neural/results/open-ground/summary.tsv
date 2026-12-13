@@ -1,0 +1,5 @@
+build	mode	success	attempts	ticks	down_steps	step_jumps	held_sprints	sprint_ticks	active	unowned	recovery	contacts	clean_ascents	ascents	falls	replans
+snapshot	on	10	10	2480	22	2	20	2093	2210	0	0	7	47	47	0	0
+snapshot	off	9	10	2836	22	0	21	2459	2685	2685	0	38	38	47	0	0
+revised	on	10	10	2502	22	9	19	2068	2207	0	0	3	52	52	0	0
+revised	off	9	10	2837	22	0	21	2477	2685	2685	0	35	42	52	0	0

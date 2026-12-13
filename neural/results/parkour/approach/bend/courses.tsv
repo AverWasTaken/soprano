@@ -1,0 +1,33 @@
+variant	jar_sha256	model	fast_mode	group	mode	run	course	result	ticks	active	direct	flight	recovery	unowned	unknown	contacts	major_contacts	climb_contacts	major_climb_contacts	clean_ascents	ascents	unfinished_jumps	jump_dy	owned	owned_pct	paired	paired_off_ticks	paired_on_ticks	gain_ticks	travel_gain_ticks	gain_pct	actor_n	actor_zero	control_n	actor_p50	actor_p95	actor_p99	actor_over50	actor_max	control_p50	control_p95	control_p99	control_over50	control_max
+bend-real-a		BUNDLED	false	caves	on	20261213-032832-9c7319a2e	basin	success	152	131	108	23	0	0	0	2	1	0	0	3	3	0	3.0	131	100.0	1	165	152	13	14	7.88	96	42	138	2.3103	7.3195	13.7051	0	13.7051	2.6918	11.6548	18.8352	0	39.2168
+bend-real-a		BUNDLED	false	caves	off	20261213-032832-9c7319a2e	basin	success	165	152	0	0	0	152	0	17	16	0	0	3	3	0	3.0	0	0.0	1	165	152	13	14	7.88	0	0	0										
+bend-real-a		BUNDLED	false	caves	on	20261213-032832-9c7319a2e	crawl	success	127	103	84	19	0	0	0	3	3	0	0	3	3	0	3.0	103	100.0	1	143	127	16	16	11.19	81	33	114	1.6832	3.5576	10.5447	0	10.5447	2.0126	4.306	7.3913	0	29.7156
+bend-real-a		BUNDLED	false	caves	off	20261213-032832-9c7319a2e	crawl	success	143	130	0	0	0	130	0	8	8	2	2	2	3	0	3.0	0	0.0	1	143	127	16	16	11.19	0	0	0										
+bend-real-a		BUNDLED	false	ascents	on	20261213-032832-9c7319a2e	steproof	success	102	81	41	40	0	0	0	0	0	0	0	4	4	0	4.0	81	100.0	1	91	102	-11	-11	-12.09	45	44	89	1.7799	4.0942	5.7217	0	5.7217	1.9197	4.4419	6.5644	0	6.5644
+bend-real-a		BUNDLED	false	ascents	off	20261213-032832-9c7319a2e	steproof	success	91	78	0	0	0	78	0	0	0	0	0	4	4	0	4.0	0	0.0	1	91	102	-11	-11	-12.09	0	0	0										
+bend-real-a		BUNDLED	false	ascents	on	20261213-032832-9c7319a2e	tripledeep	success	102	74	44	30	0	0	0	0	0	0	0	5	5	0	5.0	74	100.0	1	105	102	3	3	2.86	50	40	90	1.7276	4.2199	4.7361	0	4.7361	1.8817	4.2343	5.3452	0	5.3452
+bend-real-a		BUNDLED	false	ascents	off	20261213-032832-9c7319a2e	tripledeep	success	105	92	0	0	0	92	0	1	0	1	0	4	5	0	5.0	0	0.0	1	105	102	3	3	2.86	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendleft	success	77	63	54	9	0	0	0	0	0	0	0	1	1	0	1.0	63	100.0	1	84	77	7	7	8.33	55	9	64	1.6277	3.2038	18.2768	0	18.2768	1.891	3.6566	28.1443	0	28.1443
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendleft	success	84	71	0	0	0	71	0	3	2	2	1	0	1	0	1.0	0	0.0	1	84	77	7	7	8.33	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendright	success	82	69	57	12	0	0	0	0	0	0	0	1	1	0	1.0	69	100.0	1	91	82	9	9	9.89	58	11	69	1.8738	5.7807	6.6511	0	6.6511	2.0558	5.7919	8.8271	0	8.8271
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendright	success	91	78	0	0	0	78	0	3	2	2	1	0	1	0	1.0	0	0.0	1	91	82	9	9	9.89	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendroof	success	70	56	45	11	0	0	0	0	0	0	0	1	1	0	1.0	56	100.0	1	88	70	18	18	20.45	47	10	57	2.0159	4.3108	4.6038	0	4.6038	1.9839	4.8299	6.368	0	6.368
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendroof	success	88	75	0	0	0	75	0	3	1	2	0	0	1	0	1.0	0	0.0	1	88	70	18	18	20.45	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendwalk	success	113	100	87	13	0	0	0	0	0	0	0	1	1	0	1.0	100	100.0	1	117	113	4	4	3.42	88	12	100	1.9095	3.3112	7.0894	0	7.0894	2.0815	3.7341	7.6857	0	8.4835
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendwalk	success	117	104	0	0	0	104	0	4	2	2	0	0	1	0	1.0	0	0.0	1	117	113	4	4	3.42	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendspeed	success	75	62	51	11	0	0	0	0	0	0	0	1	1	0	1.0	62	100.0	1	80	75	5	3	6.25	53	10	63	1.6457	4.2876	5.6073	0	5.6073	1.8551	3.9178	7.3311	0	7.3311
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendspeed	success	80	66	0	0	0	66	0	4	2	2	0	0	1	0	1.0	0	0.0	1	80	75	5	3	6.25	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendboost	success	74	61	53	8	0	0	0	0	0	0	0	1	1	0	1.0	61	100.0	1	83	74	9	9	10.84	54	7	61	1.726	5.1011	5.9111	0	5.9111	1.9452	6.9725	9.1045	0	9.1045
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendboost	success	83	70	0	0	0	70	0	3	1	1	0	0	1	0	1.0	0	0.0	1	83	74	9	9	10.84	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendslow	success	92	79	67	12	0	0	0	0	0	0	0	1	1	0	1.0	79	100.0	1	116	92	24	24	20.69	68	11	79	1.7389	3.195	4.2507	0	4.2507	1.9158	3.5149	5.6861	0	5.6861
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendslow	success	116	103	0	0	0	103	0	3	1	2	0	0	1	0	1.0	0	0.0	1	116	92	24	24	20.69	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	bendfirst	success	53	40	28	12	0	0	0	0	0	0	0	1	1	0	1.0	40	100.0	1	61	53	8	8	13.11	29	11	40	1.9602	3.0954	9.3253	0	9.3253	1.9268	3.4084	13.6991	0	13.6991
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	bendfirst	success	61	48	0	0	0	48	0	5	2	2	1	0	1	0	1.0	0	0.0	1	61	53	8	8	13.11	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	shelfleft	success	73	60	60	0	0	0	0	0	0	0	0	0	0	0	0.0	60	100.0	1	84	73	11	11	13.1	55	5	60	1.6853	3.135	3.2183	0	3.2183	1.9344	3.5066	3.8709	0	3.8709
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	shelfleft	success	84	71	0	0	0	71	0	5	1	0	0	0	0	0	0.0	0	0.0	1	84	73	11	11	13.1	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	shelfright	success	72	59	59	0	0	0	0	0	0	0	0	0	0	0	0.0	59	100.0	1	80	72	8	8	10.0	53	6	59	2.0565	2.9877	3.1816	0	3.1816	2.2485	3.3482	4.7249	0	4.7249
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	shelfright	success	80	67	0	0	0	67	0	4	1	0	0	0	0	0	0.0	0	0.0	1	80	72	8	8	10.0	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	shelfspeed	success	64	51	51	0	0	0	0	0	0	0	0	0	0	0	0.0	51	100.0	1	67	64	3	1	4.48	48	4	52	1.7374	2.8896	3.1556	0	3.1556	1.9888	3.2155	3.798	0	3.798
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	shelfspeed	success	67	53	0	0	0	53	0	3	2	0	0	0	0	0	0.0	0	0.0	1	67	64	3	1	4.48	0	0	0										
+bend-real-a		BUNDLED	false	elbows	on	20261213-032832-9c7319a2e	shelfwalk	success	109	96	96	0	0	0	0	0	0	0	0	0	0	0	0.0	96	100.0	1	112	109	3	3	2.68	89	7	96	1.7143	3.0257	3.4023	0	3.4023	1.9347	3.3866	3.7894	0	3.7894
+bend-real-a		BUNDLED	false	elbows	off	20261213-032832-9c7319a2e	shelfwalk	success	112	99	0	0	0	99	0	6	1	0	0	0	0	0	0.0	0	0.0	1	112	109	3	3	2.68	0	0	0										

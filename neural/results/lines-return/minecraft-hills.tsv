@@ -1,0 +1,17 @@
+variant	run	course	result	paired_off_ticks	paired_on_ticks	gain_ticks	active	owned	recovery	contacts	ascents	clean_ascents
+previous	20261212-235305-abbd36e8a	highbank	success	199	161	38	148	148	0	0	0	0
+previous	20261212-235305-abbd36e8a	westspur	success	187	154	33	141	141	0	0	0	0
+previous	20261212-235305-abbd36e8a	twopeaks	success	214	175	39	162	162	0	0	0	0
+previous	20261212-235305-abbd36e8a	saddle	success	197	164	33	147	147	0	0	1	1
+previous	20261212-235305-abbd36e8a	wash	success	197	157	40	144	144	0	0	0	0
+previous	20261212-235305-abbd36e8a	gully	success	214	193	21	169	169	0	1	2	2
+previous	20261212-235305-abbd36e8a	bluff	success	196	162	34	149	149	0	0	0	0
+previous	20261212-235305-abbd36e8a	orchard	success	200	157	43	144	144	0	0	0	0
+terraced	20261212-234142-ad049722c	highbank	success	199	158	41	146	146	0	0	0	0
+terraced	20261212-234142-ad049722c	westspur	success	187	150	37	137	137	0	0	0	0
+terraced	20261212-234142-ad049722c	twopeaks	success	214	170	44	157	157	0	0	0	0
+terraced	20261212-234142-ad049722c	saddle	success	197	166	31	153	153	0	0	1	1
+terraced	20261212-234142-ad049722c	wash	success	197	157	40	144	144	0	0	0	0
+terraced	20261212-234142-ad049722c	gully	success	214	194	20	170	170	0	1	2	2
+terraced	20261212-234142-ad049722c	bluff	success	197	162	35	149	149	0	0	0	0
+terraced	20261212-234142-ad049722c	orchard	success	200	170	30	157	157	0	0	0	0

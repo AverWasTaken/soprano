@@ -1,0 +1,65 @@
+variant	run	group	course	mode	result	ticks	active	direct	flight	recovery	unowned	unknown	contacts	major_contacts	climb_contacts	clean_ascents	ascents	owned	control_p95	actor_p95	control_over50	actor_over50
+previous	20261213-061809-5eb3a6046	caves	basin	on	success	151	133	105	28	0	0	0	2	2	0	3	3	133	8.7974	5.724	0	0
+previous	20261213-061809-5eb3a6046	caves	basin	off	success	165	152	0	0	0	152	0	17	16	0	3	3	0				
+previous	20261213-061809-5eb3a6046	caves	crawl	on	success	123	105	81	24	0	0	0	2	2	0	3	3	105	4.2194	3.7128	0	0
+previous	20261213-061809-5eb3a6046	caves	crawl	off	success	143	130	0	0	0	130	0	8	8	2	2	3	0				
+previous	20261213-061809-5eb3a6046	ascents	steproof	on	success	86	71	36	35	0	0	0	0	0	0	4	4	71	3.4657	2.8079	0	0
+previous	20261213-061809-5eb3a6046	ascents	steproof	off	success	91	78	0	0	0	78	0	0	0	0	4	4	0				
+previous	20261213-061809-5eb3a6046	ascents	tripledeep	on	success	102	74	44	30	0	0	0	0	0	0	5	5	74	4.0521	3.5197	0	0
+previous	20261213-061809-5eb3a6046	ascents	tripledeep	off	success	105	92	0	0	0	92	0	1	0	1	4	5	0				
+previous	20261213-061809-5eb3a6046	elbows	bendleft	on	success	76	62	53	9	0	0	0	0	0	0	1	1	62	3.8526	4.7151	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendleft	off	success	85	72	0	0	0	72	0	4	1	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendright	on	success	82	69	57	12	0	0	0	0	0	0	1	1	69	6.6507	5.5076	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendright	off	success	91	78	0	0	0	78	0	3	2	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendroof	on	success	69	55	45	10	0	0	0	0	0	0	1	1	55	4.174	3.44	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendroof	off	success	88	75	0	0	0	75	0	3	1	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendwalk	on	success	113	100	87	13	0	0	0	0	0	0	1	1	100	3.6007	3.1153	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendwalk	off	success	117	104	0	0	0	104	0	4	1	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendspeed	on	success	75	62	51	11	0	0	0	0	0	0	1	1	62	3.631	4.6053	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendspeed	off	success	80	66	0	0	0	66	0	4	2	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendboost	on	success	73	60	51	9	0	0	0	0	0	0	1	1	60	5.0114	4.2935	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendboost	off	success	82	69	0	0	0	69	0	2	1	1	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendslow	on	success	92	79	67	12	0	0	0	0	0	0	1	1	79	4.2887	3.4546	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendslow	off	success	116	103	0	0	0	103	0	3	1	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	bendfirst	on	success	53	40	28	12	0	0	0	0	0	0	1	1	40	4.1639	5.4767	0	0
+previous	20261213-061809-5eb3a6046	elbows	bendfirst	off	success	60	47	0	0	0	47	0	4	2	2	0	1	0				
+previous	20261213-061809-5eb3a6046	elbows	shelfleft	on	success	73	60	60	0	0	0	0	0	0	0	0	0	60	3.2464	2.8343	0	0
+previous	20261213-061809-5eb3a6046	elbows	shelfleft	off	success	84	71	0	0	0	71	0	5	1	0	0	0	0				
+previous	20261213-061809-5eb3a6046	elbows	shelfright	on	success	72	59	59	0	0	0	0	0	0	0	0	0	59	3.7734	3.3136	0	0
+previous	20261213-061809-5eb3a6046	elbows	shelfright	off	success	80	67	0	0	0	67	0	4	1	0	0	0	0				
+previous	20261213-061809-5eb3a6046	elbows	shelfspeed	on	success	64	51	51	0	0	0	0	0	0	0	0	0	51	3.7376	3.2076	0	0
+previous	20261213-061809-5eb3a6046	elbows	shelfspeed	off	success	67	53	0	0	0	53	0	2	0	0	0	0	0				
+previous	20261213-061809-5eb3a6046	elbows	shelfwalk	on	success	109	96	96	0	0	0	0	0	0	0	0	0	96	3.6778	3.047	0	0
+previous	20261213-061809-5eb3a6046	elbows	shelfwalk	off	success	112	99	0	0	0	99	0	6	1	0	0	0	0				
+supported	20261213-062344-3a9662b8e	caves	basin	on	success	147	130	102	28	0	0	0	0	0	0	3	3	130	7.4642	4.3903	0	0
+supported	20261213-062344-3a9662b8e	caves	basin	off	success	165	152	0	0	0	152	0	17	16	0	3	3	0				
+supported	20261213-062344-3a9662b8e	caves	crawl	on	success	121	103	79	24	0	0	0	0	0	0	3	3	103	4.0124	3.493	0	0
+supported	20261213-062344-3a9662b8e	caves	crawl	off	success	143	130	0	0	0	130	0	8	8	2	2	3	0				
+supported	20261213-062344-3a9662b8e	ascents	steproof	on	success	86	71	36	35	0	0	0	0	0	0	4	4	71	3.6796	3.1844	0	0
+supported	20261213-062344-3a9662b8e	ascents	steproof	off	success	91	78	0	0	0	78	0	0	0	0	4	4	0				
+supported	20261213-062344-3a9662b8e	ascents	tripledeep	on	success	102	74	44	30	0	0	0	0	0	0	5	5	74	4.7235	4.2183	0	0
+supported	20261213-062344-3a9662b8e	ascents	tripledeep	off	success	105	92	0	0	0	92	0	1	0	1	4	5	0				
+supported	20261213-062344-3a9662b8e	elbows	bendleft	on	success	76	62	53	9	0	0	0	0	0	0	1	1	62	3.5707	3.5895	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendleft	off	success	85	72	0	0	0	72	0	4	3	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendright	on	success	82	69	57	12	0	0	0	0	0	0	1	1	69	6.2423	5.1955	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendright	off	success	91	78	0	0	0	78	0	3	2	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendroof	on	success	69	55	45	10	0	0	0	0	0	0	1	1	55	3.4383	2.8072	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendroof	off	success	88	75	0	0	0	75	0	3	1	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendwalk	on	success	114	101	88	13	0	0	0	0	0	0	1	1	101	3.8107	3.5952	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendwalk	off	success	117	104	0	0	0	104	0	4	1	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendspeed	on	success	75	62	51	11	0	0	0	0	0	0	1	1	62	4.7846	4.5201	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendspeed	off	success	84	70	0	0	0	70	0	7	5	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendboost	on	success	75	62	52	10	0	0	0	0	0	0	1	1	62	4.6145	3.2168	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendboost	off	success	83	70	0	0	0	70	0	3	1	1	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendslow	on	success	92	79	67	12	0	0	0	0	0	0	1	1	79	4.1684	3.639	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendslow	off	success	116	103	0	0	0	103	0	2	0	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	bendfirst	on	success	53	40	28	12	0	0	0	0	0	0	1	1	40	3.6661	3.3783	0	0
+supported	20261213-062344-3a9662b8e	elbows	bendfirst	off	success	61	48	0	0	0	48	0	5	1	2	0	1	0				
+supported	20261213-062344-3a9662b8e	elbows	shelfleft	on	success	73	60	60	0	0	0	0	0	0	0	0	0	60	3.5157	3.251	0	0
+supported	20261213-062344-3a9662b8e	elbows	shelfleft	off	success	84	71	0	0	0	71	0	5	1	0	0	0	0				
+supported	20261213-062344-3a9662b8e	elbows	shelfright	on	success	72	59	59	0	0	0	0	0	0	0	0	0	59	5.0995	3.8349	0	0
+supported	20261213-062344-3a9662b8e	elbows	shelfright	off	success	80	67	0	0	0	67	0	4	1	0	0	0	0				
+supported	20261213-062344-3a9662b8e	elbows	shelfspeed	on	success	64	51	51	0	0	0	0	0	0	0	0	0	51	3.1654	2.7749	0	0
+supported	20261213-062344-3a9662b8e	elbows	shelfspeed	off	success	67	53	0	0	0	53	0	3	1	0	0	0	0				
+supported	20261213-062344-3a9662b8e	elbows	shelfwalk	on	success	109	96	96	0	0	0	0	0	0	0	0	0	96	3.6366	3.144	0	0
+supported	20261213-062344-3a9662b8e	elbows	shelfwalk	off	success	112	99	0	0	0	99	0	6	2	0	0	0	0

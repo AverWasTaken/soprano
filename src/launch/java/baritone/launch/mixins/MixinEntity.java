@@ -21,6 +21,7 @@ import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.api.event.events.RotationMoveEvent;
+import baritone.pathing.path.PathExecutor;
 import baritone.utils.ExperimentalMovement;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -135,7 +136,11 @@ public class MixinEntity {
             if (baritone != null && ExperimentalMovement.allowSwimming()
                     && baritone.getPathingBehavior().isPathing()
                     && self.isInWater() && self.isSprinting()) {
-                return true;
+                // Cadence predicts vanilla wading from measured fluid depth.
+                // Latching the low swimming pose here can strand it on the
+                // first wet tick of a planned, ankle-deep crossing.
+                return !(baritone.getPathingBehavior().getCurrent() instanceof PathExecutor current
+                        && current.usingCadence());
             }
         }
         return false;

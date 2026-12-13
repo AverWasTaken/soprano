@@ -1,0 +1,1 @@
+{"maps": 8192, "lines": 26624, "alternatives": 8192, "completed": 8192, "direct_completed": 8192, "changed": 5147, "paired": 8192, "paired_ticks": 857955, "direct_ticks": 939104, "paired_contacts": 631, "direct_contacts": 17967, "tick_mae": 2.1241824626922607, "contact_mae": 0.3155422806739807, "within_one": 0.935546875, "regret": 0.3724365234375, "direct_regret": 13.45263671875}

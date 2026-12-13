@@ -25,6 +25,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
@@ -40,6 +42,9 @@ final class PathRibbon implements IRenderer {
 
     private static final float ALPHA = 0.5F;
     private static final float[] AMBER = PathCues.AMBER.getColorComponents(null);
+    private static final float[] CADENCE = new Color(0x33F5FF).getColorComponents(null);
+    private static final float[] CADENCE_EDGE = new Color(0x041623).getColorComponents(null);
+    private static final PoseStack.Pose VIEW = new PoseStack().last();
     // pixels. the fade to nothing starts this far inside the nominal edge of the line and ends this far outside it
     private static final float FEATHER_IN = 0.5F;
     private static final float FEATHER_OUT = 1.0F;
@@ -146,9 +151,7 @@ final class PathRibbon implements IRenderer {
         double time = animated && settings.renderPathAnimated.value && settings.guiAnimations.value ? (double) (System.nanoTime() % cycleNanos) / cycleNanos : Double.NaN;
         float tailStart = points[ARC];
 
-        // how many blocks wide a pixel is, one block in front of the camera. m11 is 1 / tan(fov / 2), and it already knows about sprinting and speed potions
-        // the frame buffer and not the window, the line shader counts pixels of the former and they're not the same thing on a scaled display
-        float blocksPerPixel = 2 / (Math.abs(PathRenderer.projectionM11()) * Math.max(Minecraft.getInstance().gameRenderer.mainRenderTarget().height, 1));
+        float blocksPerPixel = blocksPerPixel();
         float pixels = Math.max(settings.pathRenderLineWidthPixels.value * width, 1) / 2;
         float height = settings.renderPathAsLine.value ? 0 : THINGY_HEIGHT * width;
         unitSide[0] = 1;
@@ -183,8 +186,94 @@ final class PathRibbon implements IRenderer {
                     connect = ((int) (arc * PathCues.DOTS_PER_BLOCK * 2) & 1) == 0;
                 }
             }
-            section(buffer, pose, i, tint, blocksPerPixel, pixels, height, Math.max(0, Math.min(1, alpha)) * opacity, time, connect);
+            section(buffer, pose, i, tint, blocksPerPixel, pixels, height, Math.max(0, Math.min(1, alpha)) * opacity * ALPHA, time, connect);
         }
+    }
+
+    // how many blocks wide a pixel is, one block in front of the camera. m11 is 1 / tan(fov / 2), and it already knows about sprinting and speed potions
+    // the frame buffer and not the window, the line shader counts pixels of the former and they're not the same thing on a scaled display
+    private static float blocksPerPixel() {
+        return 2 / (Math.abs(PathRenderer.projectionM11()) * Math.max(Minecraft.getInstance().gameRenderer.mainRenderTarget().height, 1));
+    }
+
+    // The forecast already describes the jump arc in world space. Anchor just the start to the rendered
+    // player and leave each predicted footfall where it was, a little above the floor to avoid clipping.
+    static void drawCadence(PoseStack stack, List<Vec3> forecast, Vec3 feet) {
+        double x = PathRenderer.posX(), y = PathRenderer.posY() - 0.10, z = PathRenderer.posZ();
+        count = 0;
+        add(feet.x - x, feet.y - y, feet.z - z, 0, 0);
+        Vec3 previous = feet;
+        for (int tick = 1; tick < forecast.size(); tick++) {
+            Vec3 p = forecast.get(tick);
+            if (p.distanceToSqr(previous) < 1.0E-6) {
+                continue;
+            }
+            add(p.x - x, p.y - y, p.z - z, tick, 0);
+            previous = p;
+        }
+        if (count < 2) {
+            return;
+        }
+
+        float pixel = blocksPerPixel();
+        float scale = Math.clamp(settings.pathRenderLineWidthPixels.value / 5f, 0.9f, 1.5f);
+        PoseStack.Pose pose = stack.last();
+        BufferBuilder buffer = IRenderer.startQuads();
+        try {
+            cadenceStroke(buffer, pose, pixel, 2.8f * scale, CADENCE_EDGE, 0.72f);
+            cadenceStroke(buffer, pose, pixel, 1.5f * scale, CADENCE, 0.98f);
+            cadenceTip(buffer, pose.pose(), pixel * scale);
+        } finally {
+            IRenderer.endQuads(buffer, settings.renderPathIgnoreDepth.value);
+        }
+    }
+
+    private static void cadenceStroke(BufferBuilder buffer, PoseStack.Pose pose, float pixel, float radius, float[] rgb, float alpha) {
+        unitSide[0] = 1;
+        unitSide[1] = 0;
+        unitSide[2] = 0;
+        for (int i = 0; i < count; i++) {
+            // Short translucent breaks let the route show through when looking straight down both lines.
+            boolean gap = i > 0 && i < count - 1 && (int) points[i * STRIDE + INDEX] % 6 == 0;
+            section(buffer, pose, i, rgb, pixel, radius, 0, gap ? alpha * 0.15f : alpha, Double.NaN, i > 0);
+        }
+    }
+
+    // The arrow stays legible even when looking along the ground in first person. Walk back until
+    // there's enough projected motion to get a stable heading, including when the last ticks barely move.
+    private static void cadenceTip(BufferBuilder buffer, Matrix4f view, float unit) {
+        int end = (count - 1) * STRIDE;
+        Vector3f tip = view.transformPosition(points[end + X], points[end + Y], points[end + Z], new Vector3f());
+        Vector3f from = new Vector3f();
+        for (int i = end - STRIDE; i >= 0; i -= STRIDE) {
+            view.transformPosition(points[i + X], points[i + Y], points[i + Z], from);
+            Vector2f forward = tipDirection(from, tip, unit);
+            if (forward != null) {
+                float size = -tip.z * unit;
+                arrow(buffer, tip, forward.x * size, forward.y * size, 15, 8, 10, 0xDD041623);
+                arrow(buffer, tip, forward.x * size, forward.y * size, 12, 6, 8, 0xFF33F5FF);
+                return;
+            }
+        }
+    }
+
+    @Nullable
+    static Vector2f tipDirection(Vector3f from, Vector3f tip, float unit) {
+        if (tip.z >= -0.05f || from.z >= -0.05f) {
+            return null;
+        }
+        float dx = tip.x / -tip.z - from.x / -from.z;
+        float dy = tip.y / -tip.z - from.y / -from.z;
+        float length = (float) Math.hypot(dx, dy);
+        return length < 10 * unit ? null : new Vector2f(dx / length, dy / length);
+    }
+
+    private static void arrow(BufferBuilder buffer, Vector3f tip, float dx, float dy, float length, float width, float notch, int color) {
+        float x = tip.x - length * dx, y = tip.y - length * dy;
+        buffer.addVertex(VIEW, tip.x, tip.y, tip.z).setColor(color);
+        buffer.addVertex(VIEW, x - width * dy, y + width * dx, tip.z).setColor(color);
+        buffer.addVertex(VIEW, tip.x - notch * dx, tip.y - notch * dy, tip.z).setColor(color);
+        buffer.addVertex(VIEW, x + width * dy, y - width * dx, tip.z).setColor(color);
     }
 
     private static void load(List<BetterBlockPos> positions, @Nullable List<IMovement> movements, int start, int end, double offset, double arc, boolean walked, PathCues cues) {
@@ -284,7 +373,7 @@ final class PathRibbon implements IRenderer {
         count = out;
     }
 
-    private static void section(BufferBuilder buffer, PoseStack.Pose pose, int i, float[] rgb, float blocksPerPixel, float pixels, float height, float fade, double time, boolean connect) {
+    private static void section(BufferBuilder buffer, PoseStack.Pose pose, int i, float[] rgb, float blocksPerPixel, float pixels, float height, float alpha, double time, boolean connect) {
         int cur = i * STRIDE;
         int before = Math.max(i - 1, 0) * STRIDE;
         int after = Math.min(i + 1, count - 1) * STRIDE;
@@ -321,7 +410,7 @@ final class PathRibbon implements IRenderer {
         sy = unitSide[1] * halfWidth;
         sz = unitSide[2] * halfWidth;
 
-        float a = fade * ALPHA * (1 + SHIMMER_STRENGTH * shimmer(points[cur + ARC], time));
+        float a = alpha * (1 + SHIMMER_STRENGTH * shimmer(points[cur + ARC], time));
 
         if (connect) {
             strip(buffer, pose, px, py, pz, sx, sy, sz, rgb, -1, -1, 0, 0, -lastPlateau, -plateau, lastAlpha, a);
