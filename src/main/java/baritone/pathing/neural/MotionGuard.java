@@ -60,6 +60,7 @@ public final class MotionGuard {
 
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
         stopX = stopY = stopZ = Double.NaN;
+        if (passages!=null && !passages.intact()) return Exit.REJECT;
         if (project(actual,proposed,cameraYaw,lastFloor,guide,Exit.RELEASE)) return Exit.RELEASE;
         if (passages!=null && proposed.forward()>0 && !proposed.jump() && !proposed.sneak()) {
             // The top of a ladder can catch the front of the player's box
@@ -168,7 +169,12 @@ public final class MotionGuard {
             default -> Keys.NONE;
         };
         double apex = b.y + Math.max(0,b.fallDistance);
-        for (int t=0; t<HORIZON; t++) {
+        boolean stream=passages!=null && passages.current();
+        // Depth Strider increases drag on release. At the edge of a
+        // stream even a full second of drift can move less than a tenth
+        // of a block. Keep simulating until supported rest or a refusal.
+        int limit=stream ? 800 : HORIZON;
+        for (int t=0; t<limit; t++) {
             Keys k = t < pressTicks ? proposed : b.ground ? Keys.NONE : airborne;
             if (t==1 && exit==Exit.BRAKE) {
                 if (!b.ground || b.vx*b.vx+b.vz*b.vz < 0.01) return false;
@@ -180,7 +186,7 @@ public final class MotionGuard {
             if (proposed.jump() && actual.ground && b.horizontal && !b.minor) clippedJump=true;
             apex = Math.max(apex,b.y);
             boolean ladder=onLadder(b);
-            if (b.y < floor-3.0001 || !b.safeFall(apex-b.y,t+1) || b.water && !wading(b) || b.lava || b.climbing && !ladder
+            if (b.y < floor-3.0001 || !b.safeFall(apex-b.y,t+1) || b.water && !wading(b,x,y,z) || b.lava || b.climbing && !ladder
                     || !clear(x,y,z,b,floor)) return false;
             if (ladder) {
                 // Releasing the controls must slide down to the supported
@@ -195,6 +201,8 @@ public final class MotionGuard {
             // On ice the final few centimetres of drift still matter. Require
             // support on both sides of the projected rest point.
             if (t >= 1 && b.vx*b.vx + b.vz*b.vz < 9e-6) {
+                if (stream && (b.water || wading(b))
+                        && (t<pressTicks || Math.abs(b.x-x)+Math.abs(b.z-z)>1e-7)) continue;
                 if (!stable(b.x-0.1,b.y,b.z-0.1) || !stable(b.x-0.1,b.y,b.z+0.1)
                         || !stable(b.x+0.1,b.y,b.z-0.1) || !stable(b.x+0.1,b.y,b.z+0.1)) return false;
                 if (!recoverable(b,guide)) return false;
@@ -208,6 +216,24 @@ public final class MotionGuard {
     }
 
     boolean clear(double x, double y, double z, Body b, double floor) {
+        return clear(x,y,z,b,floor,false);
+    }
+
+    // The planner can request a parkour jump between two dry banks.
+    // The low layer of the swept box may then include liquid. The
+    // player must clear it entirely, on a supported shallow channel.
+    private boolean overCurrent(int x,int y,int z) {
+        if (original==null || !Passages.stream(world,x,y,z)) return false;
+        for (int i=1;i<=original.last();i++) {
+            if (original.shallow(i) || original.y(i-1)!=y+1 || original.y(i)!=y+1) continue;
+            int ax=block(original.x(i-1)),az=block(original.z(i-1));
+            int bx=block(original.x(i)),bz=block(original.z(i));
+            if (ax==bx && x==ax && (z-az)*(z-bz)<0 || az==bz && z==az && (x-ax)*(x-bx)<0) return true;
+        }
+        return false;
+    }
+
+    boolean clear(double x, double y, double z, Body b, double floor,boolean plannedFlight) {
         if (original!=null && original.lateralSquared(b.x,b.z)>Guide.MAX_DEVIATION*Guide.MAX_DEVIATION) return false;
         // Also inspect below the airborne footprint: never cut over a lava
         // seam, web, avoided cell, or unknown chunk even if the jump clears it.
@@ -225,7 +251,8 @@ public final class MotionGuard {
                     continue;
                 }
                 for (int h=bottom; h<=top; h++) {
-                    if (!allowed(i,h,j)) return false;
+                    if (!allowed(i,h,j) && !(plannedFlight && h==bottom && Math.min(y,b.y)>=h+1-1e-5
+                            && overCurrent(i,h,j))) return false;
                     // Falling onto tilled soil can turn it into dirt on
                     // the server. Crossing it on foot keeps it intact.
                     if (h==bottom && world.at(i,h,j)==FARMLAND &&
@@ -246,6 +273,10 @@ public final class MotionGuard {
 
     public boolean wading(Body b) {
         return passages!=null && passages.contact(b);
+    }
+
+    public boolean wading(Body b,double previousX,double previousY,double previousZ) {
+        return wading(b) || passages!=null && passages.leftBank(previousX,previousY,previousZ,b);
     }
 
     /**
@@ -315,7 +346,30 @@ public final class MotionGuard {
         for (int i=Math.max(guide.index()-1,0); i<=Math.min(guide.index()+Frame.LOOK,guide.last()); i++) {
             if (block(guide.x(i))==x && block(guide.z(i))==z && Math.abs(b.y-guide.y(i))<=0.51) return true;
         }
-        return stepOut(b,x-1,z) || stepOut(b,x+1,z) || stepOut(b,x,z-1) || stepOut(b,x,z+1);
+        if (stepOut(b,x-1,z) || stepOut(b,x+1,z) || stepOut(b,x,z-1) || stepOut(b,x,z+1)) return true;
+        // A side current may leave us on the far side of a channel.
+        // Require a straight walk along the checked, level bed to dry
+        // ground. Do not assume we can fight an upstream current.
+        int y=block(b.y);
+        return passages!=null && passages.current() && y==b.y && passages.water(x,y,z)
+                && (bank(x,y,z,-1,0) || bank(x,y,z,1,0) || bank(x,y,z,0,-1) || bank(x,y,z,0,1));
+    }
+
+    private boolean bank(int x,int y,int z,int dx,int dz) {
+        int level=world.liquidState(x,y,z);
+        if (level<=0) return false;
+        for (int i=0;i<8;i++) {
+            x+=dx;
+            z+=dz;
+            if (world.at(x,y,z)==AIR) {
+                return world.at(x,y-1,z)==STONE && world.at(x,y+1,z)==AIR && world.at(x,y+2,z)==AIR;
+            }
+            if (!passages.water(x,y,z)) return false;
+            int next=world.liquidState(x,y,z);
+            if (next<level) return false;
+            level=next;
+        }
+        return false;
     }
 
     private boolean stepOut(Body b, int x, int z) {
@@ -384,6 +438,14 @@ public final class MotionGuard {
                     for (int z=block(b.z-HALF);z<=block(b.z+HALF);z++) {
                         for (int k=h-1;k<floor;k++) {
                             Material m=world.at(x,k,z);
+                            if (m==WATER && k==h && passages!=null && passages.current()) {
+                                if (passages.water(x,k,z)) continue;
+                                // The back of the box still overlaps the
+                                // upper bank. A source under its solid cap
+                                // cannot flow through the takeoff block.
+                                if (drop==2 && x==block(route.x(i-1)) && z==block(route.z(i-1))
+                                        && world.at(x,k+1,z)==STONE) continue;
+                            }
                             if (!dry(m) || x==ix && z==iz && k>=h && m!=AIR) return false;
                         }
                     }

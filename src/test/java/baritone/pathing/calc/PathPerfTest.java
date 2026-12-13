@@ -11,12 +11,14 @@ import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Moves;
 import baritone.pathing.movement.movements.MovementCadenceJump;
+import baritone.pathing.movement.movements.MovementCadenceWade;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.ToolSet;
 import baritone.utils.pathing.Favoring;
 import baritone.utils.pathing.MutableMoveResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.junit.After;
 import org.junit.Assume;
@@ -171,6 +173,52 @@ public class PathPerfTest {
         if (expectedMoves < Moves.values().length) {
             assertTrue("skipped moves are skipped", cut.moves < full.moves);
         }
+    }
+
+    @Test
+    public void cadenceFordsRequireABedDryHeadroomAndWadePermission() {
+        flags(false,false,false,false);
+        VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+        int y=FLOOR+1;
+        for (int z=-8;z<=0;z++) {
+            w.set(0,y-1,z,Blocks.STONE.defaultBlockState());
+            if (z>-8 && z<0) w.set(0,y,z,Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,z+8));
+        }
+        Ctx disabled=new Ctx(w,true);
+        assertTrue(java.util.Arrays.stream(Moves.live(disabled)).noneMatch(m->m.ford));
+        MutableMoveResult blocked=new MutableMoveResult();
+        Moves.FORD_SOUTH.apply(disabled,0,y,-8,blocked);
+        assertTrue(blocked.cost>=1e6);
+        settings.cadenceMovement.value=true;
+        Ctx active=new Ctx(w,true);
+        assertEquals(4,java.util.Arrays.stream(Moves.live(active)).filter(m->m.ford).count());
+        IPath path=search(active,new GoalBlock(0,y,0),null,true).path.orElseThrow().postProcess();
+        assertEquals(new BetterBlockPos(0,y,0),path.positions().getLast());
+        assertEquals(8,path.movements().size());
+        assertTrue(path.movements().stream().allMatch(m->m instanceof MovementCadenceWade));
+        MutableMoveResult against=new MutableMoveResult();
+        Moves.FORD_NORTH.apply(active,0,y,-5,against);
+        assertTrue(against.cost>=1e6);
+        for (var state:List.of(Blocks.WATER.defaultBlockState(),
+                Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,8),
+                Blocks.BUBBLE_COLUMN.defaultBlockState(),Blocks.LAVA.defaultBlockState())) {
+            w.set(0,y,-7,state);
+            MutableMoveResult probe=new MutableMoveResult();
+            Moves.FORD_SOUTH.apply(new Ctx(w,true),0,y,-8,probe);
+            assertTrue(probe.cost>=1e6);
+        }
+        w.set(0,y,-7,Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,1));
+        for (var hazard:List.of(Blocks.MAGMA_BLOCK,Blocks.AIR,Blocks.WATER,Blocks.OAK_FENCE,Blocks.POWDER_SNOW)) {
+            w.set(0,y-1,-7,hazard.defaultBlockState());
+            MutableMoveResult probe=new MutableMoveResult();
+            Moves.FORD_SOUTH.apply(new Ctx(w,true),0,y,-8,probe);
+            assertTrue(probe.cost>=1e6);
+        }
+        w.set(0,y-1,-7,Blocks.STONE.defaultBlockState());
+        w.set(0,y+1,-7,Blocks.STONE.defaultBlockState());
+        MutableMoveResult low=new MutableMoveResult();
+        Moves.FORD_SOUTH.apply(new Ctx(w,true),0,y,-8,low);
+        assertTrue(low.cost>=1e6);
     }
 
     @Test
@@ -408,7 +456,7 @@ public class PathPerfTest {
                 }
             }
         }
-        assertEquals(24 + 24, dropped); // All 24 Cadence directions are also inactive.
+        assertEquals(24 + 24 + 4, dropped); // All 24 landings and four currents are also inactive.
     }
 
     // a rule that doesn't change gets the same path with or without the memo, and the memo is what makes it cheap

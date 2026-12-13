@@ -26,6 +26,7 @@ import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.Moves;
 import baritone.pathing.movement.movements.MovementCadenceJump;
+import baritone.pathing.movement.movements.MovementCadenceWade;
 import baritone.pathing.path.CutoffPath;
 import baritone.utils.pathing.PathBase;
 import com.google.common.collect.Lists;
@@ -128,6 +129,16 @@ class Path extends PathBase {
     }
 
     private Movement runBackwards(BetterBlockPos src, BetterBlockPos dest, double cost) {
+        if (context.cadenceWading && Math.abs(dest.x-src.x)+Math.abs(dest.z-src.z)==1
+                && (context.get(src.x,src.y,src.z).is(net.minecraft.world.level.block.Blocks.WATER)
+                    || context.get(dest.x,dest.y,dest.z).is(net.minecraft.world.level.block.Blocks.WATER))) {
+            Movement move=new MovementCadenceWade(context,src,dest);
+            double estimate=move.calculateCost(context);
+            if (estimate<Movement.COST_INF) {
+                move.override(Math.min(estimate,cost));
+                return move;
+            }
+        }
         // Reuse the search's exact landing test, including changes in
         // support height. A separate flat-only filter here truncates valid
         // paths on a rising pane and repeatedly replans from that pane.
@@ -140,7 +151,7 @@ class Path extends PathBase {
             }
         }
         for (Moves moves : Moves.values()) {
-            if (moves.cadence) continue;
+            if (moves.cadence || moves.ford) continue;
             Movement move = moves.apply0(context, src);
             if (move.getDest().equals(dest)) {
                 // have to calculate the cost at calculation time so we can accurately judge whether a cost increase happened between cached calculation and real execution

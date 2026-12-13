@@ -11,6 +11,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -107,7 +108,10 @@ enum Course {
     NEOSNAKE(0,0,14), BACKTOBACK(0,0,8), RAILNEO(0,0,18),
     // Routes through, over or around terraced ground, including dry stream beds.
     HIGHBANK(0,0,49), WESTSPUR(0,0,46), TWOPEAKS(0,0,51), SADDLE(0,0,48),
-    WASH(0,0,47), GULLY(0,0,48), BLUFF(0,0,49), ORCHARD(4,0,47);
+    WASH(0,0,47), GULLY(0,0,48), BLUFF(0,0,49), ORCHARD(4,0,47),
+    // Controlled currents. The bank and riverbed are solid in both modes.
+    RILL(0,-2,23), STONYRUN(2,-2,23), MILLRACE(0,-2,25), WETBOOTS(0,-2,23),
+    LEFTFLOW(0,-1,24), RIGHTFLOW(0,-1,24), REEDBED(0,-1,24);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -165,7 +169,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !outside() && !parkour() && !detour() && !village();
+                && !ascent() && !outside() && !parkour() && !detour() && !village() && !stream();
     }
 
     boolean landing() {
@@ -247,7 +251,20 @@ enum Course {
         return ordinal()>=HIGHBANK.ordinal() && ordinal()<=ORCHARD.ordinal();
     }
 
+    boolean stream() {
+        return ordinal()>=RILL.ordinal() && ordinal()<=REEDBED.ordinal();
+    }
+
+    private boolean across() {
+        return this==LEFTFLOW || this==RIGHTFLOW || this==REEDBED;
+    }
+
+    private boolean waterBoots() {
+        return this==DEPTH || this==WETBOOTS || this==REEDBED;
+    }
+
     int lowestFloor() {
+        if (stream()) return goal.getY();
         // The two dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
     }
@@ -510,6 +527,8 @@ enum Course {
             if (this == FREEZING) l.fill(-3,-1,20,3,-1,62,Blocks.BLUE_ICE);
             if (this == MELTING) l.fill(-3,-1,28,3,-1,62,Blocks.STONE);
             if (this == BLUEROOF) l.fill(-3,2,-3,3,2,62,Blocks.STONE);
+        } else if (stream()) {
+            // Construct after clearing equipment so the boots are retained.
         } else if (this == BEND) {
             l.fill(-1, -1, -3, 1, -1, 10, Blocks.STONE);
             l.fill(0, -1, 8, 9, -1, 10, Blocks.STONE);
@@ -520,6 +539,7 @@ enum Course {
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
+            case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
                 l.fill(0,0,14,0,1,14,Blocks.STONE);
@@ -801,6 +821,41 @@ enum Course {
             }
         }
 
+        private void current() {
+            // Source blocks only. Let the ordinary server fluid ticks set
+            // every level, then wait for the far edge before pathing.
+            if (across()) {
+                int side=Course.this==RIGHTFLOW ? 1:-1;
+                int west=side<0 ? -6:-3, east=side<0 ? 3:6;
+                fill(west,-2,-3,east,-2,32,Blocks.STONE);
+                fill(west,-1,-3,east,-1,6,Blocks.STONE);
+                fill(west,-1,7,west,3,32,Blocks.STONE);
+                fill(east,-1,7,east,3,32,Blocks.STONE);
+                fill(5*side,-1,7,5*side,-1,13,Blocks.WATER);
+            } else {
+                fill(-4,-3,-3,4,-3,32,Blocks.STONE);
+                fill(-4,-2,-3,4,-1,6,Blocks.STONE);
+                fill(-4,-2,7,-4,3,32,Blocks.STONE);
+                fill(4,-2,7,4,3,32,Blocks.STONE);
+                if (Course.this==STONYRUN) fill(-3,-2,16,0,1,18,Blocks.STONE);
+                if (Course.this==MILLRACE) fill(-3,1,8,3,1,19,Blocks.STONE);
+                fill(-3,-2,6,3,-2,6,Blocks.WATER);
+            }
+            if (waterBoots()) boots("depth_strider");
+        }
+
+        private boolean currentReady(ClientLevel level) {
+            int side=Course.this==RIGHTFLOW ? 1:-1;
+            for (int i=1;i<=7;i++) {
+                for (int j=-3;j<=3;j++) {
+                    BlockPos pos=across() ? START.offset((5-i)*side,-1,10+j):START.offset(j,-2,6+i);
+                    var state=level.getBlockState(pos);
+                    if (!state.is(Blocks.WATER) || state.getValue(LiquidBlock.LEVEL)!=i) return false;
+                }
+            }
+            return true;
+        }
+
         private void boots(String enchantment) {
             commands.append("item replace entity Dev weapon.mainhand with minecraft:diamond_boots\n")
                     .append("enchant Dev minecraft:").append(enchantment).append(" 3\n")
@@ -840,7 +895,7 @@ enum Course {
             if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
-            if (Course.this == BOOTS || Course.this == DEPTH
+            if (Course.this == BOOTS || waterBoots()
                     ? !boots.is(Items.DIAMOND_BOOTS) || !boots.isEnchanted() : !boots.isEmpty()) {
                 return false;
             }
@@ -854,9 +909,10 @@ enum Course {
                     || boostedPosts() && p.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)<5
                     || (Course.this == FLOAT || Course.this == LONGFLOAT || Course.this == BLUEFLOAT)
                     != p.hasEffect(MobEffects.SLOW_FALLING)
-                    || (Course.this == DEPTH) != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {
+                    || waterBoots() != (p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) > 0.9)) {
                 return false;
             }
+            if (stream() && !currentReady(level)) return false;
             for (var e : expected.entrySet()) {
                 if (!level.hasChunkAt(e.getKey()) || !level.getBlockState(e.getKey()).is(e.getValue())) {
                     if (++setupWait==300) System.out.println("SOPRANO_COURSE_WAIT " + e.getKey() + " need="

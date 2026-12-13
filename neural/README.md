@@ -97,13 +97,15 @@ The headless world uses a fixed snapshot. Water and lava levels, including
 falling liquid, determine the current at each tick. Liquids do not spread.
 Moving pistons, entity pushes, Nether lava, server corrections and arbitrary
 modded block callbacks are outside its model.
-In game, Cadence can wade a planned channel of still, one-block-deep water
-over a solid floor. It checks when a forward stroke can clear the far bank,
-including the speed from Depth Strider. It can also climb a short, continuous
-ladder up to six blocks tall with a solid bottom, backing and open exit.
-These checks run again against the live world. Deep water, currents,
-unsupported climbs, boats, flight, block placement and long falls can return
-control to Soprano. The Nether and low health also keep ordinary movement.
+In game, Cadence can wade a planned shallow channel with a solid bed.
+For a [flowing stream](reference/STREAMS.md) it also checks the dry exit
+and where the water would carry it after releasing the keys. Depth Strider
+changes both the active stroke and how long it drifts. Cadence can also
+climb a continuous ladder up to six blocks tall with a solid bottom,
+backing and open exit. The controller repeats these checks in the live world.
+Deep water, waterfalls, unsupported climbs, boats, flight, block placement
+and long falls can return control to Soprano. The Nether and low health
+also keep ordinary movement.
 Existing sprint and parkour permissions apply. The Cadence switch
 independently enables its ordinary sprint jumps, low-ceiling jumps and corner
 cuts on eligible ground.

@@ -11,6 +11,7 @@ leave the line by up to 15 blocks while keeping the original destination.
 | --- | ---: | --- |
 | `ascents` | 12 | Can the player rise above a full block before touching its side? |
 | `outside` | 10 | Can it cross unedited forests, slopes, valleys and riverbanks? |
+| `streams` | 7 | Can it stay in control in a shallow stream, even after a drop and during the last wet tick? |
 | `detours` | 8 | Can it keep momentum through bends and jump between nearby crests? |
 | `flanks` | 8 | Can it choose between a smooth pass and a climb, including a tree canopy and an opening in the ground? |
 | `foothills` | 8 | Can the actor keep speed over two hills, follow a low shoulder and avoid the missing floor? |

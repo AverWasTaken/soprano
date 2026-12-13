@@ -12,7 +12,8 @@ class BenchmarkTest(unittest.TestCase):
         for name, group in (("tornfield", "flanks"), ("eastbank", "flanks"), ("widelane", "detours"),
                             ("stepnear", "ascents"), ("crosshill", "outside"), ("postfinish", "parkour"),
                             ("pillars", "skyline"), ("hairpin", "skyline"), ("farmrow","village"),
-                            ("highbank","foothills"), ("bluff","foothills"), ("railneo","neos")):
+                            ("highbank","foothills"), ("bluff","foothills"), ("railneo","neos"),
+                            ("millrace","streams"), ("reedbed","streams")):
             self.assertEqual(category(name), group)
 
     def setUp(self):

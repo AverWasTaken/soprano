@@ -47,6 +47,7 @@ import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.item.enchantment.effects.EnchantmentAttributeEffect;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
@@ -95,6 +96,7 @@ public class CalculationContext {
     public final boolean allowParkour;
     public final boolean cadenceParkour;
     public final boolean cadenceDiagonal;
+    public final boolean cadenceWading;
     public final boolean allowParkourPlace;
     // back place bridging at walk speed instead of the sneak crawl, see GodBridge
     public final boolean allowGodBridge;
@@ -320,6 +322,9 @@ public class CalculationContext {
         this.assumeWalkOnWater = Baritone.settings().assumeWalkOnWater.value;
         this.allowFallIntoLava = false; // Super secret internal setting for ElytraBehavior
         this.frostWalker = frostWalker;
+        this.cadenceWading = !nether && health>6 && frostWalker==0 && !assumeWalkOnWater
+                && Baritone.settings().cadenceMovement.value && !Baritone.settings().pathThroughCachedOnly.value
+                && !Baritone.settings().blocksToAvoid.value.contains(Blocks.WATER);
         // soul speed boots can make sprinting over the stuff cheaper than costHeuristic, and a move priced under the
         // heuristic stops A* being A* (same reason boats are clamped below), so it bottoms out at plain walking
         this.soulSandWalkCost = Math.max(soulSandWalkCost(soulSpeed), Baritone.settings().costHeuristic.value / ActionCosts.SPRINT_MULTIPLIER);
@@ -477,7 +482,7 @@ public class CalculationContext {
         return false;
     }
 
-    private static int frostWalkerLevel(LocalPlayer player) {
+    public static int frostWalkerLevel(LocalPlayer player) {
         // todo: technically there can now be datapack enchants that replace blocks with any other at any range
         return enchantLevel(player, Enchantments.FROST_WALKER);
     }

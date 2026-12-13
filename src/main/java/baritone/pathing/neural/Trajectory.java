@@ -107,8 +107,8 @@ public final class Trajectory {
         if (!k.sprint()) b.sprint=false;
         sim.step(k,camera);
         boolean ladder=guard.onLadder(b);
-        if (b.y<floor-3.01 || b.water && !guard.wading(b) || b.lava || b.climbing && !ladder
-                || !guard.clear(px,py,pz,b,floor)) return false;
+        if (b.y<floor-3.01 || b.water && !guard.wading(b,px,py,pz) || b.lava || b.climbing && !ladder
+                || !guard.clear(px,py,pz,b,floor,committed)) return false;
         if (!committed && !ladder && !guard.supported(line,b,floor)) return false;
         double dx=px-b.x,dy=py-b.y,dz=pz-b.z;
         if (dx*dx+dy*dy+dz*dz<1e-8 && b.ground && !committed) return false;

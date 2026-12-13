@@ -394,6 +394,74 @@ public final class SafetyCheck {
         }
     }
 
+    private void current() {
+        // Seven naturally draining levels on a flat bed. Even from rest
+        // the current alone carries the player most of the way across.
+        world.clear();
+        route.start(0.5,0,0.5);
+        for (int z=0;z<=13;z++) {
+            world.put(0,-1,z,STONE);
+            if (z>0) route.add(0.5,0,z+0.5);
+            if (z>0 && z<=7) world.put(0,0,z,WATER,z);
+        }
+        Body b=new Body();
+        b.x=0.5;
+        b.z=1.5;
+        b.water=b.ground=b.vertical=true;
+        b.vy=-0.005;
+        MotionGuard plain=new MotionGuard(world,true,route,3,new Passages(world,route));
+        Passages passage=new Passages(world,route,true);
+        MotionGuard ford=new MotionGuard(world,true,route,3,passage);
+        if (plain.assess(b,Keys.NONE,0,0,route)!=REJECT || ford.assess(b,Keys.NONE,0,0,route)!=MotionGuard.Exit.RELEASE
+                || ford.stopError(route)>6.5) throw new AssertionError("project the entire current");
+        checks+=3;
+        for (Material m:new Material[]{WATER,AIR,LAVA,HONEY,UNKNOWN,SLIME}) {
+            world.put(0,-1,6,m);
+            if (ford.assess(b,Keys.NONE,0,0,route)!=REJECT) throw new AssertionError("drifting toward "+m);
+            checks++;
+        }
+        world.put(0,-1,6,STONE);
+        for (int level:new int[]{0,3,7,8,MotionWorld.BUBBLE_UP,MotionWorld.BUBBLE_DOWN}) {
+            world.put(0,0,5,WATER,level);
+            if (ford.assess(b,Keys.NONE,0,0,route)!=REJECT) throw new AssertionError("changed current "+level);
+            checks++;
+        }
+        world.put(0,0,5,WATER,5);
+        for (Material m:new Material[]{LAVA,UNKNOWN,WATER,STONE}) {
+            world.put(0,1,6,m);
+            if (ford.assess(b,Keys.NONE,0,0,route)!=REJECT) throw new AssertionError("flooded channel "+m);
+            checks++;
+        }
+        world.put(0,1,6,AIR);
+        b.z=8.4; // Already over the bank when the tick ends.
+        if (!ford.wading(b,0.5,0,8.2) || ford.wading(b,0.5,0,9.5)) throw new AssertionError("last wet tick");
+        world.put(0,-1,8,AIR);
+        if (ford.wading(b,0.5,0,8.2)) throw new AssertionError("missing bank");
+        checks+=3;
+
+        // At rest against the far wall, the only escape is along the
+        // last wet strip to the bank. Removing its floor must veto it.
+        world.clear();
+        route.start(0.5,0,0.5);
+        for (int z=0;z<=11;z++) {
+            if (z>0) route.add(0.5,0,z+0.5);
+            for (int x=-1;x<=2;x++) {
+                world.put(x,-1,z,STONE);
+                if (z>=1 && z<=7) world.put(x,0,z,WATER,5+x);
+            }
+            world.put(3,0,z,STONE);
+            world.put(3,1,z,STONE);
+        }
+        b.x=2.7;
+        b.z=4.5;
+        b.waterEfficiency=1;
+        MotionGuard side=new MotionGuard(world,true,route,3,new Passages(world,route,true));
+        if (side.assess(b,Keys.NONE,0,0,route)!=MotionGuard.Exit.RELEASE) throw new AssertionError("side bank");
+        for (int z:new int[]{2,6}) world.put(2,-1,z,AIR);
+        if (side.assess(b,Keys.NONE,0,0,route)!=REJECT) throw new AssertionError("isolated on wet strip");
+        checks+=2;
+    }
+
     private void shallowWater() {
         world.clear();
         route.start(0.5,0,0.5);
@@ -527,6 +595,7 @@ public final class SafetyCheck {
         reset(0,STONE);
         ladders();
         shallowWater();
+        current();
         cascade();
         plannedDrops();
         raisedCorner(1);

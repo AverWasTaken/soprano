@@ -576,9 +576,12 @@ public enum Moves {
     CADENCE_E2S1(2,1), CADENCE_E2N1(2,-1), CADENCE_W2S1(-2,1), CADENCE_W2N1(-2,-1),
     CADENCE_E2S2(2,2), CADENCE_E2N2(2,-2), CADENCE_W2S2(-2,2), CADENCE_W2N2(-2,-2),
     CADENCE_E1S3(1,3), CADENCE_E1N3(1,-3), CADENCE_W1S3(-1,3), CADENCE_W1N3(-1,-3),
-    CADENCE_E3S1(3,1), CADENCE_E3N1(3,-1), CADENCE_W3S1(-3,1), CADENCE_W3N1(-3,-1);
+    CADENCE_E3S1(3,1), CADENCE_E3N1(3,-1), CADENCE_W3S1(-3,1), CADENCE_W3N1(-3,-1),
+
+    FORD_EAST(1,0,true), FORD_WEST(-1,0,true), FORD_SOUTH(0,1,true), FORD_NORTH(0,-1,true);
 
     public final boolean cadence;
+    public final boolean ford;
     public final boolean dynamicXZ;
     public final boolean dynamicY;
 
@@ -587,15 +590,20 @@ public enum Moves {
     public final int zOffset;
 
     Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY) {
-        this(x,y,z,dynamicXZ,dynamicY,false);
+        this(x,y,z,dynamicXZ,dynamicY,false,false);
     }
 
     Moves(int dx, int dz) {
-        this(dx,0,dz,true,true,true);
+        this(dx,0,dz,true,true,true,false);
     }
 
-    Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence) {
+    Moves(int dx,int dz,boolean ford) {
+        this(dx,0,dz,true,true,false,ford);
+    }
+
+    Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence, boolean ford) {
         this.cadence = cadence;
+        this.ford = ford;
         this.xOffset = x;
         this.yOffset = y;
         this.zOffset = z;
@@ -608,14 +616,18 @@ public enum Moves {
     }
 
     public Movement apply0(CalculationContext context, BetterBlockPos src) {
-        if (!cadence) throw new UnsupportedOperationException(name());
+        if (!cadence && !ford) throw new UnsupportedOperationException(name());
         MutableMoveResult result = new MutableMoveResult();
         apply(context,src.x,src.y,src.z,result);
         BetterBlockPos dest = result.cost>=Movement.COST_INF ? src : new BetterBlockPos(result.x,result.y,result.z);
-        return new MovementCadenceJump(context,src,dest);
+        return ford ? new MovementCadenceWade(context,src,dest) : new MovementCadenceJump(context,src,dest);
     }
 
     public void apply(CalculationContext context, int x, int y, int z, MutableMoveResult result) {
+        if (ford) {
+            MovementCadenceWade.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
         if (cadence) {
             MovementCadenceJump.price(context,x,y,z,xOffset,zOffset,result);
             return;
@@ -643,7 +655,8 @@ public enum Moves {
         java.util.ArrayList<Moves> out = new java.util.ArrayList<>();
         for (Moves m : values()) {
             String n = m.name();
-            boolean dead = m.cadence && (!context.cadenceParkour || m.xOffset*m.zOffset != 0 && !context.cadenceDiagonal)
+            boolean dead = m.ford && !context.cadenceWading
+                    || m.cadence && (!context.cadenceParkour || m.xOffset*m.zOffset != 0 && !context.cadenceDiagonal)
                     || n.startsWith("PARKOUR_") && !jumps
                     || n.startsWith("NEO_") && !(sprintJumps && context.allowNeos)
                     || n.startsWith("MOMENTUM_") && !(sprintJumps && context.allowMomentumJumps)

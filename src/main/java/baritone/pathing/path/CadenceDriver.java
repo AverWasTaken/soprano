@@ -213,6 +213,7 @@ final class CadenceDriver {
     private final boolean rolling;
     private final int reconsiderAt;
     private double lastFloor, high;
+    private double previousX=Double.NaN,previousY,previousZ;
     private int ticks, stalled, contacts, airborne, settled, reached;
     private boolean safe, sprint, stopping, settlingGoal, changedAhead;
     private boolean needsStroke;
@@ -220,7 +221,7 @@ final class CadenceDriver {
     private Keys sent = Keys.NONE;
 
     private CadenceDriver(PathingBehavior behavior, IPath path, int from, CadenceTerrain terrain, Guide route,
-                          CadenceModel model) {
+                          CadenceModel model,boolean ford) {
         this.behavior = behavior;
         this.path = path;
         this.from = from;
@@ -246,7 +247,7 @@ final class CadenceDriver {
         this.neo = new Neo(terrain,advice);
         this.neoActor = Weights.neoModel.new Session();
         this.lastFloor = route.y(0);
-        Passages passages=new Passages(terrain,advice);
+        Passages passages=new Passages(terrain,advice,ford);
         this.guard = new MotionGuard(terrain,Baritone.settings().maxFallHeightNoWater.value>=2,advice,
                 fallLimit(behavior.ctx.player()),passages);
         this.forecast = new Trajectory(terrain,advice,model,Weights.jumpModel,guard);
@@ -266,7 +267,9 @@ final class CadenceDriver {
         terrain.refresh(bsi);
         Guide route = new Guide(WINDOW+1);
         BetterBlockPos start = path.positions().get(from);
-        double base = terrain.feet(start);
+        boolean ford=false;
+        int lastBank=0;
+        double base = terrain.feet(start,from<path.movements().size() && path.movements().get(from) instanceof MovementCadenceWade);
         if (!Double.isFinite(base) || Math.abs(player.getY()-base) > 0.51) return null;
         route.start(start.x+0.5,base,start.z+0.5);
         for (int i=from; i<Math.min(from+WINDOW,path.movements().size()); i++) {
@@ -277,8 +280,10 @@ final class CadenceDriver {
                 break;
             }
             BetterBlockPos dest = movement.getDest();
-            double feet = terrain.feet(dest);
-            if (!Double.isFinite(feet) || (movement instanceof MovementFall
+            boolean crossing=movement instanceof MovementCadenceWade;
+            double feet = terrain.feet(dest,crossing);
+            if (!Double.isFinite(feet) || (crossing ? feet>base || base-feet>Math.min(2,fallLimit(player))
+                    : movement instanceof MovementFall
                     ? base-feet<2 || base-feet>fallLimit(player) || Math.floor(base)!=base || Math.floor(feet)!=feet
                     || Flight.floorAt(terrain,dest.x+0.5,feet,dest.z+0.5)!=Material.STONE
                     : Math.abs(base-feet)>1.1251)) {
@@ -289,11 +294,22 @@ final class CadenceDriver {
             // The node coordinates of a fence and an ordinary exit platform
             // can have identical Y. Flight verifies the actual half-block drop.
             if (movement instanceof MovementParkour && feet<base-0.5001) break;
+            ford|=crossing;
             route.add(dest.x+0.5,feet,dest.z+0.5);
             base = feet;
+            if (!crossing || !Passages.stream(terrain,dest.x,dest.y,dest.z)) lastBank=route.last();
         }
-        if (route.last() == 0) return null;
-        CadenceDriver driver=new CadenceDriver(behavior,path,from,terrain,route,model);
+        // The bank can be a regular ascend or descend. Include it only
+        // after checking the same headroom, clicks, floor and height as
+        // any other step. Never end a partial segment in a current.
+        if (lastBank == 0) return null;
+        if (lastBank<route.last()) {
+            Guide dry=new Guide(lastBank+1);
+            dry.start(route.x(0),route.y(0),route.z(0));
+            for (int i=1;i<=lastBank;i++) dry.add(route.x(i),route.y(i),route.z(i));
+            route=dry;
+        }
+        CadenceDriver driver=new CadenceDriver(behavior,path,from,terrain,route,model,ford);
         if (PROFILE) driver.setupNs=System.nanoTime()-started;
         return driver;
     }
@@ -322,6 +338,9 @@ final class CadenceDriver {
                     || dx*dz!=0 && !Baritone.settings().sprintJumpingDiagonals.value || Math.hypot(dx,dz)>4
                     || m.getDest().y>m.getSrc().y && !ExperimentalMovement.allowParkourAscend()
                     || m.getDest().y<m.getSrc().y && fallLimit(behavior.ctx.player())<1) return false;
+        } else if (m instanceof MovementCadenceWade) {
+            if (Baritone.settings().assumeWalkOnWater.value || CalculationContext.frostWalkerLevel(behavior.ctx.player())>0
+                    || m.getSrc().y-m.getDest().y>fallLimit(behavior.ctx.player())) return false;
         } else if (m instanceof MovementPillar) {
             if (!bsi.get0(m.getSrc()).is(net.minecraft.world.level.block.Blocks.LADDER)) return false;
         } else if (m instanceof MovementFall) {
@@ -373,7 +392,7 @@ final class CadenceDriver {
         int toPoint = Math.min(advice.last(),fromPoint+Frame.LOOK);
         for (int i=fromPoint; i<toPoint; i++) {
             Movement m = (Movement)path.movements().get(from+i);
-            if (!clear(m,behavior.baritone.bsi,behavior) || terrain.feet(m.getDest()) != advice.y(i+1)) return false;
+            if (!clear(m,behavior.baritone.bsi,behavior) || terrain.feet(m.getDest(),m instanceof MovementCadenceWade) != advice.y(i+1)) return false;
         }
         return true;
     }
@@ -432,7 +451,10 @@ final class CadenceDriver {
         Body b = snapshot(player);
         terrain.refresh(behavior.baritone.bsi);
         offset=Math.sqrt(advice.lateralSquared(b.x,b.z));
-        if (b.water && !guard.wading(b)) return done(Result.RESUME,"water-depth");
+        if (b.water && !guard.wading(b,previousX,previousY,previousZ)) return done(Result.RESUME,"water-depth");
+        previousX=b.x;
+        previousY=b.y;
+        previousZ=b.z;
         if (b.climbing && !guard.onLadder(b)) return done(Result.RESUME,"ladder-changed");
         if (b.ground || b.climbing) {
             lastFloor = b.y;
@@ -471,7 +493,7 @@ final class CadenceDriver {
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
         if (onRoute) reached = adviceIndex;
-        if (onRoute && !behavior.wantsMovementHandoff() && (rolling && reached>=WINDOW/2
+        if (onRoute && !b.water && !guard.wading(b) && !behavior.wantsMovementHandoff() && (rolling && reached>=WINDOW/2
                 || reached>=reconsiderAt && reached+5<=advice.last() && !busy(behavior) && eligible(behavior))) {
             return done(Result.REBASE,"next-window");
         }

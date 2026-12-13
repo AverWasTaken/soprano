@@ -115,6 +115,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "expedition" -> Arrays.stream(Course.values()).filter(Course::expedition).toList();
             case "outside" -> Arrays.stream(Course.values()).filter(Course::outside).toList();
             case "parkour" -> Arrays.stream(Course.values()).filter(c -> c.parkour() && !c.skyline() && !c.switches() && !c.neo()).toList();
+            case "streams" -> Arrays.stream(Course.values()).filter(Course::stream).toList();
             case "neos" -> Arrays.stream(Course.values()).filter(Course::neo).toList();
             case "switches" -> Arrays.stream(Course.values()).filter(Course::switches).toList();
             case "skyline" -> Arrays.stream(Course.values()).filter(Course::skyline).toList();
@@ -141,11 +142,10 @@ public final class CourseLab implements AbstractGameEventListener {
         if (!SELECTION.equals("risers") && courses.stream().anyMatch(Course::riser)) {
             throw new IllegalArgumentException("Use courses risers for the cave stair regression seed");
         }
-        if (!SELECTION.equals("expedition") && courses.stream().anyMatch(Course::expedition)) {
-            throw new IllegalArgumentException("Use courses expedition for the long trips");
-        }
-        if (!SELECTION.equals("outside") && courses.stream().anyMatch(Course::outside)) {
-            throw new IllegalArgumentException("Use courses outside for the surface world seed");
+        if (courses.stream().anyMatch(c -> c.expedition() || c.outside())
+                && (!"26040601".equals(System.getProperty("soprano.lab.seed"))
+                    || courses.stream().anyMatch(c -> !c.expedition() && !c.outside()))) {
+            throw new IllegalArgumentException("Long caves and outside routes require the expedition seed");
         }
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
@@ -300,7 +300,7 @@ public final class CourseLab implements AbstractGameEventListener {
             }
             if (!staged || !layout.ready(mc.level, p)) {
                 ready = 0;
-            } else if (++ready >= 8 && (trial > 0 || waiting >= 60)) {
+            } else if (++ready >= 8 && (trial > 0 || waiting >= 60) && (!course.stream() || waiting>=55)) {
                 begin(mc, p);
             }
             return;
@@ -337,7 +337,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else result = "success";
         }
         else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() ? 600
-                : course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
+                : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");

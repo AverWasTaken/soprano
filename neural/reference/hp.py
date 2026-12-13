@@ -158,7 +158,8 @@ def gradle(extra, heap):
         if item.startswith('-Ppt.jvmExtra='):
             if courses:
                 port = next(arg.split('=', 1)[1] for arg in extra if arg.startswith('-Ppt.port='))
-                item += (f' -Dsoprano.lab.courses={selection} -Dsoprano.lab.run={run_dir}'
+                world_seed = sys.argv[sys.argv.index('--seed') + 1] if '--seed' in sys.argv else 'default'
+                item += (f' -Dsoprano.lab.courses={selection} -Dsoprano.lab.run={run_dir} -Dsoprano.lab.seed={world_seed}'
                          f' -Dsoprano.lab.port={port} -Dsoprano.cadence.trace=true'
                          f' -Dsoprano.lab.choice={choice} -Dsoprano.cadence.profile=true')
                 # The separate physics recorder already emits this line from send().

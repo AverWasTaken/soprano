@@ -4,6 +4,7 @@
 package baritone.pathing.path;
 
 import baritone.Baritone;
+import baritone.altoclef.AltoClefSettings;
 import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.movements.MovementCadenceJump;
@@ -29,6 +30,11 @@ import static baritone.pathing.neural.Material.*;
 final class CadenceTerrain implements MotionWorld {
     private final long[] keys = new long[1024];
     private final Material[] values = new Material[keys.length];
+    // Exact same lifetime and slot as values. A long coast in a current
+    // can ask for the same five or six cells hundreds of times.
+    private final byte[] liquid = new byte[keys.length];
+    private final byte[] collision = new byte[keys.length];
+    private static final byte EMPTY=1, FULL=2, SHAPED=3;
     private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
     private BlockStateInterface bsi;
     private WorldCollision shapes;
@@ -41,11 +47,18 @@ final class CadenceTerrain implements MotionWorld {
 
     @Override
     public Material at(int x, int y, int z) {
-        long key = BlockPos.asLong(x,y,z);
-        int slot = (int)((key * 0x9E3779B97F4A7C15L) >>> 54);
-        if (values[slot] != null && keys[slot] == key) return values[slot];
-        keys[slot] = key;
-        return values[slot] = read(x,y,z);
+        return values[cell(x,y,z)];
+    }
+
+    private int cell(int x,int y,int z) {
+        long key=BlockPos.asLong(x,y,z);
+        int slot=(int)((key * 0x9E3779B97F4A7C15L) >>> 54);
+        if (values[slot]!=null && keys[slot]==key) return slot;
+        keys[slot]=key;
+        Material material=values[slot]=read(x,y,z);
+        if (material.liquid()) liquid[slot]=bsi.get0(x,y,z).getValue(LiquidBlock.LEVEL).byteValue();
+        collision[slot]=material==AIR ? EMPTY:0;
+        return slot;
     }
 
     private Material read(int x, int y, int z) {
@@ -55,7 +68,8 @@ final class CadenceTerrain implements MotionWorld {
         Block block = s.getBlock();
         // A dry shortcut never grants permission to enter a liquid.
         if (block == Blocks.LAVA) return LAVA;
-        if (block == Blocks.WATER) return Baritone.settings().blocksToAvoid.value.contains(block) ? UNKNOWN : WATER;
+        if (block == Blocks.WATER) return Baritone.settings().blocksToAvoid.value.contains(block)
+                || AltoClefSettings.getInstance().shouldAvoidWalkThroughForce(x,y,z) ? UNKNOWN : WATER;
         if (block == Blocks.LADDER && s.getFluidState().isEmpty()
                 && !Baritone.settings().blocksToAvoid.value.contains(block)) return LADDER;
         if (Baritone.settings().blocksToAvoid.value.contains(block) || MovementHelper.avoidWalkingInto(s)
@@ -90,19 +104,33 @@ final class CadenceTerrain implements MotionWorld {
 
     @Override
     public int liquidState(int x,int y,int z) {
-        if (!at(x,y,z).liquid()) return 0;
-        return bsi.get0(x,y,z).getValue(LiquidBlock.LEVEL);
+        int slot=cell(x,y,z);
+        return values[slot].liquid() ? liquid[slot]:0;
     }
 
     @Override
     public void boxes(int x, int y, int z, BoxList out) {
-        // Never query the cache for an unloaded chunk. Missing geometry must
-        // not grant clearance or provide a landing.
-        if (at(x,y,z) != AIR && bsi.worldContainsLoadedChunk(x,z)) shapes.boxes(x,y,z,out);
+        int slot=cell(x,y,z);
+        if (collision[slot]==EMPTY) return;
+        if (collision[slot]==FULL) {
+            out.add(x,y,z,x+1.0,y+1.0,z+1.0);
+            return;
+        }
+        // Shape and material are separate. In particular, a top slab
+        // can have stone movement properties but no lower half.
+        if (!bsi.worldContainsLoadedChunk(x,z)) return;
+        int i=out.size();
+        shapes.boxes(x,y,z,out);
+        if (collision[slot]==SHAPED) return;
+        if (out.size()==i) collision[slot]=EMPTY;
+        else if (out.size()==i+1 && out.get(i,0)==x && out.get(i,1)==y && out.get(i,2)==z
+                && out.get(i,3)==x+1 && out.get(i,4)==y+1 && out.get(i,5)==z+1) collision[slot]=FULL;
+        else collision[slot]=SHAPED;
     }
 
     /** The node is an integer feet cell even when standing on a bottom slab. */
-    double feet(BetterBlockPos node) {
+    double feet(BetterBlockPos node,boolean ford) {
+        if (ford && Passages.stream(this,node.x,node.y,node.z)) return node.y;
         if (Passages.standing(this,node.x,node.y,node.z)) return node.y;
         Material m = at(node.x,node.y-1,node.z);
         if (m==LADDER && (at(node.x,node.y,node.z)==LADDER

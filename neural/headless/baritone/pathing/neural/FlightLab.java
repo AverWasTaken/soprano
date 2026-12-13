@@ -530,6 +530,34 @@ public final class FlightLab {
                 grid.put(0,-1,1,AIR);
                 checks++;
             }
+            if (surface==STONE) {
+                Flight approved=new Flight(grid,guide);
+                for (int i=1;i<=2;i++) {
+                    grid.put(0,-2,i,STONE);
+                    grid.put(0,-1,i,WATER,2+i);
+                }
+                if (flight.safe(b,plan,0,plan.inputs[0],0,height)
+                        || !approved.safe(b,plan,0,plan.inputs[0],0,height)
+                        || !approved.choose(b,post,scores,true,new Flight.Plan())) {
+                    throw new AssertionError("A ford jump requires both dry banks on the guide");
+                }
+                checks+=3;
+                for (Material m:new Material[]{AIR,LAVA,WATER,UNKNOWN}) {
+                    grid.put(0,-2,1,m);
+                    if (approved.safe(b,plan,0,plan.inputs[0],0,height)) throw new AssertionError("Missing stream bed "+m);
+                    checks++;
+                }
+                grid.put(0,-2,1,STONE);
+                for (int level:new int[]{0,8,MotionWorld.BUBBLE_UP,MotionWorld.BUBBLE_DOWN}) {
+                    grid.put(0,-1,1,WATER,level);
+                    if (approved.safe(b,plan,0,plan.inputs[0],0,height)) throw new AssertionError("Unsafe water "+level);
+                    checks++;
+                }
+                for (int i=1;i<=2;i++) {
+                    grid.put(0,-2,i,AIR);
+                    grid.put(0,-1,i,AIR);
+                }
+            }
             grid.put(0,-1,3,AIR);
             if (flight.safe(b,plan,0,plan.inputs[0],0,height)
                     || flight.choose(b,post,scores,true,new Flight.Plan())) throw new AssertionError("Missing landing "+surface);

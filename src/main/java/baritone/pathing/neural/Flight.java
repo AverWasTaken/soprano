@@ -255,7 +255,7 @@ public final class Flight {
     }
 
     private boolean corridor(double x,double y,double z,Body b,double support,Target target) {
-        if (!guard.clear(x,y,z,b,support)) return false;
+        if (!guard.clear(x,y,z,b,support,target.precise)) return false;
         if (!target.precise) return guard.floorNear(b.x,b.z,support);
         // A committed parkour edge can cross open air. Check the layer
         // below a tall support as well, even above the apex of the jump.
@@ -314,7 +314,7 @@ public final class Flight {
                 b.sprint=false;
                 sim.step(Keys.NONE);
                 if (!b.ground || b.horizontal || Math.abs(b.y-goal.y)>0.025 || b.water || b.lava || b.climbing
-                        || !guard.clear(x,y,z,b,goal.y)) return INF;
+                        || !guard.clear(x,y,z,b,goal.y,goal.precise)) return INF;
                 if (b.vx*b.vx+b.vz*b.vz<9e-6) break;
                 if (j==23) return INF;
             }

@@ -145,7 +145,7 @@ const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
 const modeNames={normal:"Normal",fast:"Fast Mode",field:"Field & parkour",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
-                ascents:"One-block climbs",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",
+                ascents:"One-block climbs",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",streams:"Shallow currents",
                 unseen:"Unseen caves",expedition:"Long caves",landings:"Original regressions",turns:"New ice turns"};
 const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
 const roles={
