@@ -62,6 +62,14 @@ sprint jumps, head hitters and shortcuts. This changes more than one
 setting. Use it in a separate run. `CADENCE_FIRST=1` sends Cadence first.
 With it unset Soprano starts each pair.
 
+The two players reuse the same client. Soprano can remember an expensive
+or failed move for 30 seconds after cancelling the task. When an attempt
+starts a second path search, the lab stages the next player and waits for
+that memory to expire. Look for `SOPRANO_REPLAN_COOLDOWN` between the end
+of one attempt and the start of the next. The wait is outside both timers.
+On older runs, check the order and replay a suspect pair in reverse. A
+timeout on a wall jump can leave the second player with a different route.
+
 Each start marker logs `fastMode`, the raw `sprintJumping` setting,
 `parkour`, `sprintPreset`, `allowSprint` and `diagonalJumps`.
 Fast Mode takes effect even when the raw sprint-jumping setting reads false.

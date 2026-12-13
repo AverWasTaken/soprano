@@ -96,6 +96,11 @@ public final class CourseLab implements AbstractGameEventListener {
     private boolean releaseAirClick;
     private double previousY;
     private int trial, waiting, ready, tick, settled;
+    // FailedMoves and SwimStalls keep penalties for 30s, even after forceCancel.
+    // This harness also runs against obfuscated jars with only the public API.
+    private static final long RETRY_MEMORY_MS = 30_000;
+    private int pathSearches;
+    private long retryUntil;
     private long started;
     private int requested, applied, held, resumed;
     private int menuStep;
@@ -220,6 +225,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private void prepare() throws IOException {
         bot.getPathingBehavior().forceCancel();
         bot.getInputOverrideHandler().clearAllKeys();
+        // After a replan the same edge can be expensive for the next player.
+        // Let the memory expire between attempts, outside both race clocks.
+        if (pathSearches > 1) {
+            retryUntil = System.currentTimeMillis() + RETRY_MEMORY_MS;
+            System.out.println("SOPRANO_REPLAN_COOLDOWN after=" + course.id + " mode=" + mode()
+                    + " searches=" + pathSearches + " ms=" + RETRY_MEMORY_MS);
+        }
+        pathSearches = 0;
         course = courses.get(trial / 2);
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
@@ -269,7 +282,10 @@ public final class CourseLab implements AbstractGameEventListener {
 
     @Override
     public void onPathEvent(PathEvent event) {
-        if (!done && layout == null) events.add(event);
+        if (!done && layout == null) {
+            if (event == PathEvent.CALC_STARTED) pathSearches++;
+            events.add(event);
+        }
     }
 
     private void applyChange(Minecraft mc, LocalPlayer p, boolean idle) throws IOException {
@@ -362,13 +378,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
         if (layout != null) {
+            boolean staged = atStart(p, course.start) && p.getHealth() >= p.getMaxHealth();
+            if (staged && System.currentTimeMillis() < retryUntil) return;
             if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode()
                     + " at " + p.position() + " health=" + p.getHealth());
             // A timed-out attempt can still have edge-settling inputs in
             // flight when the staging teleport arrives. Restore the start
             // after those expire, only between attempts. Keep both the
             // recorded failure and the original setup deadline.
-            boolean staged=atStart(p,course.start) && p.getHealth()>=p.getMaxHealth();
             if (PRACTICE && trial == 0 && !practiceReady(p, staged)) return;
             if (!staged && (waiting==50 || waiting==150)) {
                 System.out.println("SOPRANO_STAGE_RESET course="+course.id+" mode="+mode()+" at="+p.position()
