@@ -8,6 +8,12 @@ a different line up to **15 blocks** from the route.
 
 ## In the game
 
+The **starter kit** has everything needed to play, practice and try
+new routes in the desktop lab. It reads Distilled and the two jump
+networks directly from the mod. **Highlights** opens a selection of
+replays and training graphs. The **full kit** adds the larger models,
+the earlier walking model and the complete set of recorded comparisons.
+
 In this experimental build **Cadence Movement** starts on. Use the usual
 `#goto` command. The original A* path shows the planned route. The **cyan
 arrow** shows where the current inputs and momentum should take the player.
@@ -209,8 +215,9 @@ QUICK=1 bash neural/check-approach.sh neural/build/jump-check
 ### Run your own course
 
 The optional **Cadence-1-Lab.jar** runs locally with Java 17 or newer.
-Extract the kit first and leave the jar next to the `baritone` folder,
-outside `mods`. Double-click the lab or run `java -jar Cadence-1-Lab.jar`.
+Extract the kit first. Keep the lab beside the `mods` folder. Leave the
+Soprano jar inside that folder. Double-click the lab or run
+`java -jar Cadence-1-Lab.jar`.
 Choose a generated route and a lane number. The preview follows the
 suggested route from the orange start to the green finish. It shows
 nearby floor heights and hides ceilings. For a custom straightaway
@@ -232,8 +239,7 @@ layout yourself. Both players start from rest at the center of the first
 platform. These layouts have their own seed and are separate from the
 timed evaluations.
 
-In the full kit, **Highlights** opens a short selection of paired runs,
-jump replays and training graphs. **Course results** opens the offline comparison. Choose
+In the full kit, **Course results** opens the offline comparison. Choose
 Normal or Fast Mode to compare the models with Soprano, or Simulator to
 see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
@@ -266,10 +272,10 @@ java -jar Cadence-1-Lab.jar --help
 To build the launcher from source, run `python3 neural/pack.py --desktop`
 with JDK 25. The resulting `neural/build/Cadence-1-Lab.jar` also looks in
 `neural/build/models` for the external binaries. The launcher has no
-Minecraft dependency and contains no model weights. Parkour reads
-`Cadence-1-Flight.bin` and `Cadence-1-Approach.bin` from that model folder or
-the Soprano jar in the extracted kit's `mods` folder. It reads only the two
-data files. Without either source, Search and Fixed are still available.
+Minecraft dependency and contains no model weights. The lab first checks
+for loose weights, then the Soprano jar for Distilled, Flight and Approach.
+Only network data is read from the mod. Without either source, the Script,
+Search and Fixed options are still available.
 
 ### Try the same route
 

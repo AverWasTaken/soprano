@@ -84,10 +84,12 @@ def practice_files(world, stage):
 
 
 def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False, physics=None, practice=None,
-          highlights=None):
+          highlights=None, starter=False):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
-    names = CHOICES + (TAKEOFFS if takeoffs else ())
+    if starter and takeoffs:
+        raise ValueError("The starter kit includes only the bundled models")
+    names = ("Distilled",) if starter else CHOICES + (TAKEOFFS if takeoffs else ())
     models = {name: inspect_actor(actors / f"Cadence-1-{name}.bin") for name in names}
     if len({digest for _, digest in models.values()}) != len(names):
         raise ValueError("Expected a different model for each choice")
@@ -108,15 +110,20 @@ def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=Fal
                 raise ValueError(f"Missing {role} model")
             with mod.open(member) as weights:
                 helpers[role], signatures[role] = inspect_stream(weights, member, spec)
+    if starter:
+        install = """3. Copy the Soprano jar from mods into the profile's mods folder. Keep
+   the extracted copy too. The movement lab reads the weights in that jar."""
+    else:
+        install = """3. Copy the mods and baritone folders from this archive into the profile's
+   game folder. Keep your existing settings. The only files supplied in
+   baritone/cadence are the movement models."""
     instructions = f"""Cadence-1 for Soprano · Minecraft Java 26.4
 Experimental build · Fabric Loader {manifest["depends"]["fabricloader"]}
 
 1. Close the game and use a separate 26.4 Fabric profile.
 2. If the profile already has Soprano or Baritone, move its jar outside the
    mods folder. Only one copy should be installed.
-3. Copy the mods and baritone folders from this archive into the profile's
-   game folder. Keep your existing settings. The only files supplied in
-   baritone/cadence are the movement models.
+{install}
 4. Start the game and enter #goto with a destination. Cadence is on by
    default in this build. Use #cadenceMovement true if you turned it off.
    Use #cadenceMovement false to return to Soprano movement.
@@ -134,7 +141,14 @@ the wall-jump model has {helpers["Neo"]:,}.
 They work with every model below.
 
 #cadenceModel bundled       {models["Distilled"][0]:,} parameters. Built into the mod.
-#cadenceModel full          {models["Full"][0]:,} parameters. Large teacher.
+"""
+    if starter:
+        instructions += """
+The starter kit uses Distilled for walking. The full kit includes the
+larger walking models and lets you switch between them in the game.
+"""
+    else:
+        instructions += f"""#cadenceModel full          {models["Full"][0]:,} parameters. Large teacher.
 #cadenceModel distilled     The same bundled weights loaded from the folder.
 #cadenceModel baseline      {models["Baseline"][0]:,} parameters. Earlier model for comparison.
 """
@@ -146,12 +160,13 @@ The takeoff models trained on extra examples of when to sprint and jump.
 #cadenceModel takeoff       {models["Takeoff"][0]:,} parameters. Compact student.
 #cadenceModel takeoff_full  {models["Takeoff-Full"][0]:,} parameters. Takeoff teacher.
 """
-    instructions += """
-
+    if not starter:
+        instructions += """
 The movement keys can pause briefly while the model loads.
 If a large model affects frame rate, switch to bundled. On a lower-power
 computer the mod jar alone is enough to run the bundled model.
-
+"""
+    instructions += """
 Cadence can choose a faster way up to 15 blocks off the original path.
 For gaps and fence jumps, use #allowParkour true. For jumps around
 walls, also use #allowNeos true with diagonal sprint jumps enabled.
@@ -229,7 +244,7 @@ model trained on the scripted pilot. It is only shown in the recordings.
         with zipfile.ZipFile(lab) as program:
             if (b"Main-Class: baritone.pathing.neural.Explorer" not in program.read("META-INF/MANIFEST.MF")
                     or any("baritone/pathing/neural/"+name+".class" not in program.namelist()
-                           for name in ("Explorer", "TimeTrial", "RoutePreview", "ParkourTrial"))
+                           for name in ("Explorer", "TimeTrial", "RoutePreview", "ParkourTrial", "LocalModel"))
                     or b'id="bundle">null</script>' not in program.read("viewer.html")
                     or any(f"terrain/{split}.scv.gz" not in program.namelist()
                            for split in ("train", "validation", "test", "audit", "reserve"))):
@@ -238,8 +253,8 @@ model trained on the scripted pilot. It is only shown in the recordings.
 Run a new simulation
 
 With Java 17 or newer, double-click Cadence-1-Lab.jar in the extracted
-folder. Keep it next to the baritone folder and outside mods. You can
-also start it from a terminal with java -jar Cadence-1-Lab.jar.
+folder. Leave it beside the mods folder. To run it from a terminal,
+use java -jar Cadence-1-Lab.jar.
 Choose Route for a generated course. Choose Runway to change the surface,
 movement effect, length and ceiling. The preview runs from the orange
 start to the green finish. Choose a player and an optional ghost,
@@ -282,9 +297,10 @@ need to brake after landing.
         if physics:
             with physics.open("rb") as stream:
                 files["Watch/Physics.html"] = (physics, checksum(stream))
-        for name, (_, digest) in models.items():
-            filename = f"Cadence-1-{name}.bin"
-            files["baritone/cadence/"+filename] = (actors / filename, digest)
+        if not starter:
+            for name, (_, digest) in models.items():
+                filename = f"Cadence-1-{name}.bin"
+                files["baritone/cadence/"+filename] = (actors / filename, digest)
         if viewers:
             for name, page in zip(("Simulator", "Minecraft"), viewers, strict=True):
                 if page.suffix != ".html" or b'id="bundle">[{' not in page.read_bytes():
@@ -311,6 +327,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, required=True)
     parser.add_argument("--models", type=Path, required=True, help="Directory containing the .bin files")
+    parser.add_argument("--starter", action="store_true", help="Use just the networks built into the mod")
     parser.add_argument("--takeoffs", action="store_true", help="Also include Medium, Takeoff and Takeoff-Full")
     parser.add_argument("--viewers", type=Path, nargs=2, metavar=("SIMULATOR", "MINECRAFT"),
                         help="Include both self-contained replay galleries")
@@ -322,4 +339,4 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
     build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report, opts.takeoffs, opts.physics, opts.practice,
-          opts.highlights)
+          opts.highlights, opts.starter)

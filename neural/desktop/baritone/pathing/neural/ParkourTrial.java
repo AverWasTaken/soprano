@@ -7,12 +7,9 @@ import baritone.pathing.neural.FlightLab.Kind;
 import baritone.pathing.neural.Trials.Loadout;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
-import java.util.zip.ZipFile;
 
 /** Fresh layouts from the training generator. Both players get a standing start
  * and the ordinary lab's three-tick stop at the last platform. */
@@ -28,56 +25,8 @@ final class ParkourTrial {
             Loadout.JUMP_I,Loadout.JUMP_II,Loadout.HUNGRY);
     static final String FLIGHT="Flight", FIXED="Fixed", SEARCH="Search";
 
-    // Read data from the offline kit. Never add a mod or any of its classes to
-    // the simulator classpath. Standalone installs may keep both files in models.
-    private static Path mod(Path home) throws IOException {
-        Path folder=home.resolve("mods");
-        if (!Files.isDirectory(folder)) return null;
-        try (var files=Files.list(folder)) {
-            return files.filter(f->{
-                String name=f.getFileName().toString().toLowerCase(Locale.ROOT);
-                return name.endsWith(".jar") && name.startsWith("soprano") && Files.isRegularFile(f);
-            }).sorted().filter(ParkourTrial::hasJumps).findFirst().orElse(null);
-        }
-    }
-
-    private static boolean hasJumps(Path jar) {
-        try (ZipFile kit=new ZipFile(jar.toFile())) {
-            String root="assets/soprano/cadence/Cadence-1-";
-            return kit.getEntry(root+"Flight.bin")!=null && kit.getEntry(root+"Approach.bin")!=null;
-        } catch (IOException unavailable) {
-            return false;
-        }
-    }
-
     static boolean installed(Path home) {
-        Path weights=Explorer.models(home);
-        if (Files.isRegularFile(weights.resolve("Cadence-1-Flight.bin"))
-                && Files.isRegularFile(weights.resolve("Cadence-1-Approach.bin"))) return true;
-        try { return mod(home)!=null; }
-        catch (IOException missing) { return false; }
-    }
-
-    private static CadenceModel.Session model(Path home,String part) throws IOException {
-        String name="Cadence-1-"+part+".bin";
-        Path models=Explorer.models(home);
-        if (Files.isRegularFile(models.resolve(name))) {
-            try (var file=Files.newInputStream(models.resolve(name))) {
-                return CadenceModel.readFlight(file).new Session();
-            }
-        }
-        Path jar=mod(home);
-        if (jar!=null) {
-            try (ZipFile kit=new ZipFile(jar.toFile())) {
-                var entry=kit.getEntry("assets/soprano/cadence/"+name);
-                if (entry!=null) {
-                    try (var input=kit.getInputStream(entry)) {
-                        return CadenceModel.readFlight(input).new Session();
-                    }
-                }
-            }
-        }
-        throw new IOException("Missing "+name+". Keep the lab beside the extracted mods folder.");
+        return LocalModel.FLIGHT.available(home) && LocalModel.APPROACH.available(home);
     }
 
     // A valid support at touchdown may still leave the player a few
@@ -103,8 +52,8 @@ final class ParkourTrial {
 
     static String record(Path home,Explorer.Trial trial,String actor,Consumer<Episode> samples) throws IOException {
         if (!List.of(FLIGHT,FIXED,SEARCH).contains(actor)) throw new IllegalArgumentException("Unknown jumper");
-        var general=FLIGHT.equals(actor) ? model(home,"Flight"):null;
-        var approach=general!=null ? model(home,"Approach"):null;
+        var general=FLIGHT.equals(actor) ? LocalModel.FLIGHT.load(home):null;
+        var approach=general!=null ? LocalModel.APPROACH.load(home):null;
         Episode e=trial.create();
         Flight flight=new Flight(e.course.world);
         Flight.Plan plan=new Flight.Plan();

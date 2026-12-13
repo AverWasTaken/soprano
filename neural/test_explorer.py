@@ -78,6 +78,22 @@ class ExplorerTest(unittest.TestCase):
             if kit == "hungry":
                 self.assertFalse(any(t["sprint"] for t in data["ticks"]))
 
+    def test_starter_lab_reads_distilled_from_the_game_jar(self):
+        args = ("lane", "cave_reserve", "740", "Distilled", "Script")
+        expected = self.watch(*args)
+        loose = self.home/"baritone/cadence/Cadence-1-Distilled.bin"
+        hidden = loose.rename(self.home/"held.bin")
+        self.addCleanup(hidden.rename, loose)
+        mods = self.home/"mods"
+        mods.mkdir(exist_ok=True)
+        jar = mods/"soprano-starter.jar"
+        self.addCleanup(jar.unlink, missing_ok=True)
+        with zipfile.ZipFile(jar, "x") as game:
+            game.write(hidden, "assets/soprano/cadence/Cadence-1.bin")
+        self.assertEqual(self.watch(*args), expected)
+        self.assertFalse(loose.exists())
+        self.launch(*args[:3], "Full", "Script", "missing.html", fail=True)
+
     def test_parkour_and_ghost_from_packaged_models(self):
         mods = self.home/"mods"
         mods.mkdir(exist_ok=True)

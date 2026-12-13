@@ -28,7 +28,7 @@ public final class Explorer {
     private static final String HELP = """
             Cadence-1 movement lab
             Double-click this jar to choose a course, or run one of these examples
-              java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Full cave.html
+              java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Script cave.html
               java -jar Cadence-1-Lab.jar runway packed_ice speed_ii 32 open Distilled None ice.html
               java -jar Cadence-1-Lab.jar parkour fence_line normal 0 Flight Search posts.html
             Players   Distilled, Medium, Full, Takeoff, Takeoff-Full, Baseline, Script.
@@ -110,9 +110,15 @@ public final class Explorer {
             if (!PLAYERS.contains(player)) throw new IllegalArgumentException("Unknown player");
             boolean script=player.equals("Script");
             Path bin=models.resolve("Cadence-1-"+player+".bin");
-            if (!script && !Files.isRegularFile(bin)) throw new IOException("Missing model "+bin);
             Episode e=create();
-            var policy=Lab.load(script ? "teacher" : bin.toString());
+            java.util.function.Function<Episode,Action> policy;
+            if (player.equals("Distilled")) {
+                var actor=LocalModel.WALK.load(home);
+                policy=state->actor.choose(state.frame);
+            } else {
+                if (!script && !Files.isRegularFile(bin)) throw new IOException("Missing model "+bin);
+                policy=Lab.load(script ? "teacher" : bin.toString());
+            }
             String data=Lab.record(e,state->{
                 samples.accept(state);
                 return policy.apply(state);
@@ -223,7 +229,9 @@ public final class Explorer {
             this.home=home;
             Path weights=models(home);
             for (String name:PLAYERS) {
-                if (!name.equals("Script") && !Files.isRegularFile(weights.resolve("Cadence-1-"+name+".bin"))) continue;
+                if (name.equals("Distilled")) {
+                    if (!LocalModel.WALK.available(home)) continue;
+                } else if (!name.equals("Script") && !Files.isRegularFile(weights.resolve("Cadence-1-"+name+".bin"))) continue;
                 actor.addItem(name);
                 ghost.addItem(name);
             }

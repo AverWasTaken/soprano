@@ -56,6 +56,23 @@ class InstallTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             build(self.jar, self.root, self.archive)
 
+    def test_starter_needs_only_the_models_inside_the_mod(self):
+        self.files["Full"].unlink()
+        self.files["Baseline"].unlink()
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, starter=True)
+        with zipfile.ZipFile(self.archive) as bundle:
+            self.assertEqual(set(bundle.namelist()), {"mods/soprano.jar", "SHA256SUMS", "Cadence-1.txt"})
+            text = bundle.read("Cadence-1.txt").decode()
+            self.assertIn("#cadenceModel bundled", text)
+            self.assertNotIn("#cadenceModel full", text)
+            self.assertNotIn("baritone folder", text)
+        with self.assertRaisesRegex(ValueError, "bundled"):
+            build(self.jar, self.root, self.root/"mixed.zip", starter=True, takeoffs=True)
+        self.files["Distilled"].write_bytes(actor(9, False))
+        with self.assertRaisesRegex(ValueError, "Distilled"):
+            build(self.jar, self.root, self.root/"wrong.zip", starter=True)
+
     def test_takeoff_model_names_and_commands(self):
         for i, name in enumerate(TAKEOFFS):
             (self.root / f"Cadence-1-{name}.bin").write_bytes(actor(i+5, True))
@@ -168,7 +185,7 @@ class InstallTest(unittest.TestCase):
         with zipfile.ZipFile(lab, "w") as app:
             app.writestr("META-INF/MANIFEST.MF", "Main-Class: baritone.pathing.neural.Explorer\n")
             app.writestr("viewer.html", '<script id="bundle">null</script>')
-            for name in ("Explorer", "TimeTrial", "RoutePreview", "ParkourTrial"):
+            for name in ("Explorer", "TimeTrial", "RoutePreview", "ParkourTrial", "LocalModel"):
                 app.writestr(f"baritone/pathing/neural/{name}.class", b"test")
             for name in ("train", "validation", "test", "audit", "reserve"):
                 app.writestr(f"terrain/{name}.scv.gz", b"test")
