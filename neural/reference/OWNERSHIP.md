@@ -10,6 +10,7 @@ leave the line by up to 15 blocks while keeping the original destination.
 | Group | Pairs | Question |
 | --- | ---: | --- |
 | `ascents` | 12 | Can the player rise above a full block before touching its side? |
+| `downhills` | 12 | Does it sprint over a one-block drop and keep enough room for the next step, turn or stop? |
 | `beams` | 8 | How many steps can it clear without touching the front face under a low ceiling? |
 | `elbows` | 12 | Can it wait for the opening before jumping into a tunnel or crossing a low shelf? |
 | `outside` | 10 | Can it cross unedited forests, slopes, valleys and riverbanks? |

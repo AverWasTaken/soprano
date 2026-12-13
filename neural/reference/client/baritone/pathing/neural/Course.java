@@ -124,7 +124,12 @@ enum Course {
     HIGHPASS(-2,1,46), DOWNBANK(0,-1,43), DOWNCUT(0,-2,45), LOWPASS(0,-1,44),
     // Vary both the run-up to the beam and the space between successive rises.
     BEAMSHORT(0,5,17), BEAMSPEED(0,6,26), BEAMSLOW(0,5,30), BEAMWALK(0,6,23),
-    BEAMLIFT(0,6,22), BEAMRUN(0,5,32), BEAMHIGH(0,5,28), BEAMWIDE(0,6,30);
+    BEAMLIFT(0,6,22), BEAMRUN(0,5,32), BEAMHIGH(0,5,28), BEAMWIDE(0,6,30),
+    // The route descends by one block at each lip, including the short staircase.
+    LONELEDGE(0,-1,38), EARLYDROP(0,-1,22), TERRACES(0,-4,51),
+    DESCENDERS(0,-4,40), DROPSPEED(0,-3,44), DROPLIFT(0,-3,46),
+    DROPCROSS(14,-3,29), DROPTIGHT(0,-4,29), DROPROOF(0,-2,36),
+    DROPSTOP(0,-1,17), DROPWALK(0,-2,28), DROPTURN(10,-1,13);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -163,7 +168,7 @@ enum Course {
         id = name().toLowerCase(Locale.ROOT);
         kit = "";
         allowSprint = !id.equals("nosprint") && !id.equals("stepwalk") && !id.equals("bendwalk")
-                && !id.equals("shelfwalk") && !id.equals("beamwalk");
+                && !id.equals("shelfwalk") && !id.equals("beamwalk") && !id.equals("dropwalk");
     }
 
     Course(int x, int y, int z, int gx, int gy, int gz, int low) {
@@ -191,7 +196,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !elbow() && !beam() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
+                && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
 
     boolean landing() {
@@ -281,6 +286,10 @@ enum Course {
         return ordinal()>=HIGHBANK.ordinal() && ordinal()<=ORCHARD.ordinal();
     }
 
+    boolean downhillRun() {
+        return ordinal()>=LONELEDGE.ordinal() && ordinal()<=DROPTURN.ordinal();
+    }
+
     boolean beam() {
         return ordinal()>=BEAMSHORT.ordinal() && ordinal()<=BEAMWIDE.ordinal();
     }
@@ -306,7 +315,7 @@ enum Course {
     }
 
     int lowestFloor() {
-        if (stream()) return goal.getY();
+        if (stream() || downhillRun()) return goal.getY();
         if (grade()) return this==LOWPASS ? bottom-2 : Math.min(bottom,goal.getY());
         // The dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
@@ -507,6 +516,8 @@ enum Course {
                 }
                 default -> throw new IllegalStateException(id);
             }
+        } else if (downhillRun()) {
+            l.downhillMap();
         } else if (beam()) {
             switch (this) {
                 case BEAMSHORT -> l.rises(2,2);
@@ -641,9 +652,9 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED, BEAMSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED, BEAMSPEED, DROPSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
             case BEAMLIFT, BEAMRUN, BEAMWIDE -> l.commands.append("effect give Dev minecraft:jump_boost 120 0 true\n");
-            case SLIMEGAPS, TURNBOOST, BENDBOOST, BEAMHIGH -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
+            case SLIMEGAPS, TURNBOOST, BENDBOOST, BEAMHIGH, DROPLIFT -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             case SLOWNESS, BENDSLOW, BEAMSLOW -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
@@ -771,6 +782,41 @@ enum Course {
 
         // The end of these runs is above or below the starting surface.
         // A direct route must still be possible when the side is blocked.
+        private void downhillMap() {
+            int[] lips=switch (Course.this) {
+                case LONELEDGE -> new int[]{12};
+                case EARLYDROP -> new int[]{3};
+                case TERRACES -> new int[]{7,18,29,40};
+                case DESCENDERS -> new int[]{9,16,21,30};
+                case DROPSPEED -> new int[]{8,19,31};
+                case DROPLIFT -> new int[]{8,21,34};
+                case DROPCROSS -> new int[]{6,13,21};
+                case DROPTIGHT -> new int[]{11,12,13,14};
+                case DROPROOF -> new int[]{11,23};
+                case DROPSTOP -> new int[]{16};
+                case DROPWALK -> new int[]{7,17};
+                case DROPTURN -> new int[]{12};
+                default -> throw new IllegalStateException(id);
+            };
+            int right=Course.this==DROPCROSS ? 18:4;
+            // Solid platforms with no gaps. The lower platform leaves
+            // plenty of room beyond the stop target to expose overshoot.
+            for (int i=0;i<=lips.length;i++) {
+                int from=i==0 ? -3:lips[i-1], to=i==lips.length ? 55:lips[i]-1;
+                fill(-4,-1-i,from,right,-1-i,to,Blocks.STONE);
+            }
+            if (Course.this==DROPROOF) {
+                for (int i=0;i<lips.length;i++) {
+                    fill(-4,2-i,lips[i]-5,4,2-i,lips[i]+2,Blocks.SMOOTH_QUARTZ);
+                }
+            }
+            if (Course.this==DROPTURN) {
+                fill(1,0,-3,4,3,11,Blocks.STONE);
+                fill(-4,-1,15,13,3,15,Blocks.STONE);
+                fill(5,-2,12,13,-2,14,Blocks.STONE);
+            }
+        }
+
         private void gradeMap() {
             int rise=goal.getY()-start.getY();
             int first=switch (Course.this) {
@@ -1093,11 +1139,11 @@ enum Course {
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
                     || Course.this == STEPSPEED || Course.this == BENDSPEED || Course.this == SHELFSPEED
-                    || Course.this == NEOSPEED || Course.this == BEAMSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+                    || Course.this == NEOSPEED || Course.this == BEAMSPEED || Course.this == DROPSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || Course.this == BENDSLOW || Course.this == NEOSLOW
                             || Course.this == BEAMSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST
-                            || Course.this == BENDBOOST || Course.this == BEAMHIGH || lowBoost() || boostedPosts() || kit.equals("JUMP_II"))
+                            || Course.this == BENDBOOST || Course.this == BEAMHIGH || Course.this == DROPLIFT || lowBoost() || boostedPosts() || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)
                     || beam() && p.hasEffect(MobEffects.JUMP_BOOST)
                             && p.getEffect(MobEffects.JUMP_BOOST).getAmplifier()!=(lowBoost()?0:1)
