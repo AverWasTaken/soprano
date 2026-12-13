@@ -50,6 +50,28 @@ neural/reference/hp.sh terrain expedition
 python3 -B neural/reference/expedition.py
 ```
 
+For paired model comparisons, start from the same server terrain. Reusing
+a seed alone allowed tree placement and dry routes to vary. Generate each
+live region once, then make a fresh copy for each game.
+
+```sh
+neural/reference/hp.sh terrain development
+neural/reference/hp.sh terrain unseen
+neural/reference/hp.sh terrain expedition
+CADENCE_SAME_TERRAIN=1 neural/reference/hp.sh courses outside
+```
+
+Use `CADENCE_SAME_TERRAIN=1` with the complete `all`, `unseen`, `expedition`
+or `outside` selection. The latter two share the expedition region.
+`risers` and individual simulator revisits use their own pre-generated
+test or evaluation region. This option copies only the original
+`r.0.0.mca` into the new server. The client receives no route or block
+data beyond normal play. It plans again on every attempt. Each run
+writes a digest of the starting file in `region.sha256`. The comparison
+rejects mismatched or missing digests when the same course uses different
+starting terrain. Blocks can still change while the game is running.
+Leave the option off to test a freshly generated world.
+
 Use `python3 -B neural/reference/expedition.py --audit "$run"` to compare
 the route selector's original floor, feet and head cells with the blocks
 in a completed server save. It also checks for any remaining connection

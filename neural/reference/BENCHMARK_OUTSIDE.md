@@ -59,7 +59,11 @@ edited. There are no supplied waypoints, route hints or training exports.
 
 The table describes a dry connection through the original saved terrain.
 Distances are horizontal blocks along that connection. Soprano can take
-any route, and trees can differ between world generations.
+any route, and trees can differ between world generations. To repeat a
+comparison with the same starting region and fresh players, run
+`neural/reference/hp.sh terrain expedition` once and set
+`CADENCE_SAME_TERRAIN=1` on both runs. The lab copies only the generated
+block region. Neither player receives the terrain selector's dry route.
 
 | Course | Blocks | Rises / drops | Terrain |
 | --- | ---: | ---: | --- |
@@ -90,7 +94,11 @@ py="$HOME/bt/neural-lab/venv/bin/python"
 The selector reads full chunks with `terrain.chunk`, then checks floor,
 feet, head and jump clearance against real block palettes. It excludes
 liquids, trunks, low leaves, nearby lava and ground below sea level.
-Map landmarks snap to clear, supported endpoints. A search connects
+Map landmarks snap to supported endpoints with three air blocks above
+the ground. The audit keeps these exact coordinates. It reports any
+passable vegetation, including leaf litter, in those three cells. It
+rejects changed floor heights, obstructions and disconnected endpoints.
+A search connects
 cardinal steps of at most one block and flat diagonals with both corners
 clear. Each new connection shares at most 10% of its cells with earlier
 ones. `canopy` counts covered cells and `bank` counts cells within three

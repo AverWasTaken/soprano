@@ -6,7 +6,7 @@ seed=()
 case "$mode:$#" in
     reference:0|reference:1) minutes=3; seed=(--seed 2641202612) ;;
     terrain:1|terrain:2)
-        case "${2:-all}" in train|validation|test|audit|reserve|all|expedition) ;; *) exit 2 ;; esac
+        case "${2:-all}" in train|validation|test|audit|reserve|all|development|unseen|expedition) ;; *) exit 2 ;; esac
         ;;
     courses:1|courses:2)
         minutes=16
@@ -26,7 +26,7 @@ case "$mode:$#" in
             export CADENCE_JAR
         fi
         ;;
-    *) echo "Usage: $0 [reference | courses [flat,slab,...] | terrain [train|validation|test|audit|reserve|all|expedition]]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [reference | courses [flat,slab,...] | terrain [train|validation|test|audit|reserve|all|development|unseen|expedition]]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 test "$(git branch --show-current)" = experiment/neural-movement-26.4 || exit 2

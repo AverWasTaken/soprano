@@ -208,6 +208,13 @@ def run_data(path):
     meta = dict(run=path.name, model=choice, preset="fast" if fast == "true" else "normal")
     info = dict(**meta, seed=seed, first=rows[0]["mode"], parameters=params, load_ms=load_ms,
                 jar_sha256=digest, model_sha256=model)
+    region = path / "region.sha256"
+    info["region_sha256"] = ""
+    if region.is_file():
+        receipt = re.fullmatch(r"([0-9a-f]{64})  " + re.escape(seed), region.read_text().strip())
+        if not receipt:
+            raise ValueError(f"Changed terrain seed or invalid digest in {path}")
+        info["region_sha256"] = receipt[1]
     paths = {}
     with (path / "course-ticks.tsv").open(newline="") as ticks:
         for key, group in groupby(csv.DictReader(ticks, delimiter="\t"), lambda t: (t["course"], t["mode"])):
@@ -319,8 +326,9 @@ def assemble(paths):
         if runs and info["jar_sha256"] != runs[0]["jar_sha256"]:
             raise ValueError("Use the same mod build in all runs")
         for row in attempts:
-            if seeds.setdefault(row["course"], info["seed"]) != info["seed"]:
-                raise ValueError(f"Different world seeds for {row['course']}")
+            source = info["seed"], info["region_sha256"]
+            if seeds.setdefault(row["course"], source) != source:
+                raise ValueError(f"Different world seeds or starting terrain for {row['course']}")
         runs.append(info)
         rows.extend(attempts)
         timings.extend(latency)

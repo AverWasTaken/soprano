@@ -32,10 +32,13 @@ courses = '--scenario' in sys.argv and sys.argv[sys.argv.index('--scenario') + 1
 if courses:
     selection = os.getenv('SOPRANO_COURSES', 'all')
     practice = os.getenv('CADENCE_PRACTICE')
+    fixed = os.getenv('CADENCE_SAME_TERRAIN', '0') == '1'
+    write_server = pt.write_server_dir
+    if fixed and practice:
+        raise SystemExit('Use either the saved course region or the practice world')
     if practice:
         if selection != 'circuits' or not Path(practice).is_absolute() or not Path(practice).is_file():
             raise SystemExit('Use CADENCE_PRACTICE with the absolute practice zip and the circuits group')
-        write_server = pt.write_server_dir
     revisit = None
     lane = re.fullmatch(r'(validation|test|audit|reserve)([0-9]{1,7})', selection)
     if lane:
@@ -79,7 +82,7 @@ if courses:
             if any(f'baritone/pathing/{name}.class' not in jar.namelist() for name in
                    ('path/CadenceDriver', 'neural/MotionGuard', 'neural/MotionSim')):
                 raise SystemExit('Use the unoptimized Fabric jar for probes of internal movement classes')
-    for flag in ('CADENCE_FIRST', 'CADENCE_FAST', 'CADENCE_COMMANDS'):
+    for flag in ('CADENCE_FIRST', 'CADENCE_FAST', 'CADENCE_COMMANDS', 'CADENCE_SAME_TERRAIN'):
         if os.getenv(flag, '0') not in ('0', '1'):
             raise SystemExit(f'{flag} must be 0 or 1')
     record = os.getenv('CADENCE_RECORD', '0') == '1'
@@ -90,6 +93,16 @@ if courses:
         raise SystemExit('CADENCE_RECORD=1 needs ffmpeg and ffprobe')
     start_xvfb, send_cmd, shutdown = pt.start_xvfb, pt.send_cmd, pt.shutdown
     recorder = None
+
+
+def fixed_server(folder, seed, port):
+    """Only the pre-generated region enters the server. The client must find a route."""
+    spec = importlib.util.spec_from_file_location("terrain_worlds", lab / "terrain_worlds.py")
+    terrain = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(terrain)
+    write_server(folder, seed, port)
+    digest = terrain.stage_region(Path(folder), seed, selection)
+    print(f"Copied Minecraft 26.4 region for {seed} sha256={digest}", flush=True)
 
 
 def practice_server(folder, seed, port):
@@ -247,6 +260,8 @@ pt.prep_worktree = verify_head  # Never checkout or alter an existing branch.
 if courses:
     if practice:
         pt.write_server_dir = practice_server
+    elif fixed:
+        pt.write_server_dir = fixed_server
     pt.start_xvfb = course_display
     pt.send_cmd = course_command
     pt.shutdown = course_shutdown
