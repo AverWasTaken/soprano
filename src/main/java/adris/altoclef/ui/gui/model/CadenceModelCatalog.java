@@ -62,7 +62,7 @@ public final class CadenceModelCatalog {
     public static final String MEASURED_ON = "Measured in game on a 4-core Intel i3-13100TE. A game tick is 50 ms.";
 
     // short on purpose: on a 320 wide screen the card is ~140 px and every word is another wrapped line
-    private static final String ANY_PC = "Typical Minecraft PC. Allow 70 MB for weights.";
+    private static final String ANY_PC = "A typical Minecraft PC is fine.";
     private static final String BIG_PC = "Fast desktop CPU. Keep 1 GB free in Minecraft.";
 
     // SNM2 headers are 24 bytes, the one SNM1 (baseline, two 2048-wide layers) is 20. sizes in neural/results

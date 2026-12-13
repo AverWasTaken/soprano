@@ -196,7 +196,7 @@ public final class CadenceModelScreen extends Screen {
             return;
         }
         if (!CadenceModelCatalog.usable(s)) {
-            say(e.name() + " isn't installed yet. Use Get models, then Open folder.", YELLOW);
+            say("To install " + e.name() + ", use Get models and Open folder.", YELLOW);
             return;
         }
         if (e == currentEntry() && setting() != CadenceModelChoice.DISTILLED) {
@@ -326,7 +326,7 @@ public final class CadenceModelScreen extends Screen {
             }
             y = fact(g, "Needs", e.needs(), x, y, w);
             if (!compact) {
-                y = fact(g, "Memory", "about " + e.memory() + " for the model", x, y, w);
+                y = fact(g, "Memory", e.memory() + " plus 46 MB shared", x, y, w);
             }
             // where the numbers come from, pinned to the bottom of the card. left out when it doesn't fit whole
             List<FormattedCharSequence> source = font.split(Component.literal(CadenceModelCatalog.MEASURED_ON), Math.max(20, w));
@@ -400,7 +400,7 @@ public final class CadenceModelScreen extends Screen {
         String text = note;
         int color = noteColor;
         if (text == null) {
-            text = cadenceOn() ? "Saved with your settings. Reopen it from the title screen."
+            text = cadenceOn() ? "Click a model to select it. Your choice is saved."
                     : "Cadence is off right now, so no model is in use.";
             color = cadenceOn() ? DIM : YELLOW;
         }

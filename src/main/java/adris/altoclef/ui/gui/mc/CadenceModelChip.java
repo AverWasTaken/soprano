@@ -45,8 +45,7 @@ public final class CadenceModelChip extends AbstractButton {
     private final Map<CadenceModelChoice, Status> scan = scan();
     private boolean compact;
 
-    // vanilla's version line is 10 tall at the very bottom left, we're the row above it. its buttons stop at
-    // height / 4 + 152, 212 on the shortest screen there is, and this row starts at 216 there
+    // Start just above the version line and resolve collisions after layout.
     public CadenceModelChip(Screen screen) {
         super(2, screen.height - 10 - 2 - H, 1, H, Component.literal("Movement model"));
         setWidth(widthFor(label()));
@@ -60,18 +59,29 @@ public final class CadenceModelChip extends AbstractButton {
         }
     }
 
-    // a button in our row means a mod put something there, or vanilla's buttons ran down this far on a tiny screen.
-    // the short label usually clears it, same trick as MenuSwitchWidget.fitAround
+    // The shortest vanilla title can put Options in the version row.
+    // Try a shorter label, then move into the first free space above it.
     public void fitAround(List<? extends GuiEventListener> others) {
-        for (GuiEventListener other : others) {
-            if (other != this && other instanceof AbstractWidget o && o.isVisible()
-                    && o.getX() < getRight() && o.getRight() > getX()
-                    && o.getY() < getY() + getHeight() && o.getY() + o.getHeight() > getY()) {
-                compact = true;
-                setWidth(widthFor(label()));
+        if (clearAt(others, getY())) return;
+        compact = true;
+        setWidth(widthFor(label()));
+        for (int y = getY(); y >= 2; y--) {
+            if (clearAt(others, y)) {
+                setY(y);
                 return;
             }
         }
+    }
+
+    private boolean clearAt(List<? extends GuiEventListener> others, int y) {
+        for (GuiEventListener other : others) {
+            if (other != this && other instanceof AbstractWidget o && o.isVisible()
+                    && o.getX() < getRight() + 2 && o.getRight() > getX() - 2
+                    && o.getY() < y + getHeight() + 2 && o.getY() + o.getHeight() > y - 2) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private int widthFor(String label) {

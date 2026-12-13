@@ -134,6 +134,7 @@ public final class TitleMenu {
     private Piece menuSwitch;
     private boolean menuOn;
     private Piece model;
+    private boolean largeModel;
     // a stat per optional model file, once per init. the chip only reads the setting per frame
     private Map<CadenceModelChoice, CadenceModelCatalog.Status> modelScan = Map.of();
     private final String modelOverride = CadenceModelChip.override();
@@ -742,6 +743,8 @@ public final class TitleMenu {
         int[] restSizes = new int[n];
         Arrays.fill(restSizes, tPx);
         DockLayout.Row rest = DockLayout.row(restSizes, pad, gap, margin, divBefore, w, pdx);
+        // Use the resting width so approaching the dock cannot resize the picker.
+        largeModel = (w - rest.width()) / 2 >= r(440);
         inBand = present && mouseY >= pillTop - r(DockLayout.BAND) && mouseY <= pillBottom;
         int[] sizes = new int[n];
         for (int i = 0; i < n; i++) {
@@ -808,21 +811,21 @@ public final class TitleMenu {
         }
     }
 
-    // bottom left, the row above the version line, the menu switch's mirror image. its bottom sits where the switch's
-    // does so the dock clears it for the same reason. the dock is at most 90% of the window and centred, so on a narrow
-    // window the label gets cut before the pill can reach the copyright side
+    // Keep a large hit target where there is space alongside the dock.
+    // On narrow screens stay in the row between the dock and version.
     private void layoutModel(Canvas c, int h, int inset, int ch) {
         if (model == null) {
             return;
         }
         syncModel();
         model.tile.mirror();
-        int mh = r(MODEL_H);
-        int head = (int) Math.ceil(c.measure("Movement model: ", copyStyle));
-        int name = (int) Math.ceil(c.measure(model.label, labelStyle));
-        int mw = r(MODEL_PAD) + r(MODEL_ICON) + r(MODEL_GAP) + head + name + r(MODEL_GAP) + r(MODEL_ICON) + r(MODEL_PAD) / 2;
+        int mh = r(largeModel ? 36 : MODEL_H);
+        int ic = r(largeModel ? 20 : MODEL_ICON);
+        int head = (int) Math.ceil(c.measure("Movement model: ", largeModel ? subStyle : copyStyle));
+        int name = (int) Math.ceil(c.measure(model.label, largeModel ? subStyle : labelStyle));
+        int mw = r(MODEL_PAD) + ic + r(MODEL_GAP) + head + name + r(MODEL_GAP) + ic + r(MODEL_PAD) / 2;
         model.x = inset;
-        model.y = h - inset - ch - r(4) - mh;
+        model.y = h - inset - ch - r(largeModel ? 10 : 4) - mh;
         model.w = Math.min(mw, Math.max(mh, width / 2 - inset));
         model.h = mh;
         model.r = mh / 2;
@@ -1020,19 +1023,20 @@ public final class TitleMenu {
         c.shadow(p.x, p.y, p.w, p.h, p.r, Theme.fade(SHADOW, eCorner));
         c.fillRoundRect(p.x, p.y, p.w, p.h, p.r, Theme.fade(lit ? GLASS_HOVER : GLASS, eCorner));
         c.strokeRoundRect(p.x, p.y, p.w, p.h, p.r, Theme.fade(HAIRLINE, eCorner));
-        int ic = r(MODEL_ICON);
+        int ic = r(largeModel ? 20 : MODEL_ICON);
         int iy = p.y + Math.round((p.h - ic) / 2f);
         int left = p.x + r(MODEL_PAD);
         int right = p.x + p.w - r(MODEL_PAD) / 2 - ic;
-        c.icon(Icon.RUN, left, iy, ic, Theme.alpha(WHITE, eCorner));
+        c.icon(Icon.RUN, left, iy, ic, Theme.alpha(0xFF87E6FF, eCorner));
         c.icon(Icon.CHEVRON_RIGHT, right, iy, ic, Theme.fade(lit ? WHITE : COPYRIGHT, eCorner));
         float tx = left + ic + r(MODEL_GAP);
-        float baseline = p.y + Math.round((p.h - c.lineHeight(copyStyle)) / 2f) + c.ascent(copyStyle);
+        TextStyle face = largeModel ? subStyle : copyStyle;
+        float baseline = p.y + Math.round((p.h - c.lineHeight(face)) / 2f) + c.ascent(face);
         c.pushClip(tx, p.y, Math.max(0, right - r(MODEL_GAP) - tx), p.h);
         try {
-            tx += c.text("Movement model: ", tx, baseline, copyStyle, Theme.fade(lit ? WHITE : COPYRIGHT, eCorner));
+            tx += c.text("Movement model: ", tx, baseline, face, Theme.fade(lit ? WHITE : COPYRIGHT, eCorner));
             boolean warn = CadenceModelChip.warn(modelScan, modelOverride);
-            c.text(p.label, tx, baseline, labelStyle, Theme.fade(warn ? MODEL_WARN : WHITE, eCorner));
+            c.text(p.label, tx, baseline, largeModel ? subStyle : labelStyle, Theme.fade(warn ? MODEL_WARN : WHITE, eCorner));
         } finally {
             c.popClip();
         }
