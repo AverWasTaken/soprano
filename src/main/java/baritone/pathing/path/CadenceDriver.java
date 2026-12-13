@@ -218,6 +218,8 @@ final class CadenceDriver {
     private final Guide advice, route;
     private final Flight jump;
     private final Flight.Plan plan=new Flight.Plan();
+    private Flight.Target retryStep;
+    private float[] retryRanks;
     private final CadenceModel.Session jumpActor, approachActor;
     private final Corner corner;
     private final CadenceModel.Session cornerActor;
@@ -564,6 +566,7 @@ final class CadenceDriver {
             if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
             needsStroke=guard.needsStroke(b,frame);
             predicted=true;
+            if (retryStep!=null && stepSetup(b)) return Result.ACTIVE;
             if (nextChoice(b)) return Result.ACTIVE;
             // Feet leave the bottom on the first stroke. Continue ranking
             // the network's swimming inputs while buoyant. The dry landing
@@ -684,6 +687,7 @@ final class CadenceDriver {
     }
 
     private boolean jumpAhead(Body b) {
+        retryStep=null;
         return jumpsAllowed(behavior) && jump.targets(b,route,ExperimentalMovement.allowParkour(),target -> launch(b,target));
     }
 
@@ -707,6 +711,27 @@ final class CadenceDriver {
             // A quantized rotation can invalidate an otherwise good arc.
             // Try the next prediction from the same network output.
             scores[plan.id]=Float.NEGATIVE_INFINITY;
+        }
+        jumpTick=-1;
+        retryStep=target;
+        retryRanks=scores;
+        return false;
+    }
+
+    // An uphill step can have just a fraction of a block where the
+    // player can clear both the face of the step and the ceiling.
+    // Ask both networks before sending a stride into that opening.
+    private boolean stepSetup(Body b) {
+        boolean diagonals=Baritone.settings().sprintJumpingDiagonals.value;
+        if (!jump.setup(b,retryStep,frame,choices,retryRanks,diagonals,plan,this::copyAim)) return false;
+        jumpTick=0;
+        takeoffFloor=b.y;
+        launchFrom=adviceIndex;
+        if (continueJump(b)) {
+            if (TRACE) System.out.printf(Locale.ROOT,
+                    "CADENCE setup id=%d rank=%d strides=%d lead=%d ticks=%d%n",
+                    plan.id,plan.rank,plan.setupSteps(),plan.approach(),plan.length);
+            return true;
         }
         jumpTick=-1;
         return false;

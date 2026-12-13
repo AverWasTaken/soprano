@@ -230,6 +230,8 @@ at the selected tick. Some inputs deliberately make the player fall.
         with jar.open("rb") as stream:
             if "approaches" in results and results["approaches"]["actor"] != signatures["Approach"]:
                 raise ValueError("Takeoff report uses a different Approach network")
+            if "setup" in results.get("approaches", {}) and results["approaches"].get("walking") != models["Distilled"][1]:
+                raise ValueError("Covered stair tests use different walking weights")
             if bool(results.get("physics")) != bool(physics):
                 raise ValueError("Expected matching physics gallery and results links")
             if results["jar"] != checksum(stream) or results["inline"] or any(

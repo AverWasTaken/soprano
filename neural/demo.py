@@ -33,24 +33,31 @@ def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False, ice=
     """Show one validation map per Flight family with the same start for each player."""
     lab = ["java", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-cp", ROOT / "neural/build/classes",
            "baritone.pathing.neural.FlightLab", "gallery"]
-    if braking not in (None, "dry", "brake", "rush", "bends", "tunnels", "covered") or sum((descents, ice, bool(braking))) > 1:
+    if braking not in (None, "dry", "brake", "rush", "bends", "tunnels", "covered", "setup") or sum((descents, ice, bool(braking))) > 1:
         raise ValueError("Choose one Flight family at a time")
     if descents or ice or braking:
         name = braking or ("ice" if ice else "descents")
-        lab.insert(1, f"-Dflight.{name}=true")
+        lab.insert(1, f"-Dflight.{'covered' if name == 'setup' else name}=true")
         folder = folder / name
         folder.mkdir()
     players = [("Flight", FLIGHT), ("Fixed order", "fixed")]
     if ice or braking:
         players.insert(0, ("Flight Approach", BUNDLED.with_name("Cadence-1-Approach.bin")))
+    if braking == "setup":
+        players = [("Approach + Distilled", players[0][1]), players[0]]
     if compact:
         players.append(("Flight Compact", compact.resolve()))
-    players.append(("Simulated expert", "oracle"))
+    if braking != "setup":
+        players.append(("Simulated expert", "oracle"))
     for i, (_, actor) in enumerate(players):
-        subprocess.run([*lab, actor, str(seed), str(start), folder / f"jumps-{i}"], cwd=ROOT, check=True)
+        runner = list(lab)
+        if braking == "setup" and i == 0:
+            runner.insert(1, f"-Dflight.setup={BUNDLED}")
+        subprocess.run([*runner, actor, str(seed), str(start), folder / f"jumps-{i}"], cwd=ROOT, check=True)
     titles = {"dry": "Late step · Stone", "brake": "Late step · Ice",
               "rush": "Brake before takeoff", "bends": "Uphill cave turn",
-              "tunnels": "Jump Boost in a tunnel", "covered": "Covered staircase"}
+              "tunnels": "Jump Boost in a tunnel", "covered": "Covered staircase",
+              "setup": "One more stride under a beam"}
     return races(folder, players, titles.get(braking))
 
 
@@ -198,6 +205,7 @@ def main():
             replays.extend(parkour(Path(folder), start=0, seed=6631999, braking="bends"))
             replays.extend(parkour(Path(folder), start=10, seed=8473201, braking="tunnels"))
             replays.extend(parkour(Path(folder), start=0, seed=9132817, braking="covered"))
+            replays.extend(parkour(Path(folder), start=996, seed=9132817, braking="setup"))
             replays.extend(neos(Path(folder)))
         bundle(replays, logs, args.out, lazy=True)
     print(args.out.resolve())

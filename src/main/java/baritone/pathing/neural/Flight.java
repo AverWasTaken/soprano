@@ -201,7 +201,25 @@ public final class Flight {
             double dx=b.x-x[i], dy=b.y-y[i], dz=b.z-z[i];
             return Math.sqrt(dx*dx+dy*dy+dz*dz);
         }
-        private int lead;
+        // Include a setup stride in the same verified plan as the jump.
+        private void prepend(Body b, Keys request, Keys applied) {
+            System.arraycopy(requested,0,requested,1,length);
+            System.arraycopy(inputs,0,inputs,1,length);
+            System.arraycopy(x,0,x,1,length+1);
+            System.arraycopy(y,0,y,1,length+1);
+            System.arraycopy(z,0,z,1,length+1);
+            requested[0]=request;
+            inputs[0]=applied;
+            point(0,b);
+            setup++;
+            lead++;
+            length++;
+            cost++;
+        }
+
+        private int lead,setup;
+        int setupChecks;
+        public int setupSteps() { return setup; }
         public int approach() { return lead; }
         boolean diagonalLaunch() {
             Keys k=inputs[approach()];
@@ -229,9 +247,12 @@ public final class Flight {
                 || world.at((int)Math.floor(x),roof,(int)Math.floor(z))==STONE;
     }
 
+    private static boolean solidRise(Body b,Target t) {
+        return !t.precise && !t.bent() && t.y>b.y+.6 && t.y<=b.y+1.063 && t.surface==STONE;
+    }
+
     private boolean coveredRise(Body b,Target t) {
-        return !t.precise && !t.bent() && t.y>b.y+.6 && t.y<=b.y+1.063
-                && t.surface==STONE && covered(b,t.x,t.z);
+        return solidRise(b,t) && covered(b,t.x,t.z);
     }
 
     /** The preview and live decision have the same inputs and action vocabulary. */
@@ -579,8 +600,11 @@ public final class Flight {
         int duration=12;
         double floor=b.y, apex=b.y, smooth=0;
         float lastYaw=Frame.angle(ux,uz,0,1);
-        if (save!=null) save.sprintJump=false;
-        if (save!=null) save.point(0,b);
+        if (save!=null) {
+            save.sprintJump=false;
+            save.setup=0;
+            save.point(0,b);
+        }
         for (int t=0;t<HORIZON;t++) {
             if (t==lead) {
                 duration=airtime(b,goal.y-b.y,floorAt(world,b.x,b.y,b.z),!goal.precise && goal.y>b.y+.6);
@@ -711,6 +735,98 @@ public final class Flight {
         }
         out.length=0;
         return false;
+    }
+
+    /**
+     * A turn or low ceiling can leave only part of a block for takeoff. When the
+     * jump network finds no valid sequence, try adding one or two ground
+     * strides from the walking network. Keep the jump ranking, but simulate
+     * each proposal from its new position and speed, including mouse turns.
+     */
+    public boolean setup(Body b,Target goal,Frame frame,float[] actions,float[] jumps,
+                         boolean diagonalSprint,Plan out,Supplier<Aim> mouse) {
+        out.length=0;
+        out.setupChecks=0;
+        if (!b.ground || b.water || b.climbing || !solidRise(b,goal)
+                || floorAt(world,b.x,b.y,b.z)!=STONE) return false;
+        float[] votes=actions.clone();
+        Keys[] requests=new Keys[6];
+        int count=0;
+        next:for (Action action;count<requests.length && (action=Action.take(votes))!=null;) {
+            Keys request=action.keys(frame,b);
+            if (request.jump() || request.sneak() || !action.usable(b,request,false)) continue;
+            for (int i=0;i<count;i++) {
+                Keys k=requests[i];
+                if (k.forward()==request.forward() && k.sprint()==request.sprint()
+                        && Math.abs(Math.IEEEremainder(k.yaw()-request.yaw(),360))<1.5) continue next;
+            }
+            requests[count++]=request;
+        }
+        int[] order=new int[ACTIONS];
+        int n=0;
+        for (int id=0;id<ACTIONS;id++) {
+            if (!Float.isFinite(jumps[id])) continue;
+            int at=n++;
+            while (at>0 && jumps[id]>jumps[order[at-1]]) {
+                order[at]=order[at-1];
+                at--;
+            }
+            order[at]=id;
+        }
+        // Bound the search on the client tick. Use the shorter list for stride pairs.
+        int one=Math.min(n,128),two=Math.min(n,32);
+        for (int i=0;i<count;i++) {
+            if (stride(b,goal,requests[i],null,order,one,diagonalSprint,out,mouse)) return true;
+        }
+        for (int i=0;i<count && two>0;i++) for (int j=0;j<count;j++) {
+            if (stride(b,goal,requests[i],requests[j],order,two,diagonalSprint,out,mouse)) return true;
+        }
+        out.length=0;
+        return false;
+    }
+
+    private boolean stride(Body b,Target goal,Keys first,Keys second,int[] order,int limit,
+                           boolean diagonalSprint,Plan out,Supplier<Aim> mouse) {
+        Aim cursor=mouse==null ? null:mouse.get();
+        Body mid=b.copy();
+        Keys a=step(mid,goal,first,cursor);
+        if (a==null) return false;
+        Body start=mid;
+        Keys c=null;
+        if (second!=null) {
+            start=mid.copy();
+            c=step(start,goal,second,cursor);
+            if (c==null) return false;
+        }
+        for (int rank=0;rank<limit;rank++) {
+            int id=order[rank];
+            out.setupChecks++;
+            if (!Double.isFinite(evaluate(start,goal,id,out))) continue;
+            if (mouse!=null) {
+                Aim sequence=mouse.get();
+                sequence.turn(first);
+                if (second!=null) sequence.turn(second);
+                if (!Double.isFinite(evaluate(start,goal,id,out,sequence))) continue;
+            }
+            if ((!diagonalSprint && out.diagonalLaunch()) || out.length+(second==null ? 1:2)>HORIZON) continue;
+            out.rank=rank;
+            if (second!=null) out.prepend(mid,second,c);
+            out.prepend(b,first,a);
+            return true;
+        }
+        return false;
+    }
+
+    private Keys step(Body b,Target goal,Keys request,Aim aim) {
+        Keys k=aim==null ? request : new Keys(request.forward(),request.left(),false,request.sprint(),false,
+                aim.turn(request),0);
+        double x=b.x,y=b.y,z=b.z;
+        sim.reset(b);
+        if (!k.sprint()) b.sprint=false;
+        sim.step(k);
+        if (!b.ground || b.y!=y || b.horizontal || b.water || b.lava
+                || b.climbing || !corridor(x,y,z,b,y,goal)) return null;
+        return k;
     }
 
     /** Recheck effective mouse quantization and the remaining flight every tick. */

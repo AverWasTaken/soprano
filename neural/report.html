@@ -137,6 +137,7 @@ td:not(:first-child) a:hover { color:var(--blue); text-decoration-style:solid }
     <tbody id="jumpTable"></tbody>
   </table></div>
   <p id="jumpHistory"></p>
+  <p id="jumpSetup" hidden></p>
 </details>
 <section id="detail" hidden>
   <div class="row">
@@ -287,6 +288,15 @@ function takeoffTable() {
   $("jumpHistory").textContent="All walking models share these jump weights. First choice and sprint inputs count clean landings only. "+
     (matched ? "On "+n(matched)+" starts shared with the earlier turn model, Cadence gained "+n(sum("gained"))+
       " clean landings and lost "+n(sum("lost"))+"." : "The earlier turn model did not run these starts.");
+  const extra=(data.approaches.setup || []).filter(r=>$("loadout").value==="all" || r.kit===$("loadout").value);
+  $("jumpSetup").hidden=!extra.length;
+  if (extra.length) {
+    const gained=sum("gained",extra), skipped=sum("declined",extra), total=sum("starts",extra);
+    $("jumpSetup").textContent="On a second run of the same covered stairs, the Distilled walking model helped choose a setup step "+
+      "whenever the jump model declined. One step rescued "+n(sum("one",extra))+" starts and two steps rescued "+
+      n(sum("two",extra))+". Together they landed "+n(sum("landed",extra))+" of "+n(total)+
+      ", up from "+n(sum("landed",extra)-gained)+". Cadence still declined "+n(skipped)+".";
+  }
 }
 function detail(lab,group,actors,baseline) {
   const player=$("player").value, sort=$("order").value;
@@ -297,7 +307,7 @@ function detail(lab,group,actors,baseline) {
   $("role").textContent=roles[player]||"";
   $("iceTests").hidden=!data.physics || mode!=="landings";
   $("runoutTests").hidden=!data.physics || mode!=="runways";
-  $("takeoff").hidden=!data.approaches || !(mode==="risers" || mode==="field" && ["all","ascents","elbows","frost"].includes(group));
+  $("takeoff").hidden=!data.approaches || !(mode==="risers" || mode==="field" && ["all","ascents","elbows","beams","grades","frost"].includes(group));
   const sample=["Distilled","Medium","Direct","Baseline"].includes(player)?player.toLowerCase():"medium";
   $("braking").href="Physics.html#course=ice-stop-"+sample+"-brake";
   $("braking").textContent="One-tick brake · "+sample[0].toUpperCase()+sample.slice(1);

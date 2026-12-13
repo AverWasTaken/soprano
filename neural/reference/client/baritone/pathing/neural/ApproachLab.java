@@ -77,13 +77,20 @@ final class ApproachLab {
             model=CadenceModel.readFlight(input);
         }
         CadenceModel.Session actor=model.new Session();
-        capture(mc,destination,actor,ApproachCourse.Series.APPROACHES);
-        capture(mc,destination.resolveSibling("tunnels.tsv"),actor,ApproachCourse.Series.TUNNELS);
-        capture(mc,destination.resolveSibling("covered.tsv"),actor,ApproachCourse.Series.COVERED);
+        if (Boolean.getBoolean("soprano.lab.setup")) {
+            try (InputStream input=ApproachLab.class.getResourceAsStream("/assets/soprano/cadence/Cadence-1.bin")) {
+                var walking=CadenceModel.read(input).new Session();
+                capture(mc,destination.resolveSibling("setup.tsv"),actor,ApproachCourse.Series.COVERED,walking);
+            }
+            return;
+        }
+        capture(mc,destination,actor,ApproachCourse.Series.APPROACHES,null);
+        capture(mc,destination.resolveSibling("tunnels.tsv"),actor,ApproachCourse.Series.TUNNELS,null);
+        capture(mc,destination.resolveSibling("covered.tsv"),actor,ApproachCourse.Series.COVERED,null);
     }
 
     private static void capture(Minecraft mc,Path destination,CadenceModel.Session actor,
-                                ApproachCourse.Series series) throws IOException {
+                                ApproachCourse.Series series,CadenceModel.Session walking) throws IOException {
         boolean covered=series==ApproachCourse.Series.COVERED;
         var random=new SplittableRandom(SEED);
         var jumpStarts=ApproachCourse.jumpStarts(SEED);
@@ -91,7 +98,7 @@ final class ApproachLab {
         int executed=0, declined=0, failures=0;
         try (BufferedWriter out=Files.newBufferedWriter(destination,StandardOpenOption.CREATE_NEW)) {
             out.write(series.header+"\tkit\tlane\tx\tz\tvx\tvz\tresult\tid\trank\tleft\tyaw\tlanded\tcontacts\tflags\tposition_error\tvelocity_error\tstop_error\tseed\tlead\tforward\tsprint\ttrajectory_sha256"
-                    +(covered ? "\ttarget_x\ttarget_z\tterminal" : "")+"\n");
+                    +(covered ? "\ttarget_x\ttarget_z\tterminal" : "")+(walking==null ? "" : "\tsetup_steps")+"\n");
             for (ApproachCourse step:ApproachCourse.layouts(series)) {
                 var policy=new Flight(step);
                 for (Loadout kit:step.kits()) {
@@ -109,9 +116,9 @@ final class ApproachLab {
                         if (kit==Loadout.SLOWNESS) b.walkSpeed*=1-(double).15f;
                         if (kit==Loadout.HUNGRY) b.food=6;
                         out.write(step.name()+"\t"+kit+"\t"+lane+"\t"+x+"\t"+z+"\t"+vx+"\t"+vz+"\t");
-                        if (!step.choose(step,policy,b,actor,plan)) {
+                        if (!step.choose(step,policy,b,actor,walking,plan)) {
                             declined++;
-                            out.write("declined"+"\t".repeat(11)+SEED+"\t".repeat(covered ? 7 : 4)+"\n");
+                            out.write("declined"+"\t".repeat(11)+SEED+"\t".repeat(walking!=null ? 8 : covered ? 7 : 4)+"\n");
                             continue;
                         }
                         // No corrected poses. The real LocalPlayer and MotionSim
@@ -129,13 +136,13 @@ final class ApproachLab {
                                 +"\t"+SEED+"\t"+plan.approach()+"\t"+launch.forward()+"\t"+launch.sprint()
                                 +"\t"+test.trace.finish()
                                 +(covered ? "\t"+(plan.target.x()-X)+"\t"+(plan.target.z()-Z)+"\t"+plan.target.terminal() : "")
-                                +"\n");
+                                +(walking==null ? "" : "\t"+plan.setupSteps())+"\n");
                     }
                 }
             }
         }
         System.out.printf(Locale.ROOT,"SOPRANO_%s seed=%d executed=%d declined=%d failed=%d%n",
-                series.name(),SEED,executed,declined,failures);
+                walking==null?series.name():"SETUP",SEED,executed,declined,failures);
         if (executed==0 || failures!=0) throw new IOException("Mismatched learned approaches. See "+destination);
     }
 }

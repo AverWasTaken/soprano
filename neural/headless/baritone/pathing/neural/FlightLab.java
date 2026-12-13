@@ -48,7 +48,7 @@ public final class FlightLab {
     private final Flight flight=new Flight(grid);
     private final Flight.Plan plan=new Flight.Plan();
     private final ArrayList<Flight.Target> aims=new ArrayList<>(4);
-    private CadenceModel.Session approach;
+    private CadenceModel.Session approach,walking;
     private final MotionSim sim=new MotionSim(grid);
     private final Guide guide=new Guide(20);
     private final float[] scores=new float[Flight.ACTIONS];
@@ -548,6 +548,14 @@ public final class FlightLab {
                 }
                 if (chosen) break;
             }
+            if (!chosen && walking!=null) {
+                // The last attempt used the nearest tread. The walk and jump
+                // rankings are both computed at the original player position.
+                Frame frame=new Frame();
+                guide.update(b,grid,frame,true);
+                chosen=flight.setup(b,target,frame,walking.logits(frame.vector),scores,true,plan,
+                        live==null ? null : ()->mouse(noise,MOUSE));
+            }
             if (data!=null) sample(data,lane,kind,b,target);
             if (!chosen) {
                 if (Boolean.getBoolean("flight.failures")) {
@@ -557,10 +565,10 @@ public final class FlightLab {
                 stats[8]++;
                 return false;
             }
-            if (plan.rank==0) stats[4]++;
-            if (plan.rank<3) stats[5]++;
+            if (plan.setupSteps()==0 && plan.rank==0) stats[4]++;
+            if (plan.setupSteps()==0 && plan.rank<3) stats[5]++;
             if (best>=0 && plan.id==best) stats[11]++;
-            stats[6]+=plan.rank+1;
+            stats[6]+=plan.setupSteps()==0 ? plan.rank+1 : Flight.ACTIONS+plan.setupChecks;
             double floor=b.y;
             if (replay!=null) {
                 shownTarget=i;
@@ -644,6 +652,7 @@ public final class FlightLab {
             if (b.horizontal) out.append(",\"contact\":\"").append(b.minor?"minor":"wall").append("\"");
             if (COVERED) out.append(",\"aim\":[").append(p.target.x()).append(',')
                     .append(p.target.y()).append(',').append(p.target.z()).append(']');
+            if (at>0 && at<=p.setupSteps()) out.append(",\"event\":\"Setup stride ").append(at).append("\"");
             if (k.jump()) out.append(",\"event\":\"Jump ").append(BENDS || COVERED ? 1 : i)
                     .append(" · choice ").append(p.rank+1).append("\"");
         }
@@ -1014,22 +1023,48 @@ public final class FlightLab {
 
     // Use the same neural selection and mouse quantization as a live
     // departure. A previously safe choice must expire if its tread changes.
-    private void checkCovered(CadenceModel.Session general,CadenceModel.Session specialist) {
+    private void checkCovered(CadenceModel.Session general,CadenceModel.Session specialist,CadenceModel.Session walking) {
         SplittableRandom random=new SplittableRandom(6192807);
         Set<Integer> bearings=new HashSet<>();
-        int clean=0,rolling=0,walking=0,boosted=0;
-        for (int lane=0;lane<256;lane++) {
+        int clean=0,rolling=0,slow=0,boosted=0,extra=0,declined=0;
+        Frame frame=new Frame();
+        for (int lane=0;lane<512;lane++) {
             grid.clear();
             Body b=covered(random);
+            // Keep the original coverage and add more boosted launches at a low roof.
+            if (lane>=256) b.jumpBoost=1;
             long noise=17341L*lane;
             if (!flight.targets(b,guide,false,t -> flight.choose(b,t,
-                    flight.scores(b,t,general,specialist),true,plan,()->mouse(noise,.15f)))) continue;
+                    flight.scores(b,t,general,specialist),true,plan,()->mouse(noise,.15f)))) {
+                declined++;
+                var goal=Flight.Target.of(guide,1,false,grid);
+                guide.update(b,grid,frame,true);
+                float[] actions=walking.logits(frame.vector);
+                float[] jumps=specialist.logits(flight.observe(b,goal));
+                float[] original=actions.clone(),order=jumps.clone();
+                boolean ok=flight.setup(b,goal,frame,actions,jumps,true,plan,()->mouse(noise,.15f));
+                if (!Arrays.equals(actions,original) || !Arrays.equals(jumps,order)) {
+                    throw new AssertionError("Stride search consumed a network output");
+                }
+                if (!ok) continue;
+                if (plan.setupSteps()<1 || plan.setupSteps()>2 || plan.setupSteps()>plan.approach()) {
+                    throw new AssertionError("Missing preparation strides at "+lane);
+                }
+                extra++;
+            } else if (plan.setupSteps()!=0) throw new AssertionError("Stale stride count");
+            Flight.Aim aim=mouse(noise,.15f);
+            for (int i=0;i<plan.length;i++) {
+                if (aim.turn(plan.requested[i])!=plan.inputs[i].yaw()
+                        || i<plan.approach() && plan.inputs[i].jump()) {
+                    throw new AssertionError("Incorrect climb input at "+lane+"/"+i);
+                }
+            }
             if (plan.target.y()!=1 || plan.target.bent() || !plan.inputs[plan.approach()].jump()) {
                 throw new AssertionError("Incorrect covered target at "+lane);
             }
             int x=(int)Math.floor(guide.x(1)),z=(int)Math.floor(guide.z(1));
             bearings.add(3*x+z);
-            if (!b.canSprint()) walking++;
+            if (!b.canSprint()) slow++;
             if (b.jumpBoost>0) boosted++;
             if (!plan.target.terminal()) rolling++;
             sim.reset(b);
@@ -1059,11 +1094,12 @@ public final class FlightLab {
             if (!b.ground || b.y!=1) throw new AssertionError("Missed covered tread");
             clean++;
         }
-        if (bearings.size()!=4 || clean<235 || walking<8 || boosted<20 || rolling<90) {
+        if (bearings.size()!=4 || clean<450 || slow<15 || boosted<200 || rolling<165 || extra<1) {
             throw new AssertionError("Covered climbs "+clean+" directions "+bearings.size()
-                    +" walking "+walking+" boosted "+boosted+" continuing "+rolling);
+                    +" walking "+slow+" boosted "+boosted+" continuing "+rolling+" extra "+extra);
         }
-        System.out.println(clean+" low-ceiling climbs, with missing landings and newly blocked exits rejected");
+        System.out.println(clean+" low-ceiling climbs ("+extra+" extra of "+declined+" declines),"
+                +" with missing landings and newly blocked exits rejected");
     }
 
     private void check() {
@@ -1190,7 +1226,7 @@ public final class FlightLab {
                 if (args.length>=4) try (InputStream line=Files.newInputStream(Path.of(args[3]))) {
                     Trajectory.warmup(movement,jumps,CadenceModel.readLineTime(line));
                 }
-                if (args.length>=5) lab.checkCovered(jumps.new Session(),read(args[4]).new Session());
+                if (args.length>=5) lab.checkCovered(jumps.new Session(),read(args[4]).new Session(),movement.new Session());
                 lab.checkPreview(movement,jumps);
                 PassageCheck.check(movement);
             }
@@ -1205,6 +1241,15 @@ public final class FlightLab {
         CadenceModel weights=oracle || args[1].equals("fixed") ? null : read(args[1]);
         String specialist=System.getProperty("flight.approach");
         CadenceModel partner=specialist==null || weights==null ? null : read(specialist);
+        CadenceModel walker=null;
+        String extra=System.getProperty("flight.setup");
+        if (extra!=null) {
+            if (weights==null) throw new IllegalArgumentException("Use setup with learned jumps");
+            try (var stream=Files.newInputStream(Path.of(extra))) {
+                walker=CadenceModel.read(stream);
+            }
+        }
+        final CadenceModel assist=walker;
         long seed=Long.parseLong(args[2]);
         int lanes=Integer.parseInt(args[3]);
         boolean gallery=args[0].equals("gallery");
@@ -1214,6 +1259,7 @@ public final class FlightLab {
             FlightLab lab=new FlightLab();
             CadenceModel.Session session=weights==null ? null : weights.new Session();
             if (partner!=null) lab.approach=partner.new Session();
+            if (assist!=null) lab.walking=assist.new Session();
             for (int i=0;i<(gallery ? KINDS.length : 1);i++) {
                 int lane=lanes+i;
                 StringBuilder out=new StringBuilder();
@@ -1237,6 +1283,7 @@ public final class FlightLab {
                 results.add(pool.submit(()-> {
                     var task=new FlightLab();
                     if (partner!=null) task.approach=partner.new Session();
+                    if (assist!=null) task.walking=assist.new Session();
                     var session=weights==null ? null : weights.new Session();
                     int[][] counts=new int[KINDS.length][task.stats.length];
                     try (var data=sample ? new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(

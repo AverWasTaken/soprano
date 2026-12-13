@@ -1,0 +1,33 @@
+variant	run	group	course	mode	result	ticks	active	direct	flight	recovery	unowned	unknown	contacts	major_contacts	climb_contacts	clean_ascents	ascents	owned	control_p95	actor_p95	control_over50	actor_over50
+Earlier	20261213-062759-2c8f30afa	beams	beamshort	on	success	91	73	21	52	0	0	0	0	0	0	5	5	73	12.8691	6.6074	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamshort	off	success	93	80	0	0	0	80	0	4	0	4	1	5	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamspeed	on	success	111	98	38	60	0	0	0	0	0	0	6	6	98	8.7068	7.2317	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamspeed	off	success	110	96	0	0	0	96	0	5	0	5	1	6	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamslow	on	success	116	104	48	56	0	0	0	0	0	0	5	5	104	3.9748	3.6915	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamslow	off	success	125	112	0	0	0	112	0	0	0	0	5	5	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamwalk	on	success	149	135	70	65	0	0	0	4	3	0	6	6	135	3.9618	4.4782	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamwalk	off	success	141	128	0	0	0	128	0	4	0	4	2	6	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamlift	on	success	105	91	75	16	0	0	0	8	4	8	2	6	91	11.5363	7.0915	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamlift	off	success	120	107	0	0	0	107	0	17	11	12	0	6	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamrun	on	success	110	97	57	40	0	0	0	0	0	0	5	5	97	5.2879	3.916	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamrun	off	success	173	160	0	0	0	160	0	35	30	10	0	5	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamhigh	on	success	99	84	38	46	0	0	0	0	0	0	5	5	84	3.7841	3.3662	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamhigh	off	success	114	101	0	0	0	101	0	5	4	1	4	5	0				
+Earlier	20261213-062759-2c8f30afa	beams	beamwide	on	success	105	92	39	53	0	0	0	0	0	0	6	6	92	5.6642	4.3797	0	0
+Earlier	20261213-062759-2c8f30afa	beams	beamwide	off	success	172	159	0	0	0	159	0	41	35	12	0	6	0				
+With steps	20261213-065316-78cf401cc	beams	beamshort	on	success	90	73	21	52	0	0	0	0	0	0	5	5	73	17.5451	7.2598	1	0
+With steps	20261213-065316-78cf401cc	beams	beamshort	off	success	93	80	0	0	0	80	0	4	0	4	1	5	0				
+With steps	20261213-065316-78cf401cc	beams	beamspeed	on	success	107	92	34	58	0	0	0	0	0	0	6	6	92	6.1826	5.0126	0	0
+With steps	20261213-065316-78cf401cc	beams	beamspeed	off	success	110	96	0	0	0	96	0	5	0	5	1	6	0				
+With steps	20261213-065316-78cf401cc	beams	beamslow	on	success	116	104	48	56	0	0	0	0	0	0	5	5	104	3.5018	2.7513	0	0
+With steps	20261213-065316-78cf401cc	beams	beamslow	off	success	125	112	0	0	0	112	0	0	0	0	5	5	0				
+With steps	20261213-065316-78cf401cc	beams	beamwalk	on	success	152	139	71	68	0	0	0	4	3	0	6	6	139	3.758	3.0716	0	0
+With steps	20261213-065316-78cf401cc	beams	beamwalk	off	success	141	128	0	0	0	128	0	4	0	4	2	6	0				
+With steps	20261213-065316-78cf401cc	beams	beamlift	on	success	101	82	32	50	0	0	0	0	0	0	6	6	82	9.0669	5.1318	0	0
+With steps	20261213-065316-78cf401cc	beams	beamlift	off	success	120	107	0	0	0	107	0	17	11	12	0	6	0				
+With steps	20261213-065316-78cf401cc	beams	beamrun	on	success	110	97	57	40	0	0	0	0	0	0	5	5	97	5.2223	4.0774	0	0
+With steps	20261213-065316-78cf401cc	beams	beamrun	off	success	173	160	0	0	0	160	0	35	30	10	0	5	0				
+With steps	20261213-065316-78cf401cc	beams	beamhigh	on	success	99	84	38	46	0	0	0	0	0	0	5	5	84	3.526	3.4039	0	0
+With steps	20261213-065316-78cf401cc	beams	beamhigh	off	success	114	101	0	0	0	101	0	5	4	1	4	5	0				
+With steps	20261213-065316-78cf401cc	beams	beamwide	on	success	105	92	39	53	0	0	0	0	0	0	6	6	92	5.5258	3.7308	0	0
+With steps	20261213-065316-78cf401cc	beams	beamwide	off	success	172	159	0	0	0	159	0	41	35	12	0	6	0

@@ -16,7 +16,7 @@ else:
 GAME = ("widelane", "rightgrade", "stepnear", "steproof", "bendroof", "meadow",
         "catwalk", "encore", "glissade", "railneo", "floe", "millrace", "basin")
 SIM = ("Brake before takeoff", "Uphill cave turn", "Jump Boost in a tunnel",
-       "Covered staircase", "natural ascent", "natural descent")
+       "Covered staircase", "One more stride under a beam", "natural ascent", "natural descent")
 RESULTS = Path(__file__).parent / "results"
 
 

@@ -215,11 +215,15 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.cadence.model=' + str(weights)
             else:
                 item += ' -Dsoprano.lab.reference=' + str(out / 'client.tsv')
-                if os.getenv('CADENCE_APPROACHES') == '1':
-                    for capture in ("approaches.tsv", "tunnels.tsv", "covered.tsv"):
+                approach = os.getenv('CADENCE_APPROACHES')
+                if approach in ('1', 'setup'):
+                    files = ("setup.tsv",) if approach == 'setup' else ("approaches.tsv", "tunnels.tsv", "covered.tsv")
+                    for capture in files:
                         if (out / capture).exists():
                             raise FileExistsError(f"Archive the previous {capture} before another check")
                     item += ' -Dsoprano.lab.approaches=true'
+                    if approach == 'setup':
+                        item += ' -Dsoprano.lab.setup=true'
                     if 'CADENCE_APPROACH_SEED' in os.environ:
                         seed = os.environ['CADENCE_APPROACH_SEED']
                         if not re.fullmatch('[1-9][0-9]{0,17}', seed):

@@ -118,3 +118,27 @@ The [paired summary](approaches.py) matches the terrain, conditions,
 seed, lane, position and velocity before comparing the two sets of jumps.
 Only jumps that landed in both sets contribute to the timing comparison.
 The 314 fixed input trials remain a separate test.
+
+### One or two steps before takeoff
+
+A beam close to a stair can leave too little room to jump from the
+current position. If every immediate jump fails, the walking and jump
+networks can try an extra input or two on solid ground. The player
+must stay at the same height until takeoff. The game still checks the
+whole jump and the slide after landing.
+
+Use the same seed as the covered capture. Archive any earlier
+`client.tsv` and `setup.tsv` first. See the [recorded
+comparisons](../results/parkour/approach/setup/README.md) to replay
+all four seeds without starting Minecraft.
+
+```sh
+CADENCE_APPROACHES=setup CADENCE_APPROACH_SEED=43570217 neural/reference/hp.sh reference
+base=src/main/resources/assets/soprano/cadence/Cadence-1
+neural/run verify --setup "$base-Approach.bin" "$base.bin" neural/build/game/setup.tsv
+```
+
+This test repeats just the covered starts from the larger jump set. The
+[analyzer](approaches.py) requires every previously accepted jump to
+stay identical. A new landing can replace a previous refusal. A rejected
+jump still counts in the denominator.

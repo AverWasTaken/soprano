@@ -1,11 +1,28 @@
 """Check the pairing and denominators of the real takeoff comparison."""
 
+from dataclasses import replace
 import unittest
 
-from neural.reference.approaches import Run, summarize
+from neural.reference.approaches import Run, assisted, summarize
 
 
 class ApproachSummaryTest(unittest.TestCase):
+    def test_strides_can_only_add_landings_to_declines(self):
+        common = (1., 2., .17, -.1)
+        old = Run(common, "success", 8, True, True, 1, trajectory="abc")
+        rejected = Run(common, "declined", 0, False, False, 0)
+        first, second = (("covered", "W-2", "JUMP_I", 4, i) for i in range(2))
+        before = {first: old, second: rejected}
+        after = {first: old, second: replace(old, lead=3, preparation=2, first=False)}
+        total, specific = assisted(after, before)
+        for row in (total, specific):
+            self.assertEqual((row["landed"], row["first"], row["one"], row["two"], row["gained"]),
+                             (2, 1, 0, 1, 1))
+        with self.assertRaisesRegex(ValueError, "original jump"):
+            list(assisted({**after, first: replace(old, trajectory="changed")}, before))
+        with self.assertRaisesRegex(ValueError, "same covered starts"):
+            list(assisted({second: old}, before))
+
     def test_only_identical_pairs_enter_timing(self):
         def samples(*results):
             data = {}

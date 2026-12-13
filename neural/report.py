@@ -178,7 +178,17 @@ def jump_checks(folder):
     digest = (folder / "model.sha256").read_text().split()[0]
     if len(digest) != 64 or set(digest) - set("0123456789abcdef"):
         raise ValueError("Missing takeoff model checksum")
-    return {"actor": digest, "groups": [r for r in rows if r["kit"] != "all"]}
+    result = {"actor": digest, "groups": [r for r in rows if r["kit"] != "all"]}
+    setup = folder / "setup"
+    if setup.is_dir():
+        after = list(starts.assisted(starts.read(setup), {k: v for k, v in raw.items() if k[0] == "covered"}))
+        if read(setup / "paired.tsv") != [{k: str(v) for k, v in row.items()} for row in after]:
+            raise ValueError("Regenerate the covered stair comparison from the player recordings")
+        walking = (setup / "walking.sha256").read_text().split()[0]
+        if len(walking) != 64 or set(walking) - set("0123456789abcdef"):
+            raise ValueError("Missing walking model checksum")
+        result.update(walking=walking, setup=[r for r in after if r["kit"] != "all"])
+    return result
 
 
 def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, field=None,

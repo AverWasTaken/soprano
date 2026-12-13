@@ -15,7 +15,15 @@ public final class Verify {
         Locale.setDefault(Locale.ROOT);
         if (args.length>0 && args[0].equals("--approaches")) {
             if (args.length<3) throw new IllegalArgumentException("--approaches model.bin capture.tsv[.gz] ...");
-            for (int i=2;i<args.length;i++) ApproachCheck.check(Path.of(args[1]),Path.of(args[i]));
+            for (int i=2;i<args.length;i++) ApproachCheck.check(Path.of(args[1]),Path.of(args[i]),null);
+            return;
+        }
+        if (args.length>0 && args[0].equals("--setup")) {
+            if (args.length<4) throw new IllegalArgumentException("--setup jump.bin walking.bin capture.tsv[.gz] ...");
+            try (var stream=Files.newInputStream(Path.of(args[2]))) {
+                var walking=CadenceModel.read(stream).new Session();
+                for (int i=3;i<args.length;i++) ApproachCheck.check(Path.of(args[1]),Path.of(args[i]),walking);
+            }
             return;
         }
         Path file = Path.of(args.length == 0 ? "neural/reference/minecraft-26.4.tsv.gz" : args[0]);

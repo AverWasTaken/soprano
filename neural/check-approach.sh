@@ -12,12 +12,23 @@ prior=${2:-}
 built=src/main/resources/assets/soprano/cadence/Cadence-1
 general=${FLIGHT_MODEL:-$built-Flight.bin}
 approach=${APPROACH_MODEL:-$built-Approach.bin}
+# Supply the walking network to repeat only the two combined-policy
+# runs, allowing setup strides when none of the immediate jumps fit.
+walker=${WALKING_MODEL:-}
+if [[ -n $walker ]]; then
+    test -s "$walker"
+    if [[ -n $prior ]]; then
+        echo 'Use a separate output folder for the prior model comparison' >&2
+        exit 2
+    fi
+fi
 test -s "$general" && test -s "$approach" || exit 2
 if [[ -n $prior ]]; then test -s "$prior"; fi
 mkdir "$out"
 neural/run compile
 sha256sum "$general" "$approach" > "$out/actors.sha256"
 if [[ -n $prior ]]; then sha256sum "$prior" >> "$out/actors.sha256"; fi
+if [[ -n $walker ]]; then sha256sum "$walker" >> "$out/actors.sha256"; fi
 
 run_set() {
     local family=$1 seed=$2 maps=$3 variant stem model
@@ -25,9 +36,11 @@ run_set() {
     if [[ ${QUICK:-0} == 1 ]]; then maps=32; fi
     if [[ -n $prior ]]; then variants+=(control); fi
     if [[ $family == bends || $family == tunnels ]]; then variants+=(straight); fi
+    if [[ -n $walker ]]; then variants=(combo mouse); fi
     for variant in "${variants[@]}"; do
         model="$general"
         options=("-Dflight.approach=$approach")
+        if [[ -n $walker ]]; then options+=("-Dflight.setup=$walker"); fi
         case "$variant" in
             combo) ;;
             mouse) options+=("-Dflight.mouse=.15") ;;

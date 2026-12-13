@@ -181,6 +181,17 @@ class SpecialistTest(unittest.TestCase):
                                     for t in frames[-18:]))
                 self.assertLessEqual(max(abs(frames[-1]["x"]-end[0]), abs(frames[-1]["z"]-end[2])), .32)
 
+    def test_two_networks_can_prepare_a_covered_jump(self):
+        case, = demo.parkour(self.tmp, start=996, seed=9132817, braking="setup")
+        replay = json.loads(case.read_bytes())
+        self.assertEqual(replay["policy"], "Approach + Distilled")
+        self.assertEqual(replay["outcome"], "success")
+        self.assertEqual(replay["comparison"]["outcome"], "no safe jump")
+        self.assertTrue(replay["ticks"][1]["event"].startswith("Setup stride"))
+        self.assertFalse(any(t.get("contact") for t in replay["ticks"]))
+        launch, = [t for t in replay["ticks"] if "climb" in t]
+        self.assertTrue(replay["ticks"][launch["climb"]["end"]]["ground"])
+
     def test_jump_boost_turn_and_covered_stair(self):
         for mode, seed, lane in (("tunnels", 8473201, 10), ("covered", 9132817, 0)):
             with self.subTest(mode=mode):

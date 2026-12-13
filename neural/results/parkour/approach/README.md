@@ -7,6 +7,10 @@ one tick **on the ground**, release sprint for the jump and then face
 the landing. At a rising turn it can run toward an opening before
 turning. This gives the player's whole body time to clear a wall.
 
+For the follow-up with the walking network, see [one or two steps before
+takeoff](setup/README.md). It repeats the covered starts and keeps the
+originally accepted flights unchanged.
+
 ## When it runs
 
 The [general jump model](../README.md) handles ordinary jumps. The

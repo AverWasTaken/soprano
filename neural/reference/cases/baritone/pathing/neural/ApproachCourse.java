@@ -123,14 +123,21 @@ record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int v
 
     // Real movement can aim partway across a tread. Ask the controller
     // for its usual sequence of landing points rather than fixing one.
-    boolean choose(MotionWorld world,Flight policy,Body b,CadenceModel.Session actor,Flight.Plan plan) {
+    boolean choose(MotionWorld world,Flight policy,Body b,CadenceModel.Session actor,
+                   CadenceModel.Session walking,Flight.Plan plan) {
         if (depth>0) {
             Guide guide=new Guide(6);
             guide.start(X+.5,Y,Z+.5);
             for (int i=1;i<=depth;i++) guide.add(X+.5+i*ux,Y+1,Z+.5+i*uz);
             if (depth>1) guide.add(X+.5+(depth+1)*ux,Y+2,Z+.5+(depth+1)*uz);
-            return policy.targets(b,guide,false,t ->
-                    policy.choose(b,t,actor.logits(policy.observe(b,t)),true,plan));
+            if (policy.targets(b,guide,false,t ->
+                    policy.choose(b,t,actor.logits(policy.observe(b,t)),true,plan))) return true;
+            if (walking==null) return false;
+            Frame frame=new Frame();
+            guide.update(b,world,frame,true);
+            var nearest=Flight.Target.of(guide,1,false,world);
+            return policy.setup(b,nearest,frame,walking.logits(frame.vector),
+                    actor.logits(policy.observe(b,nearest)),true,plan,null);
         }
         Flight.Target target=goal(world);
         return policy.choose(b,target,actor.logits(policy.observe(b,target)),true,plan);

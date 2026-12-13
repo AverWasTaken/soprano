@@ -16,7 +16,7 @@ final class ApproachCheck {
     private static final String HEADER="surface\tkit\tlane\tx\tz\tvx\tvz\tresult\tid\trank\tleft\tyaw\tlanded"
             +"\tcontacts\tflags\tposition_error\tvelocity_error\tstop_error\tseed\tlead\tforward\tsprint";
 
-    static void check(Path model,Path file) throws IOException {
+    static void check(Path model,Path file,CadenceModel.Session walking) throws IOException {
         CadenceModel weights;
         try (var stream=Files.newInputStream(model)) {
             weights=CadenceModel.readFlight(stream);
@@ -31,6 +31,10 @@ final class ApproachCheck {
                      ? new GZIPInputStream(stream) : stream,StandardCharsets.UTF_8))) {
             String header=input.readLine();
             String signed=HEADER+"\ttrajectory_sha256";
+            if (walking!=null) {
+                if (header==null || !header.endsWith("\tsetup_steps")) throw new IOException("Missing setup count");
+                header=header.substring(0,header.lastIndexOf('\t'));
+            }
             // The original flat runway capture predates the per-tick digest.
             boolean digest=!HEADER.equals(header);
             if (!digest || signed.equals(header)) series=ApproachCourse.Series.APPROACHES;
@@ -39,6 +43,7 @@ final class ApproachCheck {
                 series=ApproachCourse.Series.COVERED;
             } else throw new IOException("Expected a learned step capture");
             boolean covered=series==ApproachCourse.Series.COVERED;
+            if (walking!=null && !covered) throw new IOException("Expected a covered stair setup");
             for (ApproachCourse step:ApproachCourse.layouts(series)) {
                 var grid=new GridWorld(X-8,Y-5,Z-8,16,16,16);
                 step.build((x,y,z,m,fluid)->grid.put(X+x,Y+y,Z+z,m));
@@ -51,7 +56,7 @@ final class ApproachCheck {
                         String line=input.readLine();
                         if (line==null) throw new EOFException("Missing "+where);
                         String[] r=line.split("\t",-1);
-                        if (r.length!=(covered ? 26 : digest ? 23 : 22) || !r[0].equals(step.name()) || !r[1].equals(kit.name()) || n(r,2)!=lane) {
+                        if (r.length!=(walking!=null ? 27 : covered ? 26 : digest ? 23 : 22) || !r[0].equals(step.name()) || !r[1].equals(kit.name()) || n(r,2)!=lane) {
                             throw new IOException("Expected "+where);
                         }
                         if (random==null) {
@@ -70,11 +75,12 @@ final class ApproachCheck {
                         b.ground=b.vertical=true;
                         b.safeFallDistance=3;
                         Loadouts.apply(b,kit);
-                        if (!step.choose(grid,flight,b,actor,plan)) {
+                        if (!step.choose(grid,flight,b,actor,walking,plan)) {
                             if (!r[7].equals("declined")) throw new AssertionError("Lost jump at "+where);
                             declined++;
                             continue;
                         }
+                        if (walking!=null && n(r,26)!=plan.setupSteps()) throw new AssertionError("Wrong setup at "+where);
                         var goal=plan.target;
                         if (covered && (goal.x()-X!=d(r,23) || goal.z()-Z!=d(r,24)
                                 || !r[25].equals(Boolean.toString(goal.terminal())))) {
@@ -113,14 +119,14 @@ final class ApproachCheck {
                             throw new AssertionError("Different stop at "+where);
                         }
                         taken++;
-                        if (plan.rank==0) first++;
+                        if (plan.rank==0 && plan.setupSteps()==0) first++;
                     }
                 }
             }
             if (taken==0 || input.readLine()!=null) throw new IOException("Invalid step capture length");
         }
         System.out.printf("%s seed %d, %d matching jumps, %d first choices, %d matching declines, %d ticks%n",
-                series.label,seed,taken,first,declined,ticks);
+                walking==null?series.label:"Setup",seed,taken,first,declined,ticks);
     }
 
     private static int n(String[] row,int index) { return Integer.parseInt(row[index]); }

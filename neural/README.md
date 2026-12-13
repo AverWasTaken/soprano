@@ -60,7 +60,10 @@ Adding a short strafe lets it control how much forward speed it keeps.
 When space is tight it can brake for one tick on the ground and release
 sprint just as it jumps. In a low tunnel it can use the shorter time in the
 air to choose a different takeoff. On a wide stair it can aim farther along
-the tread when the rest of that tread is clear.
+the tread when the rest of that tread is clear. If none of the available
+jumps fit, the walking network can add [one or two steps](results/parkour/approach/setup/README.md)
+to make room for takeoff.
+
 The route model has 115,971 parameters. It estimates speed, side contacts
 and the risk of getting stuck. It compares the original route with a direct
 pass, lower shoulders, flat detours and jumps between crests. It can also
