@@ -156,6 +156,8 @@ The [four-lane practice save](reference/PRACTICE.md) uses the same
 56-block courses as the long parkour benchmark. Choose a lane in chat,
 run it yourself or select the suggested `#goto` command. The timer saves
 personal bests. A missed landing puts you back at the start.
+The [recording notes](results/recordings/README.md) give the start times
+for the four runs and nine side-by-side races against stock Soprano.
 
 ## Reproduce the checks
 
@@ -256,6 +258,16 @@ Normal or Fast Mode to compare the models with Soprano, or Simulator to
 see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
 The stock ghost switches to the run recorded alongside the selected model.
+
+To compare the large teacher and its student, select **vs Full** and
+**Distilled**. The chart then times only courses finished by every neural
+model. This includes jumps the stock planner could not route. **vs stock
+Soprano** requires every paired control to finish as well. Every attempt
+still counts toward completion. Each table row shows the two individual
+attempts. Opening it plays them together, even if another model missed
+that jump. The sizes in the chart count the walking networks. The
+controller timings include the shared jump and route models when used.
+
 **Field & parkour** shows how often Cadence owned movement, how many
 climbs cleared the block cleanly and how far the player went off the route.
 **Cave stairs** revisits two difficult goals up the same staircase.

@@ -56,6 +56,49 @@ class ReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "new HTML"):
             render(self.root, self.file, self.page)
 
+    def test_compare_models_when_stock_cannot_path_to_a_landing(self):
+        template = read(self.root / "courses.tsv")
+        trials = []
+        for name in ("postrun", "postmix", "postfinish", "flat"):
+            for original in template:
+                row = dict(original, group="tracks" if name == "flat" else "parkour", course=name, elapsed_ms=2450)
+                if row["mode"] == "off" and name != "flat":
+                    row.update(result="no_path", ticks=2, travel_ticks=None, elapsed_ms=101)
+                if row["model"] == "BASELINE" and row["mode"] == "on":
+                    if name == "postrun":
+                        row.update(ticks=56, travel_ticks=44)
+                    elif name == "postmix":
+                        row.update(ticks=49, travel_ticks=None, elapsed_ms=None)
+                    elif name == "postfinish":
+                        row.update(result="fall", falls=1, ticks=15)
+                trials.append(row)
+        (self.root / "courses.tsv").unlink()
+        (self.root / "summary.tsv").unlink()
+        write(self.root / "courses.tsv", trials)
+        write(self.root / "summary.tsv", list(summarize(trials, [])))
+        for inline in (True, False):
+            modes = records(self.root, self.file, inline)["modes"]["normal"]
+            self.assertEqual(modes["all"]["Distilled"]["on"]["common"], 1)
+            self.assertEqual(modes["all"]["Distilled"]["on"]["shared"]["common"], 3)
+            student = modes["parkour"]["Distilled"]["on"]
+            self.assertEqual((student["success"], student["common"]), (3, 0))
+            models = student["shared"]
+            self.assertEqual((models["common"], models["common_ticks"]), (2, 100))
+            self.assertEqual((models["timed"], models["travel_ticks"]), (1, 40))
+            self.assertEqual((models["clocked"], models["elapsed_ms"]), (1, 2450))
+            self.assertEqual(models["record"]["Baseline"], dict(faster=1, slower=1, ties=0))
+            self.assertEqual(modes["parkour"]["Baseline"]["on"]["shared"]["common_ticks"], 105)
+
+    def test_compare_rejects_unmatched_models_even_in_the_small_chart(self):
+        trials = read(self.root / "courses.tsv")
+        for trial in trials:
+            if trial["model"] == "BASELINE":
+                trial["course"] = "other"
+        (self.root / "courses.tsv").unlink()
+        write(self.root / "courses.tsv", trials)
+        with self.assertRaisesRegex(ValueError, "Different courses"):
+            records(self.root, self.file, True)
+
     def test_stress_tests_use_separate_denominators_and_identical_weights(self):
         import shutil
         separate = self.root / "extra"

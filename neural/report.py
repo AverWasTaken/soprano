@@ -74,6 +74,42 @@ def measures(row, fields):
     return {key: float(row[key]) if row[key] != "" else None for key in fields.split()}
 
 
+def model_finishes(modes, pairs):
+    """Compare models on the same finishes, including jumps stock cannot path to."""
+    by_group = {}
+    for (preset, group, course, model), pair in pairs.items():
+        for name in ("all", group):
+            races = by_group.setdefault((preset, name), {})
+            runners = races.setdefault(course, {})
+            if model in runners:
+                raise ValueError(f"Duplicate course {course} for {model}")
+            runners[model] = pair["on"]
+    for preset, groups in modes.items():
+        if preset == "sim":
+            continue  # Summed from the per-lane logs in checked_comparison.
+        for group, actors in groups.items():
+            races = by_group.get((preset, group), {})
+            if any(set(runners) != actors.keys() for runners in races.values()):
+                raise ValueError(f"Different courses in {preset} {group}")
+            common = [r for r in races.values() if all(t["result"] == "success" for t in r.values())]
+            timed = [r for r in common if all(t["travel_ticks"] is not None for t in r.values())]
+            clocked = [r for r in common if all(t["elapsed_ms"] is not None for t in r.values())]
+            for model, pair in actors.items():
+                on = pair["on"]
+                if on["attempts"] != len(races) or on["success"] != sum(
+                        r[model]["result"] == "success" for r in races.values()):
+                    raise ValueError(f"Course totals disagree for {preset} {group} {model}")
+                record = {}
+                for other in actors:
+                    deltas = [r[other]["ticks"] - r[model]["ticks"] for r in common]
+                    record[other] = dict(faster=sum(d > 0 for d in deltas), ties=deltas.count(0),
+                                         slower=sum(d < 0 for d in deltas))
+                on["shared"] = dict(common=len(common), common_ticks=sum(r[model]["ticks"] for r in common),
+                                    timed=len(timed), travel_ticks=sum(r[model]["travel_ticks"] for r in timed),
+                                    clocked=len(clocked), record=record,
+                                    elapsed_ms=round(sum(r[model]["elapsed_ms"] for r in clocked), 3))
+
+
 def records(game, matched, inline, *, runways=None, interactions=None, landings=None, field=None, risers=None):
     runs = read(game / "runs.tsv")
     jar = runs[0]["jar_sha256"]
@@ -119,25 +155,26 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
                     raise ValueError("Missing measured control")
             if len({(a["attempts"],a["common"]) for pair in actors.values() for a in pair.values()}) != 1:
                 raise ValueError("Timing rows must use the same set of successful courses")
+    for row in read(game / "courses.tsv"):
+        mode, group, name, model = row["preset"], row["group"], row["course"], model_name(row["model"])
+        key = mode, group, name, model
+        pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, label=title(name), model=model))
+        if row["mode"] in pair:
+            raise ValueError("Duplicate trial")
+        gap = row.get("ticks_since_cadence")
+        pair[row["mode"]] = dict(result=row["result"], last=row.get("cadence_last_action"),
+                                  since=int(gap) if gap else None, **measures(
+            row, "ticks travel_ticks elapsed_ms cadence_actions cadence_resumes jumps replans shortcut_blocks "
+                 "cadence_sprint_jumps cadence_offset_max cadence_vetoes"))
+        if "active" in row:
+            pair[row["mode"]].update(measures(row, "active direct flight recovery unowned unknown "
+                                                   "contacts climb_contacts clean_ascents ascents"))
+        if "down_steps" in row:
+            pair[row["mode"]].update(measures(row, "down_steps step_jumps held_sprints"))
+    if any("off" not in p or "on" not in p for p in pairs.values()):
+        raise ValueError("Missing trial")
+    model_finishes(data["modes"], pairs)
     if not inline:
-        for row in read(game / "courses.tsv"):
-            mode, group, name, model = row["preset"], row["group"], row["course"], model_name(row["model"])
-            key = mode, group, name, model
-            pair = pairs.setdefault(key, dict(preset=mode, group=group, name=name, label=title(name), model=model))
-            if row["mode"] in pair:
-                raise ValueError("Duplicate trial")
-            gap = row.get("ticks_since_cadence")
-            pair[row["mode"]] = dict(result=row["result"], last=row.get("cadence_last_action"),
-                                      since=int(gap) if gap else None, **measures(
-                row, "ticks travel_ticks elapsed_ms cadence_actions cadence_resumes jumps replans shortcut_blocks "
-                     "cadence_sprint_jumps cadence_offset_max cadence_vetoes"))
-            if "active" in row:
-                pair[row["mode"]].update(measures(row, "active direct flight recovery unowned unknown "
-                                                       "contacts climb_contacts clean_ascents ascents"))
-            if "down_steps" in row:
-                pair[row["mode"]].update(measures(row, "down_steps step_jumps held_sprints"))
-        if any("off" not in p or "on" not in p for p in pairs.values()):
-            raise ValueError("Missing trial")
         data["courses"] = list(pairs.values())
     for key, folder in (("runways", runways), ("interactions", interactions), ("landings", landings),
                         ("field", field), ("risers", risers)):

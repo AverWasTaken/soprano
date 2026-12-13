@@ -1554,13 +1554,16 @@ async function fromResults() {
   const params=new URLSearchParams(location.hash.slice(1));
   const course=params.get("course"), fast=params.get("preset")==="fast", player=params.get("player");
   if (!course) return;
-  const label=!player ? undefined : player==="Direct" ? "Direct control" : "Cadence-1 "+player;
+  const policy=name=>!name ? undefined : name==="Direct" ? "Direct control" : "Cadence-1 "+name;
+  const label=policy(player);
   const index=library.findIndex(({data})=>data.course===course && (data.profile==="Fast Mode")===fast &&
     (!label || players(data).some(p=>p.policy===label)));
   if (index<0) return;
   const request=courseRequest+1;
-  await chooseCourse(index,label,params.get("ghost")==="earlier"?"Earlier Cadence":
-    fast?"Soprano Fast":"Stock Soprano");
+  const ghost=params.get("ghost");
+  const reference=ghost==="earlier"?"Earlier Cadence":policy(ghost);
+  const available=reference && reference!==label && players(library[index].data).some(p=>p.policy===reference);
+  await chooseCourse(index,label,available?reference:(fast?"Soprano Fast":"Stock Soprano"));
   if (!run || courseRequest!==request) return;
   const id=new Map([["detour","farthest"],["climb","nextRise"],["descent","nextDrop"],["contact","nextContact"]]).get(params.get("focus"));
   if (id && !$(id).hidden) $(id).click();

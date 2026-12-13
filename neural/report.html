@@ -103,6 +103,7 @@ td:not(:first-child) a:hover { color:var(--blue); text-decoration-style:solid }
   <div id="choices" role="group" aria-label="Evaluation setting"></div>
   <div class="tools">
     <select id="group" aria-label="Course group"></select>
+    <select id="against" aria-label="Compare with"></select>
     <select id="metric" aria-label="Time measure">
       <option value="common_ticks">Total ticks</option>
       <option value="travel_ticks">Travel ticks</option>
@@ -182,6 +183,7 @@ const roles={
   Direct:"Direct learned from the scripted pilot without a neural teacher. It is a research control available in the replays."
 };
 let mode=data.modes.normal?"normal":Object.keys(data.modes)[0];
+let gameReference="", simulationReference=models.includes("Baseline")?"Baseline":models[0];
 const n=value=>value==null?"—":value.toLocaleString("en-US");
 const delta=value=>value==null?"—":(value>0?"+":"")+value.toFixed(1)+"%";
 function add(parent,tag,text,cls) {
@@ -210,28 +212,40 @@ function choose(next) {
   $("group").hidden=options.length===1;
   if (options.includes(previous)) $("group").value=previous;
   $("metric").hidden=mode==="sim";
+  const references=models.map(name=>new Option("vs "+name,name));
+  if (mode!=="sim") references.unshift(new Option(mode==="fast"?"vs Soprano Fast":"vs stock Soprano",""));
+  $("against").replaceChildren(...references);
+  $("against").value=mode==="sim"?simulationReference:gameReference;
+  paint();
+}
+function compare() {
+  const name=$("against").value;
+  if (mode==="sim") simulationReference=name;
+  else gameReference=name;
   paint();
 }
 function paint() {
   const lab=mode==="sim", group=$("group").value, actors=data.modes[mode][group];
+  const against=$("against").value, stock=mode==="fast"?"Soprano Fast":"stock Soprano";
+  if (!lab && against===$("player").value) $("player").value=models.find(name=>name!==against);
   const metric=lab?"common_ticks":$("metric").value;
   const count=metric==="elapsed_ms"?"clocked":metric==="travel_ticks"?"timed":"common";
+  const scores=name=>lab||!against?actors[name].on:actors[name].on.shared;
   const rows=models.map(name=>{
-    const {on,off}=actors[name], reference=lab?actors.Baseline.on:off;
-    const a=on[metric], b=reference[metric];
+    const {on,off}=actors[name], reference=against?scores(against):off;
+    const totals=scores(name), a=totals[metric], b=reference[metric];
     const saved=a==null||!b?null:(b-a)*100/b;
-    return {name,on,off,saved,value:lab?on.attempts-on.success:on.control_p95};
+    return {name,on,off,saved,total:totals[count]?a:null,value:lab?on.attempts-on.success:on.control_p95};
   });
-  const baseline=mode==="fast"?"Soprano Fast":"stock Soprano";
-  const first=rows[0].on;
-  $("scope").textContent=(lab?"Raw model decisions":"Minecraft 26.4")+" · "+n(first.attempts)
+  const first=scores(models[0]);
+  $("scope").textContent=(lab?"Raw model decisions":"Minecraft 26.4")+" · "+n(rows[0].on.attempts)
     +(lab?" attempts":" courses")+" per model · "+n(first[count])+" common finishes timed";
-  $("vs").textContent=lab?"Saved vs Baseline":"Saved vs "+(mode==="fast"?"Fast":"stock");
+  $("vs").textContent="Saved vs "+(against||(mode==="fast"?"Fast":"stock"));
   $("last").textContent=lab?"Misses":"p95 control (ms)";
   const extent=Math.max(.5,...rows.map(r=>Math.abs(r.saved||0)));
   const peak=Math.max(.1,...rows.map(r=>r.value||0));
   $("bars").replaceChildren();
-  for (const {name,on,off,saved,value} of rows) {
+  for (const {name,on,off,saved,value,total} of rows) {
     const tr=add($("bars"),"div",null,"grid");
     const title=add(tr,"div");
     if (lab || data.inline) add(title,"strong",name);
@@ -242,8 +256,9 @@ function paint() {
       button.setAttribute("aria-pressed",active);
       button.title="View "+name+" course results";
       button.onclick=()=>{
+        if (name===against) $("against").value=$("player").value;
         $("player").value=name;
-        paint();
+        compare();
         $("player").focus({preventScroll:true});
         $("detail").scrollIntoView({block:"start"});
       };
@@ -251,19 +266,25 @@ function paint() {
     add(title,"small",(data.sizes[name]/1e6).toFixed(data.sizes[name]<1e7?2:1)+"M");
     const finished=add(tr,"div");
     add(finished,"strong",n(on.success)+" / "+n(on.attempts));
-    if (!lab) add(finished,"small",n(off.success)+" control");
+    if (against) add(finished,"small",total==null?"No shared time":
+      metric==="elapsed_ms"?(total/1000).toFixed(2)+" s":n(total)+" ticks");
+    else add(finished,"small",n(off.success)+" control");
     bar(tr,saved,delta(saved),extent,true);
     bar(tr,value,value==null?"—":lab?n(value):value.toFixed(2),peak,false);
   }
   const context=mode==="runways"?"These separate tests emphasize long ice approaches and precise stops. ":
     mode==="risers"?"These two climbs revisit a natural staircase where the original simulator trials timed out. Both goals use the same approach. They have a separate score from the unseen caves. ":
-    mode==="field"?"These tracks measure clean climbs, side routes and precision landings. Some jumps are unreachable for stock Soprano. Only shared finishes count for speed. ":
+    mode==="field"?"These tracks measure clean climbs, side routes and precision landings. Stock Soprano cannot plan some jumps. ":
     mode==="landings"?"The three original landings come from validation. The new turns vary direction, runout, ice, ceiling height and effects. All finish at an edge except the slime course. ":
     mode==="interactions"?"These separate tests cover tasks, changing conditions and interruptions. Cancel over gap succeeds when the player lands and stops safely. Server delays affect these timings. ":"";
+  const time=metric==="elapsed_ms"?"elapsed time":metric==="travel_ticks"?"travel time":"total ticks";
+  const reference=against||"each model’s paired "+stock+" run";
+  const timing=against?"Speed uses courses all models finished, even when Soprano failed. ":
+    "Speed uses courses all models and their paired controls finished. "+(!first[count]?"Select a model as the reference to time courses stock missed. ":"");
   $("note").textContent=lab?
-    "Positive values mean fewer total ticks than Baseline on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
-    context+"Positive values mean less "+(metric==="elapsed_ms"?"elapsed time":"time in ticks")+" than each model’s paired "+baseline+" run. Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
-  if (!data.inline) detail(lab,group,actors,baseline);
+    "Positive values mean fewer total ticks than "+against+" on the same finishes. Every miss counts, including falls and timeouts. The simulator allows unsafe actions to play out.":
+    context+timing+"Positive values mean "+(metric==="common_ticks"?"fewer ":"less ")+time+" than "+reference+". Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
+  if (!data.inline) detail(lab,group,actors,against||stock,against);
 }
 function takeoffTable() {
   const rows=data.approaches.groups.filter(r=>$("loadout").value==="all" || r.kit===$("loadout").value);
@@ -298,9 +319,10 @@ function takeoffTable() {
       ", up from "+n(sum("landed",extra)-gained)+". Cadence still declined "+n(skipped)+".";
   }
 }
-function detail(lab,group,actors,baseline) {
+function detail(lab,group,actors,baseline,against) {
   const player=$("player").value, sort=$("order").value;
-  const {on,off}=actors[player];
+  const on=actors[player].on, off=against?actors[against].on:actors[player].off;
+  const tally=against && !lab?on.shared.record[against]:on;
   $("player").hidden=$("order").hidden=lab;
   $("role").hidden=lab;
   $("inputs").hidden=true;
@@ -333,7 +355,12 @@ function detail(lab,group,actors,baseline) {
     return;
   }
   $("detailTitle").textContent="Minecraft courses";
-  const selected=data.courses.filter(c=>c.preset===mode && c.model===player && (group==="all"||c.group===group));
+  const courses=data.courses.filter(c=>c.preset===mode && (group==="all"||c.group===group));
+  const selected=courses.filter(c=>c.model===player);
+  if (against) {
+    const times=new Map(courses.filter(c=>c.model===against).map(c=>[c.name,c.on]));
+    for (let i=0;i<selected.length;i++) selected[i]={...selected[i],off:times.get(selected[i].name)};
+  }
   const ticks=selected.reduce((sum,c)=>sum+c.on.ticks,0);
   const measured=selected.length>0 && selected.every(c=>c.on.active!=null && c.on.unknown===0 && c.on.contacts!=null);
   const slopes=group==="downhills" && measured && selected.every(c=>c.on.down_steps!=null);
@@ -363,8 +390,8 @@ function detail(lab,group,actors,baseline) {
     if (other>0) parts.push(n(other)+" other");
     return parts.length?parts.join(", "):"none";
   }
-  $("explain").textContent=player+" finished "+n(on.faster)+" faster, tied "+n(on.ties)+" and finished "+n(on.slower)
-    +" slower than "+baseline+" on common finishes. Failed attempts for "+player+" ("+failures(on)+") and "
+  $("explain").textContent=player+" finished "+n(tally.faster)+" faster, tied "+n(tally.ties)+" and finished "+n(tally.slower)
+    +" slower than "+baseline+" by total ticks on common finishes. Failed attempts for "+player+" ("+failures(on)+") and "
     +baseline+" ("+failures(off)+") include any damage, even on planned drops. "
     +"Cadence sent "+n(on.cadence_actions)+" inputs across "+n(ticks)+" ticks, including "
     +n(on.cadence_exit_actions)+" safety overrides. It made "+n(on.cadence_sprint_jumps)
@@ -376,13 +403,15 @@ function detail(lab,group,actors,baseline) {
   const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,
     climbs:c=>c.on.ascents??-1,contacts:c=>c.on.contacts??-1,handoff:c=>c.on.unowned??-1,delta:diff}[sort];
   selected.sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):rank(b)-rank(a));
-  columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved",
+  columns(["Watch course",against||(mode==="fast"?"Fast":"Stock"),player,"Ticks saved",
     ...(measured?["Cadence inputs",slopes?"Jumped down":"Clean climbs","Contacts"]:["Actions"]),"Sprint jumps","Vetoes","Off path","Shorter by"]);
   for (const {name,label,on,off} of selected) {
     const tr=add($("table"),"tr");
     const link=add(add(tr,"td"),"a",label);
     link.title=name;
-    link.href="Minecraft.html#"+new URLSearchParams({course:name,preset:mode==="fast"?"fast":"normal",player});
+    const target=new URLSearchParams({course:name,preset:mode==="fast"?"fast":"normal",player});
+    if (against) target.set("ghost",against);
+    link.href="Minecraft.html#"+target;
     for (const t of [off,on]) {
       const won=t.result==="success";
       const cell=add(tr,"td",won?n(t.ticks):t.result,won?"":"miss");
@@ -414,7 +443,7 @@ function detail(lab,group,actors,baseline) {
     moment(on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl","detour","Watch the largest detour from A*");
     cells(tr,[on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
   }
-  $("guide").textContent=(slopes?"Jumped down counts sprint jumps divided by dry one-block descents. Held sprint covers the last four approach ticks through landing. ":"")+"Select a course to race against Soprano. Underlined numbers jump to the recorded moment. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
+  $("guide").textContent=(slopes?"Jumped down counts sprint jumps divided by dry one-block descents. Held sprint covers the last four approach ticks through landing. ":"")+"Select a course to race against "+baseline+". The table shows each pair’s total ticks, including courses missed by other players. Underlined numbers jump to the recorded moment. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
 }
 if (data) {
   $("physics").hidden=!data.physics;
@@ -437,7 +466,12 @@ if (data) {
     button.onclick=()=>choose(key);
   }
   for (const name of models) $("player").add(new Option(name,name));
-  for (const id of ["group","metric","player","order"]) $(id).onchange=paint;
+  $("against").onchange=compare;
+  $("player").onchange=()=>{
+    if ($("player").value===$("against").value) $("against").value="";
+    compare();
+  };
+  for (const id of ["group","metric","order"]) $(id).onchange=paint;
   choose(mode);
 }
 </script>
