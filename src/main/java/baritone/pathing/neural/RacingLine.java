@@ -12,6 +12,7 @@ import static baritone.pathing.neural.Material.*;
  */
 public final class RacingLine {
     private static final double[] OFFSETS={1.1,1.65,2.25,3.2,4.25,5.35,6.55,7.4,8.5,9.5,10.65,11.55,12.55,13.55,14.35};
+    private static final double[] SLOPE_OFFSETS={1.65,3.2,5.35,8.5,11.55,14.35};
     private static final double MARGIN=0.405;
     private static final double LIMIT=Guide.MAX_DEVIATION-0.45;
     private final MotionWorld world;
@@ -34,7 +35,7 @@ public final class RacingLine {
         base=(int)Math.floor(original.y(0));
         boolean uneven=false;
         for (int i=1;i<=end;i++) uneven|=original.y(i)>base+1 || original.y(i)<base;
-        hills=uneven;
+        hills=uneven || original.y(end)!=base;
         double dx=original.x(end)-x,dz=original.z(end)-z;
         span=Math.hypot(dx,dz);
         ux=dx/Math.max(1e-6,span);
@@ -99,8 +100,9 @@ public final class RacingLine {
 
     /**
      * Restrict the search to a continuous stretch of ordinary ground.
-     * Return to the starting level after a hill or dip. Leave deep
-     * descents, ice, post jumps and liquids to specialized observations.
+     * Favor returning to the same level. If that would give up eight
+     * or more blocks of usable ground, compare passes between levels.
+     * Leave deep drops, ice, post jumps and liquids to other models.
      */
     public static int window(Guide advice,MotionWorld world) {
         return window(advice,world,0);
@@ -109,14 +111,18 @@ public final class RacingLine {
     private static int window(Guide advice,MotionWorld world,int start) {
         double base=advice.y(start);
         if (advice.last()-start<5 || Math.floor(base)!=base) return 0;
-        int end=start;
+        int end=start,last=start;
         for (int i=start;i<=advice.last();i++) {
             double y=advice.y(i);
             if (Math.floor(y)!=y || y<base-2 || y>base+3 || i>start && Math.abs(y-advice.y(i-1))>1
                     || !room(world,advice.x(i),y,advice.z(i))) break;
             if (i>start && Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5) break;
             if (y==base) end=i;
+            last=i;
         }
+        // A blocked or special edge after a climb can require a precise
+        // approach. Leave that section of the guide intact until rebasing.
+        if (last==advice.last() && last-end>=8) return last;
         return end-start>=5 ? end : 0;
     }
 
@@ -242,6 +248,28 @@ public final class RacingLine {
         return any ? high : null;
     }
 
+    // At different elevations a flat side pass cannot reach the end.
+    // Enter by the first change of height and turn back only when there
+    // is room to run out at the new level. Keep the same sweep and cap
+    // as the rest of the line search. The simulator times these same passes.
+    void slopes(java.util.function.Consumer<Guide> visit) {
+        double first=0,tail=0;
+        int finish=(int)original.y(end)-base;
+        while (first<span*.46 && height((int)Math.floor(x+first*ux),(int)Math.floor(z+first*uz),true)==0)
+            first+=.4;
+        while (tail<span*.46 && height((int)Math.floor(x+(span-tail)*ux),(int)Math.floor(z+(span-tail)*uz),true)==finish)
+            tail+=.4;
+        double enter=Math.min(span*.46,Math.max(span*.2,first-.9));
+        double leave=Math.min(span*.46,Math.max(span*.2,tail-.9));
+        for (double offset:SLOPE_OFFSETS) {
+            if (offset>span*.52) break;
+            for (int sign:new int[]{1,-1}) {
+                Guide pass=trace(sign*offset,enter,leave,true);
+                if (pass!=null) visit.accept(pass);
+            }
+        }
+    }
+
     public Guide choose(Body b,CadenceModel.Session actor,boolean jumps) {
         if (end==0 || span<4.5 || span>72 || b.slowFall || b.jumpBoost>2
                 || b.walkSpeed<0.07 || b.walkSpeed>0.145 || b.useSpeed<1) return original;
@@ -252,7 +280,19 @@ public final class RacingLine {
             baseLine.add(original.x(i),original.y(i),original.z(i));
             rises|=original.y(i)!=base;
         }
+        boolean slope=original.y(end)!=base;
         if (!rises && baseLine.length()-span<0.04) return original;
+
+        // Preserve the shorter same-height comparison that can see an
+        // opening near the start. Score it again with the climb included,
+        // so a late bend or a steeper approach cannot hide its cost.
+        Guide shortPass=original;
+        if (slope) {
+            int prefix=end-1;
+            while (prefix>=5 && original.y(prefix)!=base) prefix--;
+            if (prefix>=5) shortPass=new RacingLine(world,original,prefix).choose(b,actor,jumps);
+            if (!jumps) return shortPass;
+        }
 
         proposals=1;
         originalTicks=bestTicks=clock.estimate(baseLine,b,actor,world);
@@ -263,14 +303,20 @@ public final class RacingLine {
         // Otherwise find the first and last obstacles so that we can move
         // aside smoothly on the approach and head back as soon as it opens.
         double first=span,last=0;
-        for (double t=0;t<span;t+=0.4) {
+        for (double t=0;!slope && t<span;t+=0.4) {
             double px=x+ux*t,pz=z+uz*t;
             if (height((int)Math.floor(px),(int)Math.floor(pz),false)!=0) {
                 first=Math.min(first,t);
                 last=t;
             }
         }
-        if (first<span || best==null) {
+        if (slope) {
+            if (shortPass!=original) consider(shortPass,b,actor);
+            slopes(pass->{
+                consider(pass,b,actor);
+                if (b.canSprint()) consider(crests(pass),b,actor);
+            });
+        } else if (first<span || best==null) {
             double approach=Math.min(span*0.46,Math.max(0.5,first-0.9));
             double exit=Math.min(span*0.46,Math.max(0.5,span-last-0.9));
             for (int sign:new int[]{1,-1}) {

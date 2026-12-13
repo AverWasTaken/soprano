@@ -316,6 +316,55 @@ class SpecialistTest(unittest.TestCase):
         self.assertLess(steep["paired_contacts"], steep["direct_contacts"])
         self.assertLess(steep["regret"], steep["direct_regret"])
 
+    def test_route_comparison_excludes_unfinished_choices_from_time(self):
+        # Two choices per map. Model A prefers index 0, model B prefers 1.
+        rows = np.zeros((6, lines.ROW), dtype="<f4")
+        rows[:, 0] = [0, 0, 1, 1, 2, 2]
+        rows[:, 1] = rows[:, 2] = [0, 1, 0, 1, 0, 1]
+        rows[:, -3] = [42, 30, 150, 50, 56, 152]
+        rows[:, -2] = [3, 2, 75, 1, 0, 72]
+        rows[:, -1] = [1, 1, 0, 1, 1, 0]
+
+        def prefer(direction):
+            return lambda x: (torch.stack((direction*x[:, 0], x[:, 1], x[:, 1]), dim=1), None)
+
+        result = lines.compare(prefer(1), prefer(-1), rows)
+        self.assertEqual((result["completed"], result["earlier_completed"], result["paired"]), (2, 2, 1))
+        self.assertEqual((result["current_ticks"], result["earlier_ticks"]), (30, 42))
+        self.assertEqual((result["current_contacts"], result["earlier_contacts"]), (2, 3))
+        self.assertEqual((result["faster"], result["tied"], result["slower"]), (1, 0, 0))
+
+    def test_routes_reset_the_cursor_between_methods(self):
+        root = self.tmp / "routes"
+        run("LineLab", "routes", root, 3612817, 48, 2, LINE, LINE)
+        tests = lines.data(root)
+        methods = lines.routes(tests)
+        self.assertEqual(methods["level"], methods["earlier"])
+        self.assertEqual(methods["current"]["maps"], 48)
+        self.assertGreater(methods["current"]["shared"], 40)
+        tests[-1, -3] += 1
+        with self.assertRaisesRegex(ValueError, "changed control"):
+            lines.routes(tests)
+
+    def test_mixed_elevation_passes(self):
+        flat, hills, grades = [self.tmp/key for key in ("flat", "hills", "grades")]
+        run("LineLab", "sample", flat, lines.SEEDS["val"], 32, 2)
+        run("LineLab", "relief", hills, lines.RELIEF["val"], 32, 2)
+        run("LineLab", "slopes", grades, lines.SLOPES["val"], 256, 2)
+        with self.assertRaisesRegex(ValueError, "Duplicate map"):
+            lines.merge_maps(flat, hills, hills)
+        combined = lines.merge_maps(flat, hills, grades)
+        self.assertEqual(len(np.unique(combined[:, 0])), 320)
+        data = lines.data(grades)
+        x, _ = lines.examples(data)
+        self.assertTrue((x[:, 3] < 0).any())
+        self.assertTrue((x[:, 3] > 0).any())
+        self.assertTrue((x[:, 3] != 0).all())
+        self.check_actor("LineLab", LINE, x, lines.SPEC)
+        chosen = lines.measure(learn.load_actor(LINE), data)
+        self.assertGreater(chosen["alternatives"], 160)
+        self.assertLess(chosen["regret"], chosen["direct_regret"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -61,9 +61,10 @@ When space is tight it can brake for one tick on the ground and release
 sprint just as it jumps. In a low tunnel it can use the shorter time in the
 air to choose a different takeoff. On a wide stair it can aim farther along
 the tread when the rest of that tread is clear.
-The route model has 94,307 parameters. It estimates speed, side contacts
+The route model has 115,971 parameters. It estimates speed, side contacts
 and the risk of getting stuck. It compares the original route with a direct
-pass, lower shoulders, flat detours and jumps between crests. A
+pass, lower shoulders, flat detours and jumps between crests. It can also
+compare passes ending up to three blocks higher or two lower. A
 [corner model](results/corners/README.md) with 302,720 parameters
 steers from solid ground or ice around a wall beside a drop. A
 [wall jump model](results/neos/README.md) with 801,152 parameters

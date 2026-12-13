@@ -1,120 +1,138 @@
 # Cadence-1 route choices
 
-On open ground Cadence can cut across a bend, stay on a ridge, climb
-a lower shoulder or swing out to either side. It compares these routes
-against following the A* guide. The walking and jump networks still
-choose the inputs at the player's actual position. The cyan line
-shows the next few moments of motion. It can change during a run.
+The original A* line supplies a direction, a destination and a way around
+obstacles. Cadence can sprint straight across a bend, climb the shoulder of
+a hill or leave the line for a longer run with fewer jumps. The cyan arrow
+projects the current input and upcoming maneuvers, using measured momentum.
 
-## Which way is faster?
+## How far can it go?
 
-The network sees 192 numbers. They describe movement speed, velocity,
-jump boost, changes in height and direction and the room alongside
-the player's body. The last part matters when the center of a turn
-looks flat but a raised block can catch a foot.
+The limit is **15 blocks from the original path**. The
+[route comparison](../../../src/main/java/baritone/pathing/neural/RacingLine.java)
+tries side passes up to 14.35 blocks from a straight line to the endpoint.
+Every proposal also checks lateral distance to the original path. Samples
+must stay within 14.55 blocks. The live movement checks include the
+horizontal position during takeoff, flight and braking.
 
-The two hidden layers have 224 units each. The 94,307 parameters predict
-travel time relative to a flat run, ticks of contact with a wall and
-the probability the route will fail to finish. A contact costs 1.5 ticks.
-A predicted 10% chance of failure costs another 30 ticks.
-A change must improve the predicted cost by 0.75 ticks.
+The [earlier controller](../lines-return/README.md) ended its comparison
+at a point on the starting level. When eight or more usable blocks
+remain and no special edge intervenes, this version can continue to
+a destination up to three blocks higher or two lower. It tries entering
+the slope at different angles on either side. Each pass must have
+support, headroom and changes in level no larger than one block.
+Crossing between crests requires a walkable floor in between. A true
+gap remains subject to Soprano's parkour settings.
 
-**The limit is 15 blocks from the original path.** Side passes extend
-up to 14.35 blocks. Sampled points stay within 14.55 blocks of the
-nearest original segment, leaving room to steer. The live checks also
-test the projected horizontal position during takeoff, flight and
-braking. They run again even after a route wins the comparison.
+## Minecraft 26.4
 
-The local search covers continuous ground up to three blocks above or
-two below the initial level, returning to that level. Each change is
-at most one block. A missing column, unsafe floor, liquid or insufficient
-headroom rejects the proposed pass. Jumping between crests needs a
-continuous walkable floor below. Real gaps require parkour permission.
-Interactions, special surfaces and other changes can end the search
-early. The original guide and the endpoint remain available to Soprano.
+The [eight paired courses](minecraft-grades.tsv) include an isolated hill
+beside an open shoulder, adjacent terraces, a line of trees and routes
+down into a hollow. Each build uses Distilled. Movement counts exclude
+waiting for a path and settling at the end. Ticks include the full trip.
+The controls are separate launches, so small timing changes can be noise.
 
-## Measurements
+| Build | Driver | Finished | Ticks | Wall contact ticks | Clean climbs | Cadence / active ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Earlier | Cadence | 8 / 8 | 1,219 | 0 | 8 / 8 | 1,082 / 1,082 |
+| Earlier | Soprano | 8 / 8 | 1,437 | 1 | 7 / 8 | — |
+| Long | Cadence | 8 / 8 | 1,235 | 0 | 8 / 8 | 1,104 / 1,104 |
+| Long | Soprano | 8 / 8 | 1,437 | 1 | 7 / 8 | — |
+| Both | Cadence | 8 / 8 | 1,229 | 0 | 8 / 8 | 1,098 / 1,098 |
+| Both | Soprano | 8 / 8 | 1,437 | 1 | 7 / 8 | — |
+| Local | Cadence | 8 / 8 | 1,229 | 1 | 8 / 8 | 1,101 / 1,101 |
+| Local | Soprano | 8 / 8 | 1,438 | 1 | 7 / 8 | — |
 
-The training simulator timed 531,401 traversals of 129,536 generated
-fields. All proposals for one field use the same start and effects.
-The scripted teacher runs each proposal to produce labels, including
-unsuccessful choices. Neither the game nor the network needs access to
-that teacher when choosing controls. A course identifier never enters
-the network.
+**Both** is the version in the mod. It keeps the short pass through an
+early opening as a candidate and also looks at longer alternatives. If
+the first hill and the goal sit on different levels, it estimates the
+time for the entire route, including the approach to the climb. On a
+trip with jumping disabled it can still take a flat side path and leave
+the rest of the route in place.
 
-The [first model](../lines-flat/README.md) saw the proposed line alone.
-When given the new candidate set it selected 4,960 finishes
-on the [5,120 rolling validation fields](previous-hills.json).
-The updated model selected 5,120 finishes. Both saw the
-same proposals, starting conditions and measured outcomes. This experiment
-does not describe the older mod's behavior on steep hills. That mod
-could not generate all of these alternatives.
+That version saved 208 ticks against Soprano. It took 10 more ticks than
+the earlier Cadence build on these particular eight trips. All eight
+climbs were clear. The local comparison matched its time with one wall
+contact after a climb. The [timings](minecraft-grades.tsv) include a
+62 ms controller sample starting the first route of the Both run.
+The walking model took 3 ms on that tick. No other controller sample
+in that run exceeded 50 ms.
 
-The [selected checkpoint](selected.json) comes from epoch 43
-of [54 epochs](progress.jsonl). Selection minimized mean excess cost
-above the best completed candidate across both validation sets, with
-timing error as the tiebreaker. A timeout counts as its elapsed ticks,
-contact cost and a further 300 ticks.
+### Choosing the search range
 
-| Terrain | Fields | Proposals | Selected finishes | Direct finishes | Chose another line | Selected ticks | Direct ticks | Selected contacts | Direct contacts |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Low hills, validation](flatval.json) | 5,600 | 18,200 | 5,600 | 5,600 | 3,655 | 582,470 | 639,193 | 328 | 12,671 |
-| [Rolling, validation](hillval.json) | 5,120 | 25,237 | 5,120 | 5,120 | 4,827 | 678,102 | 768,829 | 1,725 | 46,267 |
-| [Low hills, test](test.json) | 11,000 | 35,750 | 11,000 | 11,000 | 6,903 | 1,167,672 | 1,274,875 | 751 | 22,995 |
-| [Rolling, test](test-hills.json) | 10,240 | 50,580 | 10,240 | 10,240 | 9,674 | 1,369,902 | 1,547,970 | 3,487 | 91,827 |
+A [separate simulator test](selection.tsv) gave each strategy the same
+6,144 new hills. A scripted expert followed each chosen route. All
+six methods finished all 6,144. Faster and slower compare against the
+Earlier build. The methods are listed in the order of the file.
 
-On 21,240 shared test finishes the selected choices saved
-10.1% of the time and
-96.3% of contact ticks.
-Both totals use shared finishes only. These are scripted simulator
-traversals. The [Minecraft field runs](../../reference/OWNERSHIP.md) measure
-the live controller with all of its decisions and checks.
+| Method | Search | Ticks | Wall contact ticks |
+| --- | --- | ---: | ---: |
+| Guide | Original advice | 747,478 | 7,511 |
+| Before | Earlier network and search | 744,129 | 6,128 |
+| Level | New network, earlier search | 744,212 | 6,198 |
+| Long | Compare passes to the final elevation | 727,175 | 2,252 |
+| Both | Also score the short pass with the remaining climb | 726,897 | 2,223 |
+| Local | Score the short pass only up to its return to the guide | 728,477 | 2,458 |
 
-The embedded weights have SHA-256 `68a6c7a8ca0e3094aefbc8959e64dde0c896b8503cd477396af7d2cf9e4ab0e1`.
-Java and PyTorch were compared on 128 rows from each evaluation group.
+The final [comparison](routes.json) runs the original advice, earlier
+search with both networks, and the selected strategy. The first and
+last trials repeat the original advice with independent progress counters.
+All observations and outcomes must match. Each trial keeps its first
+chosen route for the entire simulation. The live controller can reconsider
+a route at a later landing.
 
-## Live hill checks
+## Training
 
-The [eight paired Minecraft runs](minecraft-hills.tsv) compare the earlier
-package at 8574107f1 with the development build of the rolling-ground
-changes in abbd36e8a. Both used the bundled walking actor, finished all
-eight courses and controlled every active input. The previous package
-took 1,323 ticks against 1,604 in its control runs. The new build took
-1,327 against 1,605. Each had one tick of side contact. This small
-comparison gives no evidence of an overall speed gain over the previous
-package. Other changes between these builds include the wall-jump policy.
+The time network has 115,971 parameters, with 192 observations,
+two hidden layers of 256 units and three outputs. It scores expected
+travel time, wall contacts and the risk of getting stuck. A contact
+costs 1.5 ticks and a 10% chance of failure costs 30 ticks. A new line
+must lower the predicted cost by at least 0.75 ticks.
 
-The new build was faster on four routes, tied on Wash and slower on
-three. Orchard took 170 ticks instead of 157. Its 57.46-block candidate
-replaced a 52.80-block guide for an estimated saving of only 1.97 ticks.
-The [validation sweep](detour-penalty.tsv) tested adding a surcharge
-equal to a fraction of the extra flat-ground travel time, from 0 to 1.
-A weight of 0.1 saved 683 ticks across 5,120 rolling fields but added
-633 ticks of contact. The same change cost 116 ticks and added 72 ticks
-of contact on the low hills. The original scoring rule kept the lowest
-mean regret on both validation sets, so the model still has the full
-freedom to take a longer line.
+Training used 64,000 low hills, 65,536 terraced fields and 24,576
+courses with an elevation change. The [selected weights](selected.json)
+came from epoch 54 using 13,792 validation maps.
+The same script checks Java predictions against [PyTorch](verify.log).
+
+## Independent route comparisons
+
+The simulator uses the same scripted movement expert to time every
+alternative on a map. It gives each network the same choices, including
+the new passes. The earlier weights had no training on a net change of
+height. Guide columns use the original route through the same terrain.
+Travel and contact totals compare only runs that both choices finish.
+Regret is the mean extra cost in ticks above the best available choice
+on each map. These runs isolate route ranking. The Minecraft test above
+also exercises the walking and jumping networks.
+
+| Terrain | Weights | Maps | Finished | Changed route | Paired | Ticks | Guide ticks | Contacts | Guide contacts | Regret |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low hill | [Earlier](previous-flat-test.json) | 8,192 | 8,192 | 5,147 | 8,192 | 857,955 | 939,104 | 631 | 17,967 | 0.372 |
+| Low hill | [New](current-flat-test.json) | 8,192 | 8,192 | 5,075 | 8,192 | 857,957 | 939,104 | 661 | 17,967 | 0.378 |
+| Terraces | [Earlier](previous-hill-test.json) | 8,192 | 8,191 | 7,676 | 8,191 | 1,090,469 | 1,230,498 | 2,809 | 72,718 | 0.809 |
+| Terraces | [New](current-hill-test.json) | 8,192 | 8,192 | 7,679 | 8,192 | 1,090,845 | 1,230,692 | 2,712 | 72,730 | 0.693 |
+| Different height | [Earlier](previous-test.json) | 8,192 | 8,191 | 5,282 | 8,191 | 982,365 | 999,683 | 4,904 | 9,537 | 2.337 |
+| Different height | [New](current-test.json) | 8,192 | 8,192 | 5,040 | 8,192 | 974,094 | 999,786 | 3,166 | 9,539 | 0.887 |
+
+Across the 24,574 maps finished by both networks, the new choices
+saved **8,185 ticks** and avoided **1,808 ticks of wall contact**. They also
+finished the other 2 maps. Most of the gain came from crossing slopes.
+The earlier weights were a little quicker on terraces and made
+slightly fewer contacts on low hills.
+
+| Terrain | Both finished | New faster | Tied | New slower | Earlier ticks | New ticks | Earlier contacts | New contacts |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Different height](paired-grade.json) | 8,191 | 2,683 | 4,620 | 888 | 982,365 | 973,991 | 4,904 | 3,164 |
+| [Terraces](paired-hill.json) | 8,191 | 153 | 7,860 | 178 | 1,090,469 | 1,090,656 | 2,809 | 2,711 |
+| [Low hill](paired-flat.json) | 8,192 | 194 | 7,815 | 183 | 857,955 | 857,957 | 631 | 661 |
 
 ## Reproduce
 
-Use a new directory with Java 17 or newer and the Python dependencies
-in [requirements.txt](../../requirements.txt). From the repository root run
+Run in the [training environment](../../LEARNING.md) from the project
+root. Omit the final argument to skip the earlier weights. Set
+`QUICK=1` to smoke test with fewer samples.
 
 ```sh
-d=neural/build/route-time
-mkdir -p "$d"
-neural/run lines sample "$d/train" 6308821 64000 2
-neural/run lines relief "$d/rolling" 9646973 65536 2
-neural/run lines sample "$d/val" 8130071 5600 2
-neural/run lines relief "$d/rolling-val" 7314527 5120 2
-python3 -B neural/lines.py train --train "$d/train" --val "$d/val" \
-  --relief-train "$d/rolling" --relief-val "$d/rolling-val" --out "$d/net"
-neural/run lines check "$d/net/best.bin"
-neural/run lines sample "$d/test" 9615059 11000 2
-neural/run lines relief "$d/rolling-test" 3426001 10240 2
-for group in val rolling-val test rolling-test
-do
-    python3 -B neural/lines.py eval "$d/net/best.bin" "$d/$group" --reference "$d/$group.txt"
-    neural/run lines verify "$d/net/best.bin" "$d/$group.txt"
-done
+git show b113975ae:src/main/resources/assets/soprano/cadence/Cadence-1-Line.bin > neural/build/previous-line.bin
+PY=python3 bash neural/train-lines.sh neural/build/route-replica neural/build/previous-line.bin
+sha256sum -c neural/results/lines/model.sha256
 ```

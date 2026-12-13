@@ -19,6 +19,7 @@ public final class LineLab {
     private final LineTime clock=new LineTime();
     private final ByteBuffer row=ByteBuffer.allocate(4*(6+LineTime.INPUTS)).order(ByteOrder.LITTLE_ENDIAN);
     private int records,finished;
+    private CadenceModel.Session earlier,current;
 
     private void field(int length) {
         world.clear();
@@ -45,6 +46,9 @@ public final class LineLab {
 
     private void run(DataOutputStream out,int lane,int candidate,Body start,Guide line) throws IOException {
         if (line==null) return;
+        // Different controllers can return the very same guide. Each
+        // trial needs its own cursor, even when the geometry is shared.
+        line=line.fork();
         Body b=start.copy();
         sim.reset(b);
         int cap=(int)Math.ceil(line.length()*8)+50;
@@ -168,6 +172,76 @@ public final class LineLab {
         run(out,id,4,start,trial.trace(-1.1-r.nextDouble(left+2),enter,exit,true));
     }
 
+    /** Cross a hill or a hollow while the destination sits on another
+     * level. A ridge may reach the center well before either shoulder. */
+    private void slope(DataOutputStream out,long seed,int lane) throws IOException {
+        SplittableRandom r=new SplittableRandom(seed+0x9E3779B97F4A7C15L*(lane+1L));
+        int length=r.nextInt(18,57);
+        field(length);
+        Body start=spawn();
+        start.sprintAllowed=r.nextDouble()<.93;
+        if (r.nextInt(4)==0) start.walkSpeed=r.nextBoolean()?.12f:r.nextBoolean()?.14f:.085f;
+        if (r.nextInt(10)==0) start.jumpBoost=r.nextInt(1,3);
+        if (r.nextBoolean()) {
+            start.vz=r.nextDouble(.01,.16);
+            start.vx=r.nextDouble(-.055,.055);
+            start.sprint=start.sprintAllowed;
+            start.previousForward=true;
+        }
+        int sign=r.nextInt(5)<3 ? 1 : -1;
+        int limit=sign==1?3:2, delta=r.nextBoolean()?1:r.nextInt(1,limit+1);
+        int spacing=r.nextInt(1,5), lastStart=length-3-spacing*(delta-1);
+        int ramp=r.nextInt(3,Math.min(length-7,lastStart+1));
+        double tilt=r.nextDouble(-.5,.5);
+        int front=r.nextInt(3,length/2), back=r.nextInt(front+4,length-1);
+        int left=r.nextInt(1,11),right=r.nextInt(1,11);
+        if (r.nextBoolean()) left=r.nextInt(1,4);
+        else right=r.nextInt(1,4);
+        int peak=r.nextInt(1,limit+1);
+        int ledge=r.nextInt(-2,3);
+        Guide main=new Guide(length+1);
+        main.start(.5,0,.5);
+        for (int z=0;z<=length+4;z++) {
+            for (int x=-20;x<=20;x++) {
+                int begin=Math.max(3,Math.min(lastStart,ramp+(int)Math.round(tilt*x)));
+                int level=z>=begin ? Math.min(delta,1+(z-begin)/spacing) : 0;
+                int bank=Math.min(Math.min(left+x,right-x),Math.min(z-front+1,back-z+1));
+                int h=sign*Math.max(level,Math.min(peak,bank));
+                for (int y=-3;y<h;y++) world.put(x,y,z,STONE);
+                for (int y=h;y<0;y++) world.put(x,y,z,AIR);
+                if (z<=length) elevation[z][x+20]=h;
+            }
+        }
+        for (int i=1;i<=length;i++) {
+            int x=Integer.signum(ledge)*Math.min(Math.min(i,length-i),Math.abs(ledge));
+            // Keep the guide walkable at a diagonal transition.
+            if (Math.abs(elevation[i][x+20]-main.y(i-1))>1) x=0;
+            main.add(.5+x,elevation[i][x+20],.5+i);
+        }
+        require(RacingLine.window(main,world)==length,"incomplete slope at lane "+lane);
+        int id=2_000_000+lane;
+        if (current!=null) {
+            // Before comparing passes between levels, the planner ended
+            // its search at the last node on the starting level.
+            int prefix=length;
+            while (prefix>0 && main.y(prefix)!=main.y(0)) prefix--;
+            if (prefix<5) prefix=0;
+            run(out,id,0,start,main);
+            run(out,id,1,start,new RacingLine(world,main,prefix).choose(start,earlier,true));
+            run(out,id,2,start,new RacingLine(world,main,prefix).choose(start,current,true));
+            run(out,id,3,start,new RacingLine(world,main,length).choose(start,current,true));
+            require(main.index()==0,"a comparison moved the original cursor");
+            run(out,id,4,start,main);
+            return;
+        }
+        RacingLine trial=new RacingLine(world,main,length);
+        List<Guide> passes=new ArrayList<>();
+        if (ledge!=0) passes.add(trial.trace(0,0,0,true));
+        trial.slopes(passes::add);
+        run(out,id,0,start,main);
+        for (int i=0;i<passes.size();i++) run(out,id,i+1,start,passes.get(i));
+    }
+
     private static void require(boolean valid,String why) {
         if (!valid) throw new AssertionError(why);
     }
@@ -241,7 +315,82 @@ public final class LineLab {
         require(trial.trace(0,0,0,true)==null,"hole in channel");
     }
 
+    private void slopes(CadenceModel.Session actor) {
+        for (int delta:new int[]{-2,-1,1,2,3}) {
+            int n=28;
+            field(n);
+            Guide line=new Guide(n+1);
+            line.start(.5,0,.5);
+            for (int z=0;z<=n;z++) {
+                int h=Integer.signum(delta)*Math.min(Math.abs(delta),Math.max(0,z-10));
+                for (int x=-19;x<=19;x++) {
+                    for (int y=-3;y<h;y++) world.put(x,y,z,STONE);
+                    for (int y=h;y<0;y++) world.put(x,y,z,AIR);
+                }
+                if (z>0) line.add(.5,h,z+.5);
+            }
+            int end=RacingLine.window(line,world);
+            require(end==n,"rejoin at a new height");
+            var trial=new RacingLine(world,line,end);
+            require(trial.trace(0,0,0,false)==null,"slope needs elevation checks");
+            List<Guide> variants=new ArrayList<>();
+            trial.slopes(variants::add);
+            require(variants.size()>=4,"slope side options");
+            for (Guide pass:variants) {
+                require(pass.y(pass.last())==delta && pass.x(pass.last())==.5
+                        && pass.z(pass.last())==.5+n,"same slope endpoint");
+                for (int i=1;i<=pass.last();i++) {
+                    require(Math.abs(pass.y(i)-pass.y(i-1))<=1,"too steep");
+                    require(line.lateralSquared(pass.x(i),pass.z(i))<=15*15,"outside suggestion limit");
+                }
+            }
+            if (actor!=null) require(trial.choose(spawn(),actor,false)==line,"slope requires jump permission");
+            for (Material m:new Material[]{LAVA,WATER,UNKNOWN,AIR}) {
+                world.put(0,delta-1,n,m);
+                require(trial.trace(2.25,5,5,true)==null,"unsafe slope endpoint "+m);
+            }
+            world.put(0,delta-1,n,STONE);
+            world.put(0,delta+1,n,STONE);
+            require(trial.trace(0,0,0,true)==null,"no headroom at new height");
+        }
+    }
+
+    private void prefix(CadenceModel.Session actor) {
+        if (actor==null) return;
+        // Same first 48 blocks as the terraces test, then a step down.
+        // Disabling jumps must leave that final descent untouched and
+        // still allow running around the ridge before it.
+        field(58);
+        Guide line=new Guide(59);
+        line.start(.5,0,.5);
+        for (int i=1;i<=58;i++) {
+            int height=i>48 ? -1 : i<10 || i>34 ? 0 : Math.min(3,Math.min(i-9,35-i));
+            line.add(.5,height,.5+i);
+            for (int h=0;h<height;h++) for (int x=-10;x<=2-h;x++) world.put(x,h,i,STONE);
+            if (height<0) for (int x=-20;x<=20;x++) {
+                world.put(x,-1,i,AIR);
+                world.put(x,-2,i,STONE);
+            }
+        }
+        require(RacingLine.window(line,world)==58,"see past the first hill");
+        for (boolean jumps:new boolean[]{false,true}) {
+            RacingLine trial=new RacingLine(world,line,58);
+            Guide pass=trial.choose(spawn(),actor,jumps);
+            int end=pass.last();
+            require(pass!=line && end>10,"keep the earlier side pass");
+            require(pass.z(end)==58.5 && pass.x(end)==.5 && pass.y(end)==-1,"unmodified goal");
+            for (int i=0;i<=end;i++) {
+                require(line.lateralSquared(pass.x(i),pass.z(i))<=225,"pass leaves guide range");
+                if (jumps) continue;
+                if (i<=end-10) require(pass.y(i)==0 && !pass.shallow(i),"unexpected climb before descent");
+                else require(pass.y(i)==-1 && pass.z(i)==58.5-(end-i) && pass.x(i)==.5,"changed tail");
+            }
+        }
+    }
+
     private void checks(CadenceModel.Session actor) {
+        prefix(actor);
+        slopes(actor);
         terraces(actor);
         field(48);
         Guide path=new Guide(11);
@@ -449,7 +598,11 @@ public final class LineLab {
             return;
         }
         boolean relief=args[0].equals("relief");
-        if (!relief && !args[0].equals("sample")) throw new IllegalArgumentException("sample, relief, verify or check");
+        boolean routes=args[0].equals("routes");
+        if (routes && args.length!=7) throw new IllegalArgumentException("routes DIR SEED MAPS WORKERS PREVIOUS CURRENT");
+        boolean slopes=routes || args[0].equals("slopes");
+        if (!slopes && !relief && !args[0].equals("sample"))
+            throw new IllegalArgumentException("sample, relief, slopes, routes, verify or check");
         Path dir=Path.of(args[1]);
         long seed=Long.parseLong(args[2]);
         int lanes=Integer.parseInt(args[3]),workers=Integer.parseInt(args[4]);
@@ -463,10 +616,15 @@ public final class LineLab {
                 int id=worker;
                 futures.add(pool.submit(()->{
                     LineLab lab=new LineLab();
+                    if (routes) {
+                        lab.earlier=weights(args[5]).new Session();
+                        lab.current=weights(args[6]).new Session();
+                    }
                     try (DataOutputStream out=new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                             dir.resolve("part-"+id+".f32"),StandardOpenOption.CREATE_NEW)))) {
                         for (int lane=id;lane<lanes;lane+=workers) {
-                            if (relief) lab.relief(out,seed,lane);
+                            if (slopes) lab.slope(out,seed,lane);
+                            else if (relief) lab.relief(out,seed,lane);
                             else lab.sample(out,seed,lane);
                         }
                     }

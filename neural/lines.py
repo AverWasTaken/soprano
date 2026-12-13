@@ -19,6 +19,7 @@ SPEC = (46, 192, 3)
 ROW = SPEC[1]+6
 SEEDS = {"train": 6308821, "val": 8130071, "test": 9615059}
 RELIEF = {"train": 9646973, "val": 7314527, "test": 3426001}
+SLOPES = {"train": 5789021, "val": 3796493, "test": 9768233}
 
 
 def data(root):
@@ -34,14 +35,19 @@ def data(root):
     return rows
 
 
-def merge_maps(root, extra=None):
-    first = data(root)
-    if extra is None:
-        return first
-    second = data(extra)
-    if np.intersect1d(first[:, 0], second[:, 0]).size:
-        raise ValueError("Duplicate map ids across terrain groups")
-    merged = np.concatenate((first, second))
+def merge_maps(root, extra=None, slopes=None):
+    groups = [data(folder) for folder in (root, extra, slopes) if folder is not None]
+    if len(groups) == 1:
+        return groups[0]
+    # The three Java generators use disjoint ranges of map ids. Preserve
+    # the order of the choices on each map without a second copy of the set.
+    groups.sort(key=lambda g: g[0, 0])
+    if all(a[-1, 0] < b[0, 0] for a, b in zip(groups, groups[1:])):
+        return np.concatenate(groups)
+    for i, group in enumerate(groups):
+        if any(np.intersect1d(other[:, 0], group[:, 0]).size for other in groups[:i]):
+            raise ValueError("Duplicate map ids across terrain groups")
+    merged = np.concatenate(groups)
     return merged[np.lexsort((merged[:, 1], merged[:, 0]))]
 
 
@@ -55,29 +61,70 @@ def examples(rows):
 
 
 @torch.no_grad()
-def measure(model, rows):
+def ranking(model, rows):
+    """Choose a line for each start using the client's score and minimum improvement."""
     x, _ = examples(rows)
     y = torch.cat([model(chunk)[0] for chunk in x.split(4096)]).numpy()
-    base, ticks, hits, done = rows[:, -4:].T
+    base = rows[:, -4]
     estimate = base + y[:, 0]*24
     contacts = np.maximum(0, y[:, 1]*8)
     risk = 1 / (1 + np.exp(-np.clip(y[:, 2], -60, 60)))
     score = estimate + 1.5*contacts + 300*risk
-    truth = ticks + 1.5*hits
-    truth[done == 0] += 300
-    # Compare complete trials from identical starts. The straight traversal
-    # always appears first. Use the client's minimum improvement margin.
-    groups, start, count = np.unique(rows[:, 0], return_index=True, return_counts=True)
+    _, start, count = np.unique(rows[:, 0], return_index=True, return_counts=True)
     if not np.all(rows[start, 1] == 0):
         raise ValueError("Missing direct control")
-    best = np.minimum.reduceat(truth, start)
     score[start] -= .75
     choice = np.minimum.reduceat(np.where(score == np.repeat(np.minimum.reduceat(score, start), count),
                                          np.arange(len(score)), len(score)), start)
+    return start, count, choice, estimate, contacts
+
+
+def compare(previous, current, rows):
+    """Measure both orders on the same successful trips. Retain every miss."""
+    _, _, before, _, _ = ranking(previous, rows)
+    _, _, after, _, _ = ranking(current, rows)
+    ticks, contacts, done = rows[:, -3:].T
+    both = (done[before] > 0) & (done[after] > 0)
+    old, new = before[both], after[both]
+    delta = ticks[new] - ticks[old]
+    return dict(maps=len(before), paired=len(old), earlier_completed=int(done[before].sum()),
+                completed=int(done[after].sum()), earlier_ticks=int(ticks[old].sum()),
+                current_ticks=int(ticks[new].sum()), earlier_contacts=int(contacts[old].sum()),
+                current_contacts=int(contacts[new].sum()), faster=int((delta < 0).sum()),
+                tied=int((delta == 0).sum()), slower=int((delta > 0).sum()))
+
+
+def routes(rows):
+    """Compare the actual guide selected by the Java controller on each slope."""
+    if len(rows) % 5:
+        raise ValueError("Incomplete route comparison")
+    samples = rows.reshape(-1, 5, ROW)
+    if (not np.all(samples[:, :, 0] == samples[:, :1, 0])
+            or not np.all(samples[:, :, 1] == np.arange(5))
+            or not np.array_equal(samples[:, 0, 2:], samples[:, -1, 2:])):
+        raise ValueError("Unmatched route or changed control")
+    same = (samples[:, :, -1] > 0).all(axis=1)
+    result = {}
+    for i, name in enumerate(("guide", "earlier", "level", "current")):
+        selected = samples[same, i, :]
+        delta = selected[:, -3] - samples[same, 1, -3]
+        result[name] = dict(maps=len(samples), completed=int(samples[:, i, -1].sum()),
+                            shared=len(selected), ticks=int(selected[:, -3].sum()),
+                            contacts=int(selected[:, -2].sum()), faster=int((delta < 0).sum()),
+                            slower=int((delta > 0).sum()))
+    return result
+
+
+def measure(model, rows):
+    start, count, choice, estimate, contacts = ranking(model, rows)
+    ticks, hits, done = rows[:, -3:].T
+    truth = ticks + 1.5*hits
+    truth[done == 0] += 300
+    best = np.minimum.reduceat(truth, start)
     good = done > 0
     paired = good[choice] & good[start]
     regret = truth[choice] - best
-    return dict(maps=len(groups), lines=len(rows), alternatives=int((count>1).sum()),
+    return dict(maps=len(start), lines=len(rows), alternatives=int((count>1).sum()),
                 completed=int(good[choice].sum()), direct_completed=int(good[start].sum()),
                 changed=int((choice != start).sum()), paired=int(paired.sum()),
                 paired_ticks=int(ticks[choice][paired].sum()), direct_ticks=int(ticks[start][paired].sum()),
@@ -91,12 +138,16 @@ def measure(model, rows):
 def train(args):
     if bool(args.relief_train) != bool(args.relief_val):
         raise ValueError("Supply both relief train and validation directories")
-    train_paths = {p.resolve() for p in (args.train, args.relief_train) if p}
-    val_paths = {p.resolve() for p in (args.val, args.relief_val) if p}
+    if bool(args.slopes_train) != bool(args.slopes_val):
+        raise ValueError("Supply both slope train and validation directories")
+    training = (args.train, args.relief_train, args.slopes_train)
+    validation = (args.val, args.relief_val, args.slopes_val)
+    train_paths = {p.resolve() for p in training if p}
+    val_paths = {p.resolve() for p in validation if p}
     if train_paths & val_paths:
         raise ValueError("Use independent validation maps")
-    x, y = examples(merge_maps(args.train, args.relief_train))
-    val = merge_maps(args.val, args.relief_val)
+    x, y = examples(merge_maps(*training))
+    val = merge_maps(*validation)
     args.out.mkdir(parents=True, exist_ok=False)
     torch.manual_seed(args.seed)
     net = Network(SPEC, args.width)
@@ -147,6 +198,8 @@ def main():
         fit.add_argument("--"+item, type=Path, required=True)
     fit.add_argument("--relief-train", type=Path, help="Add steep fields generated with LineLab relief")
     fit.add_argument("--relief-val", type=Path)
+    fit.add_argument("--slopes-train", type=Path, help="Add routes ending at a different height with LineLab slopes")
+    fit.add_argument("--slopes-val", type=Path)
     fit.add_argument("--epochs", type=int, default=54)
     fit.add_argument("--batch", type=int, default=2048)
     fit.add_argument("--width", type=int, default=224)
@@ -156,15 +209,29 @@ def main():
     check.add_argument("model", type=Path)
     check.add_argument("maps", type=Path)
     check.add_argument("--reference", type=Path)
+    trials = subs.add_parser("routes", help="Compare the lines actually selected by the Java driver")
+    trials.add_argument("maps", type=Path)
+    match = subs.add_parser("compare", help="Compare two models on routes both choices completed")
+    match.add_argument("previous", type=Path)
+    match.add_argument("model", type=Path)
+    match.add_argument("maps", type=Path)
     args = parser.parse_args()
     torch.set_num_threads(1)
     if args.command == "train":
         train(args)
+    elif args.command == "routes":
+        print(json.dumps(routes(data(args.maps)), allow_nan=False))
     else:
         model = load_actor(args.model)
         if model.spec != SPEC:
             raise ValueError("Expected Cadence line weights")
         rows = data(args.maps)
+        if args.command == "compare":
+            previous = load_actor(args.previous)
+            if previous.spec != SPEC:
+                raise ValueError("Expected earlier Cadence line weights")
+            print(json.dumps(compare(previous, model, rows), allow_nan=False))
+            return
         print(json.dumps(measure(model, rows), allow_nan=False))
         if args.reference:
             with torch.no_grad(), args.reference.open("x") as out:
