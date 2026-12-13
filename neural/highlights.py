@@ -59,9 +59,20 @@ def select(page, keys, live):
                 raise ValueError(f"Expected the paired Distilled race for {key}")
         elif data.get("source") != "simulator":
             raise ValueError(f"Expected simulation for {key}")
-        # Preserve the original pair and the corresponding geometry.
-        for field in ("alternatives", "paired", "scenes"):
-            data.pop(field, None)
+        # Keep the small gallery focused on the bundled policy and stock.
+        # When available, include the earlier build and its own control.
+        prior = "Earlier Cadence"
+        others = data.pop("alternatives", [])
+        paired = data.pop("paired", {})
+        scenes = data.pop("scenes", {})
+        previous = [r for r in others if r["policy"] == prior]
+        if live and previous:
+            if len(previous) != 1 or paired.get(prior, {}).get("policy") != "Stock Soprano":
+                raise ValueError(f"Expected matching stock run for the earlier build on {key}")
+            data["alternatives"] = previous
+            data["paired"] = {prior: paired[prior]}
+            if prior in scenes:
+                data["scenes"] = {prior: scenes[prior]}
         label = data.get("label") or key.replace("_", " ").capitalize()
         data["label"] = ("Minecraft · " if live else "Simulator · ") + label
         chosen[key] = data

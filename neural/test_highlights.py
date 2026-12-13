@@ -48,6 +48,22 @@ class HighlightsTest(unittest.TestCase):
         payload = self.out.read_text().partition('id="bundle">')[2].partition("</script>")[0]
         self.assertEqual(json.loads(payload)[-1]["data"], [dict(step=1,loss=2), dict(step=2,loss=1)])
 
+    def test_before_after_keeps_the_earlier_control_and_terrain(self):
+        label = "Earlier Cadence"
+        old = self.ghost | dict(policy=label)
+        control = self.ghost | dict(ticks=[{"x": 12}])
+        data = self.race | dict(course="terraces", alternatives=[old, self.ghost | dict(policy="Full")],
+                                scenes={label: [[4, 5, 6]], "Full": []}, paired={label: control, "Full": self.ghost})
+        self.page(self.game, [data], lazy=True)
+        saved, = select(self.game, ["terraces"], True)
+        self.assertEqual(saved["comparison"], self.ghost)
+        self.assertEqual(saved["alternatives"], [old])
+        self.assertEqual(saved["paired"], {label: control})
+        self.assertEqual(saved["scenes"], {label: [[4, 5, 6]]})
+        self.page(self.game, [data | dict(paired={})], lazy=False)
+        with self.assertRaisesRegex(ValueError, "matching stock"):
+            select(self.game, ["terraces"], True)
+
     def test_order_and_established_gallery_format(self):
         content = self.game.read_text()
         self.game.write_text(content.replace("},\n{", "},{"))

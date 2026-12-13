@@ -223,6 +223,28 @@ contacts. It does not count as scraping a riser if the feet already cleared
 the landing. Keep the `course-ticks.tsv`, `gradle.log`, `scenes/`, and
 `courses.tsv` from each run together for synchronized replays.
 
+### Compare sprinting downhill across two builds
+
+Run the same set with `CADENCE_FIRST=1` and `CADENCE_COMMANDS=1`, changing
+only the packaged mod between the two launches. Keep Fast Mode off and
+use the default bundled model. Save each run path before starting the next.
+
+```sh
+CADENCE_JAR="$old" CADENCE_FIRST=1 CADENCE_COMMANDS=1 neural/reference/hp.sh courses downhills
+snapshot=$(cat neural/build/game/latest)
+CADENCE_JAR="$new" CADENCE_FIRST=1 CADENCE_COMMANDS=1 neural/reference/hp.sh courses downhills
+revised=$(cat neural/build/game/latest)
+python3 -B neural/reference/downhills.py "$snapshot" "$revised" --out neural/build/downhills
+python3 -B neural/recording.py --compare --previous "$snapshot" --out neural/build/hills.html "$revised"
+```
+
+The [comparison](../results/downhills/README.md) checks both jars and requires
+the same network weights, start order, seed, initial route and surrounding
+collision boxes. It ignores boxes added only because a player strayed farther
+from the route. Every attempt must finish to enter the comparison. The
+[general results tool](#compare-packaged-builds-and-controls) also counts
+failures and compares different policies within a single build.
+
 ### Check difficult landings
 
 The separate `landings` group recreates three floor layouts where some

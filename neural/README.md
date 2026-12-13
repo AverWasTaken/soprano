@@ -324,12 +324,14 @@ does not provide a first-person human benchmark in Minecraft.
 ### Watch saved races and training
 
 For a small offline selection, open `Watch/Highlights.html`. It includes
-13 real pairs and six simulations. To rebuild it with the comparison
+15 real pairs and seven simulations. To rebuild it with the comparison
 galleries below, put Distilled first in the Minecraft gallery and include
 the parkour set in the simulator gallery. Then run
 `python3 -B neural/highlights.py neural/build/Watch --out neural/build/Highlights.html`.
 The smaller file keeps the matching ghost, geometry and all training steps.
-The full galleries also have the other actors and their paired recordings.
+Use **Before & after** on **Long terraces** to watch the earlier build on the
+same course. **1-block drops** moves to the next downhill jump. The full
+galleries also have the other actors and their paired recordings.
 
 Run `python3 neural/demo.py` from the worktree root with a JDK and Python.
 Open `neural/build/Cadence-1.html` to switch between 30 simulator
@@ -400,7 +402,9 @@ graphs the horizontal distance from the active route. On a Cadence run
 it uses ticks when Cadence supplied an input, matching the results table.
 On a stock run it uses every tick with a route. **Climbs** steps through
 uphill jumps, including the landing tick and whether the feet cleared the
-edge cleanly. **Wall contact** visits each tick with a side collision.
+edge cleanly. **1-block drops** steps through descents and shows whether
+the player held sprint from the approach through the landing.
+**Wall contact** visits each tick with a side collision.
 A red ring marks the feet. Contacts after clearing the edge are counted
 separately from the climb. Swap players to inspect the paired run.
 Older recordings omit measurements they did not capture.
