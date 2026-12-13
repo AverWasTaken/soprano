@@ -3,7 +3,7 @@
 On the first [eight longer cave trips](../../reference/COURSES.md),
 Distilled completed six and stock Soprano completed seven in normal mode.
 The [runs](runs.tsv) used the same packaged jar as the preceding
-[icy turns](../landings/README.md). Both attempts ended without a path on
+[icy turns](../landings-drift/README.md). Both attempts ended without a path on
 `outcrop`. On `horseshoe` stock finished in 449 ticks, while the player
 with Cadence enabled could no longer reach the goal at tick 299.
 

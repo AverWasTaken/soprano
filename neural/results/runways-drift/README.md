@@ -2,7 +2,7 @@
 
 All seven models completed all 12 [courses](../../reference/COURSES.md)
 in the [packaged Fabric client](runs.tsv). These attempts test speed
-and stopping together. They are separate from both [landings](../landings/README.md)
+and stopping together. They are separate from both [landings](../landings-drift/README.md)
 and the main game comparison. Each time includes planning, movement and
 eight idle grounded ticks in the goal.
 
