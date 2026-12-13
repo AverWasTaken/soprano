@@ -25,13 +25,20 @@
 > [!IMPORTANT]
 > Soprano is a drop-in replacement for Baritone. Don't install both.
 
-### Cadence-1 movement experiment for 26.4
+### Cadence-1 for Minecraft 26.4
 
-Build this branch and type `#cadenceMovement true` to try the bundled
-neural controller. Use `#cadenceMovement false` to switch back. Soprano
-still plans the route and handles tasks and block interactions.
-The [movement lab](neural/README.md) includes the larger model option,
-an offline simulator, replays and training instructions.
+[Cadence-1](https://soprano.jusjcb.xyz/models/cadence-1) controls sprints,
+jumps, turns and braking. The 26.4 Fabric nightly includes Distilled and
+turns it on by default. Set a goal with `#goto`. The red path shows the
+planned route and the cyan arrow shows where Cadence expects to go next.
+
+Choose **Movement model** on the title screen to switch between installed
+models. [Optional downloads and the model guide](https://huggingface.co/SopranoMC/Cadence-1)
+cover the larger models. Use `#cadenceMovement false` to return to standard
+Soprano movement or `#cadencePreview false` to hide the arrow.
+
+The [movement lab](neural/README.md) includes the offline simulator,
+[real-game measurements](neural/results/README.md), replays and training code.
 
 ## Install
 
@@ -46,7 +53,7 @@ an offline simulator, replays and training instructions.
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.5 | Fabric | [Soprano v1.3.0-nightly.5](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.5) |
+| 26.4 | 1.3.0-nightly.6 | Fabric | [Soprano v1.3.0-nightly.6](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.6) |
 | 26.3 | 1.1.8-nightly.4 | Fabric, Forge, NeoForge | [Soprano v1.1.8-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4) |
 | Any Version | 1.1.8-nightly.4 | Fabric | [Soprano v1.1.8-nightly.4 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4-anyversion) |
 
