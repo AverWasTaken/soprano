@@ -9,10 +9,10 @@ import sys
 
 if __package__:
     from . import benchmark
-    from .tick_metrics import CONTACTS, INPUTS, landings, ownership
+    from .tick_metrics import CONTACTS, DESCENTS, INPUTS, downhill_counts, landings, ownership
 else:
     import benchmark
-    from tick_metrics import CONTACTS, INPUTS, landings, ownership
+    from tick_metrics import CONTACTS, DESCENTS, INPUTS, downhill_counts, landings, ownership
 
 
 GROUPS = {
@@ -41,7 +41,7 @@ def timing(rows):
 def metrics(rows, times):
     """Pool ticks and raw timings. Leave totals blank if some attempts lack a column."""
     result = {}
-    for name in (*INPUTS, *CONTACTS, "ascents", "unfinished_jumps", "jump_dy"):
+    for name in (*INPUTS, *CONTACTS, *DESCENTS, "ascents", "unfinished_jumps", "jump_dy"):
         values = [r[name] for r in rows]
         result[name] = sum(values) if None not in values else None
     result["jump_dy"] = round(result["jump_dy"], 4)
@@ -118,6 +118,7 @@ def attempts(run, variant):
                         travel_gain=int(off["travel_ticks"])-int(on["travel_ticks"]) if travel else None)
             data.update(ownership(samples, commands))
             data.update(landings(samples))
+            data.update(downhill_counts(samples))
             yield meta | dict(group=GROUP.get(course, benchmark.category(course)), mode=mode), data, times[key]
     if seen != by_key.keys():
         raise ValueError(f"Missing course samples in {run}")
@@ -157,7 +158,7 @@ def describe(summary):
                "gain={gain_ticks} ticks/{paired} pairs  "
                "owned={owned}/{active} ({owned_pct}%) direct={direct} FLIGHT={flight} recovery={recovery} "
                "unowned={unowned} unknown={unknown}  clean={clean_ascents}/{ascents} climb={climb_contacts} "
-               "contacts={contacts}").format(stock=stock, **r)
+               "contacts={contacts} steps_down={down_steps} jumped={step_jumps} sprint_held={held_sprints}").format(stock=stock, **r)
         if row["group"] == "all":
             for name in ("actor", "control"):
                 p = "/".join(str(r[f"{name}_p{q}"]) for q in (50, 95, 99))

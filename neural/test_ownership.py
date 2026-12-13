@@ -50,6 +50,18 @@ class OwnershipTest(unittest.TestCase):
                          dict(contacts=7, major_contacts=6, climb_contacts=2, major_climb_contacts=1,
                               ascents=2, clean_ascents=1, unfinished_jumps=1, jump_dy=.5))
 
+    def test_one_block_drops_require_a_lower_landing(self):
+        # Jump, run off, turn, interrupt a sprint, drop two, wade, unfinished.
+        heights = (3, 3, 3.42, 2, 1.92, 1, 1, 1, .92, 0, -.4, -2, -2.3, -3, -3.2)
+        samples = [tick(i, "W Jump" if i in (2, 4, 8) else "W", y,
+                        i in (0, 1, 3, 5, 6, 7, 9, 11, 13)) | dict(
+                            sprint="false" if i == 6 else "true", in_water="true" if i == 12 else "false")
+                   for i,y in enumerate(heights)]
+        self.assertEqual(ownership.downhill_counts(samples),
+                         dict(down_steps=3, step_jumps=1, held_sprints=2))
+        del samples[4]["sprint"]
+        self.assertIsNone(ownership.downhill_counts(samples)["held_sprints"])
+
     def test_zero_actor_and_slow_control(self):
         result = ownership.timing([dict(actor_ns=a*1_000_000, control_ns=c*1_000_000)
                                    for a, c in [(0, 1), (0, 2), (50, 50), (70, 80)]])

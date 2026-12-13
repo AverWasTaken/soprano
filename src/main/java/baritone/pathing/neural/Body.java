@@ -31,7 +31,7 @@ public final class Body implements Cloneable {
     public double safeFallDistance=Double.POSITIVE_INFINITY;
     public int jumpBoostTicks=Integer.MAX_VALUE;
     public boolean blind, itemBlocksSprint, slowFall, dolphinsGrace, weaving, leatherBoots;
-    public boolean sprintAllowed = true;
+    public boolean sprintAllowed = true, downhillAllowed = true;
 
     /** All state here is primitive. Each safety prediction needs an independent tick boundary. */
     public Body copy() {

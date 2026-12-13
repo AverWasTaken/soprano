@@ -304,6 +304,7 @@
           </div>
           <div id="review" class="row" role="group" aria-label="Jump to a movement detail" hidden>
             <button id="farthest" title="Go to the largest horizontal distance from the active A* route"></button>
+            <button id="nextDrop" title="Go to the next one-block drop and show speed."></button>
             <button id="nextRise" title="Go to the next climb. A clean climb cleared the landing edge without touching the wall."></button>
             <button id="nextContact" title="Go to the next tick with a horizontal collision, including glancing contacts"></button>
           </div>
@@ -841,17 +842,18 @@ const exits = new Map([
 ]);
 
 function reviewPoints() {
-  const climbs=[], contacts=[];
-  let far=-1, clean=0;
+  const climbs=[], drops=[], contacts=[];
+  let far=-1, clean=0, leaps=0;
   const controlled=run.ticks.some(t=>t.controlled && finite(t.deviation));
   run.ticks.forEach((t,i)=>{
     if (t.climb) { climbs.push(i); clean+=t.climb.contacts===0; }
+    if (t.descent) { drops.push(i); leaps+=t.descent.sprintJump; }
     if (t.contact) contacts.push(i);
     if ((!controlled || t.controlled) && finite(t.deviation) && (far<0 || t.deviation>run.ticks[far].deviation)) far=i;
   });
   const known=run.ticks[0].contactsRecorded===true;
-  run.review={climbs,far};
-  $("review").hidden=far<0 && !climbs.length && !contacts.length && !known;
+  run.review={climbs,drops,far};
+  $("review").hidden=far<0 && !drops.length && !climbs.length && !contacts.length && !known;
   $("offsetLabel").hidden=$("offset").hidden=$("farthest").hidden=far<0;
   if (far>=0) {
     $("farthest").title="Largest horizontal distance from the active A* path"+(controlled ? " on a Cadence input" : "");
@@ -862,6 +864,9 @@ function reviewPoints() {
     seek(points.find(i=>i>tick) ?? points[0]);
     movement.measure(key);
   }
+  $("nextDrop").hidden=!drops.length;
+  $("nextDrop").textContent="1-block drops · "+leaps+"/"+drops.length+" sprint jumps";
+  $("nextDrop").onclick=()=>advance(drops,"speed");
   $("nextRise").hidden=!climbs.length;
   $("nextRise").textContent="Climbs · "+(known ? clean+"/"+climbs.length+" clean" : climbs.length);
   $("nextRise").onclick=()=>advance(climbs,"height");
@@ -871,7 +876,10 @@ function reviewPoints() {
   $("nextContact").onclick=()=>advance(contacts,"speed");
 }
 function showReview(t,i) {
-  const {climbs,far}=run.review;
+  const {climbs,drops,far}=run.review;
+  const drop=run.ticks[drops.findLast(v=>v<=i)]?.descent;
+  const descending=drop && i<=drop.end;
+  $("nextDrop").classList.toggle("current",!!descending);
   const start=climbs.findLast(v=>v<=i);
   const climb=run.ticks[start]?.climb;
   const rising=climb && i<=climb.end;
@@ -881,6 +889,11 @@ function showReview(t,i) {
   $("nextContact").classList.toggle("current",!!t.contact);
   const notes=[];
   if (t.contact) notes.push(t.contact==="minor" ? "Glancing contact" : "Wall contact");
+  if (descending) {
+    notes.push("Down one block by tick "+drop.end);
+    notes.push(drop.sprintJump ? "Sprint jump" : drop.jump ? "Jump" : "Stepped off");
+    if (drop.held) notes.push("Held sprint through landing");
+  }
   if (rising) {
     notes.push("+"+climb.rise+(climb.rise===1?" block":" blocks")+" by tick "+climb.end);
     if (climb.contacts===0) notes.push("Clean climb");
@@ -996,6 +1009,8 @@ function validateReplay(data) {
     (t.deviation!=null && (!finite(t.deviation) || t.deviation<0)) ||
     (t.aim!=null && !point(t.aim,3)) ||
     (t.contact!=null && !["wall","minor"].includes(t.contact)) ||
+    (t.descent!=null && (!Number.isInteger(t.descent.end) || t.descent.end<=i || t.descent.end>=data.ticks.length ||
+      ["jump","sprintJump","held"].some(k=>typeof t.descent[k]!=="boolean"))) ||
     (t.climb!=null && (!finite(t.climb.rise) || t.climb.rise<=0 || !Number.isInteger(t.climb.end) ||
       t.climb.end<=i || t.climb.end>=data.ticks.length || (t.climb.contacts!=null &&
       (!Number.isInteger(t.climb.contacts) || t.climb.contacts<0 || t.climb.contacts>t.climb.end-i)))) ||
@@ -1547,7 +1562,7 @@ async function fromResults() {
   await chooseCourse(index,label,params.get("ghost")==="earlier"?"Earlier Cadence":
     fast?"Soprano Fast":"Stock Soprano");
   if (!run || courseRequest!==request) return;
-  const id=new Map([["detour","farthest"],["climb","nextRise"],["contact","nextContact"]]).get(params.get("focus"));
+  const id=new Map([["detour","farthest"],["climb","nextRise"],["descent","nextDrop"],["contact","nextContact"]]).get(params.get("focus"));
   if (id && !$(id).hidden) $(id).click();
 }
 if (embedded) {

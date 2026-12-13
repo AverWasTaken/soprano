@@ -336,6 +336,7 @@ function detail(lab,group,actors,baseline) {
   const selected=data.courses.filter(c=>c.preset===mode && c.model===player && (group==="all"||c.group===group));
   const ticks=selected.reduce((sum,c)=>sum+c.on.ticks,0);
   const measured=selected.length>0 && selected.every(c=>c.on.active!=null && c.on.unknown===0 && c.on.contacts!=null);
+  const slopes=group==="downhills" && measured && selected.every(c=>c.on.down_steps!=null);
   if (measured) {
     const sum=key=>selected.reduce((total,c)=>total+c.on[key],0);
     const count=sum("active"), owned=count-sum("unowned");
@@ -345,9 +346,9 @@ function detail(lab,group,actors,baseline) {
     strip.hidden=false;
     for (const [label,value] of [
       ["Cadence inputs",count?n(owned)+" / "+n(count):"—"],
-      ["Jump plan inputs",n(sum("flight"))],
+      slopes?["Sprint jumps down",n(sum("step_jumps"))+" / "+n(sum("down_steps"))]:["Jump plan inputs",n(sum("flight"))],
       ["Safety inputs",n(sum("recovery"))],
-      ["Clean climbs",climbs?n(clean)+" / "+n(climbs):"—"],
+      slopes?["Held sprint",n(sum("held_sprints"))+" / "+n(sum("down_steps"))]:["Clean climbs",climbs?n(clean)+" / "+n(climbs):"—"],
       ["Side contact ticks",n(sum("contacts"))]]) {
       const metric=add(strip,"div");
       add(metric,"strong",value);
@@ -376,7 +377,7 @@ function detail(lab,group,actors,baseline) {
     climbs:c=>c.on.ascents??-1,contacts:c=>c.on.contacts??-1,handoff:c=>c.on.unowned??-1,delta:diff}[sort];
   selected.sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):rank(b)-rank(a));
   columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved",
-    ...(measured?["Cadence inputs","Clean climbs","Contacts"]:["Actions"]),"Sprint jumps","Vetoes","Off path","Shorter by"]);
+    ...(measured?["Cadence inputs",slopes?"Jumped down":"Clean climbs","Contacts"]:["Actions"]),"Sprint jumps","Vetoes","Off path","Shorter by"]);
   for (const {name,label,on,off} of selected) {
     const tr=add($("table"),"tr");
     const link=add(add(tr,"td"),"a",label);
@@ -405,14 +406,15 @@ function detail(lab,group,actors,baseline) {
     cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved)]);
     if (measured) {
       cells(tr,[on.active?n(on.active-on.unowned)+" / "+n(on.active):null]);
-      moment(on.ascents?n(on.clean_ascents)+" / "+n(on.ascents):null,"climb","Watch the first climb");
+      if (slopes) moment(on.down_steps?n(on.step_jumps)+" / "+n(on.down_steps):null,"descent","Watch the first one-block drop");
+      else moment(on.ascents?n(on.clean_ascents)+" / "+n(on.ascents):null,"climb","Watch the first climb");
       moment(on.contacts,on.contacts?"contact":null,"Watch the first side contact");
     } else cells(tr,[n(on.cadence_actions)+" / "+n(on.ticks)]);
     cells(tr,[on.cadence_sprint_jumps,on.cadence_vetoes]);
     moment(on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl","detour","Watch the largest detour from A*");
     cells(tr,[on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
   }
-  $("guide").textContent="Select a course to race against Soprano. Underlined numbers jump to the recorded moment. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
+  $("guide").textContent=(slopes?"Jumped down counts sprint jumps divided by dry one-block descents. Held sprint covers the last four approach ticks through landing. ":"")+"Select a course to race against Soprano. Underlined numbers jump to the recorded moment. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
 }
 if (data) {
   $("physics").hidden=!data.physics;

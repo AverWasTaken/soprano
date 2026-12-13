@@ -17,6 +17,7 @@ neural/reference/hp.sh courses icecheck
 neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
+neural/reference/hp.sh courses downhills
 neural/reference/hp.sh courses audit7023
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses

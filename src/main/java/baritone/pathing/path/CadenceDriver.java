@@ -567,6 +567,8 @@ final class CadenceDriver {
             needsStroke=guard.needsStroke(b,frame);
             predicted=true;
             if (retryStep!=null && stepSetup(b)) return Result.ACTIVE;
+            Action running=guard.downhill(b,frame,route,choices);
+            if (running!=null && apply(b,running.keys(frame,b),running.name())) return Result.ACTIVE;
             if (nextChoice(b)) return Result.ACTIVE;
             // Feet leave the bottom on the first stroke. Continue ranking
             // the network's swimming inputs while buoyant. The dry landing
@@ -922,6 +924,7 @@ final class CadenceDriver {
             b.itemBlocksSprint=!effects.canSprint();
         }
         b.sprintAllowed=Baritone.settings().allowSprint.value;
+        b.downhillAllowed=fallLimit(player)>=1;
         return b;
     }
 }

@@ -209,7 +209,9 @@ work offline. The Watch folder can stay outside your game folder.
 Start with Watch/Highlights.html for a short selection of real runs and
 simulations. On Wide ridges, choose Max from A* to find the biggest
 detour. Compare the cyan line with the original path. Space plays the race.
-Use the course list to try the fence circuit or the covered staircase.
+On Long terraces, choose 1-block drops to see each sprint jump and
+how much speed carries through the landing. Use the course list to try
+the fence circuit or the covered staircase.
 """
     if physics:
         if physics.suffix.lower() != ".html" or b'"source":"reference"' not in physics.read_bytes():

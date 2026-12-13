@@ -76,6 +76,14 @@ Cadence-on measurements. Blank fields and `?` mean unavailable or undefined.
   only airborne ticks before first reaching that height, including takeoff.
   Clean ascents have none, even minor. This cannot identify the hit block.
   Unfinished jumps and missing collision columns give no clean-landing credit.
+- **Descents** count dry landings one block below the previous ground
+  contact, including running off an edge. A two-block fall that skips a
+  step does not count as two one-block descents. `step_jumps` counts
+  launches with Jump pressed, rising feet and active sprint. `held_sprints`
+  requires sprint for the last four approach ticks through touchdown.
+  The replay button **1-block drops** jumps to the first airborne tick
+  and opens the speed graph. The report includes short stops and tests
+  with sprint disabled, so a low count alone does not mean a failure.
 - **Timing** uses nearest-rank milliseconds across raw latency rows, including
   warm-up and possible JIT outliers. Actor excludes zero-cost preselected
   inputs (`actor_zero`). Control includes every timing row. Profiling and

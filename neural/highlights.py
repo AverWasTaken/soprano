@@ -13,7 +13,7 @@ else:
     from view import bundle
 
 
-GAME = ("widelane", "rightgrade", "stepnear", "steproof", "bendroof", "meadow",
+GAME = ("widelane", "terraces", "descenders", "rightgrade", "stepnear", "steproof", "bendroof", "meadow",
         "catwalk", "encore", "glissade", "railneo", "floe", "millrace", "basin")
 SIM = ("Brake before takeoff", "Uphill cave turn", "Jump Boost in a tunnel",
        "Covered staircase", "One more stride under a beam", "natural ascent", "natural descent")

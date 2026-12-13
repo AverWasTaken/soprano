@@ -10,10 +10,10 @@ import re
 import tempfile
 
 if __package__:
-    from .reference.tick_metrics import flights, has_contacts
+    from .reference.tick_metrics import descents, flights, has_contacts
     from .view import bundle
 else:
-    from reference.tick_metrics import flights, has_contacts
+    from reference.tick_metrics import descents, flights, has_contacts
     from view import bundle
 
 
@@ -252,6 +252,8 @@ def trial(rows, actions, timings, vetoes, steering=None, projections=None):
         if end is not None and rise > 1e-5:
             ticks[start]["climb"] = dict(end=end, rise=round(rise, 4),
                                          contacts=len(contacts) if contacts_known else None)
+    for start, end, jump, sprint_jump, held in descents(rows):
+        ticks[start]["descent"] = dict(end=end, jump=jump, sprintJump=sprint_jump, held=held)
     return ticks, row["result"], goal
 
 

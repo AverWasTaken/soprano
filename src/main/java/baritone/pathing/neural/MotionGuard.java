@@ -96,6 +96,38 @@ public final class MotionGuard {
         return Exit.REJECT;
     }
 
+    /**
+     * On consecutive drops a cautious walking prediction can cost the
+     * sprint before the first step. Compare the network's straight running
+     * choice over the next several ticks. A slower input stays available
+     * if its running alternative has no safe landing and stop.
+     */
+    public Action downhill(Body b,Frame f,Guide guide,float[] scores) {
+        if (!b.ground || !b.sprint || !b.canSprint() || !b.downhillAllowed || b.water || b.climbing
+                || b.horizontal || b.crouch || b.useSpeed!=1 || (b.y!=f.y[0] && b.y-f.y[0]!=1)
+                || (f.floor!=STONE && f.floor!=AIR)
+                || f.dropIn>2.25 || f.count<4 || f.remaining<4.5 || f.riseIn<4.5 || f.gapIn<4.5
+                || f.nearLava || f.forwardSpeed<.07 || Math.abs(f.sideSpeed)>.04) return null;
+        for (int i=1;i<=4;i++) {
+            double x=f.x[i]-f.x[i-1],z=f.z[i]-f.z[i-1],dy=f.y[i-1]-f.y[i];
+            if ((dy!=0 && dy!=1) || x*f.ux+z*f.uz<.98 || Math.abs(x*f.uz-z*f.ux)>.01
+                    || Flight.floorAt(world,f.x[i],f.y[i],f.z[i])!=STONE) return null;
+        }
+        Action best=Action.ALL[0];
+        for (Action a:Action.ALL) if (scores[a.ordinal()]>scores[best.ordinal()]) best=a;
+        if (best!=Action.WALK && best!=Action.COAST) return null;
+        Action run=scores[Action.SPRINT.ordinal()]>=scores[Action.LINE.ordinal()] ? Action.SPRINT:Action.LINE;
+        if (!Float.isFinite(scores[run.ordinal()])) return null;
+        Keys k=run.keys(f,b);
+        if (Math.abs(Math.IEEEremainder(k.yaw()-Frame.angle(f.ux,f.uz,0,1),360))>12) return null;
+        // Simulate an uninterrupted run through the lip. In addition,
+        // assess() will still check the actual input with rounded yaw.
+        for (int n=3;n<=10;n++) {
+            if (project(b,k,k.yaw(),b.y,guide,Exit.STEP,n) && stopY<b.y && stopY>=b.y-2) return run;
+        }
+        return null;
+    }
+
     /** True if the last accepted takeoff would lose its speed against a wall. */
     public boolean clippedJump() { return clippedJump; }
 
@@ -326,6 +358,7 @@ public final class MotionGuard {
         return b.y>=floor-MAX_DROP && floorNear(b.x,b.z,floor)
                 || plannedDrop(guide,b,floor)
                 || b.y>=floor-2.0001 && secondStep(guide,b.x,b.z,floor)
+                || secondTread(guide,b,floor)
                 || b.y>=floor-MAX_DROP && crossing(guide,b.x,b.z);
     }
 
@@ -452,6 +485,23 @@ public final class MotionGuard {
                 }
                 return true;
             }
+        }
+        return false;
+    }
+
+    // The center can cross the next edge on the tick the back half
+    // of the player lands. Require a real collision with the checked
+    // second tread and solid ground one step lower under the center.
+    private boolean secondTread(Guide guide, Body b, double floor) {
+        if (!allowSecondStep || !b.ground || !b.supported || b.y!=floor-2 || b.y!=b.supportY+1
+                || Math.abs(b.x-b.supportX-.5)>.65 || Math.abs(b.z-b.supportZ-.5)>.65
+                || world.at(b.supportX,b.supportY,b.supportZ)!=STONE
+                || world.at(block(b.x),b.supportY-1,block(b.z))!=STONE) return false;
+        if (!secondStep(guide,b.supportX+.5,b.supportZ+.5,floor)) return false;
+        for (int i=Math.max(1,guide.index()-1);i<=Math.min(guide.last(),guide.index()+4);i++) {
+            if (guide.y(i)==b.y-1 && guide.y(i-1)==b.y
+                    && block(guide.x(i-1))==b.supportX && block(guide.z(i-1))==b.supportZ
+                    && block(guide.x(i))==block(b.x) && block(guide.z(i))==block(b.z)) return true;
         }
         return false;
     }

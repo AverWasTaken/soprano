@@ -78,10 +78,14 @@ public final class Flight {
                         || Math.hypot(b.x-route.x(i-1),b.z-route.z(i-1))>approach) return false;
                 return accept.test(Target.of(route,i,!route.shallow(i),world));
             }
-            if (y<b.y-0.51) return false;
+            if (y<b.y-0.51) return downhill(b,route,i,accept);
             if (y<=b.y+b.step+0.001 || surface==Material.STAIRS) continue;
             // A full block above a village path is 1 + 1/16 higher.
-            if (y>b.y+1.063 || surface!=Material.STONE || d>(b.canSprint()?3.2:2.05)) return false;
+            if (y>b.y+1.063 || surface!=Material.STONE) return false;
+            // Under a low ceiling, include the previous walking stride
+            // so the network can time takeoff before it meets the face.
+            double reach=b.canSprint() ? 3.2 : covered(b,x,z) ? 2.35 : 2.05;
+            if (d>reach) return false;
             // On a long landing, aim beyond the lip, so a sprint can carry
             // through the jump. A second rise needs room for the next one.
             int target=i;
@@ -121,6 +125,38 @@ public final class Flight {
         return false;
     }
 
+    // Use the stretch of flat ground below a step as the landing target.
+    // Leave room to carry speed through touchdown and coast to rest
+    // before the next change of grade.
+    private boolean downhill(Body b,Guide route,int lip,java.util.function.Predicate<Target> accept) {
+        if (!b.downhillAllowed || !b.canSprint() || b.water || b.climbing || b.horizontal || b.useSpeed!=1
+                || b.previousSneak || b.slowFall || b.y!=Math.floor(b.y)
+                || b.y!=route.y(lip-1) || b.y-route.y(lip)!=1
+                || floorAt(world,b.x,b.y,b.z)!=STONE || !levelApproach(route,lip)) return false;
+        double lower=b.y-1;
+        int edge=lip;
+        for (;edge<=Math.min(route.last(),route.index()+Frame.LOOK);edge++) {
+            if (route.y(edge)!=lower || route.shallow(edge) || route.corner(edge)
+                    || floorAt(world,route.x(edge),lower,route.z(edge))!=STONE
+                    || Math.hypot(route.x(edge)-route.x(edge-1),route.z(edge)-route.z(edge-1))>1.5) return false;
+            if (Math.hypot(route.x(edge)-b.x,route.z(edge)-b.z)>=6.5) break;
+        }
+        if (edge>Math.min(route.last(),route.index()+Frame.LOOK)) return false;
+        double dx=route.x(edge)-b.x,dz=route.z(edge)-b.z,d=Math.hypot(dx,dz);
+        dx/=d;
+        dz/=d;
+        if (b.vx*dx+b.vz*dz<.05 || Math.abs(b.vx*dz-b.vz*dx)>.09) return false;
+        // Small zigzags on the A* line are fine. A corner, another step
+        // or a gap belongs to a different decision.
+        for (int i=route.index()+1;i<edge;i++) {
+            double x=route.x(i)-b.x,z=route.z(i)-b.z;
+            if (Math.abs(x*dz-z*dx)>.8 || x*dx+z*dz>d) return false;
+        }
+        Target lane=new Target(b.x+dx*4.95,lower,b.z+dz*4.95,
+                route.x(edge),lower,route.z(edge),false,STONE,Double.NaN,Double.NaN,true);
+        return accept.test(lane);
+    }
+
     private static boolean levelApproach(Guide route,int target) {
         for (int j=route.index();j<target-1;j++) {
             if (route.y(j)!=route.y(j+1) || route.shallow(j+1)
@@ -131,10 +167,10 @@ public final class Flight {
 
     /** A single landing. The following waypoint only sets the desired exit momentum. */
     public record Target(double x, double y, double z, double nextX, double nextY, double nextZ,
-                         boolean precise, Material surface, double turnX, double turnZ) {
+                         boolean precise, Material surface, double turnX, double turnZ, boolean runout) {
         public Target(double x, double y, double z, double nextX, double nextY, double nextZ,
                       boolean precise, Material surface) {
-            this(x,y,z,nextX,nextY,nextZ,precise,surface,Double.NaN,Double.NaN);
+            this(x,y,z,nextX,nextY,nextZ,precise,surface,Double.NaN,Double.NaN,false);
         }
         public static Target of(Guide guide, int i, boolean precise, MotionWorld world) {
             int next=Math.min(guide.last(),i+1);
@@ -156,7 +192,7 @@ public final class Flight {
                     || ux*vx+uz*vz!=0 || floorAt(world,px,y-1,pz)!=STONE) return this;
             int wx=(int)Math.floor(x-ux),wz=(int)Math.floor(z-uz);
             if (world.at(wx,h,wz)!=STONE || world.at(wx,h-1,wz)!=STONE) return this;
-            return new Target(x,y,z,nextX,nextY,nextZ,false,surface,px,pz);
+            return new Target(x,y,z,nextX,nextY,nextZ,false,surface,px,pz,false);
         }
 
         public double distance(Body b) { return Math.hypot(x-b.x,z-b.z); }
@@ -562,6 +598,19 @@ public final class Flight {
 
     private boolean corridor(double x,double y,double z,Body b,double support,Target target) {
         if (!guard.clear(x,y,z,b,support,target.precise)) return false;
+        if (target.runout) {
+            // This is a sprint down a step. Open air between isolated
+            // supports still needs permission for a parkour jump.
+            if (b.vertical && !b.ground || !guard.clear(x,y,z,b,target.y)) return false;
+            int h=(int)target.y;
+            for (int i=(int)Math.floor(b.x-.3);i<=Math.floor(b.x+.3);i++) {
+                for (int j=(int)Math.floor(b.z-.3);j<=Math.floor(b.z+.3);j++) {
+                    Material m=world.at(i,h,j);
+                    if (m!=STONE && (m!=AIR || world.at(i,h-1,j)!=STONE)) return false;
+                }
+            }
+            return true;
+        }
         if (!target.precise) return guard.floorNear(b.x,b.z,support);
         // A committed parkour edge can cross open air. Check the layer
         // below a tall support as well, even above the apex of the jump.
@@ -586,6 +635,9 @@ public final class Flight {
     private double evaluate(Body actual, Target goal, int id, Plan save, Aim aim) {
         double d=goal.distance(actual);
         if (!actual.ground || d<0.05 || d>5 || actual.vy>0 || id<0 || id>=ACTIONS) return INF;
+        // For a running descent rank only launches that preserve sprint.
+        // The other impulses and air brakes are useful on small targets.
+        if (goal.runout && (id%32>=8 || id%8==1 || id/32==4 || id/32==5)) return INF;
         // Four and five run-up ticks fill the gap between the short
         // approaches and a six-tick sprint under a low staircase.
         boolean roof=id>=32 && coveredRise(actual,goal);
@@ -616,6 +668,8 @@ public final class Flight {
             }
             Keys k=keys(b,goal,id,t-lead,duration,ux,uz,launch);
             if (save!=null) k=save.record(t,k,aim);
+            if (goal.runout && (!k.sprint() || k.forward()!=1
+                    || Math.abs(Math.IEEEremainder(k.yaw()-Frame.angle(ux,uz,0,1),360))>36)) return INF;
             if (!k.sprint()) b.sprint=false;
             double x=b.x,y=b.y,z=b.z;
             sim.step(k);
@@ -629,6 +683,7 @@ public final class Flight {
                 lastYaw=k.yaw();
             }
             apex=Math.max(apex,b.y);
+            if (goal.runout && !b.sprint) return INF;
             if (b.horizontal || b.water || b.lava || b.climbing || b.y<floor-1.12 || !b.safeFall(apex-b.y,t+1)
                     || !corridor(x,y,z,b,floor,goal)) return INF;
             if (t<lead) {
@@ -653,7 +708,7 @@ public final class Flight {
                 if (b.vx*b.vx+b.vz*b.vz<9e-6) break;
                 if (j==release-1) return INF;
             }
-            if (!validLanding(b,goal)) return INF;
+            if (!validLanding(b,goal) || goal.runout && !faster(actual,t+1,xTouch,zTouch,ux,uz)) return INF;
             double error=goal.distance(b);
             double nx=goal.nextX-goal.x,nz=goal.nextZ-goal.z;
             double span=Math.max(1,Math.hypot(nx,nz));
@@ -681,7 +736,7 @@ public final class Flight {
     // A sliding player may touch down on the near half. Keep the center
     // over the landing block throughout the slide and demand the original
     // tighter margin at rest. The sides of a pane or a fence never qualify.
-    private static boolean onBlock(Body b,Target g,double startX,double startY,double startZ) {
+    private boolean onBlock(Body b,Target g,double startX,double startY,double startZ) {
         double dx=g.x-b.x, dz=g.z-b.z;
         if (g.surface.friction()>0.8) return Math.max(Math.abs(dx),Math.abs(dz))<=0.465;
         if (validLanding(b,g)) return true;
@@ -696,7 +751,34 @@ public final class Flight {
                 : dz*z>0 && dz*b.vz>0 && Math.abs(dz)<=0.45 && Math.abs(dx)<=0.315;
     }
 
-    private static boolean validLanding(Body b, Target g) {
+    // On level runout we can finish safely on the neighboring block,
+    // provided the entire footprint is over solid ground. Keep a stopping
+    // margin in front of the next bend or the exact end of the route.
+    private boolean runout(Body b,Target t) {
+        double u=t.nextX-t.x,v=t.nextZ-t.z,len=Math.hypot(u,v);
+        double dx=b.x-t.x,dz=b.z-t.z,along=(dx*u+dz*v)/len;
+        if (Math.abs(dx*v-dz*u)>.46*len || along < -1.8 || along>len-.66) return false;
+        int h=(int)t.y-1;
+        for (int x=(int)Math.floor(b.x-.3);x<=Math.floor(b.x+.3);x++) {
+            for (int z=(int)Math.floor(b.z-.3);z<=Math.floor(b.z+.3);z++) {
+                if (world.at(x,h,z)!=STONE || world.at(x,h+1,z)!=AIR) return false;
+            }
+        }
+        return true;
+    }
+
+    // Compare at the same tick. A speed effect can make simply running
+    // off a ledge quicker than spending fourteen ticks in the air.
+    private boolean faster(Body start,int ticks,double x,double z,double ux,double uz) {
+        Body stride=start.copy();
+        sim.reset(stride);
+        Keys run=new Keys(1,0,false,true,false,Frame.angle(ux,uz,0,1),0);
+        for (int i=0;i<ticks;i++) sim.step(run);
+        return (x-stride.x)*ux+(z-stride.z)*uz>.12;
+    }
+
+    private boolean validLanding(Body b, Target g) {
+        if (g.runout) return runout(b,g);
         double margin=switch(g.surface) {
             case PANE -> 0.235;
             case FENCE -> 0.28;
@@ -841,6 +923,7 @@ public final class Flight {
             if (!k.sprint()) b.sprint=false;
             sim.step(k,cameraYaw);
             apex=Math.max(apex,b.y);
+            if (plan.target.runout && i<=plan.approach() && !b.sprint) return false;
             if (b.horizontal || b.water || b.lava || b.climbing || !b.safeFall(apex-b.y,i-at+1)
                     || !corridor(x,y,z,b,i<plan.length?lastFloor:plan.target.y,plan.target)) return false;
             if (i<plan.approach()) {

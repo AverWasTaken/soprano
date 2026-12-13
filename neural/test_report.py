@@ -65,13 +65,15 @@ class ReportTest(unittest.TestCase):
         trials = read(self.root / "courses.tsv")
         for t in trials:
             t.update(active=24, direct=13, flight=8, recovery=1, unowned=2, unknown=0,
-                     contacts=2, climb_contacts=1, clean_ascents=2, ascents=3)
+                     contacts=2, climb_contacts=1, clean_ascents=2, ascents=3,
+                     down_steps=5, step_jumps=2, held_sprints=4)
         write(separate / "courses.tsv", trials)
         data = records(self.root, self.file, False, runways=separate, interactions=separate, landings=separate, field=separate,
                        risers=separate)
         self.assertIn("tracks", data["modes"]["field"])
         self.assertEqual(data["courses"][-1]["on"]["flight"], 8)
         self.assertEqual(data["courses"][-1]["on"]["clean_ascents"], 2)
+        self.assertEqual(data["courses"][-1]["on"]["held_sprints"], 4)
         for mode in ("normal", "runways", "interactions", "landings", "field", "risers"):
             self.assertEqual(data["modes"][mode]["all"]["Distilled"]["on"]["attempts"], 1)
             self.assertEqual(sum(c["preset"] == mode for c in data["courses"]), 2)

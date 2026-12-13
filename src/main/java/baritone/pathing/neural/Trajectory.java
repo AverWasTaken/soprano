@@ -99,7 +99,10 @@ public final class Trajectory {
             });
             if (attempted) return;
         }
-        Action pick=ground.choose(frame);
+        float[] scores=ground.logits(frame.vector);
+        Action pick=guard.downhill(b,frame,line,scores);
+        if (pick==null) pick=Action.take(scores);
+        if (pick==null) return;
         Keys move=pick.keys(frame,b);
         if (move.forward()>0 && pick!=Action.SURFACE && pick!=Action.DIVE && pick!=Action.CLIMB
                 && (!move.jump() || jumps && (!move.sprint() || diagonal

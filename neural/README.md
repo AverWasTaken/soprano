@@ -64,6 +64,13 @@ the tread when the rest of that tread is clear. If none of the available
 jumps fit, the walking network can add [one or two steps](results/parkour/approach/setup/README.md)
 to make room for takeoff.
 
+On a [one-block descent](results/downhills/README.md), Flight can use
+a stretch of solid floor as its landing target. It compares the jump
+with running for the same number of ticks. It must gain ground and have
+room to stop. Speed II can make running faster. Closely spaced steps
+leave less room to jump, so the walking model can keep sprinting if
+the predicted landing and stop are safe.
+
 The route model has 115,971 parameters. It estimates speed, side contacts
 and the risk of getting stuck. It compares the original route with a direct
 pass, lower shoulders, flat detours and jumps between crests. It can also

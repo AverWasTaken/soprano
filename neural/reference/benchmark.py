@@ -14,10 +14,10 @@ import zipfile
 
 if __package__:
     from .courses import takeoff
-    from .tick_metrics import landings, ownership
+    from .tick_metrics import downhill_counts, landings, ownership
 else:
     from courses import takeoff
-    from tick_metrics import landings, ownership
+    from tick_metrics import downhill_counts, landings, ownership
 
 
 DEVELOPMENT = set("grotto ravine karst vein deepslate basin crawl gallery switchback shaft".split())
@@ -216,6 +216,7 @@ def run_data(path):
             paths[key].update(movement(samples,applied[key]))
             paths[key].update(ownership(samples,applied[key]))
             paths[key].update(landings(samples))
+            paths[key].update(downhill_counts(samples))
             paths[key]["cadence_vetoes"] = vetoes[key]
     if any(len(applied[row["course"],row["mode"]]) != int(row["cadence_actions"]) for row in rows):
         raise ValueError(f"Inconsistent Cadence action count in {path}")

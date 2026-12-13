@@ -181,6 +181,10 @@ class SpecialistTest(unittest.TestCase):
                                     for t in frames[-18:]))
                 self.assertLessEqual(max(abs(frames[-1]["x"]-end[0]), abs(frames[-1]["z"]-end[2])), .32)
 
+    def test_jumping_off_a_small_hill_must_improve_over_sprinting(self):
+        result = run("DownhillCheck", JUMP, 160)
+        self.assertIn("faster sprint jumps", result)
+
     def test_two_networks_can_prepare_a_covered_jump(self):
         case, = demo.parkour(self.tmp, start=996, seed=9132817, braking="setup")
         replay = json.loads(case.read_bytes())

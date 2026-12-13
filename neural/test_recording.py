@@ -97,6 +97,17 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
 
+    def test_downhill_playback_separates_running_from_jumping(self):
+        with self.samples.open() as stream:
+            seed = next(csv.DictReader(stream, delimiter="\t"))
+        rows = [dict(seed, tick=i, y=y, keys="W Jump" if i in (1, 5) else "W",
+                     sprint="true" if i != 4 else "false", ground=str(i in (0, 3, 4, 6)).lower(),
+                     result="success" if i == 6 else "")
+                for i, y in enumerate((2, 2.42, 1.8, 1, 1, .92, 0))]
+        ticks, _, _ = trial(iter(rows), {}, {}, {})
+        self.assertEqual(ticks[1]["descent"], dict(end=3, jump=True, sprintJump=True, held=True))
+        self.assertEqual(ticks[5]["descent"], dict(end=6, jump=False, sprintJump=False, held=False))
+
     def test_replay_marks_climb_contacts_and_live_path_distance(self):
         with self.samples.open() as stream:
             seed = next(csv.DictReader(stream, delimiter="\t"))

@@ -134,6 +134,8 @@ def records(game, matched, inline, *, runways=None, interactions=None, landings=
             if "active" in row:
                 pair[row["mode"]].update(measures(row, "active direct flight recovery unowned unknown "
                                                        "contacts climb_contacts clean_ascents ascents"))
+            if "down_steps" in row:
+                pair[row["mode"]].update(measures(row, "down_steps step_jumps held_sprints"))
         if any("off" not in p or "on" not in p for p in pairs.values()):
             raise ValueError("Missing trial")
         data["courses"] = list(pairs.values())
