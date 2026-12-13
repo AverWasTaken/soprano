@@ -487,11 +487,21 @@ final class CadenceDriver {
         }
         ticks++;
         if (busy(behavior)) {
-            // Do not clear the click or overwrite a block target.
-            stopping = true;
-            releaseMovement();
-            safe = b.ground;
-            return done(Result.YIELD,"interaction");
+            if (b.ground || !committed || jumpTick<0) {
+                // Before takeoff or after landing, leave the interaction and its aim alone.
+                stopping = true;
+                releaseMovement();
+                safe = b.ground;
+                return done(Result.YIELD,"interaction");
+            }
+            // Dropping the movement keys mid-flight can strand the player in a gap.
+            // Keep checking the planned landing. Do not aim a bot click at whatever
+            // the landing turn happens to face. The owner can request it again.
+            InputOverrideHandler keys=behavior.baritone.getInputOverrideHandler();
+            keys.setInputForceState(Input.CLICK_LEFT,false);
+            keys.setInputForceState(Input.CLICK_RIGHT,false);
+            if (keys.sprintLocked()) b.sprintAllowed=false;
+            if (TRACE) System.out.println("CADENCE landingBeforeInteraction playerTick=" + player.tickCount);
         }
         if (jumpTick>=0) {
             if (jumpTick<plan.length && (committed || !behavior.wantsMovementHandoff()

@@ -38,6 +38,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
     private static final boolean JUMPS = Boolean.getBoolean("soprano.lab.sprintJumping");
     private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
+    private static final boolean AIR_CLICK = Boolean.getBoolean("soprano.lab.airClick");
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
     private static boolean done;
@@ -421,6 +422,13 @@ public final class CourseLab implements AbstractGameEventListener {
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
+        }
+        if (AIR_CLICK && enabled && result.isEmpty() && wasGrounded && !p.onGround()
+                && p.input.keyPresses.jump() && p.getY()>previousY) {
+            // The pathing tick runs before the click handler. Force an interaction
+            // after launch so the next decision has to protect the landing.
+            bot.getInputOverrideHandler().setInputForceState(baritone.api.utils.input.Input.CLICK_LEFT,true);
+            mark("AIR_CLICK",p,"");
         }
         sample(mc, p, inGoal, result);
         if (!result.isEmpty()) {

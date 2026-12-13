@@ -18,6 +18,7 @@ neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
 neural/reference/hp.sh courses downhills
+CADENCE_AIR_CLICK=1 neural/reference/hp.sh courses postmix,railneo,wallrun,neoleft,postrun,slabhops
 neural/reference/hp.sh courses audit7023
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
 CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar CADENCE_RECORD=1 neural/reference/hp.sh courses
@@ -26,6 +27,12 @@ CADENCE_CHOICE=FULL CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/referen
 ```
 
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
+
+Use `CADENCE_AIR_CLICK=1` only for the landing regression test. The
+recorder forces an interaction on the first airborne tick after each
+Cadence takeoff. Check `SOPRANO_COURSE_AIR_CLICK`, then
+`CADENCE landingBeforeInteraction`, continued flight inputs and a
+grounded `CADENCE landed`. Keep these runs outside the timing tables.
 
 By default Fast Mode is off. The normal control uses Soprano's default
 `sprintJumping false` except in `sprint` and `sprintlock`, which are
