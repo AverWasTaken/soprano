@@ -154,7 +154,7 @@ Other tasks such as mining and bridging show their final terrain.
 | `honey` | Avoid honey via a dry walkway on either side |
 | `water`, `depth` | The same shallow pool with bare feet and Depth Strider III boots. Cadence can wade the supported channel |
 
-Without `CADENCE_MODEL` the client uses its bundled model. An override is copied into the run as `cadence.bin`. Recording is off by default. With `CADENCE_RECORD=1`, ffmpeg captures only the Xvfb display created for this run, starting after join. It writes `courses.mp4` at 10 fps on one CPU and stops before Xvfb closes.
+Without `CADENCE_MODEL` the client uses its bundled model. An override is copied into the run as `cadence.bin`. Recording is off by default. With `CADENCE_RECORD=1`, ffmpeg captures only the Xvfb display created for this run, starting after join. It writes `courses.mp4` at 10 fps on one CPU and stops before Xvfb closes. With `CADENCE_CHASE=1` it hides chat and captures 20 fps for a clearer look at takeoff and foot placement. The film tool reads the frame rate from the capture.
 
 Add `CADENCE_CHASE=1` to a recording to use a rear camera on the open tracks.
 For built tracks this starts the camera at a 36-degree downward angle to

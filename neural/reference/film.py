@@ -1,4 +1,4 @@
-"""Align pairs from the HP lab's own 10 fps Xvfb recording. Real time until finish, then freeze."""
+"""Align pairs from the HP lab's own 10 or 20 fps Xvfb recording. Real time until finish, then freeze."""
 
 import argparse
 import csv
@@ -54,11 +54,13 @@ def pairs(run):
     return result
 
 
-def timestamp(frame):
-    return f"{frame//36000}:{frame//600%60:02}:{frame//10%60:02}.{frame%10}0"
+def timestamp(frame, fps=10):
+    centiseconds = frame * 100 // fps
+    seconds, fraction = divmod(centiseconds, 100)
+    return f"{seconds//3600}:{seconds//60%60:02}:{seconds%60:02}.{fraction:02}"
 
 
-def captions(index, name, players, frames):
+def captions(index, name, players, frames, fps=10):
     text = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280
@@ -71,7 +73,7 @@ Style: Line,DejaVu Sans,24,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,1
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     def title(x,y,label,color,size=24,anchor=4,first=0):
-        return (f"Dialogue: 0,{timestamp(first)},{timestamp(frames)},Line,,0,0,0,,"
+        return (f"Dialogue: 0,{timestamp(first, fps)},{timestamp(frames, fps)},Line,,0,0,0,,"
                 rf"{{\an{anchor}\pos({x},{y})\fs{size}\c&H{color}&}}{label}" + "\n")
     solo = len(players) == 1
     if solo:
@@ -89,33 +91,33 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         outcome = f"{player.ticks} ticks" if player.result == "success" else f"{player.result}  /  {player.ticks} ticks"
         if solo:
             outcome = "Goal request to stop    /    " + outcome
-        text += title(1258 if solo else x+617,y,outcome,color,24,6,round(player.seconds*10)+3)
+        text += title(1258 if solo else x+617,y,outcome,color,24,6,round(player.seconds*fps)+round(.3*fps))
     return text
 
 
-def save_clip(src, folder, index, name, pair, solo=False):
+def save_clip(src, folder, index, name, pair, solo=False, fps=10):
     players = (pair["on"],) if solo else (pair["off"], pair["on"])
     size = "1280:720" if solo else "640:360"
-    frames = math.ceil(max(p.seconds for p in players)*10)+15
-    (folder/"titles.ass").write_text(captions(index,name,players,frames))
+    frames = math.ceil(max(p.seconds for p in players)*fps)+round(1.5*fps)
+    (folder/"titles.ass").write_text(captions(index,name,players,frames,fps))
     args = ["ffmpeg","-hide_banner","-loglevel","error","-nostdin","-filter_complex_threads","1"]
     filters = []
     for i, p in enumerate(players):
-        # Start three frames before the goal request. Hold the last measured
+        # Start 0.3 seconds before the goal request. Hold the last measured
         # view while the other player finishes. Never show the next teleport.
-        count = max(1,round(10*p.seconds)+3)
+        count = max(1,round(fps*p.seconds)+round(.3*fps))
         # Keep input durations open. FFmpeg can apply an input -t again
         # after the freeze, cutting the results and the end of the race.
         args.extend(["-threads","1","-ss",f"{p.start-.3:.3f}","-i",str(src)])
-        filters.append(f"[{i}:v]trim=end_frame={count},setpts=N/(10*TB),scale={size},setsar=1,"
-                       f"tpad=stop_mode=clone:stop={frames},trim=end_frame={frames},setpts=N/(10*TB)[v{i}]")
+        filters.append(f"[{i}:v]trim=end_frame={count},setpts=N/({fps}*TB),scale={size},setsar=1,"
+                       f"tpad=stop_mode=clone:stop={frames},trim=end_frame={frames},setpts=N/({fps}*TB)[v{i}]")
     if solo:
         filters.append("[v0]pad=1280:840:0:56:color=0x102C3E,ass=titles.ass[v]")
     else:
         filters.append("[v0][v1]hstack=inputs=2,pad=1280:480:0:56:color=0x102C3E,"
                        "drawbox=x=639:y=56:w=2:h=360:color=0x102C3E:t=fill,ass=titles.ass[v]")
     target = f"clip{index}.mp4"
-    args.extend(["-filter_complex",";".join(filters),"-map","[v]","-an","-r","10","-c:v","libx264",
+    args.extend(["-filter_complex",";".join(filters),"-map","[v]","-an","-r",str(fps),"-c:v","libx264",
                  "-preset","veryfast","-crf","18","-pix_fmt","yuv420p","-threads","2",target])
     subprocess.run(args, cwd=folder, check=True, timeout=360)
     return target, frames
@@ -134,6 +136,11 @@ def main():
         cli.error("Expected a completed recording")
     video = (args.run/"courses.mp4").resolve(strict=True)
     attempts = pairs(args.run)
+    rate = subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries",
+                                    "stream=r_frame_rate","-of","csv=p=0",video],text=True,timeout=30).strip()
+    if rate not in ("10/1", "20/1"):
+        cli.error("Expected an original 10 or 20 fps lab recording")
+    fps = int(rate.split("/")[0])
     seconds = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration",
                                               "-of","csv=p=0",video],text=True,timeout=30))
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -146,8 +153,8 @@ def main():
             pair = attempts[course]
             if any(p.start+p.seconds>seconds+.05 for p in pair.values()):
                 cli.error(f"Incomplete footage for {course}")
-            print(timestamp(total), course, pair["off"].ticks, pair["on"].ticks, flush=True)
-            filename, frames = save_clip(video,folder,i,title,pair,args.solo)
+            print(timestamp(total, fps), course, pair["off"].ticks, pair["on"].ticks, flush=True)
+            filename, frames = save_clip(video,folder,i,title,pair,args.solo,fps)
             names.append(f"file '{filename}'\n")
             total += frames
         (folder/"clips.txt").write_text("".join(names))
@@ -159,7 +166,7 @@ def main():
         if actual != total:
             raise RuntimeError(f"Expected {total} frames, got {actual}")
         output.rename(args.out)
-    print(args.out, f"{total/10:.1f} seconds")
+    print(args.out, f"{total/fps:.2f} seconds")
 
 
 if __name__ == "__main__":

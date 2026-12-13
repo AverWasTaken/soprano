@@ -138,14 +138,16 @@ def course_command(cmd_path, cmd):
     if record and recorder is None and cmd == 'difficulty peaceful':
         if xvfb.poll() is not None or not re.fullmatch(r':\d+', display):
             raise RuntimeError('No live harness Xvfb')
+        # Chase footage benefits from one captured frame per game tick.
+        rate = '20' if chase else '10'
         with (run_dir / 'ffmpeg.log').open('wb') as log:
             recorder = subprocess.Popen([
                 'nice', '-n', '10', 'taskset', '-c', str(min(os.sched_getaffinity(0))),
                 # The X11 input start time aligns the two attempts with the client clock.
                 'ffmpeg', '-hide_banner', '-loglevel', 'info', '-nostats',
-                '-f', 'x11grab', '-framerate', '10', '-video_size', '1280x720',
+                '-f', 'x11grab', '-framerate', rate, '-video_size', '1280x720',
                 '-draw_mouse', '0', '-i', display + '.0', '-an', '-filter_threads', '1',
-                '-vf', 'crop=854:480:exact=1', '-r', '10', '-fps_mode', 'cfr', '-c:v', 'libx264',
+                '-vf', 'crop=854:480:exact=1', '-r', rate, '-fps_mode', 'cfr', '-c:v', 'libx264',
                 '-threads', '1', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast',
                 '-crf', '21', '-g', '20', '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
                 '-t', '700', str(run_dir / 'courses.mp4')

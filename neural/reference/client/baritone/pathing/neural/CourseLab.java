@@ -161,6 +161,10 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns"
                 + "\thorizontal\tminor\n");
+        // Keep setup commands and the lane menu out of the recorded view.
+        // This filter belongs only to the disposable client's HUD. The test
+        // still sends the same local commands and keeps the full chat log.
+        if (CHASE) Minecraft.getInstance().gui.hud.getChat().setVisibleMessageFilter(message -> false);
         if (Boolean.getBoolean("soprano.lab.checkCommands")) checkCommands();
         if (PRACTICE) {
             // Check the same suggestions a player accepts from the lobby.
@@ -227,6 +231,9 @@ public final class CourseLab implements AbstractGameEventListener {
     }
 
     private void begin(Minecraft mc, LocalPlayer player) throws IOException {
+        // Practice uses the save's teleport angle. Raise the chase camera
+        // behind the runner so the wall jump and the next post stay in view.
+        if (CHASE && PRACTICE) player.setXRot(course == Course.ENCORE ? 50 : 36);
         Settings settings = BaritoneAPI.getSettings();
         settings.fastMode.value = FAST;
         settings.allowBreak.value = course == Course.MINE;
@@ -365,9 +372,13 @@ public final class CourseLab implements AbstractGameEventListener {
                 bot.getInputOverrideHandler().clearAllKeys();
                 layout=course.prepare(dir.resolve("server/cmd.txt"),enabled);
             }
+            // Leave the full join notification visible before the first
+            // film clip. Timed benchmark runs keep their usual setup.
+            int warmup = CHASE ? 300 : 60;
             if (!staged || !layout.ready(mc.level, p)) {
                 ready = 0;
-            } else if (++ready >= 8 && (trial > 0 || waiting >= 60) && (!course.stream() || waiting>=55)) {
+            } else if (++ready >= 8 && (trial > 0 || waiting >= warmup)
+                    && (!course.stream() || waiting>=55)) {
                 begin(mc, p);
             }
             return;
@@ -420,6 +431,7 @@ public final class CourseLab implements AbstractGameEventListener {
                 ticks.close();
                 bot.getPathingBehavior().forceCancel();
                 BaritoneAPI.getSettings().cadenceMovement.value = false;
+                if (CHASE) mc.gui.hud.getChat().setVisibleMessageFilter(message -> true);
                 System.out.println("SOPRANO_COURSES_DONE trials=" + trial);
             } else {
                 prepare();

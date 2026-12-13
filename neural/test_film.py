@@ -40,6 +40,13 @@ class FilmTest(unittest.TestCase):
         self.assertNotIn("Soprano Fast", script)
         self.assertNotIn("27 ticks", script)
 
+    def test_chase_keeps_the_same_clock_at_twenty_frames_per_second(self):
+        player = pairs(self.root)["flat"]["off"]
+        self.assertEqual(timestamp(1318,20), timestamp(659))
+        self.assertEqual(timestamp(1319,20), "0:01:05.95")
+        script = captions(1, "Chase", [player], 81, fps=20)
+        self.assertIn("0:00:01.65,0:00:04.05", script)
+
     def test_missing_pair(self):
         self.ticks.write_text("\n".join(self.ticks.read_text().splitlines()[:2]))
         with self.assertRaisesRegex(ValueError,"Missing paired"):

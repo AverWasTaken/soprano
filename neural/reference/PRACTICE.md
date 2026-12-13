@@ -77,6 +77,11 @@ from the goal request through settling. This includes planning and
 stopping time outside the map's running timer. The map does not award
 a best time for a fall or a planning failure.
 
+In a chase recording the test client hides chat from the camera and
+looks down 36 degrees behind the runner, or 50 degrees on Encore to
+see over the walls. The timer and the path overlays are still visible.
+These camera settings apply only during recording in the lab.
+
 To extract a one-player recording from that run, replace `$RUN` with
 its directory. Leave out `--solo` for both attempts side by side.
 
