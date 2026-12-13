@@ -73,6 +73,28 @@ the live controller with all of its decisions and checks.
 The embedded weights have SHA-256 `68a6c7a8ca0e3094aefbc8959e64dde0c896b8503cd477396af7d2cf9e4ab0e1`.
 Java and PyTorch were compared on 128 rows from each evaluation group.
 
+## Live hill checks
+
+The [eight paired Minecraft runs](minecraft-hills.tsv) compare the earlier
+package at 8574107f1 with the development build of the rolling-ground
+changes in abbd36e8a. Both used the bundled walking actor, finished all
+eight courses and controlled every active input. The previous package
+took 1,323 ticks against 1,604 in its control runs. The new build took
+1,327 against 1,605. Each had one tick of side contact. This small
+comparison gives no evidence of an overall speed gain over the previous
+package. Other changes between these builds include the wall-jump policy.
+
+The new build was faster on four routes, tied on Wash and slower on
+three. Orchard took 170 ticks instead of 157. Its 57.46-block candidate
+replaced a 52.80-block guide for an estimated saving of only 1.97 ticks.
+The [validation sweep](detour-penalty.tsv) tested adding a surcharge
+equal to a fraction of the extra flat-ground travel time, from 0 to 1.
+A weight of 0.1 saved 683 ticks across 5,120 rolling fields but added
+633 ticks of contact. The same change cost 116 ticks and added 72 ticks
+of contact on the low hills. The original scoring rule kept the lowest
+mean regret on both validation sets, so the model still has the full
+freedom to take a longer line.
+
 ## Reproduce
 
 Use a new directory with Java 17 or newer and the Python dependencies
