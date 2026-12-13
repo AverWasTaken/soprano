@@ -18,6 +18,7 @@
 package baritone.launch.mixins;
 
 import adris.altoclef.ui.gui.kit.Safe;
+import adris.altoclef.ui.gui.mc.CadenceModelChip;
 import adris.altoclef.ui.gui.mc.MenuMusic;
 import adris.altoclef.ui.gui.mc.MenuSwitchWidget;
 import adris.altoclef.ui.gui.mc.TitleMenu;
@@ -222,6 +223,7 @@ public abstract class MixinTitleScreen extends Screen {
     // end of it, and a second switch on top of the first is two clicks that cancel out
     @Unique
     private void soprano$vanillaSwitch() {
+        soprano$vanillaModelChip();
         try {
             for (GuiEventListener child : children()) {
                 if (child instanceof MenuSwitchWidget) {
@@ -233,6 +235,24 @@ public abstract class MixinTitleScreen extends Screen {
             addRenderableWidget(widget);
         } catch (Throwable t) {
             Safe.report("title menu switch", t);
+        }
+    }
+
+    // the model picker's way in on a vanilla title, bottom left. ours draws its own chip, so only here. one per screen
+    // for the same reason as the switch
+    @Unique
+    private void soprano$vanillaModelChip() {
+        try {
+            for (GuiEventListener child : children()) {
+                if (child instanceof CadenceModelChip) {
+                    return;
+                }
+            }
+            CadenceModelChip chip = new CadenceModelChip(this);
+            chip.fitAround(children());
+            addRenderableWidget(chip);
+        } catch (Throwable t) {
+            Safe.report("title model chip", t);
         }
     }
 
