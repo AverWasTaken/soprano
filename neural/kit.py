@@ -241,8 +241,11 @@ at the selected tick. Some inputs deliberately make the player fall.
                 raise ValueError("Expected matching game and model checksums in the results page")
         instructions += """
 Open Watch/Results.html for completion, speed and decision times. Choose
-a course in the table to open its recorded movement. Direct is a comparison
-model trained on the scripted pilot. It is only shown in the recordings.
+a course in the table to open its recorded movement. To watch the compact
+student race its large teacher, choose vs Full and Distilled. This also
+times jumps that every model finished even when Soprano missed them.
+Direct is a comparison model trained on the scripted pilot. It is only
+shown in the recordings.
 """
     if lab:
         with zipfile.ZipFile(lab) as program:

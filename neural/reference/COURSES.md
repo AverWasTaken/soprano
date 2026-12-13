@@ -168,7 +168,7 @@ python3 neural/reference/film.py "$run" --clip flat "Sprint jumps" \
   --clip tunnel "Low tunnel" --out neural/build/paired.mp4
 ```
 
-Each pair begins three video frames before its two goal requests. Both
+Each pair begins 0.3 seconds before its two goal requests. Both
 views run at real speed. At the recorded finish each side freezes and
 shows the outcome and tick count until the other side finishes. The
 recorder clock aligns the starts to roughly one video frame. Use the
@@ -305,6 +305,13 @@ the time inside Cadence control including live observations and the safety
 check. The latter includes diagnostic logging. The runner reports median,
 p95 and p99 and counts calls exceeding a 50 ms tick. Neither timing includes
 the asynchronous initial model load, the route planner or game rendering.
+Actor time covers the walking decision and any jump, wall or corner scores
+computed that tick, including those networks' input preparation. Its
+percentiles exclude zero-inference ticks on committed jumps. Controller
+time includes those ticks and the cost of comparing local routes. An
+emergency landing after disabling Cadence can send keys without scoring
+a new decision. Those inputs count in the ownership and prediction
+checks even when they produce no timing row.
 
 ### Compare packaged builds and controls
 
@@ -438,7 +445,7 @@ python3 neural/report.py --game neural/results/minecraft \
   --matched neural/results/simulator/seven.tsv \
   --runways neural/results/runways --interactions neural/results/interactions \
   --landings neural/results/landings --field neural/results/field \
-  --risers neural/results/risers --physics \
+  --risers neural/results/risers --approaches neural/results/parkour/approach --physics \
   --embed neural/build/Watch --out neural/build/Cadence-1-Results.html
 ```
 
@@ -446,6 +453,11 @@ Omit `--embed` and put the output beside the galleries for a smaller
 page with local links. The single file uses a browser with gzip support
 through `DecompressionStream`. It opens the selected race or training
 gallery and releases it when returning to the results.
+
+To compare neural models on courses that stock misses, choose another
+player from **Compare with**. The viewer recomputes shared finishes across
+all enabled models. Travel and wall time each require that measurement
+on every side. The original paired control scores remain available.
 
 For the desktop kit, use the smaller page as `Watch/Results.html`. Build
 the Java lab with `python3 neural/pack.py --desktop`. Generate the

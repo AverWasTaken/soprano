@@ -396,8 +396,8 @@ function detail(lab,group,actors,baseline,against) {
     +"Cadence sent "+n(on.cadence_actions)+" inputs across "+n(ticks)+" ticks, including "
     +n(on.cadence_exit_actions)+" safety overrides. It made "+n(on.cadence_sprint_jumps)
     +" sprint jumps. The safety check rejected "+n(on.cadence_vetoes)+" proposed inputs. "
-    +(on.decisions?"The network alone took "+on.actor_p95.toFixed(2)+" ms at p95. "
-    +n(on.control_over50)+" of "+n(on.decisions)+" controller calls exceeded 50 ms.":"No network calls were timed on these courses.");
+    +(on.decisions?"Policy scoring took "+on.actor_p95.toFixed(2)+" ms at p95. "
+    +n(on.control_over50)+" of "+n(on.decisions)+" timed decisions exceeded 50 ms.":"No network calls were timed on these courses.");
   const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
   const time=c=>Math.max(c.off.ticks,c.on.ticks);
   const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,
