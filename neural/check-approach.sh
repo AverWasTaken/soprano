@@ -24,7 +24,7 @@ run_set() {
     local variants=(combo mouse fixed) options=()
     if [[ ${QUICK:-0} == 1 ]]; then maps=32; fi
     if [[ -n $prior ]]; then variants+=(control); fi
-    if [[ $family == bends ]]; then variants+=(straight); fi
+    if [[ $family == bends || $family == tunnels ]]; then variants+=(straight); fi
     for variant in "${variants[@]}"; do
         model="$general"
         options=("-Dflight.approach=$approach")
@@ -55,5 +55,7 @@ run_set dry 6512039 16384
 run_set rush 9726527 32768
 run_set climbs 6995221 5000
 run_set bends 9814751 32768
+run_set tunnels 9273683 32768
+run_set covered 8217407 32768
 run_set standard 7381643 22000
 run_set descents 8071963 8000

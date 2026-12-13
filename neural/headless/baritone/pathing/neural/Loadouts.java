@@ -11,6 +11,7 @@ final class Loadouts {
             case BLIND -> body.blind = true;
             case SPEED_II -> body.walkSpeed *= 1 + 2 * (double)0.2f;
             case SLOWNESS -> body.walkSpeed *= 1 - (double)0.15f;
+            case JUMP_I -> body.jumpBoost = 1;
             case JUMP_II -> body.jumpBoost = 2;
             case SLOW_FALL -> body.slowFall = true;
             case LEVITATE -> body.levitation = 1;

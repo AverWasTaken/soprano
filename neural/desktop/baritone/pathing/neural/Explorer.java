@@ -30,7 +30,10 @@ public final class Explorer {
             Double-click this jar to choose a course, or run one of these examples
               java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Full cave.html
               java -jar Cadence-1-Lab.jar runway packed_ice speed_ii 32 open Distilled None ice.html
+              java -jar Cadence-1-Lab.jar parkour fence_line normal 0 Flight Search posts.html
             Players   Distilled, Medium, Full, Takeoff, Takeoff-Full, Baseline, Script.
+            Parkour   Flight uses the jump networks from the Soprano kit.
+                      Search tests every option. Fixed tries them in order.
                       Use None for no ghost.
             Runways   8 to 32 blocks, open or tunnel. Use a new HTML filename.
             """;
@@ -38,22 +41,30 @@ public final class Explorer {
     private static String friendly(Object name) {
         String text = name.toString().toLowerCase(Locale.ROOT).replace('_',' ')
                 .replace(" iii"," III").replace(" ii"," II");
+        if (name==Loadout.JUMP_I) return "Jump I";
         return Character.toUpperCase(text.charAt(0))+text.substring(1);
     }
 
-    record Trial(Split split, int lane, Material floor, Loadout kit, int length, boolean tunnel) {
+    record Trial(Split split,int lane,Material floor,Loadout kit,int length,boolean tunnel,FlightLab.Kind jumps) {
+        static Trial parkour(FlightLab.Kind jumps, Loadout kit, int layout) {
+            if (!ParkourTrial.TRACKS.contains(jumps) || !ParkourTrial.KITS.contains(kit)
+                    || layout<0 || layout>9_999_999) throw new IllegalArgumentException("Invalid parkour options");
+            return new Trial(null,layout,null,kit,0,false,jumps);
+        }
+
         static Trial generated(Split set, int lane) {
             if (!SETS.contains(set) || lane<0 || lane>9_999_999) throw new IllegalArgumentException("Invalid evaluation lane");
-            return new Trial(set,lane,null,null,0,false);
+            return new Trial(set,lane,null,null,0,false,null);
         }
 
         static Trial straight(Material floor, Loadout kit, int length, String roof) {
             if (!SURFACES.contains(floor) || !KITS.contains(kit) || length<8 || length>32
                     || !List.of("open","tunnel").contains(roof)) throw new IllegalArgumentException("Invalid runway options");
-            return new Trial(null,0,floor,kit,length,roof.equals("tunnel"));
+            return new Trial(null,0,floor,kit,length,roof.equals("tunnel"),null);
         }
 
         Episode create() {
+            if (jumps!=null) return FlightLab.practice(jumps,seed(),lane,kit);
             if (split!=null) {
                 Episode e = new Episode(split.seed(),split,lane);
                 e.reset();
@@ -86,13 +97,16 @@ public final class Explorer {
         double elevation() { return floor==Material.SOUL_SAND ? -0.125 : floor==Material.HONEY ? -0.0625 : 0; }
 
         String title(Episode e) {
+            if (jumps!=null) return friendly(jumps)+" · "+friendly(kit)+" · Layout "+lane;
             return split==null ? length+" blocks of "+friendly(floor)+(tunnel?" in a tunnel":"")
                     : friendly(e.course.kind)+" · "+friendly(split)+" "+lane;
         }
 
-        long seed() { return split==null ? 0 : split.seed(); }
+        long seed() { return jumps!=null ? ParkourTrial.SEED : split==null ? 0 : split.seed(); }
 
-        String record(Path models, String player, java.util.function.Consumer<Episode> samples) throws IOException {
+        String record(Path home, String player, java.util.function.Consumer<Episode> samples) throws IOException {
+            if (jumps!=null) return ParkourTrial.record(home,this,player,samples);
+            Path models=models(home);
             if (!PLAYERS.contains(player)) throw new IllegalArgumentException("Unknown player");
             boolean script=player.equals("Script");
             Path bin=models.resolve("Cadence-1-"+player+".bin");
@@ -118,8 +132,8 @@ public final class Explorer {
         if (output!=null && (!output.toString().endsWith(".html") || Files.exists(output))) {
             throw new IOException("Choose a new .html file.");
         }
-        String data=trial.record(models(home),actor,e->{});
-        String other=ghost.equals("None") ? null : trial.record(models(home),ghost,e->{});
+        String data=trial.record(home,actor,e->{});
+        String other=ghost.equals("None") ? null : trial.record(home,ghost,e->{});
         return save(home,output,data,other);
     }
 
@@ -150,12 +164,16 @@ public final class Explorer {
             return;
         }
         if (args.length==0 || args[0].equals("--help")) {
-            System.out.print(HELP+"Sets      "+SETS+"\nSurfaces  "+SURFACES+"\nProfiles  "+KITS+"\n");
+            System.out.print(HELP+"Sets      "+SETS+"\nSurfaces  "+SURFACES+"\nProfiles  "+KITS
+                    +"\nParkour   "+ParkourTrial.TRACKS+"\nEffects   "+ParkourTrial.KITS+"\n");
             return;
         }
         Trial trial;
         if (args[0].equals("lane") && args.length==6) {
             trial=Trial.generated(Split.valueOf(args[1]),Integer.parseInt(args[2]));
+        } else if (args[0].equals("parkour") && args.length==7) {
+            trial=Trial.parkour(FlightLab.Kind.valueOf(args[1].toUpperCase(Locale.ROOT)),
+                    Loadout.valueOf(args[2].toUpperCase(Locale.ROOT)),Integer.parseInt(args[3]));
         } else if (args[0].equals("runway") && args.length==8) {
             trial=Trial.straight(Material.valueOf(args[1].toUpperCase(Locale.ROOT)),
                     Loadout.valueOf(args[2].toUpperCase(Locale.ROOT)),Integer.parseInt(args[3]),args[4]);
@@ -189,6 +207,10 @@ public final class Explorer {
         final JComboBox<String> kits=new JComboBox<>(KITS.stream().map(Explorer::friendly).toArray(String[]::new));
         final JSpinner length=new JSpinner(new SpinnerNumberModel(32,8,32,1));
         final JCheckBox tunnel=new JCheckBox("Two-block ceiling");
+        final JComboBox<String> obstacles=new JComboBox<>(ParkourTrial.TRACKS.stream().map(Explorer::friendly).toArray(String[]::new));
+        final JComboBox<String> effects=new JComboBox<>(ParkourTrial.KITS.stream().map(Explorer::friendly).toArray(String[]::new));
+        final JSpinner layout=new JSpinner(new SpinnerNumberModel(0,0,9_999_999,1));
+        final JComboBox<String> jumper=new JComboBox<>(), rival=new JComboBox<>();
         final JComboBox<String> actor=new JComboBox<>();
         final JComboBox<String> ghost=new JComboBox<>();
         final JButton play=new JButton("Run and watch");
@@ -220,9 +242,26 @@ public final class Explorer {
             course.setSelectedItem(friendly(Course.Kind.CAVE_CHICANE));
             tabs.addTab("Route",fields("Set",sets,"Course",course,"Lane number",lane));
             tabs.addTab("Runway",fields("Floor",surfaces,"Effect or gear",kits,"Length in blocks",length,"Headroom",tunnel));
+            tabs.addTab("Parkour",fields("Obstacles",obstacles,"Layout number",layout,"Effect",effects));
+            boolean trained=ParkourTrial.installed(home);
+            if (trained) {
+                jumper.addItem(ParkourTrial.FLIGHT);
+                rival.addItem(ParkourTrial.FLIGHT);
+            }
+            for (String player:List.of(ParkourTrial.SEARCH,ParkourTrial.FIXED)) {
+                jumper.addItem(player);
+                rival.addItem(player);
+            }
+            rival.addItem("None");
+            rival.setSelectedItem(trained ? ParkourTrial.SEARCH : ParkourTrial.FIXED);
+            jumper.setToolTipText("Flight uses the networks. Search tests every jump. Fixed tries jumps in order.");
+            var cards=new CardLayout();
+            var players=new JPanel(cards);
+            players.add(fields("Player",actor,"Ghost",ghost),"running");
+            players.add(fields("Player",jumper,"Ghost",rival),"jumps");
             JPanel form=new JPanel(new BorderLayout(8,6));
             form.add(tabs,BorderLayout.NORTH);
-            form.add(fields("Player",actor,"Ghost",ghost),BorderLayout.CENTER);
+            form.add(players,BorderLayout.CENTER);
             JPanel content=new JPanel(new BorderLayout(8,12));
             content.setBorder(BorderFactory.createEmptyBorder(15,15,15,15));
             content.add(preview,BorderLayout.NORTH);
@@ -234,7 +273,15 @@ public final class Explorer {
             runs.add(play);
             runs.add(drive);
             footer.add(runs,BorderLayout.NORTH);
-            footer.add(status,BorderLayout.CENTER);
+            JPanel info=new JPanel(new BorderLayout(8,0));
+            info.add(status,BorderLayout.CENTER);
+            Path highlights=home.resolve("Watch/Highlights.html");
+            if (Files.isRegularFile(highlights)) {
+                var button=new JButton("Highlights");
+                button.addActionListener(event->open(highlights,false));
+                info.add(button,BorderLayout.EAST);
+            }
+            footer.add(info,BorderLayout.CENTER);
             JPanel galleries=new JPanel(new GridLayout(0,2,8,6));
             for (String name:List.of("Results","Physics","Simulator","Minecraft")) {
                 Path file=home.resolve("Watch").resolve(name+".html");
@@ -255,7 +302,13 @@ public final class Explorer {
             play.addActionListener(event->start(false));
             drive.addActionListener(event->start(true));
             lane.addChangeListener(event->refresh());
-            tabs.addChangeListener(event->refresh());
+            tabs.addChangeListener(event->{
+                cards.show(players,tabs.getSelectedIndex()==2 ? "jumps":"running");
+                refresh();
+            });
+            obstacles.addActionListener(event->refresh());
+            effects.addActionListener(event->refresh());
+            layout.addChangeListener(event->refresh());
             surfaces.addActionListener(event->refresh());
             kits.addActionListener(event->refresh());
             length.addChangeListener(event->refresh());
@@ -264,9 +317,13 @@ public final class Explorer {
         }
 
         private Trial selection() {
-            return tabs.getSelectedIndex()==0 ? Trial.generated(split(),(int)lane.getValue()) :
-                    Trial.straight(SURFACES.get(surfaces.getSelectedIndex()),KITS.get(kits.getSelectedIndex()),
-                            (int)length.getValue(),tunnel.isSelected() ? "tunnel" : "open");
+            return switch(tabs.getSelectedIndex()) {
+                case 0 -> Trial.generated(split(),(int)lane.getValue());
+                case 1 -> Trial.straight(SURFACES.get(surfaces.getSelectedIndex()),KITS.get(kits.getSelectedIndex()),
+                        (int)length.getValue(),tunnel.isSelected() ? "tunnel" : "open");
+                default -> Trial.parkour(ParkourTrial.TRACKS.get(obstacles.getSelectedIndex()),
+                        ParkourTrial.KITS.get(effects.getSelectedIndex()),(int)layout.getValue());
+            };
         }
 
         private void refresh() {
@@ -299,14 +356,18 @@ public final class Explorer {
         private void start(boolean manual) {
             if (!play.isEnabled()) return;
             try {
-                lane.commitEdit();
-                length.commitEdit();
+                switch(tabs.getSelectedIndex()) {
+                    case 0 -> lane.commitEdit();
+                    case 1 -> length.commitEdit();
+                    default -> layout.commitEdit();
+                }
             } catch (java.text.ParseException e) {
-                status.setText("Check the lane or length.");
+                status.setText("Check the selected number.");
                 return;
             }
             Trial trial=selection();
-            String first=(String)actor.getSelectedItem(), second=(String)ghost.getSelectedItem();
+            String first=(String)(trial.jumps()==null ? actor:jumper).getSelectedItem();
+            String second=(String)(trial.jumps()==null ? ghost:rival).getSelectedItem();
             play.setEnabled(false);
             drive.setEnabled(false);
             status.setText(manual ? "Preparing "+first+" as your ghost…" : "Simulating…");

@@ -70,29 +70,41 @@ the proposed jumps in that order. If all fail, the result is
 `declined`. No jump is sent in that trial. On a takeoff the simulated
 player and the game carry their own momentum until 18 ticks after the
 last input. A horizontal collision, a flag mismatch, a missed touchdown
-or leaving the block fails the trial. The last position must be within
-0.32 blocks per axis of the center. Position and velocity errors must
-each stay below 0.00001 for the whole run.
+or leaving the landing fails the trial. The last position on a final
+step must be within 0.32 blocks per axis of the center. Position and
+velocity errors must each stay below 0.00001 for the whole run.
 
 A second capture adds a one-block-wide uphill turn with a wall on
 both sides. The upper floor has two, three or five blocks of headroom.
 For all eight approach directions and turns, the test uses 32 starts
-per height and condition. The five conditions are normal, Speed II,
-Jump Boost II, Slowness and six food points. These 3,840 starts include
-sideways drift. Both the ground approach and the jump run on the client.
-The target is the first higher block, with no forward runout requested.
+per height and condition. The six conditions are normal, Speed II,
+Jump Boost I, Jump Boost II, Slowness and six food points. These 4,608
+starts include sideways drift. The player turns and jumps onto the first
+higher block. The original five conditions used 3,840 starts. The
+new Jump Boost I trials use a separate random stream to leave every
+earlier start unchanged.
+
+The last 2,304 starts approach a covered staircase in four directions.
+The landing is one, two or three blocks deep. On a deeper step, the live
+controller can aim past the lip before the next rise. A short ceiling
+can leave too little time for a long jump. The controller checks the
+nearer landing too. The capture includes the exact aim and whether it
+ends the route. When the route continues, the feet must stay within
+0.465 blocks per axis of that aim throughout the 18 ticks after landing.
+The floor can span more than one block.
 
 On HP, run the [private reference harness](COURSES.md) after archiving
-any previous `neural/build/game/approaches.tsv` and `tunnels.tsv`.
+any previous `approaches.tsv`, `tunnels.tsv` and `covered.tsv` files
+in `neural/build/game/`.
 Set `CADENCE_APPROACH_SEED` to use a different sample.
 
 ```sh
 CADENCE_APPROACHES=1 neural/reference/hp.sh reference
 model=src/main/resources/assets/soprano/cadence/Cadence-1-Approach.bin
-neural/run verify --approaches "$model" neural/build/game/{approaches,tunnels}.tsv
+neural/run verify --approaches "$model" neural/build/game/{approaches,tunnels,covered}.tsv
 ```
 
-The offline check rebuilds the [runways and tunnels](cases/baritone/pathing/neural/ApproachCourse.java)
+The offline check rebuilds the [runways, tunnels and covered steps](cases/baritone/pathing/neural/ApproachCourse.java)
 in a headless grid, verifies the initial states against their seeds and
 runs every start again. It compares refusals, proposal and rank, launch
 keys, landing tick and final stopping error with the capture.
@@ -100,5 +112,9 @@ Each new row also stores the SHA-256 of all the keys and measured player
 states through the end of the slide. The verifier recomputes it across
 every simulated tick. The digest includes position and velocity to six
 decimal places and the ground, sprint and horizontal collision flags.
-The earlier step recordings omit that column.
+The earliest step recordings omit that column. A declined start has
+no trajectory. Keep declines in the total when comparing versions.
+The [paired summary](approaches.py) matches the terrain, conditions,
+seed, lane, position and velocity before comparing the two sets of jumps.
+Only jumps that landed in both sets contribute to the timing comparison.
 The 314 fixed input trials remain a separate test.

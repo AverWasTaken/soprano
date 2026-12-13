@@ -175,7 +175,7 @@ client samples for timing. The renderer needs FFmpeg with libass and x264.
 
 ### Check outdoor runs, hills and parkour
 
-The field suite has 108 paired courses in eleven groups. Pass one group at a
+The field suite has 140 paired courses in fifteen groups. Pass one group at a
 time. The same player, start and goal run twice, once with Cadence off and
 once with it on. Record the entire attempt, including a missing route or
 an aborted launch. None of these groups is part of the simulator training set.
@@ -193,6 +193,7 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 | `detours` | 8 | Choose a side of a hill or cross it. The wide lane gives room for a long detour. |
 | `flanks` | 8 | Try both sides of banks, an interrupted causeway, a long turn and a gap between trees. |
 | `foothills` | 8 | Compare terraced hills, a saddle, dry stream beds, a broken shoulder and trees. |
+| `grades` | 8 | Pass a ridge, a hollow or trees and finish one to three blocks higher or one to two lower. |
 | `streams` | 7 | Wade downstream or across [a flowing channel](STREAMS.md), with and without Depth Strider. |
 | `parkour` | 12 | Chain jumps between fences, isolated panes and walls. Stop on a single post. |
 | `skyline` | 12 | Mix rising posts, slabs, bars, diagonal turns and changes of surface. |

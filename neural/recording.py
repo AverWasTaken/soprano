@@ -10,8 +10,10 @@ import re
 import tempfile
 
 if __package__:
+    from .reference.tick_metrics import flights, has_contacts
     from .view import bundle
 else:
+    from reference.tick_metrics import flights, has_contacts
     from view import bundle
 
 
@@ -65,6 +67,10 @@ TITLES = {
     "highbank": "Three-level bank", "westspur": "West spur", "twopeaks": "Twin peaks",
     "saddle": "Saddle", "wash": "Dry stream bed", "gully": "Gully and climb",
     "bluff": "Broken shoulder", "orchard": "Orchard",
+    "rightgrade": "Right past the step", "leftgrade": "Left around the bank",
+    "twinrise": "Two high terraces", "treeline": "Uphill through trees",
+    "highpass": "High pass", "downbank": "Down past the ridge",
+    "downcut": "Two drops", "lowpass": "Dry channel and descent",
 }
 
 
@@ -166,6 +172,8 @@ def trace(run):
 
 
 def trial(rows, actions, timings, vetoes, steering=None, projections=None):
+    rows = list(rows)
+    contacts_known = has_contacts(rows)
     ticks = []
     for i, row in enumerate(rows):
         if int(row["tick"]) != i:
@@ -175,6 +183,12 @@ def trial(rows, actions, timings, vetoes, steering=None, projections=None):
         keys = row["keys"] or "Coast"
         frame = {field: float(row[field]) for field in ("x","y","z","vx","vy","vz","yaw","pitch","height")}
         frame.update(ground=row["ground"] == "true", sprint=row["sprint"] == "true", action=keys)
+        if row.get("deviation") not in (None, ""):
+            frame["deviation"] = round(float(row["deviation"]), 4)
+            if i and selected:
+                frame["controlled"] = True
+        if i and row.get("horizontal") == "true":
+            frame["contact"] = "minor" if row.get("minor") == "true" else "wall"
         if i and row["course"] in CHANGES:
             request, applied = CHANGES[row["course"]]
             if int(row.get("change_requested") or 0) == i:
@@ -216,6 +230,12 @@ def trial(rows, actions, timings, vetoes, steering=None, projections=None):
     if not ticks or not row["result"]:
         raise ValueError("Incomplete course")
     goal = [float(row["goal_"+axis]) for axis in "xyz"] if "goal_x" in row else None
+    if contacts_known:
+        ticks[0]["contactsRecorded"] = True
+    for start, end, rise, contacts in flights(rows):
+        if end is not None and rise > 1e-5:
+            ticks[start]["climb"] = dict(end=end, rise=round(rise, 4),
+                                         contacts=len(contacts) if contacts_known else None)
     return ticks, row["result"], goal
 
 

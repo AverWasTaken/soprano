@@ -36,6 +36,7 @@ FIELD_GROUPS = {
     "frost": "slick frostbite iceriser iceturn coldrail crystal floe bluetop",
     "circuits": "catwalk skylift glissade encore",
     "foothills": "highbank westspur twopeaks saddle wash gully bluff orchard",
+    "grades": "rightgrade leftgrade twinrise treeline highpass downbank downcut lowpass",
     "parkour": "postrun longpost wallrun panerun postsnake panehook postmix postfinish precision skyhook scissors tightrope",
     "skyline": "pillars steprail glassclimb pinwheel skyzig archtops slabhops crown crossbars leftwing stagger hairpin",
     "village": "dirtroad pavers farmrow carpets loft flurry drifts footpath curb",

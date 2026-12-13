@@ -93,6 +93,17 @@ public final class Flight {
                         || dx*(x-b.x)+dz*(z-b.z)<0.65*d) break;
                 target=n;
             }
+            // Under a low roof, favor the far half of a solid tread with
+            // clear ground beyond it. That extra room can keep a sprint
+            // through the short, ceiling-limited arc.
+            if (target==i && i+1<route.last() && route.y(i+1)==y && d>=1.75 && b.canSprint()
+                    && !route.shallow(i+1) && floorAt(world,route.x(i+1),y,route.z(i+1))==STONE
+                    && covered(b,x,z)) {
+                double dx=route.x(i+1)-x,dz=route.z(i+1)-z;
+                if (Math.hypot(dx,dz)==1 && dx*(x-b.x)+dz*(z-b.z)>.95*d
+                        && accept.test(new Target(x+dx*.42,y,z+dz*.42,
+                                route.x(i+1),y,route.z(i+1),false,STONE))) return true;
+            }
             // A long runout is useful only if the launch clears the front face.
             // Close to the lip, also let the model aim at the nearer cells with
             // a smaller impulse. Otherwise an impossible far target leaves the
@@ -190,7 +201,8 @@ public final class Flight {
             double dx=b.x-x[i], dy=b.y-y[i], dz=b.z-z[i];
             return Math.sqrt(dx*dx+dy*dy+dz*dz);
         }
-        public int approach() { return Flight.approach(id,target); }
+        private int lead;
+        public int approach() { return lead; }
         boolean diagonalLaunch() {
             Keys k=inputs[approach()];
             return sprintJump && (k.left()!=0 || Math.abs(Math.IEEEremainder(k.yaw(),90))>10);
@@ -208,10 +220,24 @@ public final class Flight {
         };
     }
 
+    // A short ceiling over either the launch or the tread reduces
+    // flight time. Keep this observation out of the open-air actor.
+    private boolean covered(Body b,double x,double z) {
+        int roof=(int)Math.floor(b.y+.01)+3;
+        int i=(int)Math.floor(b.x),j=(int)Math.floor(b.z);
+        return world.at(i,roof,j)==STONE || world.at(i,roof-1,j)==STONE
+                || world.at((int)Math.floor(x),roof,(int)Math.floor(z))==STONE;
+    }
+
+    private boolean coveredRise(Body b,Target t) {
+        return !t.precise && !t.bent() && t.y>b.y+.6 && t.y<=b.y+1.063
+                && t.surface==STONE && covered(b,t.x,t.z);
+    }
+
     /** The preview and live decision have the same inputs and action vocabulary. */
     public float[] scores(Body b,Target t,CadenceModel.Session general,CadenceModel.Session approach) {
         Material from=floorAt(world,b.x,b.y,b.z);
-        boolean brake=t.bent() || from.friction()>0.8 || t.surface.friction()>0.8 || closeRise(b,t,t.distance(b));
+        boolean brake=t.bent() || coveredRise(b,t) || from.friction()>0.8 || t.surface.friction()>0.8 || closeRise(b,t,t.distance(b));
         return (brake ? approach:general).logits(observe(b,t));
     }
 
@@ -239,7 +265,8 @@ public final class Flight {
         a[5]=(float)Math.min(1,Math.max(-1,v));
         a[6]=(float)(t.nextY-t.y);
         a[7]=(float)Math.min(1,Math.hypot(tx,tz)/3);
-        a[8]=t.precise ? 1 : t.bent() ? -1 : 0;
+        boolean roof=coveredRise(b,t);
+        a[8]=t.precise ? 1 : t.bent() ? -1 : roof ? -.5f : 0;
         a[9]=t.terminal()?1:0;
         a[10]=b.canSprint()?1:0;
         a[11]=(float)(10*b.walkSpeed-1);
@@ -275,9 +302,9 @@ public final class Flight {
                 a[i++]=world.at(ix,h,iz)!=AIR ? 1 : world.at(ix,h-1,iz)!=AIR ? 0 : -1;
             }
             int ix=(int)Math.floor(x),iz=(int)Math.floor(z),h=(int)Math.floor(b.y+2.01);
-            // On a bend, distinguish just enough headroom to stand
+            // On a bend or covered rise, distinguish headroom to stand
             // from room to jump at full height with Jump Boost.
-            a[i++]=world.at(ix,h,iz)!=AIR ? 1 : !t.bent() ? 0
+            a[i++]=world.at(ix,h,iz)!=AIR ? 1 : !roof && !t.bent() ? 0
                     : world.at(ix,h+1,iz)!=AIR ? .67f : world.at(ix,h+2,iz)!=AIR ? .33f : 0;
         }
         return a;
@@ -285,9 +312,9 @@ public final class Flight {
 
     // Predict the height crossing to time air steering. Collision and the
     // actual landing are still determined by MotionSim, including ceilings.
-    private int airtime(Body b, double height, Material floor, boolean bent) {
+    private int airtime(Body b, double height, Material floor, boolean checkRoof) {
         double y=0, v=b.jumpPower(floor), limit=Double.POSITIVE_INFINITY;
-        if (bent) {
+        if (checkRoof) {
             int x=(int)Math.floor(b.x),z=(int)Math.floor(b.z),base=(int)Math.floor(b.y);
             for (int n=3;n<=5;n++) if (world.at(x,base+n,z)==STONE) {
                 limit=base+n-b.y-b.height;
@@ -303,11 +330,42 @@ public final class Flight {
         return HORIZON;
     }
 
-    private enum Launch {
-        NORMAL, BRAKE_FIRST, SIDE, SIDE_ICE, REVERSE, REVERSE_ICE
+    /**
+     * Tight corners use run-up choices in the slots otherwise reserved for
+     * gliding and backward jumps. Offsets are in blocks along the outgoing
+     * arm. Compensation uses the player's actual velocity in blocks/tick.
+     * The labeler and controller share this vocabulary. No route identifiers
+     * or effect levels are needed to pick a turn.
+     */
+    private record Turn(double run, double last, double brake, boolean walk,
+                        boolean impulse, double counter, int air) {}
+
+    private static final Turn[] TURNS=new Turn[32];
+    static {
+        TURNS[1] =new Turn(-.05,-.16,0,    false,true, 0,3);
+        TURNS[9] =new Turn(-.13,   0,.8,   false,false,0,3);
+        TURNS[17]=new Turn(-.05,-.31,0,    false,true, 0,3);
+        TURNS[25]=new Turn(-.13,   0,.8,   true, false,0,3);
+        // A ceiling can end the jump after just five ticks. Approach the
+        // outside wall and turn against the incoming speed at takeoff.
+        TURNS[24]=new Turn(-.05,-.50,0,    false,true, 9,4);
+        TURNS[26]=new Turn(-.04,-.42,.25,  false,true, 8,3);
+        TURNS[27]=new Turn(-.13,-.16,0,    false,true,12,3);
+        TURNS[28]=new Turn(-.08,-.36,1.25, false,true,10,4);
+        TURNS[29]=new Turn(-.10,-.27,0,    true, true,10,4);
+        TURNS[30]=new Turn(-.10,-.27,0,    false,true, 6,3);
+        TURNS[31]=new Turn(-.13,-.45,0,    false,true, 5,3);
+        TURNS[18]=new Turn(-.05,-.42,0,    true, true,11,4);
+        TURNS[21]=new Turn(-.05,-.58,0,    false,true,10,4);
+        TURNS[22]=new Turn(-.08,-.36,1.25, false,true,12,4);
+        TURNS[23]=new Turn(-.10,-.27,0,    true, true, 8,3);
     }
 
-    // Keep the original meanings of the action slots on all other jumps.
+    private enum Launch {
+        NORMAL, RUNUP, BACKSTEP, SHORTEN, BRAKE_FIRST, SIDE, SIDE_ICE, REVERSE, REVERSE_ICE
+    }
+
+    // The extra dry and ice moves only apply to a late, straight approach.
     private Launch launch(Body b, Target goal, int id, double d, double ux, double uz) {
         if (!(id>=17 && id<=23 || id>=28 && id<=31 || id==152 || id==153)
                 || !closeRise(b,goal,d)) return Launch.NORMAL;
@@ -319,6 +377,7 @@ public final class Flight {
     }
 
     private static Keys keys(Body b, Target t, int id, int offset, int flight, double ux, double uz, Launch launch) {
+        Turn bend=t.bent() ? TURNS[id%32] : null;
         boolean late=launch==Launch.SIDE || launch==Launch.SIDE_ICE;
         boolean sprint=b.canSprint();
         double ahead=t.x-b.x, across=t.z-b.z;
@@ -337,10 +396,18 @@ public final class Flight {
         }
         if (offset<0) {
             if (t.bent()) {
+                if (bend!=null) {
+                    double inset=offset==-1 ? bend.last : bend.run;
+                    double brake=offset==-1 ? bend.brake : 0;
+                    double x=t.turnX-b.x+(t.x-t.turnX)*inset-brake*b.vx;
+                    double z=t.turnZ-b.z+(t.z-t.turnZ)*inset-brake*b.vz;
+                    boolean run=sprint && !(offset==-1 && bend.walk);
+                    return new Keys(1,0,false,run,false,Frame.angle(x,z,ux,uz),0);
+                }
                 // Leave room to build speed toward the higher block.
                 // A low ceiling can shorten the flight to just five ticks.
                 double inset=switch (id%8) {
-                    case 1,4 -> .13;
+                    case 4 -> .13;
                     case 2,5 -> -.27;
                     case 6,7 -> -.40;
                     default -> 0;
@@ -351,11 +418,36 @@ public final class Flight {
                 float angle=Frame.angle(x,z,ux,uz);
                 return new Keys(1,0,false,sprint,false,angle,0);
             }
+            // When already under the lip, brake into a short run-up.
+            // The full path behind the player must be safe as well.
+            if (launch==Launch.BACKSTEP) {
+                int recover=id%8/2;
+                if (offset < -recover) {
+                    float line=Frame.angle(ux,uz,ux,uz);
+                    return new Keys(1,0,false,sprint,false,line+180,0);
+                }
+                return new Keys(1,0,false,sprint,false,yaw,0);
+            }
+            // Drop sprint, coast, or brake on the final ground tick.
+            if (launch==Launch.SHORTEN) {
+                if (offset==-1) return switch (id/8%4) {
+                    case 0 -> Keys.NONE;
+                    case 1 -> new Keys(1,0,false,false,false,yaw,0);
+                    case 2 -> new Keys(-1,0,false,false,false,yaw,0);
+                    default -> new Keys(1,0,false,sprint,false,yaw+180,0);
+                };
+                return new Keys(1,0,false,sprint,false,yaw,0);
+            }
+            if (launch==Launch.RUNUP) return new Keys(1,0,false,sprint,false,yaw,0);
             if (id/32==4) return Keys.NONE;
             if (id/32==5) return new Keys(-1,0,false,false,false,yaw,0);
             return new Keys(1,0,false,sprint,false,yaw,0);
         }
         if (offset==0) {
+            if (bend!=null) {
+                if (bend.counter>0) yaw=Frame.angle(ahead-bend.counter*b.vx,across-bend.counter*b.vz,ux,uz);
+                return new Keys(1,0,true,bend.impulse && sprint,false,yaw,0);
+            }
             if (late) {
                 if (id>=21) return new Keys(-1,0,true,false,false,yaw,0);
                 // Combine a short strafe with the impulse against the
@@ -381,6 +473,7 @@ public final class Flight {
                 };
                 return new Keys(1,0,true,true,false,brake,0);
             }
+            if (launch==Launch.SHORTEN) return new Keys(1,0,true,id%8==1 && sprint,false,yaw,0);
             int start=(id/8)%4;
             return new Keys(start<2 ? 1 : start==2 ? 0 : -1,0,true,start==0 && sprint,false,yaw,0);
         }
@@ -388,8 +481,10 @@ public final class Flight {
             int sideTurn=id==21 ? 1 : id==22 ? -1 : 0;
             return new Keys(1,sideTurn,false,true,false,yaw+180+55*sideTurn,0);
         }
-        int style=switch(launch) {
+        int style=bend!=null ? bend.air : switch(launch) {
             case NORMAL -> id%8;
+            case RUNUP -> id%8;
+            case BACKSTEP -> id%2==0 ? 3:4;
             case REVERSE_ICE -> id==29 || id==30 ? 4 : id%8;
             default -> 3;
         };
@@ -470,9 +565,15 @@ public final class Flight {
     private double evaluate(Body actual, Target goal, int id, Plan save, Aim aim) {
         double d=goal.distance(actual);
         if (!actual.ground || d<0.05 || d>5 || actual.vy>0 || id<0 || id>=ACTIONS) return INF;
-        int lead=approach(id,goal);
+        // Four and five run-up ticks fill the gap between the short
+        // approaches and a six-tick sprint under a low staircase.
+        boolean roof=id>=32 && coveredRise(actual,goal);
+        boolean runup=roof && (id/32==4 || id/32==5);
+        int lead=runup ? id/32 : approach(id,goal);
         double ux=(goal.x-actual.x)/d, uz=(goal.z-actual.z)/d;
         Launch launch=goal.bent() ? Launch.NORMAL : launch(actual,goal,id,d,ux,uz);
+        if (runup) launch=d<1.75 ? Launch.BACKSTEP : Launch.RUNUP;
+        if (roof && !runup && (id%8==1 || id%8==7)) launch=Launch.SHORTEN;
         Body b=actual.copy();
         sim.reset(b);
         int duration=12;
@@ -482,7 +583,7 @@ public final class Flight {
         if (save!=null) save.point(0,b);
         for (int t=0;t<HORIZON;t++) {
             if (t==lead) {
-                duration=airtime(b,goal.y-b.y,floorAt(world,b.x,b.y,b.z),goal.bent());
+                duration=airtime(b,goal.y-b.y,floorAt(world,b.x,b.y,b.z),!goal.precise && goal.y>b.y+.6);
                 if (lead>0 && goal.bent()) {
                     double n=Math.max(.01,goal.distance(b));
                     ux=(goal.x-b.x)/n;
@@ -543,6 +644,7 @@ public final class Flight {
             else cost+=0.25*speed-2.3*along-0.45*flow;
             if (save!=null) {
                 save.id=id;
+                save.lead=lead;
                 save.length=t+1;
                 save.target=goal;
                 save.cost=cost;

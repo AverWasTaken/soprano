@@ -43,7 +43,7 @@ Every walking model below also uses [Flight](results/parkour/README.md)
 for jumps and a [time estimator](results/lines/README.md) for comparing routes.
 Flight has 6,626,560 parameters and predicts the run-up, launch
 and steering to a landing. It can ease off sprint or brake before a rise.
-[Flight Approach](results/parkour/approach/README.md) has 1,740,544 parameters.
+[Flight Approach](results/parkour/approach/README.md) has 3,790,336 parameters.
 It handles jumps starting or ending on ice, packed ice or blue ice and
 short approaches to dry steps. At an uphill turn it can keep going until
 its feet clear the inside wall, then face the raised tunnel and jump.
@@ -52,7 +52,9 @@ whole slide after landing. If holding back would push the feet into a
 step, it can turn the sprint impulse against its momentum for one tick.
 Adding a short strafe lets it control how much forward speed it keeps.
 When space is tight it can brake for one tick on the ground and release
-sprint just as it jumps.
+sprint just as it jumps. In a low tunnel it can use the shorter time in the
+air to choose a different takeoff. On a wide stair it can aim farther along
+the tread when the rest of that tread is clear.
 The route model has 94,307 parameters. It estimates speed, side contacts
 and the risk of getting stuck. It compares the original route with a direct
 pass, lower shoulders, flat detours and jumps between crests. A
@@ -219,7 +221,19 @@ The lab saves these pages under `Watch/Practice`. The launcher lists installed
 players and opens the saved galleries from **Simulator replays**, **Minecraft
 replays** and **Physics checks** when those files are present.
 
-In the full kit, **Course results** opens the offline comparison. Choose
+**Parkour** lets you race the jump models on 28 types of practice course.
+Start with **Fence line**, **Normal** and layout **0**. Change the layout
+number for a new arrangement. **Flight** uses the jump networks from the
+mod. **Search** simulates all 256 choices at each landing and selects the
+one with the lowest cost. **Fixed** tries the same choices in numerical
+order. Each jumper checks the landing and coasting distance. If no move
+passes, the replay ends with **no safe jump**. You can still try that
+layout yourself. Both players start from rest at the center of the first
+platform. These layouts have their own seed and are separate from the
+timed evaluations.
+
+In the full kit, **Highlights** opens a short selection of paired runs,
+jump replays and training graphs. **Course results** opens the offline comparison. Choose
 Normal or Fast Mode to compare the models with Soprano, or Simulator to
 see the raw decisions. Switch between total ticks, travel ticks and elapsed
 wall time. Choose a player and a course in the table to watch that run.
@@ -233,7 +247,7 @@ Use **One-tick brake**, **Sideways correction** or **Two inputs under a low
 ceiling** to inspect a recorded approach. **Handoffs** covers tasks,
 interruptions and changing terrain. Each group has its own scores.
 
-The lab plays raw decisions. Its **Script** option is the scripted expert,
+Route and Runway play raw decisions. Their **Script** option is the scripted expert,
 distinct from both Soprano's normal executor and the Full neural teacher.
 The custom runway measures a controlled stop. Soul Speed III boots affect
 soul sand and soul soil. A two-block ceiling is measured from the block
@@ -245,13 +259,17 @@ opening a browser. Run them next to the extracted lab jar.
 ```sh
 java -jar Cadence-1-Lab.jar lane cave_reserve 740 Distilled Full cave.html
 java -jar Cadence-1-Lab.jar runway blue_ice speed_ii 32 open Medium Takeoff-Full ice.html
+java -jar Cadence-1-Lab.jar parkour fence_line normal 0 Flight Search posts.html
 java -jar Cadence-1-Lab.jar --help
 ```
 
 To build the launcher from source, run `python3 neural/pack.py --desktop`
 with JDK 25. The resulting `neural/build/Cadence-1-Lab.jar` also looks in
 `neural/build/models` for the external binaries. The launcher has no
-Minecraft dependency and contains no model weights.
+Minecraft dependency and contains no model weights. Parkour reads
+`Cadence-1-Flight.bin` and `Cadence-1-Approach.bin` from that model folder or
+the Soprano jar in the extracted kit's `mods` folder. It reads only the two
+data files. Without either source, Search and Fixed are still available.
 
 ### Try the same route
 
@@ -265,13 +283,20 @@ The orange arrow is you. The blue ring follows the recorded run.
 | W, A, S, D | Move. Forward automatically sprints when allowed. |
 | Drag, or left and right arrows | Aim the orange arrow. |
 | Space, Ctrl, Shift | Jump, walk, sneak. |
+| H | Show or hide your landing forecast in Parkour. |
 | P, R, Esc | Pause, restart the same lane, return to the lab. |
 | Enter after a finish or miss | Save a 3D comparison in `Watch/Practice` and open it. |
 
 Movement starts the clock. The map hides ceilings, with a low roof indicator
 above the track. Orange dots mark steps up. Blue dots mark steps down.
 Stop inside the green circle for three ticks. Both players use the same
-finish and fall rules. The timer shows simulated seconds at 20 ticks per
+finish and fall rules. On a parkour course each grid square is one block. While you move,
+the dotted line shows what would happen if you jumped now and kept the
+same keys and aim. In the air it follows your current inputs. A ring marks
+first contact with the floor. An X predicts a miss. The forecast ends at
+touchdown, so leave room to brake on ice. It never changes your controls.
+
+The timer shows simulated seconds at 20 ticks per
 second. It pauses when the window loses focus. The lab records the movement
 inputs locally and repeats them to check the saved finish.
 
@@ -280,6 +305,14 @@ does not provide a first-person human benchmark in Minecraft.
 
 ### Watch saved races and training
 
+For a small offline selection, open `Watch/Highlights.html`. It includes
+13 real pairs and six simulations. To rebuild it with the comparison
+galleries below, put Distilled first in the Minecraft gallery and include
+the parkour set in the simulator gallery. Then run
+`python3 -B neural/highlights.py neural/build/Watch --out neural/build/Highlights.html`.
+The smaller file keeps the matching ghost, geometry and all training steps.
+The full galleries also have the other actors and their paired recordings.
+
 Run `python3 neural/demo.py` from the worktree root with a JDK and Python.
 Open `neural/build/Cadence-1.html` to switch between 30 simulator
 courses, including [four natural cave routes](CAVES.md), and inspect the
@@ -287,9 +320,11 @@ training history of the bundled model. The file works
 offline. To view another training run, add
 `--model neural/runs/smoke/best.bin --metrics neural/runs/smoke/progress.jsonl`.
 
-Add `--parkour` for 54 more replays, including narrow fences, descending
+Add `--parkour` for 56 more replays, including narrow fences, descending
 jumps, icy landings and single or double wall jumps. Try **Brake before
-takeoff** and **Uphill cave turn** to step through a jump. On slippery courses
+takeoff** and **Uphill cave turn** to step through a jump. **Jump Boost in a
+tunnel** shows how releasing sprint at takeoff changes the landing. **Covered
+staircase** shows a landing away from the center of the tread. On slippery courses
 you can watch Flight Approach race the general jump model. Use the ghost menu
 to compare against a fixed action order or the simulated expert.
 
@@ -341,6 +376,18 @@ two chosen models at the same point in a real run.
 The orange arrow follows the steering angle while Cadence is controlling
 the player. Free look can keep the camera facing another way. During a
 sideways correction, **Steering on ice** jumps to the first input.
+
+For a Minecraft replay, **Max from A\*** jumps to the widest detour and
+graphs the horizontal distance from the active route. On a Cadence run
+it uses ticks when Cadence supplied an input, matching the results table.
+On a stock run it uses every tick with a route. **Climbs** steps through
+uphill jumps, including the landing tick and whether the feet cleared the
+edge cleanly. **Wall contact** visits each tick with a side collision.
+A red ring marks the feet. Contacts after clearing the edge are counted
+separately from the climb. Swap players to inspect the paired run.
+Older recordings omit measurements they did not capture.
+The results table links directly to the corresponding moments.
+
 At the start of a replay the speed graph
 uses the initial velocity. Later samples use the ground distance covered
 in that tick.

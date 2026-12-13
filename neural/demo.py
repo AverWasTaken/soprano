@@ -7,8 +7,10 @@ import subprocess
 import tempfile
 
 if __package__:
+    from .reference.tick_metrics import flights
     from .view import bundle
 else:
+    from reference.tick_metrics import flights
     from view import bundle
 
 
@@ -31,7 +33,7 @@ def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False, ice=
     """Show one validation map per Flight family with the same start for each player."""
     lab = ["java", "-Xmx256m", "-XX:ActiveProcessorCount=2", "-cp", ROOT / "neural/build/classes",
            "baritone.pathing.neural.FlightLab", "gallery"]
-    if braking not in (None, "dry", "brake", "rush", "bends") or sum((descents, ice, bool(braking))) > 1:
+    if braking not in (None, "dry", "brake", "rush", "bends", "tunnels", "covered") or sum((descents, ice, bool(braking))) > 1:
         raise ValueError("Choose one Flight family at a time")
     if descents or ice or braking:
         name = braking or ("ice" if ice else "descents")
@@ -47,7 +49,8 @@ def parkour(folder, compact=None, start=0, seed=8113027, *, descents=False, ice=
     for i, (_, actor) in enumerate(players):
         subprocess.run([*lab, actor, str(seed), str(start), folder / f"jumps-{i}"], cwd=ROOT, check=True)
     titles = {"dry": "Late step · Stone", "brake": "Late step · Ice",
-              "rush": "Brake before takeoff", "bends": "Uphill cave turn"}
+              "rush": "Brake before takeoff", "bends": "Uphill cave turn",
+              "tunnels": "Jump Boost in a tunnel", "covered": "Covered staircase"}
     return races(folder, players, titles.get(braking))
 
 
@@ -64,14 +67,26 @@ def neos(folder):
     return races(folder, players)
 
 
+def jump_replay(path):
+    """Mark the same takeoff and lip contacts as in the Minecraft viewer."""
+    data = json.loads(path.read_bytes())
+    ticks = data["ticks"]
+    rows = [dict(ground=str(t["ground"]).lower(), keys=t["action"], y=t["y"],
+                 horizontal="true" if t.get("contact") else "false") for t in ticks]
+    for start, end, rise, contacts in flights(rows):
+        if end is not None and rise > 1e-5:
+            ticks[start]["climb"] = dict(end=end, rise=round(rise, 4), contacts=len(contacts))
+    return data
+
+
 def races(folder, players, title=None):
     files = []
     for case in sorted((folder / "jumps-0").glob("*.json"), key=lambda f: int(f.stem.split("-")[1])):
-        data = json.loads(case.read_bytes())
+        data = jump_replay(case)
         data.update(policy=players[0][0], label=title or "Parkour · " + data["course"].replace("_", " ").capitalize())
         opponents = []
         for i, (label, _) in enumerate(players[1:], 1):
-            other = json.loads((folder / f"jumps-{i}" / case.name).read_bytes())
+            other = jump_replay(folder / f"jumps-{i}" / case.name)
             if (any(other[k] != data[k] for k in ("course","boxes","route","seed","lane","tps"))
                     or other["ticks"][0] != data["ticks"][0]):
                 raise ValueError(f"Different parkour setup in {case.name}")
@@ -181,6 +196,8 @@ def main():
             replays.extend(parkour(Path(folder), start=0, seed=3308867, braking="brake"))
             replays.extend(parkour(Path(folder), start=7, seed=2654699, braking="rush"))
             replays.extend(parkour(Path(folder), start=0, seed=6631999, braking="bends"))
+            replays.extend(parkour(Path(folder), start=10, seed=8473201, braking="tunnels"))
+            replays.extend(parkour(Path(folder), start=0, seed=9132817, braking="covered"))
             replays.extend(neos(Path(folder)))
         bundle(replays, logs, args.out, lazy=True)
     print(args.out.resolve())

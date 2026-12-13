@@ -216,7 +216,7 @@ def gradle(extra, heap):
             else:
                 item += ' -Dsoprano.lab.reference=' + str(out / 'client.tsv')
                 if os.getenv('CADENCE_APPROACHES') == '1':
-                    for capture in ("approaches.tsv", "tunnels.tsv"):
+                    for capture in ("approaches.tsv", "tunnels.tsv", "covered.tsv"):
                         if (out / capture).exists():
                             raise FileExistsError(f"Archive the previous {capture} before another check")
                     item += ' -Dsoprano.lab.approaches=true'

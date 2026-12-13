@@ -42,7 +42,20 @@ public final class ExplorerCheck {
                 if (!w.lane.getValue().equals(14250)) throw new AssertionError("Family to lane");
                 w.sets.setSelectedIndex(1);
                 if (!w.lane.getValue().equals(0) || w.course.getItemCount()!=32) throw new AssertionError("Challenge set");
+                w.tabs.setSelectedIndex(2);
+                for (int i=0;i<w.obstacles.getItemCount();i++) {
+                    w.obstacles.setSelectedIndex(i);
+                    w.effects.setSelectedIndex(i%w.effects.getItemCount());
+                    w.layout.setValue(i*13991);
+                }
+                w.obstacles.setSelectedItem("Mixed posts");
+                w.effects.setSelectedItem("Jump I");
+                w.layout.setValue(24);
+                if (!w.jumper.isShowing() || w.actor.isShowing() || !(w.preview.getAccessibleContext()
+                        .getAccessibleDescription().contains("Jump I"))) throw new AssertionError("Parkour preview");
+                save(w.frame,output.resolveSibling("parkour.png"));
                 w.tabs.setSelectedIndex(1);
+                if (!w.actor.isShowing() || w.jumper.isShowing()) throw new AssertionError("Player type");
                 w.surfaces.setSelectedItem("Packed ice");
                 w.kits.setSelectedItem("Speed II");
                 w.length.setValue(16);

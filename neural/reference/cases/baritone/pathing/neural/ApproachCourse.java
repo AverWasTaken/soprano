@@ -16,25 +16,49 @@ import static baritone.pathing.neural.Material.*;
  * blocks, while the offline verifier rebuilds them in a separate GridWorld.
  * Tunnel trials include a solid outside wall on both arms of the turn.
  */
-record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int vz, int roof)
+record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int vz, int roof, int depth)
         implements Terrain, MotionWorld {
     private static final List<Loadout> STEPS=List.of(Loadout.NORMAL,Loadout.SPEED_II,Loadout.JUMP_II);
     private static final List<Loadout> TURNS=List.of(Loadout.NORMAL,Loadout.SPEED_II,Loadout.JUMP_II,
-            Loadout.SLOWNESS,Loadout.HUNGRY);
+            Loadout.SLOWNESS,Loadout.HUNGRY,Loadout.JUMP_I);
 
-    static List<ApproachCourse> layouts(boolean turns) {
+    // The extra Jump Boost I cases must leave the five existing streams
+    // unchanged so that the before and after captures use identical starts.
+    static SplittableRandom jumpStarts(long seed) {
+        return new SplittableRandom(seed ^ 0x3c6ef372fe94f82bL);
+    }
+
+    enum Series {
+        APPROACHES("surface","Steps"), TUNNELS("tunnel","Tunnels"), COVERED("covered","Covered");
+        final String header,label;
+        Series(String header,String label) {
+            this.header=header;
+            this.label=label;
+        }
+    }
+
+    static List<ApproachCourse> layouts(Series series) {
         List<ApproachCourse> result=new ArrayList<>();
-        if (!turns) {
+        if (series==Series.APPROACHES) {
             for (Material m:new Material[]{STONE,ICE,PACKED_ICE,BLUE_ICE}) {
-                result.add(new ApproachCourse(m.name(),m,0,1,0,1,0));
+                result.add(new ApproachCourse(m.name(),m,0,1,0,1,0,0));
             }
-        } else {
-            int[] dx={0,1,0,-1},dz={-1,0,1,0};
-            String compass="NESW";
-            for (int i=0;i<4;i++) for (int j:new int[]{(i+1)%4,(i+3)%4}) {
+            return result;
+        }
+        int[] dx={0,1,0,-1},dz={-1,0,1,0};
+        String compass="NESW";
+        for (int i=0;i<4;i++) {
+            if (series==Series.COVERED) {
+                for (int depth=1;depth<=3;depth++) {
+                    String name=compass.charAt(i)+"-"+depth;
+                    result.add(new ApproachCourse(name,STONE,dx[i],dz[i],dx[i],dz[i],3,depth));
+                }
+                continue;
+            }
+            for (int j:new int[]{(i+1)%4,(i+3)%4}) {
                 for (int h:new int[]{3,4,6}) {
                     String name=compass.charAt(i)+"-"+compass.charAt(j)+"-"+h;
-                    result.add(new ApproachCourse(name,STONE,dx[i],dz[i],dx[j],dz[j],h));
+                    result.add(new ApproachCourse(name,STONE,dx[i],dz[i],dx[j],dz[j],h,0));
                 }
             }
         }
@@ -78,7 +102,14 @@ record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int v
 
     record Start(double x,double z,double vx,double vz) {}
 
-    Start start(SplittableRandom random) {
+    Start start(SplittableRandom random,Loadout kit) {
+        if (depth>0) {
+            double far=kit==Loadout.HUNGRY ? 2.03 : depth==2 ? 2.36 : 3.15;
+            double distance=random.nextDouble(.85,far),cross=random.nextDouble(-.16,.16);
+            double speed=random.nextDouble(.04,.27),drift=random.nextDouble(-.035,.035);
+            return new Start(.5+ux*(1-distance)-uz*cross,.5+uz*(1-distance)+ux*cross,
+                    ux*speed-uz*drift,uz*speed+ux*drift);
+        }
         if (roof==0) {
             return new Start(random.nextDouble(.38,.62),floor==STONE
                     ? random.nextDouble(.38,.67) : random.nextDouble(.18,.43),
@@ -90,7 +121,22 @@ record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int v
                 ux*speed+vx*drift,uz*speed+vz*drift);
     }
 
-    Flight.Target goal(MotionWorld world) {
+    // Real movement can aim partway across a tread. Ask the controller
+    // for its usual sequence of landing points rather than fixing one.
+    boolean choose(MotionWorld world,Flight policy,Body b,CadenceModel.Session actor,Flight.Plan plan) {
+        if (depth>0) {
+            Guide guide=new Guide(6);
+            guide.start(X+.5,Y,Z+.5);
+            for (int i=1;i<=depth;i++) guide.add(X+.5+i*ux,Y+1,Z+.5+i*uz);
+            if (depth>1) guide.add(X+.5+(depth+1)*ux,Y+2,Z+.5+(depth+1)*uz);
+            return policy.targets(b,guide,false,t ->
+                    policy.choose(b,t,actor.logits(policy.observe(b,t)),true,plan));
+        }
+        Flight.Target target=goal(world);
+        return policy.choose(b,target,actor.logits(policy.observe(b,target)),true,plan);
+    }
+
+    private Flight.Target goal(MotionWorld world) {
         Guide path=new Guide(3);
         path.start(X+.5-ux,Y,Z+.5-uz);
         path.add(X+.5,Y,Z+.5);
@@ -109,6 +155,11 @@ record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int v
             return Math.abs(i)<=1 && h==-1 && j>=-3 && j<=0 ? floor:AIR;
         }
         int u=i*ux+j*uz,v=i*vx+j*vz;
+        if (depth>0) {
+            if (u< -4 || u>4 || Math.abs(i*uz-j*ux)>2 || h< -1) return AIR;
+            int ceiling=depth>1 && u==1-depth ? 2 : u<=1 ? roof : roof+1;
+            return h==-1 || h==ceiling || u>=1 && h==0 || u>depth && h==1 ? STONE:AIR;
+        }
         if (u< -4 || u>1 || v< -1 || v>3 || h< -1 || h>roof) return AIR;
         if (h==-1 || h==roof || u==1 || v==-1 || u<0 && v>0) return STONE;
         return u==0 && v>0 && h==0 ? STONE:AIR;
@@ -119,7 +170,7 @@ record ApproachCourse(String name, Material floor, int ux, int uz, int vx, int v
     }
 
     @Override public void build(Place p) {
-        for (int x=-4;x<=4;x++) for (int z=-4;z<=4;z++) for (int y=-1;y<=roof;y++) {
+        for (int x=-4;x<=4;x++) for (int z=-4;z<=4;z++) for (int y=-1;y<=(depth>0 ? roof+1:roof);y++) {
             Material m=at(X+x,Y+y,Z+z);
             if (m!=AIR) p.put(x,y,z,m);
         }

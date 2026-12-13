@@ -91,6 +91,16 @@ class InstallTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bundle"):
             build(self.jar, self.root, self.root / "bad.zip", pages)
 
+    def test_highlights_work_without_the_full_gallery(self):
+        page = self.root / "short.html"
+        page.write_text('<script id="bundle">[{"sample":1}]</script>')
+        with redirect_stdout(io.StringIO()):
+            build(self.jar, self.root, self.archive, highlights=page)
+        with zipfile.ZipFile(self.archive) as kit:
+            self.assertEqual(kit.read("Watch/Highlights.html"), page.read_bytes())
+            self.assertIn(b"Watch/Highlights.html", kit.read("Cadence-1.txt"))
+            self.assertIn(b"Watch/Highlights.html", kit.read("SHA256SUMS"))
+
     def test_practice_save_is_ready_to_copy_and_contains_no_player_data(self):
         arena = self.root / "world.zip"
         world = "Cadence-1 Parkour/"
@@ -143,6 +153,11 @@ class InstallTest(unittest.TestCase):
             build(self.jar, self.root, self.archive, pages, report=report)
         with zipfile.ZipFile(self.archive) as bundle:
             self.assertEqual(bundle.read("Watch/Results.html"), report.read_bytes())
+        scores["approaches"] = {"actor": "other"}
+        save()
+        with self.assertRaisesRegex(ValueError, "different Approach"):
+            build(self.jar, self.root, self.root / "bad.zip", pages, report=report)
+        del scores["approaches"]
         scores["weights"]["Full"] = "older"
         save()
         with self.assertRaisesRegex(ValueError, "matching game"):
@@ -153,7 +168,7 @@ class InstallTest(unittest.TestCase):
         with zipfile.ZipFile(lab, "w") as app:
             app.writestr("META-INF/MANIFEST.MF", "Main-Class: baritone.pathing.neural.Explorer\n")
             app.writestr("viewer.html", '<script id="bundle">null</script>')
-            for name in ("Explorer", "TimeTrial", "RoutePreview"):
+            for name in ("Explorer", "TimeTrial", "RoutePreview", "ParkourTrial"):
                 app.writestr(f"baritone/pathing/neural/{name}.class", b"test")
             for name in ("train", "validation", "test", "audit", "reserve"):
                 app.writestr(f"terrain/{name}.scv.gz", b"test")
@@ -165,6 +180,7 @@ class InstallTest(unittest.TestCase):
             self.assertIn("Cadence-1-Lab.jar", kit.read("SHA256SUMS").decode())
             self.assertIn("Run and watch", kit.read("Cadence-1.txt").decode())
             self.assertIn("Try it yourself", kit.read("Cadence-1.txt").decode())
+            self.assertIn("Fence line", kit.read("Cadence-1.txt").decode())
 
 
 if __name__ == "__main__":

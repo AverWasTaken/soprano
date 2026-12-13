@@ -11,10 +11,12 @@ if __package__:
     from .compare import checked_comparison
     from .recording import title
     from .reference.benchmark import read
+    from .reference import approaches as starts
 else:
     from compare import checked_comparison
     from recording import title
     from reference.benchmark import read
+    from reference import approaches as starts
 
 
 HERE = Path(__file__).resolve().parent
@@ -166,13 +168,28 @@ def galleries(directory, physics=False):
     return fragment.replace("@Physics@", "")
 
 
+def jump_checks(folder):
+    """Keep independent starts separate from timed course finishes."""
+    raw = starts.read(folder)
+    previous = starts.read(folder / "bend")
+    rows = list(starts.summarize(raw, previous))
+    if read(folder / "paired.tsv") != [{k: str(v) for k, v in row.items()} for row in rows]:
+        raise ValueError("Regenerate the matched takeoffs from the player recordings")
+    digest = (folder / "model.sha256").read_text().split()[0]
+    if len(digest) != 64 or set(digest) - set("0123456789abcdef"):
+        raise ValueError("Missing takeoff model checksum")
+    return {"actor": digest, "groups": [r for r in rows if r["kit"] != "all"]}
+
+
 def render(game, matched, output, inline=False, *, runways=None, interactions=None, landings=None, field=None,
-           risers=None, embed=None, physics=False):
+           risers=None, embed=None, physics=False, approaches=None):
     if output.suffix.lower() != ".html" or output.exists():
         raise ValueError("Choose a new HTML output")
     data = records(game, matched, inline, runways=runways, interactions=interactions, landings=landings,
                    field=field, risers=risers)
     data["physics"] = physics
+    if approaches is not None and not inline:
+        data["approaches"] = jump_checks(approaches)
     if physics:
         reference = (embed or output.parent) / "Physics.html"
         if inline or not reference.is_file() or b'"source":"reference"' not in reference.read_bytes():
@@ -200,6 +217,7 @@ def main():
     parser.add_argument("--interactions", type=Path, help="Add a separate comparison of handoffs and changing blocks")
     parser.add_argument("--landings", type=Path, help="Add a separate comparison for ice and slime regressions")
     parser.add_argument("--risers", type=Path, help="Retest the two early failures on a cave staircase")
+    parser.add_argument("--approaches", type=Path, help="Include verified starts under different roofs and effects")
     parser.add_argument("--field", type=Path, help="Add real climbs, outdoor routes, detours and parkour")
     parser.add_argument("--embed", type=Path, help="Include replay pages from this folder for single-file playback")
     parser.add_argument("--physics", action="store_true", help="Include Physics.html alongside the game and training replays")
@@ -218,7 +236,7 @@ def main():
     if args.out:
         render(args.game, args.matched, args.out, args.inline, runways=args.runways,
                interactions=args.interactions, landings=args.landings, field=args.field, risers=args.risers,
-               embed=args.embed, physics=args.physics)
+               embed=args.embed, physics=args.physics, approaches=args.approaches)
     if not args.out and not args.recount and not args.recount_seven:
         parser.error("Provide --out, --recount or --recount-seven")
 

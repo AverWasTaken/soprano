@@ -121,6 +121,13 @@
     font:12px/1.5 var(--mono); pointer-events:none; overflow-wrap:anywhere }
   #bounds:not([hidden]) + #materials { display:none }
   .controls { border-top:1px solid var(--line); padding:14px; gap:5px }
+  #review { padding:0 14px 12px; gap:7px; flex-wrap:wrap }
+  #review button { min-height:32px; padding:4px 9px; font-size:13px; font-variant-numeric:tabular-nums }
+  #review button:disabled { background:#edf8f5; border-color:transparent; color:var(--teal); opacity:1 }
+  #review button.current { background:#e2f4f0; border-color:#8cbebb; color:#095b58 }
+  #review #nextContact.current { background:#fff1eb; color:#9f3010; border-color:#efa187 }
+  #moment { margin:-4px 0 10px; color:var(--teal); font-size:13px; font-weight:600 }
+  #moment.hit { color:#ad3614 }
   #play { color:white; background:var(--teal); border-color:var(--teal); width:42px; height:42px; border-radius:50% }
   #play:hover { background:#035a58 }
   #speed { padding:0 4px; margin-left:4px }
@@ -157,6 +164,7 @@
   .cursor { position:absolute; width:1px; top:8px; bottom:24px; background:currentColor; pointer-events:none }
   .cursor:after { content:""; width:8px; height:8px; border-radius:50%; position:absolute; left:0; top:var(--y);
     background:currentColor; border:2px solid white; transform:translate(-50%,-50%) }
+  .cursor.absent:after { display:none }
   #replay[hidden] ~ .graphs .plot { height:clamp(260px,56vh,720px) }
   @media (max-width:990px) {
     .workspace { grid-template-columns:minmax(0,1fr) 264px }
@@ -294,12 +302,18 @@
             <input id="scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Replay tick">
             <span id="time"></span>
           </div>
+          <div id="review" class="row" role="group" aria-label="Jump to a movement detail" hidden>
+            <button id="farthest" title="Go to the largest horizontal distance from the active A* route"></button>
+            <button id="nextRise" title="Go to the next climb. A clean climb cleared the landing edge without touching the wall."></button>
+            <button id="nextContact" title="Go to the next tick with a horizontal collision, including glancing contacts"></button>
+          </div>
         </div>
         <aside>
           <div>
             <div class="row"><strong id="tick"></strong><span class="sub" id="last"></span></div>
             <span id="action"></span>
             <p id="driver" hidden></p>
+            <p id="moment" hidden></p>
             <button id="nextEvent" hidden title="Jump to the next recorded change for this player"></button>
             <button id="nextVeto" hidden title="Jump to the next choice the dry movement check would reject. This replay always uses the model's original inputs."></button>
             <div class="status"><span id="ground"></span><span id="sprint"></span></div>
@@ -319,6 +333,7 @@
             <dt id="distanceLabel">To target</dt><dd id="distance"></dd>
             <dt>Ground speed</dt><dd id="pace"></dd>
             <dt>Traveled</dt><dd id="travel"></dd>
+            <dt id="offsetLabel" hidden>From A*</dt><dd id="offset" hidden></dd>
           </dl>
         </aside>
       </div>
@@ -568,7 +583,8 @@ function drawTick() {
       break;
     }
   }
-  const marker=run.goal ? view.screen(run.goal) : route[state.target];
+  const aim=run.goal || state.aim;
+  const marker=aim ? view.screen(aim) : route[state.target];
   if (view.planned && marker) {
     const [x,y]=marker;
     path(ctx,[[x,y-10],[x+10,y],[x,y+10],[x-10,y]],"#fff",2,teal);
@@ -585,6 +601,7 @@ function drawTick() {
     if (visible>=.001) path(ctx,ids.map(i=>corners[i]),"#9c2b12",1,shade===0?"#ffad62":"#ed5429bc");
   }
   const head=Math.min(y-22,view.screen([state.x,state.y+height,state.z])[1]-9);
+  if (state.contact) dot(ctx,[x,y],12,"#ff582b40","#ac2712");
   dot(ctx,[x,y],5,orange);
   path(ctx,[[x,y-3],[x,head]],"#fff",7);
   path(ctx,[[x,y-3],[x,head]],orange,3);
@@ -670,6 +687,7 @@ scene.onlostpointercapture=e=>{ pointers.delete(e.pointerId); };
 const movementMeasures = {
   speed:["Ground speed"," blocks/s",t=>t.speed],
   height:["Height"," blocks",t=>t.y],
+  deviation:["Distance from A*"," blocks",t=>t.deviation],
   vertical:["Vertical speed"," blocks/s",t=>t.verticalSpeed],
   actorMs:["Model time"," ms",t=>t.actorMs],
   controlMs:["Controller time"," ms",t=>t.controlMs]
@@ -731,6 +749,7 @@ function chart(id, measures, color) {
     const ctx=surface(canvas), w=canvas.clientWidth, h=canvas.clientHeight;
     let low=Infinity, high=-Infinity;
     for (const p of series) {
+      if (p.absent) continue;
       low=Math.min(low,p.y);
       high=Math.max(high,p.y);
     }
@@ -759,15 +778,25 @@ function chart(id, measures, color) {
     ctx.textAlign="right";
     if (first!==last) ctx.fillText(integer(last),right,h-7);
     coords=series.map(p=>[px(p.x),py(p.y)]);
-    path(ctx,coords,color,2);
-    if (series.length<36) for (const point of coords) dot(ctx,point,3,color);
+    // Keep the time axis continuous through missing observations, with
+    // a gap in the line until the first measurement or the next decision.
+    for (let start=0;start<series.length;) {
+      if (series[start].absent) { start++; continue; }
+      let end=start+1;
+      while (end<series.length && !series[end].absent) end++;
+      path(ctx,coords.slice(start,end),color,2);
+      if (series.length<36 || end===start+1)
+        for (let i=start;i<end;i++) dot(ctx,coords[i],3,color);
+      start=end;
+    }
     mark(index);
   }
   function mark(i) {
     index=i;
     if (!coords) return;
     const {x,y,phase,absent}=series[i];
-    label.textContent=absent ? "No model decision" : number(y)+unit;
+    cursor.classList.toggle("absent",!!absent);
+    label.textContent=absent ? (select.value==="deviation" ? "No path yet" : "No model decision") : number(y)+unit;
     where.textContent=(replay ? "Tick " : "Step ")+integer(x)+(phase ? " · "+phase : "");
     cursor.style.left=coords[i][0]+"px";
     cursor.style.setProperty("--y",(coords[i][1]-8)+"px");
@@ -797,7 +826,9 @@ function chart(id, measures, color) {
   };
   select.onchange=change;
   new ResizeObserver(render).observe(canvas);
-  return {load,mark};
+  return {load,mark,measure(key) {
+    if (measures[key] && select.value!==key) { select.value=key; change(); }
+  }};
 }
 const movement=chart("movement",movementMeasures,orange);
 const training=chart("training",trainingMeasures,teal);
@@ -809,6 +840,56 @@ const exits = new Map([
   ["REJECT","No safe stop predicted"]
 ]);
 
+function reviewPoints() {
+  const climbs=[], contacts=[];
+  let far=-1, clean=0;
+  const controlled=run.ticks.some(t=>t.controlled && finite(t.deviation));
+  run.ticks.forEach((t,i)=>{
+    if (t.climb) { climbs.push(i); clean+=t.climb.contacts===0; }
+    if (t.contact) contacts.push(i);
+    if ((!controlled || t.controlled) && finite(t.deviation) && (far<0 || t.deviation>run.ticks[far].deviation)) far=i;
+  });
+  const known=run.ticks[0].contactsRecorded===true;
+  run.review={climbs,far};
+  $("review").hidden=far<0 && !climbs.length && !contacts.length && !known;
+  $("offsetLabel").hidden=$("offset").hidden=$("farthest").hidden=far<0;
+  if (far>=0) {
+    $("farthest").title="Largest horizontal distance from the active A* path"+(controlled ? " on a Cadence input" : "");
+    $("farthest").textContent="Max from A* · "+run.ticks[far].deviation.toFixed(2)+" blocks";
+    $("farthest").onclick=()=>{ seek(far); movement.measure("deviation"); };
+  }
+  function advance(points,key) {
+    seek(points.find(i=>i>tick) ?? points[0]);
+    movement.measure(key);
+  }
+  $("nextRise").hidden=!climbs.length;
+  $("nextRise").textContent="Climbs · "+(known ? clean+"/"+climbs.length+" clean" : climbs.length);
+  $("nextRise").onclick=()=>advance(climbs,"height");
+  $("nextContact").hidden=!known && !contacts.length;
+  $("nextContact").disabled=!contacts.length;
+  $("nextContact").textContent=contacts.length ? "Wall contact · "+contacts.length+(contacts.length===1?" tick":" ticks") : "No wall contact";
+  $("nextContact").onclick=()=>advance(contacts,"speed");
+}
+function showReview(t,i) {
+  const {climbs,far}=run.review;
+  const start=climbs.findLast(v=>v<=i);
+  const climb=run.ticks[start]?.climb;
+  const rising=climb && i<=climb.end;
+  $("offset").textContent=finite(t.deviation) ? t.deviation.toFixed(2)+" blocks" : "—";
+  $("farthest").classList.toggle("current",far===i);
+  $("nextRise").classList.toggle("current",!!rising);
+  $("nextContact").classList.toggle("current",!!t.contact);
+  const notes=[];
+  if (t.contact) notes.push(t.contact==="minor" ? "Glancing contact" : "Wall contact");
+  if (rising) {
+    notes.push("+"+climb.rise+(climb.rise===1?" block":" blocks")+" by tick "+climb.end);
+    if (climb.contacts===0) notes.push("Clean climb");
+    else if (climb.contacts) notes.push("Edge contact on "+climb.contacts+(climb.contacts===1?" tick":" ticks"));
+  }
+  $("moment").hidden=!notes.length;
+  $("moment").classList.toggle("hit",!!t.contact);
+  $("moment").textContent=notes.join(" · ");
+}
 function showTick(i) {
   const changed=run.changeTick>=0 && (tick<run.changeTick)!==(i<run.changeTick);
   tick=i;
@@ -837,7 +918,7 @@ function showTick(i) {
   for (const key of axes) $(key).textContent=t[key].toFixed(4);
   $("look").textContent=t.yaw.toFixed(1)+"° / "+t.pitch.toFixed(1)+"°";
   $("steer").textContent=finite(t.steeringYaw)?t.steeringYaw.toFixed(2)+"°":"—";
-  const goal=run.goal || run.route[t.target];
+  const goal=run.goal || t.aim || run.route[t.target];
   if (run.source==="reference") {
     const error=x=>i===0?"—":x===0?"0":x.toExponential(2);
     $("target").textContent=error(t.positionError);
@@ -849,6 +930,7 @@ function showTick(i) {
   $("pace").textContent=t.speed.toFixed(2)+" blocks/s";
   $("pace").title=i===0?"Starting horizontal velocity":"Horizontal displacement over this tick";
   $("travel").textContent=t.traveled.toFixed(2)+" blocks";
+  showReview(t,i);
   movement.mark(tick);
   if (view && changed) rebuild();
   else if (view) drawTick();
@@ -910,7 +992,13 @@ function validateReplay(data) {
     throw Error("Route points must contain X, Y and Z.");
   if (data.goal!=null && !point(data.goal,3)) throw Error("The goal needs X, Y and Z.");
   const fields=[...axes,"yaw","pitch"];
-  const bad=data.ticks.findIndex(t=>!t || fields.some(k=>!finite(t[k])) ||
+  const bad=data.ticks.findIndex((t,i)=>!t || fields.some(k=>!finite(t[k])) ||
+    (t.deviation!=null && (!finite(t.deviation) || t.deviation<0)) ||
+    (t.aim!=null && !point(t.aim,3)) ||
+    (t.contact!=null && !["wall","minor"].includes(t.contact)) ||
+    (t.climb!=null && (!finite(t.climb.rise) || t.climb.rise<=0 || !Number.isInteger(t.climb.end) ||
+      t.climb.end<=i || t.climb.end>=data.ticks.length || (t.climb.contacts!=null &&
+      (!Number.isInteger(t.climb.contacts) || t.climb.contacts<0 || t.climb.contacts>t.climb.end-i)))) ||
     (t.preview!=null && (!Array.isArray(t.preview) || t.preview.length%3 || t.preview.length>288 || !t.preview.every(finite))) ||
     typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
     (t.target!=null && !Number.isInteger(t.target)) || (t.steeringYaw!=null && !finite(t.steeringYaw)));
@@ -957,6 +1045,7 @@ function setReplay(data,name) {
   movement.load(run?.ticks);
   if (!run) return;
   run.positions=run.ticks.map(xyz);
+  reviewPoints();
   run.events=run.ticks.flatMap((t,i)=>t.event ? [i] : []);
   run.changeTick=run.ticks.findIndex(t=>t.applied);
   $("nextEvent").hidden=!run.events.length;
@@ -1446,20 +1535,20 @@ document.addEventListener("drop",e=>{
 });
 const embedded=JSON.parse($("bundle").textContent);
 $("bundle").textContent="";
-function fromResults() {
+async function fromResults() {
   const params=new URLSearchParams(location.hash.slice(1));
   const course=params.get("course"), fast=params.get("preset")==="fast", player=params.get("player");
-  if (course && !player) {
-    const index=library.findIndex(({data})=>data.course===course && data.source==="reference");
-    if (index>=0) chooseCourse(index);
-    return;
-  }
-  if (!course || !player) return;
-  const label=player==="Direct"?"Direct control":"Cadence-1 "+player;
+  if (!course) return;
+  const label=!player ? undefined : player==="Direct" ? "Direct control" : "Cadence-1 "+player;
   const index=library.findIndex(({data})=>data.course===course && (data.profile==="Fast Mode")===fast &&
-    players(data).some(p=>p.policy===label));
-  if (index>=0) chooseCourse(index,label,params.get("ghost")==="earlier"?"Earlier Cadence":
+    (!label || players(data).some(p=>p.policy===label)));
+  if (index<0) return;
+  const request=courseRequest+1;
+  await chooseCourse(index,label,params.get("ghost")==="earlier"?"Earlier Cadence":
     fast?"Soprano Fast":"Stock Soprano");
+  if (!run || courseRequest!==request) return;
+  const id=new Map([["detour","farthest"],["climb","nextRise"],["contact","nextContact"]]).get(params.get("focus"));
+  if (id && !$(id).hidden) $(id).click();
 }
 if (embedded) {
   openFiles(embedded).then(fromResults);

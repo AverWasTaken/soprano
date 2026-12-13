@@ -78,6 +78,55 @@ class ExplorerTest(unittest.TestCase):
             if kit == "hungry":
                 self.assertFalse(any(t["sprint"] for t in data["ticks"]))
 
+    def test_parkour_and_ghost_from_packaged_models(self):
+        mods = self.home/"mods"
+        mods.mkdir(exist_ok=True)
+        # A copy of the ordinary mod cannot supply the jump networks.
+        older = mods/"soprano-previous.jar"
+        self.addCleanup(older.unlink, missing_ok=True)
+        with zipfile.ZipFile(older, "x") as other:
+            other.writestr("fabric.mod.json", "{}")
+        jar = mods/"soprano-test.jar"
+        self.addCleanup(jar.unlink, missing_ok=True)
+        with zipfile.ZipFile(jar, "x") as game:
+            for name in ("Flight", "Approach"):
+                actor = BUNDLED.with_name(f"Cadence-1-{name}.bin")
+                game.write(actor, "assets/soprano/cadence/"+actor.name)
+        for layout, number, surface in (("fence_line", "0", "FENCE"), ("pane_run", "1", "PANE"),
+                                        ("ice_rail", "8", "BLUE_ICE")):
+            with self.subTest(layout=layout):
+                race = self.watch("parkour", layout, "normal", number, "Flight", "Search")
+                self.assertEqual(race["policy"], "Flight")
+                self.assertEqual(race["split"], "parkour")
+                self.assertEqual(race["comparison"]["policy"], "Search")
+                self.assertEqual(race["route"], race["comparison"]["route"])
+                self.assertEqual(race["comparison"]["ticks"][0], race["ticks"][0])
+                self.assertEqual(race["ticks"][0]["vx"], 0)
+                self.assertEqual(race["ticks"][0]["vz"], 0)
+                self.assertGreaterEqual(len(race["route"]), 5)
+                kinds = {box[-1] for box in race["boxes"]}
+                if layout == "ice_rail":
+                    self.assertTrue(kinds & {"BLUE_ICE", "PACKED_ICE"})
+                    self.assertTrue(kinds & {"WALL", "PANE", "FENCE"})
+                else:
+                    self.assertIn(surface, kinds)
+                self.assertEqual(race["outcome"], "success")
+                self.assertTrue(any("Jump" in tick["action"] for tick in race["ticks"]))
+                self.assertTrue(any("preview" in tick for tick in race["ticks"]))
+                self.assertTrue(all(t["ground"] for t in race["ticks"][-3:]))
+
+    def test_parkour_without_game_or_weights(self):
+        args = ("parkour", "fence_bends", "speed_ii", "5", "Search", "Fixed")
+        trial = self.watch(*args)
+        self.assertEqual(trial, self.watch(*args))
+        self.assertNotEqual(trial["route"], self.watch(*args[:3], "6", *args[4:])["route"])
+        self.assertEqual(trial["comparison"]["policy"], "Fixed")
+        self.assertIn("Speed II", trial["course"])
+        self.launch(*args[:4], "Flight", "None", "bad.html", fail=True)
+        self.launch(*args[:4], "Distilled", "None", "bad.html", fail=True)
+        self.launch(*args[:3], "-1", "Search", "Fixed", "bad.html", fail=True)
+        self.assertFalse((self.home/"bad.html").exists())
+
     def test_reject_invalid_lane_and_keep_existing_file(self):
         out = self.home / "existing.html"
         out.write_text("kept")

@@ -24,7 +24,9 @@ public final class FlightLab {
 
     // Preserve the lane IDs and seeds of the original training distribution.
     // Rush starts within 0.2 blocks of a full step with momentum.
-    private static final boolean BENDS=Boolean.getBoolean("flight.bends");
+    private static final boolean TUNNELS=Boolean.getBoolean("flight.tunnels");
+    private static final boolean BENDS=TUNNELS || Boolean.getBoolean("flight.bends");
+    private static final boolean COVERED=Boolean.getBoolean("flight.covered");
     private static final boolean RUSH=Boolean.getBoolean("flight.rush");
     private static final boolean DRY=RUSH || Boolean.getBoolean("flight.dry");
     private static final boolean BRAKE=Boolean.getBoolean("flight.brake");
@@ -32,6 +34,7 @@ public final class FlightLab {
     private static final int SAMPLE_OFFSET=Integer.getInteger("flight.sampleOffset",0);
     private static final Kind[] KINDS=Boolean.getBoolean("flight.climbs")
             ? new Kind[]{Kind.STAIRCASE,Kind.TERRACES,Kind.RISING_TURN,Kind.LOW_STEP,Kind.ASCENT_LINE}
+            : COVERED ? new Kind[]{Kind.LOW_STEP}
             : BENDS ? new Kind[]{Kind.RISING_TURN}
             : DRY ? new Kind[]{Kind.SINGLE_RISE} : BRAKE ? new Kind[]{Kind.ICE_STEP} : Boolean.getBoolean("flight.ice")
             ? Arrays.copyOfRange(Kind.values(),Kind.ICE_LONG.ordinal(),Kind.values().length)
@@ -44,6 +47,7 @@ public final class FlightLab {
     private final GridWorld grid=new GridWorld(-21,-5,-6,46,20,46);
     private final Flight flight=new Flight(grid);
     private final Flight.Plan plan=new Flight.Plan();
+    private final ArrayList<Flight.Target> aims=new ArrayList<>(4);
     private CadenceModel.Session approach;
     private final MotionSim sim=new MotionSim(grid);
     private final Guide guide=new Guide(20);
@@ -185,10 +189,18 @@ public final class FlightLab {
         boolean swap=r.nextBoolean();
         int side=r.nextBoolean()?1:-1, walk=r.nextBoolean()?1:-1;
         int ux=swap?walk:0,uz=swap?0:walk,vx=swap?0:side,vz=swap?side:0;
-        int ceiling=r.nextInt(3)==0 ? 3 : r.nextBoolean()?4:6;
-        for (int u=-4;u<=1;u++) for (int v=-1;v<=2;v++) {
+        boolean low=TUNNELS ? r.nextInt(4)!=0 : r.nextInt(3)==0;
+        int ceiling=low ? 3 : r.nextBoolean()?4:6;
+        for (int u=-4;u<=1;u++) for (int v=-1;v<=(TUNNELS ? 3:2);v++) {
             int x=u*ux+v*vx,z=u*uz+v*vz;
             grid.put(x,-1,z,STONE);
+            if (TUNNELS) {
+                if (u==1 || v==-1 || u<0 && v>0) {
+                    for (int y=0;y<ceiling;y++) grid.put(x,y,z,STONE);
+                } else if (u==0 && v>0) grid.put(x,0,z,STONE);
+                grid.put(x,ceiling,z,STONE);
+                continue;
+            }
             if (u<0 && v>0) {
                 grid.put(x,0,z,STONE);
                 grid.put(x,1,z,STONE);
@@ -199,6 +211,7 @@ public final class FlightLab {
         guide.start(.5-ux,0,.5-uz);
         guide.add(.5,0,.5);
         guide.add(.5+vx,1,.5+vz);
+        if (TUNNELS && r.nextBoolean()) guide.add(.5+2*vx,1,.5+2*vz);
         double lead=r.nextDouble(.53,1.44),cross=r.nextDouble(-.145,.145);
         double speed=r.nextDouble(.045,.195),drift=r.nextDouble(-.035,.035);
         Body b=new Body();
@@ -208,6 +221,18 @@ public final class FlightLab {
         b.vz=uz*speed+vz*drift;
         b.vy=-.08*.98f;
         b.ground=b.vertical=true;
+        if (TUNNELS) {
+            switch(r.nextInt(8)) {
+                case 0 -> b.food=6;
+                case 1 -> b.walkSpeed=.085f;
+                case 2,3 -> b.walkSpeed=.14f;
+                case 4,5 -> b.jumpBoost=2;
+                case 6 -> b.jumpBoost=1;
+            }
+            b.previousForward=r.nextBoolean();
+            b.sprint=b.previousForward && b.canSprint();
+            return b;
+        }
         b.sprintAllowed=r.nextInt(6)!=0;
         b.previousForward=r.nextInt(5)!=0;
         b.sprint=b.previousForward && b.sprintAllowed;
@@ -216,10 +241,52 @@ public final class FlightLab {
         return b;
     }
 
+    /** Short flight under a ceiling. Vary the run-up, previous clearance,
+     * tread depth and the next lip independently of the direction of travel. */
+    private Body covered(SplittableRandom r) {
+        int depth=r.nextInt(2,5);
+        boolean more=r.nextInt(4)!=0, previous=r.nextBoolean();
+        int sign=r.nextBoolean()?1:-1, ux=r.nextBoolean()?sign:0, uz=ux==0?sign:0;
+        for (int u=-4;u<=5;u++) for (int side=-2;side<=2;side++) {
+            int x=ux*u-uz*side,z=uz*u+ux*side;
+            grid.put(x,-1,z,STONE);
+            if (u>=1) grid.put(x,0,z,STONE);
+            if (more && u>depth) grid.put(x,1,z,STONE);
+            int ceiling=previous && u==1-depth ? 2 : u<=1 ? 3 : 4;
+            grid.put(x,ceiling,z,STONE);
+        }
+        Body b=new Body();
+        int profile=r.nextInt(12);
+        double max=profile==0 ? 2.04 : 3.19;
+        double distance=r.nextDouble(.85,previous ? Math.min(max,depth+.38) : max);
+        double cross=r.nextDouble(-.16,.16);
+        b.x=.5+ux*(1-distance)-uz*cross;
+        b.z=.5+uz*(1-distance)+ux*cross;
+        double approach=r.nextDouble(.04,.27),drift=r.nextDouble(-.035,.035);
+        b.vx=ux*approach-uz*drift;
+        b.vz=uz*approach+ux*drift;
+        b.vy=-.08*.98f;
+        b.ground=b.vertical=true;
+        b.previousForward=r.nextInt(5)!=0;
+        switch (profile) {
+            case 0 -> b.sprintAllowed=false;
+            case 1 -> b.walkSpeed=.085f;
+            case 2,3 -> b.walkSpeed=.14f;
+            case 4 -> b.jumpBoost=1;
+            case 5 -> b.jumpBoost=2;
+        }
+        b.sprint=b.previousForward && b.canSprint();
+        guide.start(.5,0,.5);
+        for (int u=1;u<=depth;u++) guide.add(.5+ux*u,1,.5+uz*u);
+        if (more) guide.add(.5+ux*(depth+1),2,.5+uz*(depth+1));
+        return b;
+    }
+
     private Body build(Kind kind, long seed, int lane) {
         grid.clear();
         SplittableRandom r=new SplittableRandom(seed+0x9E3779B97F4A7C15L*(lane+1L));
         if (BENDS) return bend(r);
+        if (COVERED) return covered(r);
         if (DRY) return lateRise(r);
         if (kind.ordinal()>=Kind.ICE_LONG.ordinal()) return ice(kind,r);
         int n=r.nextInt(4,9);
@@ -365,7 +432,34 @@ public final class FlightLab {
         return b;
     }
 
-    private static boolean climb(Kind k) {
+    /** Let the desktop player and the ghost use identical geometry and
+     * equipment. Random velocities used for training are deliberately reset. */
+    static Episode practice(Kind kind,long seed,int lane,Trials.Loadout kit) {
+        FlightLab lab=new FlightLab();
+        lab.build(kind,seed,lane);
+        Episode e=new Episode(seed,Course.Split.validation,lane);
+        lab.grid.visit(e.course.world::put);
+        e.course.kind=Course.Kind.FLAT;
+        e.course.kit=kit;
+        e.course.low=lab.guide.y(0);
+        e.course.limit=300+lab.guide.last()*60;
+        e.guide.start(lab.guide.x(0),lab.guide.y(0),lab.guide.z(0));
+        for (int i=1;i<=lab.guide.last();i++) {
+            e.guide.add(lab.guide.x(i),lab.guide.y(i),lab.guide.z(i));
+            e.course.low=Math.min(e.course.low,lab.guide.y(i));
+        }
+        Body b=new Body();
+        b.x=e.guide.x(0);
+        b.y=e.guide.y(0);
+        b.z=e.guide.z(0);
+        b.vy=-b.gravity*b.airDrag(0.98f);
+        b.ground=b.vertical=true;
+        Loadouts.apply(b,kit);
+        e.start(b);
+        return e;
+    }
+
+    static boolean climb(Kind k) {
         return switch(k) {
             case STAIRCASE,TERRACES,SINGLE_RISE,RISING_TURN,LOW_STEP,ASCENT_LINE,ICE_STEP -> true;
             default -> false;
@@ -400,41 +494,61 @@ public final class FlightLab {
         stats[0]++;
         if (replay!=null) begin(replay,grid,guide,kind.name(),lane,seed,b,
                 oracle ? "Simulated expert" : model==null ? "Fixed order" : "Cadence-1 Flight");
-        for (int i=BENDS ? 2:1;i<=guide.last();i++) {
-            Flight.Target target=Flight.Target.of(guide,i,!climb(kind),grid);
-            if (BENDS && !Boolean.getBoolean("flight.straight")) target=target.bend(guide,i,grid);
+        // An optional exit waypoint describes the desired momentum at touchdown.
+        int end=TUNNELS ? 2 : COVERED ? 1 : guide.last();
+        int shownTarget=end;
+        for (int i=BENDS ? 2:1;i<=end;i++) {
+            Flight.Target initial=Flight.Target.of(guide,i,!climb(kind),grid);
+            if (BENDS && !Boolean.getBoolean("flight.straight")) initial=initial.bend(guide,i,grid);
+            Flight.Target target=initial;
+            if (COVERED) {
+                // Try the same runouts in the same order as the live controller.
+                // A distant aim can be impossible under a two-block ceiling
+                // even though a shorter jump lands cleanly on the first tread.
+                aims.clear();
+                flight.targets(b,guide,false,t -> {
+                    aims.add(t);
+                    return false;
+                });
+                if (aims.isEmpty()) throw new IllegalStateException("Missing covered step at lane "+lane);
+            }
             stats[2]++;
-            int best=oracle || data!=null ? labels(b,target) : -1;
-            if (data!=null) sample(data,lane,kind,b,target);
-            boolean chosen;
+            int best=-1;
+            boolean chosen=false;
             long noise=41*seed+101L*lane+17L*i;
             Flight.Aim live=!oracle && MOUSE>0 ? mouse(noise,MOUSE) : null;
-            if (oracle) {
-                // During training, also collect observations after valid but
-                // imperfect jumps. Never perturb a validation or test rollout.
-                int id=best;
-                if (data!=null && EXPLORE && best>=0) {
-                    SplittableRandom rng=new SplittableRandom(seed*113+lane*991L+i);
-                    if (rng.nextDouble()<0.4) {
-                        int seen=0;
-                        for (int a=0;a<cost.length;a++) {
-                            if (cost[a]<cost[best]+2.75 && rng.nextInt(++seen)==0) id=a;
+            for (int aim=0;aim<(COVERED ? aims.size() : 1);aim++) {
+                if (COVERED) target=aims.get(aim);
+                best=oracle || data!=null ? labels(b,target) : -1;
+                if (oracle) {
+                    // During training, also collect observations after valid but
+                    // imperfect jumps. Never perturb a validation or test rollout.
+                    int id=best;
+                    if (data!=null && EXPLORE && best>=0) {
+                        SplittableRandom rng=new SplittableRandom(seed*113+lane*991L+i);
+                        if (rng.nextDouble()<0.4) {
+                            int seen=0;
+                            for (int a=0;a<cost.length;a++) {
+                                if (cost[a]<cost[best]+2.75 && rng.nextInt(++seen)==0) id=a;
+                            }
                         }
                     }
-                }
-                chosen=best>=0 && Double.isFinite(flight.evaluate(b,target,id,plan));
-                plan.rank=0;
-            } else {
-                if (model!=null) {
-                    float[] prediction=approach==null ? model.logits(flight.observe(b,target))
-                            : flight.scores(b,target,model,approach);
-                    System.arraycopy(prediction,0,scores,0,scores.length);
+                    chosen=best>=0 && Double.isFinite(flight.evaluate(b,target,id,plan));
+                    plan.rank=0;
                 } else {
-                    // A fixed order without any fitted parameters.
-                    for (int p=0;p<scores.length;p++) scores[p]=-p;
+                    if (model!=null) {
+                        float[] prediction=approach==null ? model.logits(flight.observe(b,target))
+                                : flight.scores(b,target,model,approach);
+                        System.arraycopy(prediction,0,scores,0,scores.length);
+                    } else {
+                        // A fixed order without any fitted parameters.
+                        for (int p=0;p<scores.length;p++) scores[p]=-p;
+                    }
+                    chosen=flight.choose(b,target,scores,true,plan,live==null ? null : ()->mouse(noise,MOUSE));
                 }
-                chosen=flight.choose(b,target,scores,true,plan,live==null ? null : ()->mouse(noise,MOUSE));
+                if (chosen) break;
             }
+            if (data!=null) sample(data,lane,kind,b,target);
             if (!chosen) {
                 if (Boolean.getBoolean("flight.failures")) {
                     System.err.printf(Locale.ROOT,"%s lane=%d leg=%d/%d pos=%.3f/%.3f/%.3f v=%.3f/%.3f d=%.3f dy=%.2f sprint=%b speed=%.2f boost=%d%n",
@@ -448,6 +562,19 @@ public final class FlightLab {
             if (best>=0 && plan.id==best) stats[11]++;
             stats[6]+=plan.rank+1;
             double floor=b.y;
+            if (replay!=null) {
+                shownTarget=i;
+                if (COVERED) {
+                    // An offset within this tread can be the chosen aim.
+                    // Points beyond it only specify the exit direction.
+                    for (int p=1;p<=guide.last();p++) {
+                        if (guide.y(p)==target.y() && Math.hypot(guide.x(p)-target.x(),guide.z(p)-target.z())<.5) {
+                            shownTarget=p;
+                            break;
+                        }
+                    }
+                }
+            }
             for (int j=0;j<plan.length;j++) {
                 Keys k=plan.inputs[j];
                 if (live!=null && live.turn(plan.requested[j])!=k.yaw()) throw new AssertionError("mouse drift");
@@ -458,7 +585,7 @@ public final class FlightLab {
                 sim.step(k);
                 stats[7]++;
                 if (b.horizontal) stats[9]++;
-                if (replay!=null) tick(replay,b,k,i,plan,j+1);
+                if (replay!=null) tick(replay,b,k,shownTarget,plan,j+1);
             }
             if (!b.ground || Math.abs(b.y-target.y())>0.025 || target.distance(b)>0.67) {
                 stats[10]++;
@@ -468,11 +595,11 @@ public final class FlightLab {
         }
         // Keep the slide after landing visible in the late-step gallery.
         // Evaluation measures through touchdown for every policy.
-        if (replay!=null && (BRAKE || DRY || BENDS)) {
+        if (replay!=null && (BRAKE || DRY || BENDS || COVERED)) {
             for (int i=0;i<18;i++) {
                 b.sprint=false;
                 sim.step(Keys.NONE);
-                tick(replay,b,Keys.NONE,guide.last(),plan,plan.length+i+1);
+                tick(replay,b,Keys.NONE,shownTarget,plan,plan.length+i+1);
             }
         }
         stats[1]++;
@@ -512,7 +639,14 @@ public final class FlightLab {
                 .append(",\"height\":").append(b.height).append(",\"ground\":").append(b.ground).append(",\"sprint\":").append(b.sprint)
                 .append(",\"yaw\":").append(k.yaw()).append(",\"pitch\":0,\"action\":\"").append(p==null ? "Start" : key)
                 .append(k.jump()?" + Jump":"").append("\",\"index\":").append(i-1).append(",\"target\":").append(i);
-        if (p!=null && k.jump()) out.append(",\"event\":\"Jump ").append(i).append(" · choice ").append(p.rank+1).append("\"");
+        if (p==null) out.append(",\"contactsRecorded\":true");
+        else {
+            if (b.horizontal) out.append(",\"contact\":\"").append(b.minor?"minor":"wall").append("\"");
+            if (COVERED) out.append(",\"aim\":[").append(p.target.x()).append(',')
+                    .append(p.target.y()).append(',').append(p.target.z()).append(']');
+            if (k.jump()) out.append(",\"event\":\"Jump ").append(BENDS || COVERED ? 1 : i)
+                    .append(" · choice ").append(p.rank+1).append("\"");
+        }
         if (p!=null && at<p.length) {
             // Only points in the committed maneuver are known before touchdown.
             out.append(",\"preview\":[");
@@ -878,6 +1012,60 @@ public final class FlightLab {
         return clean;
     }
 
+    // Use the same neural selection and mouse quantization as a live
+    // departure. A previously safe choice must expire if its tread changes.
+    private void checkCovered(CadenceModel.Session general,CadenceModel.Session specialist) {
+        SplittableRandom random=new SplittableRandom(6192807);
+        Set<Integer> bearings=new HashSet<>();
+        int clean=0,rolling=0,walking=0,boosted=0;
+        for (int lane=0;lane<256;lane++) {
+            grid.clear();
+            Body b=covered(random);
+            long noise=17341L*lane;
+            if (!flight.targets(b,guide,false,t -> flight.choose(b,t,
+                    flight.scores(b,t,general,specialist),true,plan,()->mouse(noise,.15f)))) continue;
+            if (plan.target.y()!=1 || plan.target.bent() || !plan.inputs[plan.approach()].jump()) {
+                throw new AssertionError("Incorrect covered target at "+lane);
+            }
+            int x=(int)Math.floor(guide.x(1)),z=(int)Math.floor(guide.z(1));
+            bearings.add(3*x+z);
+            if (!b.canSprint()) walking++;
+            if (b.jumpBoost>0) boosted++;
+            if (!plan.target.terminal()) rolling++;
+            sim.reset(b);
+            for (int i=0;i<plan.length;i++) {
+                Keys k=plan.inputs[i];
+                if (!b.canSprint() && k.sprint() || !flight.safe(b,plan,i,k,k.yaw(),0)) {
+                    throw new AssertionError("Unsafe covered climb at "+lane+" tick "+i);
+                }
+                if (i==0 || i==plan.approach()+1) {
+                    // A closing gate immediately after takeoff and a missing
+                    // landing before committing must both invalidate the jump.
+                    int u=(int)Math.floor(plan.x[plan.length]),v=(int)Math.floor(plan.z[plan.length]);
+                    if (i==0) {
+                        for (int j=1;j<=4;j++) grid.put(j*x,0,j*z,AIR);
+                    } else grid.put(u,1,v,STONE);
+                    if (flight.safe(b,plan,i,k,k.yaw(),0)) {
+                        throw new AssertionError("Stale covered climb at "+lane+" tick "+i);
+                    }
+                    if (i==0) {
+                        for (int j=1;j<=4;j++) grid.put(j*x,0,j*z,STONE);
+                    } else grid.put(u,1,v,AIR);
+                }
+                if (!k.sprint()) b.sprint=false;
+                sim.step(k);
+                if (b.horizontal || plan.difference(i+1,b)>1e-7) throw new AssertionError("Covered climb contact or drift");
+            }
+            if (!b.ground || b.y!=1) throw new AssertionError("Missed covered tread");
+            clean++;
+        }
+        if (bearings.size()!=4 || clean<235 || walking<8 || boosted<20 || rolling<90) {
+            throw new AssertionError("Covered climbs "+clean+" directions "+bearings.size()
+                    +" walking "+walking+" boosted "+boosted+" continuing "+rolling);
+        }
+        System.out.println(clean+" low-ceiling climbs, with missing landings and newly blocked exits rejected");
+    }
+
     private void check() {
         int checks=checkSlipperyApproach()+checkIceStep()+checkDryBrake()+checkBends();
         Body boosted=build(Kind.FENCE_DROP,4380571,8);
@@ -999,9 +1187,10 @@ public final class FlightLab {
             if (args.length>=3) try (InputStream input=Files.newInputStream(Path.of(args[1]))) {
                 CadenceModel movement=CadenceModel.read(input);
                 CadenceModel jumps=read(args[2]);
-                if (args.length==4) try (InputStream line=Files.newInputStream(Path.of(args[3]))) {
+                if (args.length>=4) try (InputStream line=Files.newInputStream(Path.of(args[3]))) {
                     Trajectory.warmup(movement,jumps,CadenceModel.readLineTime(line));
                 }
+                if (args.length>=5) lab.checkCovered(jumps.new Session(),read(args[4]).new Session());
                 lab.checkPreview(movement,jumps);
                 PassageCheck.check(movement);
             }

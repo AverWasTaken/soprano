@@ -29,7 +29,7 @@ def jar_bytes(caves=False, *, desktop=False):
     ]
     if desktop:
         sources.extend(HERE / "desktop/baritone/pathing/neural" / f"{name}.java"
-                       for name in ("Explorer", "RoutePreview", "TimeTrial"))
+                       for name in ("Explorer", "ParkourTrial", "RoutePreview", "TimeTrial"))
     with tempfile.TemporaryDirectory() as build:
         subprocess.run(["javac", "-J-Xmx256m", "-J-XX:ActiveProcessorCount=2",
                         "--release", "17", "-encoding", "UTF-8", "-d", build, *sources], check=True)

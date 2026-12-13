@@ -53,7 +53,7 @@ class SpecialistTest(unittest.TestCase):
         self.assertIn("128 ", run(main, "verify", path, file))
 
     def test_parkour_rollouts_and_export(self):
-        run("FlightLab", "check", ASSETS/"Cadence-1.bin", JUMP, LINE)
+        run("FlightLab", "check", ASSETS/"Cadence-1.bin", JUMP, LINE, APPROACH)
         seed = flight.SEEDS["val"]
         directory = self.tmp/"jumps"
         run("FlightLab", "sample", directory, seed, 44, 2)
@@ -180,6 +180,33 @@ class SpecialistTest(unittest.TestCase):
                 self.assertTrue(all(t["ground"] and t["action"] == "Coast" and t["y"] == end[1]
                                     for t in frames[-18:]))
                 self.assertLessEqual(max(abs(frames[-1]["x"]-end[0]), abs(frames[-1]["z"]-end[2])), .32)
+
+    def test_jump_boost_turn_and_covered_stair(self):
+        for mode, seed, lane in (("tunnels", 8473201, 10), ("covered", 9132817, 0)):
+            with self.subTest(mode=mode):
+                files = demo.parkour(self.tmp, start=lane, seed=seed, braking=mode)
+                self.assertEqual(len(files), 1)
+                replay = json.loads(files[0].read_bytes())
+                self.assertEqual(replay["policy"], "Flight Approach")
+                self.assertEqual(replay["outcome"], "success")
+                ticks = replay["ticks"]
+                self.assertFalse(any(t.get("contact") for t in ticks))
+                launch, = [i for i, t in enumerate(ticks) if "Jump" in t["action"]]
+                climb = ticks[launch]["climb"]
+                self.assertEqual(climb["contacts"], 0)
+                self.assertEqual(climb["rise"], 1)
+                self.assertTrue(ticks[climb["end"]]["ground"])
+                self.assertTrue(all(t["ground"] and t["action"] == "Coast" and t["y"] == 1
+                                    for t in ticks[-18:]))
+                if mode == "tunnels":
+                    self.assertTrue(ticks[launch-1]["sprint"])
+                    self.assertFalse(ticks[launch]["sprint"])
+                    self.assertEqual(ticks[launch]["action"], "Walk + Jump")
+                else:
+                    target = replay["route"][ticks[launch]["target"]]
+                    aim = ticks[launch]["aim"]
+                    self.assertAlmostEqual(max(abs(x-y) for x, y in zip(aim, target)), .42)
+                    self.assertEqual(ticks[-1]["aim"], aim)
 
     def test_corner_export_footprint_and_mirrors(self):
         run("CornerLab", "check", CORNER)

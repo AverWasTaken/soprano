@@ -57,16 +57,17 @@ final class ApproachLab {
                     || player.horizontalCollision!=predicted.horizontal) differences++;
             if (player.horizontalCollision) contacts++;
             if (player.onGround() && y==Y+1 && landing==0) landing=elapsed;
-            if (elapsed>=plan.length && (!player.onGround() || y!=Y+1 || Math.floor(x)!=Math.floor(plan.target.x())
-                    || Math.floor(z)!=Math.floor(plan.target.z()))) {
-                differences++;
-            }
             error=Math.max(Math.abs(x-plan.target.x()),Math.abs(z-plan.target.z()));
+            // A runout spans two supported cells. Stay within the checked
+            // landing margin even if the player crosses their shared edge.
+            if (elapsed>=plan.length && (!player.onGround() || y!=Y+1
+                    || (plan.target.terminal() ? Math.floor(x)!=Math.floor(plan.target.x())
+                    || Math.floor(z)!=Math.floor(plan.target.z()) : error>.465))) differences++;
         }
 
         boolean passed() {
             return position<1e-5 && velocity<1e-5 && differences==0 && contacts==0
-                    && landing==plan.length && error<=.32;
+                    && landing==plan.length && error<=(plan.target.terminal() ? .32 : .465);
         }
     }
 
@@ -76,22 +77,26 @@ final class ApproachLab {
             model=CadenceModel.readFlight(input);
         }
         CadenceModel.Session actor=model.new Session();
-        capture(mc,destination,actor,false);
-        capture(mc,destination.resolveSibling("tunnels.tsv"),actor,true);
+        capture(mc,destination,actor,ApproachCourse.Series.APPROACHES);
+        capture(mc,destination.resolveSibling("tunnels.tsv"),actor,ApproachCourse.Series.TUNNELS);
+        capture(mc,destination.resolveSibling("covered.tsv"),actor,ApproachCourse.Series.COVERED);
     }
 
-    private static void capture(Minecraft mc,Path destination,CadenceModel.Session actor,boolean turns) throws IOException {
+    private static void capture(Minecraft mc,Path destination,CadenceModel.Session actor,
+                                ApproachCourse.Series series) throws IOException {
+        boolean covered=series==ApproachCourse.Series.COVERED;
         var random=new SplittableRandom(SEED);
+        var jumpStarts=ApproachCourse.jumpStarts(SEED);
         var plan=new Flight.Plan();
         int executed=0, declined=0, failures=0;
         try (BufferedWriter out=Files.newBufferedWriter(destination,StandardOpenOption.CREATE_NEW)) {
-            out.write((turns ? "tunnel" : "surface")+"\tkit\tlane\tx\tz\tvx\tvz\tresult\tid\trank\tleft\tyaw\tlanded\tcontacts\tflags\tposition_error\tvelocity_error\tstop_error\tseed\tlead\tforward\tsprint\ttrajectory_sha256\n");
-            for (ApproachCourse step:ApproachCourse.layouts(turns)) {
-                var goal=step.goal(step);
+            out.write(series.header+"\tkit\tlane\tx\tz\tvx\tvz\tresult\tid\trank\tleft\tyaw\tlanded\tcontacts\tflags\tposition_error\tvelocity_error\tstop_error\tseed\tlead\tforward\tsprint\ttrajectory_sha256"
+                    +(covered ? "\ttarget_x\ttarget_z\tterminal" : "")+"\n");
+            for (ApproachCourse step:ApproachCourse.layouts(series)) {
                 var policy=new Flight(step);
                 for (Loadout kit:step.kits()) {
                     for (int lane=0;lane<step.lanes();lane++) {
-                        var start=step.start(random);
+                        var start=step.start(kit==Loadout.JUMP_I ? jumpStarts : random,kit);
                         double x=start.x(),z=start.z(),vx=start.vx(),vz=start.vz();
                         Body b=new Body();
                         b.x=X+x; b.y=Y; b.z=Z+z;
@@ -99,13 +104,14 @@ final class ApproachLab {
                         b.ground=b.vertical=true;
                         b.safeFallDistance=3;
                         if (kit==Loadout.SPEED_II) b.walkSpeed*=1+2*(double).2f;
+                        if (kit==Loadout.JUMP_I) b.jumpBoost=1;
                         if (kit==Loadout.JUMP_II) b.jumpBoost=2;
                         if (kit==Loadout.SLOWNESS) b.walkSpeed*=1-(double).15f;
                         if (kit==Loadout.HUNGRY) b.food=6;
                         out.write(step.name()+"\t"+kit+"\t"+lane+"\t"+x+"\t"+z+"\t"+vx+"\t"+vz+"\t");
-                        if (!policy.choose(b,goal,actor.logits(policy.observe(b,goal)),true,plan)) {
+                        if (!step.choose(step,policy,b,actor,plan)) {
                             declined++;
-                            out.write("declined"+"\t".repeat(11)+SEED+"\t\t\t\t\n");
+                            out.write("declined"+"\t".repeat(11)+SEED+"\t".repeat(covered ? 7 : 4)+"\n");
                             continue;
                         }
                         // No corrected poses. The real LocalPlayer and MotionSim
@@ -121,13 +127,15 @@ final class ApproachLab {
                                 +"\t"+launch.left()+"\t"+launch.yaw()+"\t"+test.landing+"\t"+test.contacts
                                 +"\t"+test.differences+"\t"+test.position+"\t"+test.velocity+"\t"+test.error
                                 +"\t"+SEED+"\t"+plan.approach()+"\t"+launch.forward()+"\t"+launch.sprint()
-                                +"\t"+test.trace.finish()+"\n");
+                                +"\t"+test.trace.finish()
+                                +(covered ? "\t"+(plan.target.x()-X)+"\t"+(plan.target.z()-Z)+"\t"+plan.target.terminal() : "")
+                                +"\n");
                     }
                 }
             }
         }
         System.out.printf(Locale.ROOT,"SOPRANO_%s seed=%d executed=%d declined=%d failed=%d%n",
-                turns ? "TUNNELS":"APPROACHES",SEED,executed,declined,failures);
+                series.name(),SEED,executed,declined,failures);
         if (executed==0 || failures!=0) throw new IOException("Mismatched learned approaches. See "+destination);
     }
 }

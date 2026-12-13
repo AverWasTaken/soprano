@@ -14,6 +14,7 @@ class BenchmarkTest(unittest.TestCase):
                             ("stepnear", "ascents"), ("crosshill", "outside"), ("postfinish", "parkour"),
                             ("pillars", "skyline"), ("hairpin", "skyline"), ("farmrow","village"),
                             ("highbank","foothills"), ("bluff","foothills"), ("railneo","neos"),
+                            ("rightgrade","grades"), ("lowpass","grades"),
                             ("millrace","streams"), ("reedbed","streams"), ("floe","frost"), ("slick","frost"),
                             ("catwalk","circuits"), ("encore","circuits")):
             self.assertEqual(category(name), group)

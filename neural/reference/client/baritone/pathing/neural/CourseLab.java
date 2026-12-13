@@ -126,6 +126,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "village" -> Arrays.stream(Course.values()).filter(Course::village).toList();
             case "detours" -> Arrays.stream(Course.values()).filter(c -> c.detour() && !c.flank() && !c.foothill()).toList();
             case "foothills" -> Arrays.stream(Course.values()).filter(Course::foothill).toList();
+            case "grades" -> Arrays.stream(Course.values()).filter(Course::grade).toList();
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();

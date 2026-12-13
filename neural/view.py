@@ -63,14 +63,25 @@ def bundle(replay, metrics, output, *, lazy=False):
             raise ValueError(f"{metrics} has no training records.")
         records.append({"name": name, "data": rows})
 
-    # Escape '<' even inside JS strings so a recorded name cannot close the script tag.
-    payload = json.dumps(records, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
     html = template.read_text(encoding="utf-8")
     before, marker, after = html.partition('id="bundle">null</script>')
     if not marker:
         raise ValueError("Missing data placeholder in viewer.html.")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(before + 'id="bundle">' + payload + "</script>" + after, encoding="utf-8")
+    # A complete multi-model gallery can contain millions of ticks.
+    # Write one record at a time so excerpts can also be read incrementally.
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        page = Path(folder) / "viewer.html"
+        with page.open("w", encoding="utf-8", newline="\n") as stream:
+            stream.write(before + 'id="bundle">[')
+            for i, record in enumerate(records):
+                if i:
+                    stream.write(",\n")
+                payload = json.dumps(record, allow_nan=False, separators=(",", ":"))
+                # Never let a recorded name close the script tag.
+                stream.write(payload.replace("<", r"\u003c"))
+            stream.write("]</script>" + after)
+        page.replace(output)
 
 
 def physics(output):

@@ -41,36 +41,53 @@ def ownership(samples, controls):
     return counts
 
 
-def landings(samples):
-    """Keep the contacts with the next obstacle after clearing a lip out of that climb."""
-    counts = dict.fromkeys(CONTACTS, 0)
-    counts.update(ascents=0, unfinished_jumps=0, jump_dy=0.0)
+def flights(samples):
+    """Yield launch, landing, rise and the ticks touching a wall below the landing lip."""
     start = None
     for i, row in enumerate(samples[1:], 1):
-        if row.get("horizontal") == "true":
-            counts["contacts"] += 1
-            counts["major_contacts"] += row.get("minor") == "false"
         if takeoff(samples[i-1], row):
             start = i
         if start is None or row["ground"] != "true":
             continue
         height = float(row["y"])
-        dy = height - float(samples[start-1]["y"])
-        counts["jump_dy"] += dy
-        if dy > 1e-5:
-            counts["ascents"] += 1
-            clean = True
-            for air in samples[start:i]:
-                if float(air["y"]) >= height - 1e-5:
+        rise = height - float(samples[start-1]["y"])
+        contacts = []
+        if rise > 1e-5:
+            # Once feet clear the lip, rubbing the next obstacle belongs to
+            # the wall count alone, even when it happens before landing.
+            for j in range(start, i):
+                if float(samples[j]["y"]) >= height - 1e-5:
                     break
-                if air.get("horizontal") == "true":
-                    counts["climb_contacts"] += 1
-                    counts["major_climb_contacts"] += air.get("minor") == "false"
-                    clean = False
-            counts["clean_ascents"] += clean
+                if samples[j].get("horizontal") == "true":
+                    contacts.append(j)
+        yield start, i, rise, contacts
         start = None
-    counts["unfinished_jumps"] = int(start is not None)
-    if any(r.get("horizontal") not in ("true", "false") for r in samples[1:]):
+    if start is not None:
+        yield start, None, None, []
+
+
+def has_contacts(samples):
+    return len(samples) > 1 and all(r.get("horizontal") in ("true", "false") for r in samples[1:])
+
+
+def landings(samples):
+    counts = dict.fromkeys(CONTACTS, 0)
+    counts.update(ascents=0, unfinished_jumps=0, jump_dy=0.0)
+    for row in samples[1:]:
+        if row.get("horizontal") == "true":
+            counts["contacts"] += 1
+            counts["major_contacts"] += row.get("minor") == "false"
+    for _, end, rise, contacts in flights(samples):
+        if end is None:
+            counts["unfinished_jumps"] += 1
+            continue
+        counts["jump_dy"] += rise
+        if rise > 1e-5:
+            counts["ascents"] += 1
+            counts["climb_contacts"] += len(contacts)
+            counts["major_climb_contacts"] += sum(samples[i].get("minor") == "false" for i in contacts)
+            counts["clean_ascents"] += not contacts
+    if not has_contacts(samples):
         counts.update(dict.fromkeys(CONTACTS))
     elif any(r.get("minor") not in ("true", "false") for r in samples[1:]):
         counts.update(major_contacts=None, major_climb_contacts=None)

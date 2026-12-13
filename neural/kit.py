@@ -83,7 +83,8 @@ def practice_files(world, stage):
     return files
 
 
-def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False, physics=None, practice=None):
+def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=False, physics=None, practice=None,
+          highlights=None):
     if output.suffix != ".zip" or output.exists():
         raise ValueError("Choose a new .zip output")
     names = CHOICES + (TAKEOFFS if takeoffs else ())
@@ -99,14 +100,14 @@ def build(jar, actors, output, viewers=None, lab=None, report=None, takeoffs=Fal
         with mod.open(LOCATION) as embedded:
             if checksum(embedded) != models["Distilled"][1]:
                 raise ValueError("Bundled weights do not match Distilled")
-        helpers = {}
+        helpers, signatures = {}, {}
         for role, spec in (("Flight",(42,64,256)), ("Approach",(42,64,256)),
                            ("Line",(46,192,3)), ("Corner",(44,25,128)), ("Neo",(45,32,512))):
             member = LOCATION.replace(".bin", f"-{role}.bin")
             if member not in mod.namelist():
                 raise ValueError(f"Missing {role} model")
             with mod.open(member) as weights:
-                helpers[role] = inspect_stream(weights, member, spec)[0]
+                helpers[role], signatures[role] = inspect_stream(weights, member, spec)
     instructions = f"""Cadence-1 for Soprano · Minecraft Java 26.4
 Experimental build · Fabric Loader {manifest["depends"]["fabricloader"]}
 
@@ -126,8 +127,8 @@ prediction as it steers and jumps. It changes with each decision.
 while #renderPath is on.
 
 The mod includes two jump models with {helpers["Flight"]:,} weights for
-ordinary surfaces and {helpers["Approach"]:,} for ice, close steps and rising
-tunnel turns. The route timer has
+ordinary surfaces and {helpers["Approach"]:,} for ice, short approaches,
+covered stairs and uphill turns. The route timer has
 {helpers["Line"]:,} weights, the corner model has {helpers["Corner"]:,} and
 the wall-jump model has {helpers["Neo"]:,}.
 They work with every model below.
@@ -186,6 +187,15 @@ Choose a course and a ghost to compare. Press Space to play, use the
 arrow keys for individual ticks and drag to rotate the view. Both pages
 work offline. The Watch folder can stay outside your game folder.
 """
+    if highlights:
+        if highlights.suffix != ".html" or b'id="bundle">[{' not in highlights.read_bytes():
+            raise ValueError("Expected an offline highlights gallery")
+        instructions += """
+Start with Watch/Highlights.html for a short selection of real runs and
+simulations. On Wide ridges, choose Max from A* to find the biggest
+detour. Compare the cyan line with the original path. Space plays the race.
+Use the course list to try the fence circuit or the covered staircase.
+"""
     if physics:
         if physics.suffix.lower() != ".html" or b'"source":"reference"' not in physics.read_bytes():
             raise ValueError("Expected a verified physics replay page")
@@ -203,6 +213,8 @@ at the selected tick. Some inputs deliberately make the player fall.
         payload = report.read_text().partition('id="scores">')[2].partition("</script>")[0]
         results = json.loads(payload)
         with jar.open("rb") as stream:
+            if "approaches" in results and results["approaches"]["actor"] != signatures["Approach"]:
+                raise ValueError("Takeoff report uses a different Approach network")
             if bool(results.get("physics")) != bool(physics):
                 raise ValueError("Expected matching physics gallery and results links")
             if results["jar"] != checksum(stream) or results["inline"] or any(
@@ -217,7 +229,7 @@ model trained on the scripted pilot. It is only shown in the recordings.
         with zipfile.ZipFile(lab) as program:
             if (b"Main-Class: baritone.pathing.neural.Explorer" not in program.read("META-INF/MANIFEST.MF")
                     or any("baritone/pathing/neural/"+name+".class" not in program.namelist()
-                           for name in ("Explorer", "TimeTrial", "RoutePreview"))
+                           for name in ("Explorer", "TimeTrial", "RoutePreview", "ParkourTrial"))
                     or b'id="bundle">null</script>' not in program.read("viewer.html")
                     or any(f"terrain/{split}.scv.gz" not in program.namelist()
                            for split in ("train", "validation", "test", "audit", "reserve"))):
@@ -232,8 +244,14 @@ Choose Route for a generated course. Choose Runway to change the surface,
 movement effect, length and ceiling. The preview runs from the orange
 start to the green finish. Choose a player and an optional ghost,
 then click Run and watch. Your browser opens the saved local
-replay. The files stay in Watch/Practice. The simulator shows the raw
+replay. The files stay in Watch/Practice. Route and Runway show the raw
 network actions, including any that the live controller would reject.
+
+Choose Parkour and start with Fence line, Normal, layout 0. Flight
+reads the two jump models from the Soprano jar in the extracted mods
+folder. Search checks all the jump choices. Fixed tries them in order.
+All three check for a safe landing and can decline a jump. Change the
+layout number to try a different set of jumps.
 
 Try it yourself lets you drive against the selected player. Move with
 W A S D and drag to aim. Forward sprints automatically. Space jumps,
@@ -241,6 +259,11 @@ Ctrl walks and Shift sneaks. Stop in the green circle. P pauses and
 R restarts. After a finish or miss, Enter saves both runs in Watch/Practice
 and opens them together in the 3D viewer.
 Esc returns to the lab. The timer measures simulation ticks.
+
+In Parkour, H toggles a jump forecast while you move. Follow the dots
+to see where you would land if you jumped now and held those keys.
+The ring marks touchdown. An X marks a predicted miss. You still
+need to brake after landing.
 """
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
@@ -253,6 +276,9 @@ Esc returns to the lab. The timer measures simulation ticks.
         if report:
             with report.open("rb") as stream:
                 files["Watch/Results.html"] = (report, checksum(stream))
+        if highlights:
+            with highlights.open("rb") as stream:
+                files["Watch/Highlights.html"] = (highlights, checksum(stream))
         if physics:
             with physics.open("rb") as stream:
                 files["Watch/Physics.html"] = (physics, checksum(stream))
@@ -291,7 +317,9 @@ if __name__ == "__main__":
     parser.add_argument("--lab", type=Path, help="Include the executable desktop simulator outside mods")
     parser.add_argument("--report", type=Path, help="Include a matched comparison with links to both galleries")
     parser.add_argument("--physics", type=Path, help="Include a verified comparison with recorded player movement")
+    parser.add_argument("--highlights", type=Path, help="Include a short offline selection of races")
     parser.add_argument("--practice", type=Path, help="Include the tested practice save")
     parser.add_argument("--out", type=Path, required=True)
     opts = parser.parse_args()
-    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report, opts.takeoffs, opts.physics, opts.practice)
+    build(opts.jar, opts.models, opts.out, opts.viewers, opts.lab, opts.report, opts.takeoffs, opts.physics, opts.practice,
+          opts.highlights)

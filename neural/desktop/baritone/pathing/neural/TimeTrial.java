@@ -41,7 +41,7 @@ final class TimeTrial extends JPanel {
             this.trial=trial;
             this.actor=actor;
             int[] result={0};
-            comparison=trial.record(Explorer.models(home),actor,e->{
+            comparison=trial.record(home,actor,e->{
                 ghost.add(new Point(e.body));
                 progress.add(e.guide.progress());
                 result[0]=e.code;
@@ -100,7 +100,7 @@ final class TimeTrial extends JPanel {
     private final Path home;
     private final JDialog dialog;
     private float yaw;
-    private boolean paused, started;
+    private boolean paused, started, hints=true;
     private Path saved;
 
     static Path show(JFrame owner, Run run, Path home) {
@@ -148,7 +148,12 @@ final class TimeTrial extends JPanel {
         super.removeNotify();
     }
 
-    private int centerY() { return TOP + (getHeight()-TOP-FOOT)*3/5; }
+    private boolean parkour() { return run.trial.jumps()!=null; }
+
+    private int centerY() {
+        int height=getHeight()-TOP-FOOT;
+        return TOP + (parkour() ? height*2/3 : height*3/5);
+    }
 
     void aim(int x,int y) {
         double dx=x-getWidth()/2, dy=y-centerY();
@@ -171,6 +176,7 @@ final class TimeTrial extends JPanel {
         if (!keys.add(code)) return;
         switch (code) {
             case VK_ESCAPE -> dialog.dispose();
+            case VK_H -> hints=!hints;
             case VK_R -> {
                 clock.stop();
                 keys.clear();
@@ -218,12 +224,64 @@ final class TimeTrial extends JPanel {
     void advance() {
         if (paused || !started || run.player.code!=0) return;
         yaw+=7.5f*(down(VK_RIGHT)-down(VK_LEFT));
+        run.step(input());
+        if (run.player.code!=0) clock.stop();
+        repaint();
+    }
+
+    private Keys input() {
         int forward=Math.max(down(VK_W),down(VK_UP))-Math.max(down(VK_S),down(VK_DOWN));
         boolean sneak=keys.contains(VK_SHIFT);
         boolean sprint=forward>0 && !sneak && !keys.contains(VK_CONTROL) && run.player.body.canSprint();
-        run.step(new Keys(forward,down(VK_A)-down(VK_D),keys.contains(VK_SPACE),sprint,sneak,yaw,0));
-        if (run.player.code!=0) clock.stop();
-        repaint();
+        return new Keys(forward,down(VK_A)-down(VK_D),keys.contains(VK_SPACE),sprint,sneak,yaw,0);
+    }
+
+    // A practice aid for the small landing surfaces. This has no access
+    // to the live world or to the ghost's future choices. The prediction
+    // uses a separate body and cannot send an input to either player.
+    record Landing(Path2D.Double path,double x,double z,int ticks,boolean landed,boolean hit) {}
+
+    static Landing landing(Episode e,Keys held) {
+        Body b=e.body.copy();
+        MotionSim sim=new MotionSim(e.course.world);
+        sim.reset(b);
+        Path2D.Double line=new Path2D.Double();
+        line.moveTo(b.x,b.z);
+        boolean hit=false;
+        for (int i=1;i<=40;i++) {
+            Keys k=i==1 && b.ground
+                    ? new Keys(held.forward(),held.left(),true,held.sprint(),held.sneak(),held.yaw(),held.pitch())
+                    : held;
+            if (!k.sprint()) b.sprint=false;
+            sim.step(k);
+            hit|=b.horizontal;
+            line.lineTo(b.x,b.z);
+            if (b.ground) {
+                if (i==1 && e.body.ground) return null;
+                return new Landing(line,b.x,b.z,i,true,hit);
+            }
+            if (b.y<e.course.low-2.5 || i==40) return new Landing(line,b.x,b.z,i,false,hit);
+        }
+        return null;
+    }
+
+    private static void drawLanding(Graphics2D g,Landing point) {
+        Color color=point.landed && !point.hit ? AMBER : new Color(0xff847b);
+        g.setStroke(new BasicStroke(.092f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        g.setColor(BG);
+        g.draw(point.path);
+        g.setColor(color);
+        g.setStroke(new BasicStroke(.065f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND,0,
+                new float[]{.035f,.16f},0));
+        g.draw(point.path);
+        g.setStroke(new BasicStroke(.062f));
+        if (point.landed) {
+            g.draw(circle(point.x,point.z,.26));
+            g.fill(circle(point.x,point.z,.06));
+        } else {
+            g.draw(new Line2D.Double(point.x-.2,point.z-.2,point.x+.2,point.z+.2));
+            g.draw(new Line2D.Double(point.x-.2,point.z+.2,point.x+.2,point.z-.2));
+        }
     }
 
     private record Surface(Rectangle2D.Double face, double y, Color color) {}
@@ -259,7 +317,7 @@ final class TimeTrial extends JPanel {
         return result;
     }
 
-    private void drawMap(Graphics2D g) {
+    private void drawMap(Graphics2D g,Landing point) {
         Body b=run.player.body;
         Guide path=run.player.guide;
         int last=path.last();
@@ -267,11 +325,22 @@ final class TimeTrial extends JPanel {
         g.clipRect(0,TOP,width,height);
         g.setColor(new Color(0x071f2f));
         g.fillRect(0,TOP,width,height);
-        double scale=Math.min(width/17.,height/10.);
+        double scale=parkour() ? Math.min(width/19.,height/14.) : Math.min(width/17.,height/10.);
         g.translate(width/2,centerY());
         g.scale(scale,scale);
         g.rotate(Math.PI-Math.toRadians(run.heading));
         g.translate(-b.x,-b.z);
+        if (parkour()) {
+            // A one-block grid makes the distance between posts visible.
+            g.setStroke(new BasicStroke(.018f));
+            g.setColor(new Color(0x183346));
+            int reach=(int)Math.ceil(Math.hypot(width,height)/scale);
+            int x=(int)Math.floor(b.x),z=(int)Math.floor(b.z);
+            for (int i=-reach;i<=reach;i++) {
+                g.drawLine(x+i,z-reach,x+i,z+reach);
+                g.drawLine(x-reach,z+i,x+reach,z+i);
+            }
+        }
         g.setStroke(new BasicStroke(.025f));
         for (Surface tile:map) {
             Rectangle2D r=tile.face;
@@ -306,6 +375,7 @@ final class TimeTrial extends JPanel {
         int index=Math.min(run.player.ticks,run.ghost.size()-1);
         drawTrail(g,run.ghost,index,CYAN);
         drawTrail(g,run.trail,run.player.ticks,AMBER);
+        if (point!=null) drawLanding(g,point);
         Point ghost=run.ghost.get(index);
         g.setStroke(new BasicStroke(.085f));
         g.setColor(CYAN);
@@ -358,7 +428,8 @@ final class TimeTrial extends JPanel {
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
             Graphics2D terrain=(Graphics2D)g.create();
-            drawMap(terrain);
+            Landing point=parkour() && hints && started && run.player.code==0 ? landing(run.player,input()) : null;
+            drawMap(terrain,point);
             terrain.dispose();
             Episode e=run.player;
             Body b=e.body;
@@ -367,7 +438,8 @@ final class TimeTrial extends JPanel {
                     b.sprint?"Sprinting":b.crouch?"Crouching":"On ground";
             String other;
             if (e.ticks>=ghostTicks || e.code!=0) {
-                other=run.ghostResult==Episode.SUCCESS ? String.format(Locale.ROOT,"%.2f s",ghostTicks/20.) :
+                other=run.ghostResult==0 ? "No safe jump" : run.ghostResult==Episode.SUCCESS
+                        ? String.format(Locale.ROOT,"%.2f s",ghostTicks/20.) :
                         Episode.OUTCOMES[run.ghostResult].replace('_',' ');
             } else {
                 double ahead=run.progress.get(e.ticks)-e.guide.progress();
@@ -390,12 +462,20 @@ final class TimeTrial extends JPanel {
             } else if (paused) {
                 score(g,"Paused","Press P to resume. R restarts the same course.");
             } else if (!started) {
-                score(g,"Stop in the green circle","Move to start. Dots mark steps up in orange and down in blue.");
+                if (parkour()) {
+                    label(g,"Reach the green circle",20,TOP+31,17,INK,false);
+                    label(g,"Move to start. H toggles hints.",20,TOP+54,14,DIM,false);
+                } else score(g,"Stop in the green circle","Move to start. Dots mark steps up in orange and down in blue.");
+            } else if (point!=null) {
+                String what=point.landed ? "Landing in "+point.ticks+" ticks" : "Miss";
+                label(g,(b.ground?"Jump now":"Hold course")+"   ·   "+what+(point.hit ? "   ·   Wall" : ""),
+                        20,TOP+30,15,point.landed && !point.hit ? AMBER : new Color(0xff847b),false);
             }
             label(g,"W A S D    Move      /      Space    Jump      /      Ctrl    Walk      /      Shift    Sneak",
                     20,h-48,15,INK,false);
-            label(g,"Drag or use ← → to aim. Forward sprints when allowed.",20,h-20,14,DIM,false);
-            label(g,"P   Pause      R   Restart      Esc   Exit",w-20,h-20,14,DIM,true);
+            label(g,"Drag or use ← → to aim. Forward sprints.",20,h-20,14,DIM,false);
+            label(g,(parkour() ? "H   Hints "+(hints?"on":"off")+"     " : "")+"P   Pause     R   Restart     Esc   Exit",
+                    w-20,h-20,14,DIM,true);
         } finally {
             g.dispose();
         }

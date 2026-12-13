@@ -163,6 +163,7 @@ public final class MovementLab {
             case BLIND -> p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 200));
             case SPEED_II -> p.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.1f * (1 + 2 * (double)0.2f));
             case SLOWNESS -> p.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0.1f * (1 - (double)0.15f));
+            case JUMP_I -> p.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 200, 0));
             case JUMP_II -> p.addEffect(new MobEffectInstance(MobEffects.JUMP_BOOST, 200, 1));
             case SLOW_FALL -> p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 200));
             case LEVITATE -> p.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 200));

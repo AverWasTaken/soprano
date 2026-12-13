@@ -11,7 +11,8 @@ It rejects a bad prediction and tries the next one. At runtime the client
 checks the remaining jump again after each new measurement and aim update.
 
 [Flight Approach](approach/README.md) handles close steps, uphill tunnel
-turns and jumps starting or ending on ice. The learning and initial test results below
+turns, low staircases and jumps starting or ending on ice. Its 3,790,336
+parameters rank controls for the current ceiling and run-up. The results below
 use the original general network. Subsequent checks use the same
 weights with updated landing and fall checks.
 

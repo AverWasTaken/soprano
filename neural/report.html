@@ -58,6 +58,13 @@ strong { font-weight:640 }
 .signed + b { min-width:56px; text-align:right }
 #note { font-size:13px; color:var(--muted-text); margin-top:10px }
 #detail { margin-top:24px }
+#takeoff { margin-top:16px; border-block:1px solid var(--line); padding-block:10px }
+#takeoff summary { cursor:pointer; color:var(--blue); font-weight:600 }
+#takeoff p { margin:12px 0; color:var(--muted-text); max-width:88ch }
+#takeoff .row { margin:12px 0 }
+#takeoff output { color:var(--ink); font-variant-numeric:tabular-nums }
+#takeoff td i { display:inline-block; height:6px; width:48px; border-radius:2px; margin-right:7px; vertical-align:middle;
+  background:linear-gradient(to right,var(--good) var(--rate),var(--line) var(--rate)) }
 #detail p { margin:10px 0 16px; max-width:84ch; color:var(--muted-text) }
 #detail #role { color:var(--ink); margin-bottom:4px }
 #detail #role + p { margin-top:5px }
@@ -72,6 +79,8 @@ tr:last-child td { border-bottom:0 }
 tbody tr:is(:hover,:focus-within)>td { background:var(--soft) }
 th:first-child { background:var(--soft) }
 td.miss { color:var(--bad) }
+td:not(:first-child) a { color:inherit; text-decoration:underline dotted var(--blue); text-underline-offset:4px }
+td:not(:first-child) a:hover { color:var(--blue); text-decoration-style:solid }
 #guide { padding-top:20px; font-size:13px; color:var(--muted-text) }
 @media(max-width:585px) {
   .grid { grid-template-columns:1fr 1.05fr 1.3fr 1fr; gap:7px; font-size:13px; min-height:61px }
@@ -116,6 +125,19 @@ td.miss { color:var(--bad) }
   <a href="Physics.html#course=ice-stop-offset-align">Sideways correction</a>
   <a href="Physics.html#course=ice-stop-roof-twice">Two inputs under a low ceiling</a>
 </nav>
+<details id="takeoff" hidden>
+  <summary id="testCount"></summary>
+  <p>Each test starts with a measured position and speed. The Minecraft player runs the chosen jump, then releases the keys for 18 ticks. A clean landing clears the face without side contact and stays on the landing surface. A declined jump has no safe takeoff among the options checked.</p>
+  <div class="row">
+    <select id="loadout" aria-label="Movement effect for takeoff tests"></select>
+    <output id="jumpTotal"></output>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>Approach</th><th>Clean landings</th><th>Declined</th><th>Failed</th><th>First choice</th><th>No sprint input</th></tr></thead>
+    <tbody id="jumpTable"></tbody>
+  </table></div>
+  <p id="jumpHistory"></p>
+</details>
 <section id="detail" hidden>
   <div class="row">
     <h2 id="detailTitle">Course details</h2>
@@ -125,6 +147,7 @@ td.miss { color:var(--bad) }
         <option value="delta">Biggest difference</option>
         <option value="time">Longest runs</option>
         <option value="distance">Furthest from plan</option>
+        <option value="climbs">Most climbs</option>
         <option value="contacts">Most side contacts</option>
         <option value="handoff">Most stock inputs</option>
         <option value="guard">Most safety checks rejected</option>
@@ -145,7 +168,7 @@ const $=id=>document.getElementById(id);
 const data=JSON.parse($("scores").textContent);
 const modeNames={normal:"Normal",fast:"Fast Mode",field:"Field & parkour",risers:"Cave stairs",runways:"Speed & stops",landings:"Landings",interactions:"Handoffs",sim:"Simulator"};
 const headings={all:"All courses",tracks:"Built tracks",modifiers:"Gear & effects",caves:"Caves",
-                ascents:"One-block climbs",elbows:"Cave turns",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",streams:"Shallow currents",frost:"Ice parkour",circuits:"Long parkour courses",
+                ascents:"One-block climbs",elbows:"Cave turns",outside:"Outdoor routes",detours:"Hills & bends",flanks:"Side routes",foothills:"Rolling hills",grades:"Different elevations",parkour:"Post jumps",skyline:"Rising parkour",village:"Paths & snow",switches:"Descending parkour",neos:"Wall jumps",streams:"Shallow currents",frost:"Ice parkour",circuits:"Long parkour courses",
                 unseen:"Unseen caves",expedition:"Long caves",landings:"Original regressions",turns:"New ice turns"};
 const models=["Distilled","Medium","Full","Takeoff","Takeoff-Full","Baseline","Direct"].filter(k=>Object.hasOwn(data.sizes,k));
 const roles={
@@ -241,6 +264,30 @@ function paint() {
     context+"Positive values mean less "+(metric==="elapsed_ms"?"elapsed time":"time in ticks")+" than each model’s paired "+baseline+" run. Control time includes observation, inference and safety checks. A tick lasts 50 ms.";
   if (!data.inline) detail(lab,group,actors,baseline);
 }
+function takeoffTable() {
+  const rows=data.approaches.groups.filter(r=>$("loadout").value==="all" || r.kit===$("loadout").value);
+  const sum=(key,group=rows)=>group.reduce((s,t)=>s+t[key],0);
+  $("jumpTotal").textContent=n(sum("landed"))+" clean out of "+n(sum("starts"))+" starts";
+  const shapes={surface:{STONE:"Stone",ICE:"Ice",PACKED_ICE:"Packed ice",BLUE_ICE:"Blue ice"},
+    tunnel:{3:"Turn · low roof",4:"Turn · middle roof",6:"Turn · high roof"},
+    covered:{1:"Covered · 1-block tread",2:"Covered · 2-block tread",3:"Covered · 3-block tread"}};
+  $("jumpTable").replaceChildren();
+  for (const [series,kinds] of Object.entries(shapes)) for (const [shape,label] of Object.entries(kinds)) {
+    const group=rows.filter(r=>r.series===series && r.shape===shape);
+    if (!group.length) continue;
+    const tr=add($("jumpTable"),"tr"), landed=sum("landed",group), tested=sum("starts",group);
+    add(tr,"td",label);
+    const result=add(tr,"td");
+    add(result,"i").style.setProperty("--rate",100*landed/tested+"%");
+    result.append(n(landed)+" / "+n(tested));
+    for (const key of ["declined","failed","first"]) add(tr,"td",n(sum(key,group)));
+    add(tr,"td",n(landed-sum("sprint_launch",group)));
+  }
+  const matched=sum("matched");
+  $("jumpHistory").textContent="All walking models share these jump weights. First choice and sprint inputs count clean landings only. "+
+    (matched ? "On "+n(matched)+" starts shared with the earlier turn model, Cadence gained "+n(sum("gained"))+
+      " clean landings and lost "+n(sum("lost"))+"." : "The earlier turn model did not run these starts.");
+}
 function detail(lab,group,actors,baseline) {
   const player=$("player").value, sort=$("order").value;
   const {on,off}=actors[player];
@@ -250,6 +297,7 @@ function detail(lab,group,actors,baseline) {
   $("role").textContent=roles[player]||"";
   $("iceTests").hidden=!data.physics || mode!=="landings";
   $("runoutTests").hidden=!data.physics || mode!=="runways";
+  $("takeoff").hidden=!data.approaches || !(mode==="risers" || mode==="field" && ["all","ascents","elbows","frost"].includes(group));
   const sample=["Distilled","Medium","Direct","Baseline"].includes(player)?player.toLowerCase():"medium";
   $("braking").href="Physics.html#course=ice-stop-"+sample+"-brake";
   $("braking").textContent="One-tick brake · "+sample[0].toUpperCase()+sample.slice(1);
@@ -315,7 +363,7 @@ function detail(lab,group,actors,baseline) {
   const diff=c=>Math.abs(c.off.ticks-c.on.ticks);
   const time=c=>Math.max(c.off.ticks,c.on.ticks);
   const rank={time,distance:c=>c.on.cadence_offset_max??-1,guard:c=>c.on.cadence_vetoes,
-    contacts:c=>c.on.contacts??-1,handoff:c=>c.on.unowned??-1,delta:diff}[sort];
+    climbs:c=>c.on.ascents??-1,contacts:c=>c.on.contacts??-1,handoff:c=>c.on.unowned??-1,delta:diff}[sort];
   selected.sort((a,b)=>sort==="name"?a.label.localeCompare(b.label):rank(b)-rank(a));
   columns(["Watch course",mode==="fast"?"Fast":"Stock",player,"Ticks saved",
     ...(measured?["Cadence inputs","Clean climbs","Contacts"]:["Actions"]),"Sprint jumps","Vetoes","Off path","Shorter by"]);
@@ -336,16 +384,38 @@ function detail(lab,group,actors,baseline) {
       }
     }
     const saved=off.result==="success" && on.result==="success"?off.ticks-on.ticks:null;
-    const counts=measured?[on.active?n(on.active-on.unowned)+" / "+n(on.active):null,
-      on.ascents?n(on.clean_ascents)+" / "+n(on.ascents):null,on.contacts]:[n(on.cadence_actions)+" / "+n(on.ticks)];
-    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved),...counts,on.cadence_sprint_jumps,on.cadence_vetoes,
-      on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl",
-      on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
+    function moment(value,focus,title) {
+      const td=add(tr,"td");
+      if (value==null || !focus) { td.textContent=n(value); return; }
+      const momentLink=add(td,"a",n(value));
+      momentLink.href=link.getAttribute("href")+"&focus="+focus;
+      momentLink.title=title;
+      momentLink.setAttribute("aria-label",label+" · "+title+" · "+n(value));
+    }
+    cells(tr,[saved==null?null:(saved>0?"+":"")+n(saved)]);
+    if (measured) {
+      cells(tr,[on.active?n(on.active-on.unowned)+" / "+n(on.active):null]);
+      moment(on.ascents?n(on.clean_ascents)+" / "+n(on.ascents):null,"climb","Watch the first climb");
+      moment(on.contacts,on.contacts?"contact":null,"Watch the first side contact");
+    } else cells(tr,[n(on.cadence_actions)+" / "+n(on.ticks)]);
+    cells(tr,[on.cadence_sprint_jumps,on.cadence_vetoes]);
+    moment(on.cadence_offset_max==null?null:on.cadence_offset_max.toFixed(2)+" bl","detour","Watch the largest detour from A*");
+    cells(tr,[on.shortcut_blocks==null?null:on.shortcut_blocks.toFixed(2)+" bl"]);
   }
-  $("guide").textContent="Select a course to watch the model race its paired Soprano run. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
+  $("guide").textContent="Select a course to race against Soprano. Underlined numbers jump to the recorded moment. "+(measured?"Cadence inputs count active movement and jump ticks, including its jump plans and safety corrections. A clean climb clears the landing height before touching a side. Contacts count all horizontal collision ticks. ":"Actions count all Cadence inputs including planning and settling. ")+"Sprint jumps and Off path count only ticks Cadence controlled. Off path shows the largest horizontal gap to the current route in blocks. Shorter by compares the whole trip with the first plan, including any remaining distance to the goal. Negative values mean a longer trip. Across all attempts with "+player+" enabled, the recorder counted "+n(on.stalls)+" stalls, "+n(on.replans)+" replans and "+n(on.overshoots)+" overshoots.";
 }
 if (data) {
   $("physics").hidden=!data.physics;
+  if (data.approaches) {
+    const rows=data.approaches.groups;
+    $("testCount").textContent="Flight Approach · "+n(rows.reduce((s,r)=>s+r.starts,0))+" Minecraft takeoff tests";
+    const names={all:"All effects",NORMAL:"Normal",SPEED_II:"Speed II",SLOWNESS:"Slowness",
+                 HUNGRY:"No sprint from hunger",JUMP_I:"Jump Boost I",JUMP_II:"Jump Boost II"};
+    for (const [key,label] of Object.entries(names))
+      if (key==="all" || rows.some(r=>r.kit===key)) $("loadout").add(new Option(label,key));
+    $("loadout").onchange=takeoffTable;
+    takeoffTable();
+  }
   $("detail").hidden=$("page").hidden=data.inline;
   if (!data.inline) document.body.classList.add("page");
   for (const key of Object.keys(modeNames)) {

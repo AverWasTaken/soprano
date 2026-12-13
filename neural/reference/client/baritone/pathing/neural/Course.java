@@ -119,7 +119,9 @@ enum Course {
     SLICK(0,0,17), FROSTBITE(0,0,18), ICERISER(0,1,16), ICETURN(4,0,17),
     COLDRAIL(0,0,18), CRYSTAL(0,0,18), FLOE(0,0,22), BLUETOP(0,0,22),
     // One continuous path through the same layouts as the practice world.
-    CATWALK(1), SKYLIFT(2), GLISSADE(3), ENCORE(4);
+    CATWALK(1), SKYLIFT(2), GLISSADE(3), ENCORE(4),
+    RIGHTGRADE(0,1,39), LEFTGRADE(0,1,45), TWINRISE(0,2,48), TREELINE(3,3,49),
+    HIGHPASS(-2,1,46), DOWNBANK(0,-1,43), DOWNCUT(0,-2,45), LOWPASS(0,-1,44);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -185,7 +187,7 @@ enum Course {
     boolean standard() {
         return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
-                && !ascent() && !elbow() && !outside() && !parkour() && !detour() && !village() && !stream();
+                && !ascent() && !elbow() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
 
     boolean landing() {
@@ -275,6 +277,10 @@ enum Course {
         return ordinal()>=HIGHBANK.ordinal() && ordinal()<=ORCHARD.ordinal();
     }
 
+    boolean grade() {
+        return ordinal()>=RIGHTGRADE.ordinal() && ordinal()<=LOWPASS.ordinal();
+    }
+
     boolean stream() {
         return ordinal()>=RILL.ordinal() && ordinal()<=REEDBED.ordinal();
     }
@@ -289,7 +295,8 @@ enum Course {
 
     int lowestFloor() {
         if (stream()) return goal.getY();
-        // The two dry stream beds have walkable surfaces below the start.
+        if (grade()) return this==LOWPASS ? bottom-2 : Math.min(bottom,goal.getY());
+        // The dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
     }
 
@@ -401,6 +408,9 @@ enum Course {
             l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
         } else if (parkour()) {
             l.parkourMap();
+        } else if (grade()) {
+            l.fill(-18,-1,-3,18,-1,53,Blocks.CONCRETE.green());
+            l.gradeMap();
         } else if (detour()) {
             // Extend the controlled platform beyond the 15-block corridor.
             l.fill(-18,-1,-3,18,-1,53,Blocks.CONCRETE.green());
@@ -731,6 +741,49 @@ enum Course {
                 if (Course.this==RAILNEO && i==4) floor=Blocks.OAK_FENCE;
                 if (Course.this==RAILNEO && i==11) floor=Blocks.GLASS_PANE;
                 fill(x,-1,z,x,-1,z,floor);
+            }
+        }
+
+        // The end of these runs is above or below the starting surface.
+        // A direct route must still be possible when the side is blocked.
+        private void gradeMap() {
+            int rise=goal.getY()-start.getY();
+            int first=switch (Course.this) {
+                case RIGHTGRADE -> 26;
+                case LEFTGRADE -> 32;
+                case TWINRISE -> 22;
+                case TREELINE -> 14;
+                case HIGHPASS -> 33;
+                case DOWNBANK -> 29;
+                case DOWNCUT -> 18;
+                case LOWPASS -> 30;
+                default -> throw new IllegalStateException(id);
+            };
+            if (rise>0) {
+                for (int i=0;i<rise;i++) fill(-18,i,first+i*11,18,i,53,Blocks.SMOOTH_QUARTZ);
+            } else {
+                fill(-18,rise-1,first,18,-2,53,Blocks.STONE);
+                for (int i=0;i>rise;i--) fill(-18,i-1,first-i*12,18,i-1,53,Blocks.AIR);
+            }
+            switch (Course.this) {
+                case RIGHTGRADE -> terrace(-6,9,0,17,1);
+                case LEFTGRADE -> terrace(-1,11,9,25,2);
+                case TWINRISE -> terrace(-10,10,3,26,3);
+                case TREELINE -> {
+                    terrace(-6,5,1,12,2);
+                    for (int x:new int[]{-5,1}) {
+                        fill(x,1,21,x,4,21,Blocks.OAK_LOG);
+                        fill(x-2,3,19,x+2,5,23,Blocks.OAK_LEAVES);
+                    }
+                }
+                case HIGHPASS -> terrace(-9,14,7,27,3);
+                case DOWNBANK -> terrace(0,7,11,20,1);
+                case DOWNCUT -> {
+                    fill(-6,-1,18,1,-1,32,Blocks.STONE);
+                    fill(-6,-2,30,1,-2,33,Blocks.STONE);
+                }
+                case LOWPASS -> channel(-8,10,2,25);
+                default -> throw new IllegalStateException(id);
             }
         }
 

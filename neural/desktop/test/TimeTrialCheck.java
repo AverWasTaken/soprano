@@ -91,7 +91,46 @@ public final class TimeTrialCheck {
                     throw new AssertionError("Missing manual recording");
                 }
             }
-            System.out.println("Time trial inputs, exact start, equal finish, cave run and saved ghost passed");
+            var jumps=Explorer.Trial.parkour(FlightLab.Kind.FENCE_LINE,Trials.Loadout.NORMAL,0);
+            var fences=new TimeTrial.Run(home,jumps,"Search");
+            if (fences.ghostResult!=Episode.SUCCESS || fences.ghost.size()<24 || fences.player.body.y!=.5) {
+                throw new AssertionError("Fence replay");
+            }
+            view=new TimeTrial(dialog,fences,home);
+            dialog.setContentPane(view);
+            dialog.validate();
+            capture(view,output.resolveSibling("fences.png"));
+            view.press(VK_H);
+            if (fences.player.ticks!=0) throw new AssertionError("Hint key started trial");
+            release(view,VK_H);
+            view.press(VK_H);
+            release(view,VK_H);
+            for (boolean sprint:new boolean[]{true,false}) {
+                Keys held=new Keys(1,0,false,sprint,false,fences.heading,0);
+                var hint=TimeTrial.landing(fences.player,held);
+                if (hint==null || hint.ticks()<2 || fences.player.ticks!=0 || !fences.player.body.ground)
+                    throw new AssertionError("Forecast changed player");
+                Episode comparison=jumps.create();
+                for (int i=1;i<=hint.ticks();i++) {
+                    comparison.step(i==1 ? new Keys(1,0,true,sprint,false,fences.heading,0) : held);
+                    if (i<hint.ticks() && (comparison.body.ground || comparison.code!=0))
+                        throw new AssertionError("Missed first landing");
+                }
+                if (hint.x()!=comparison.body.x || hint.z()!=comparison.body.z
+                        || hint.landed()!=comparison.body.ground
+                        || hint.hit()!=(comparison.collisions>0)) throw new AssertionError("Wrong projection");
+            }
+            view.press(VK_W);
+            capture(view,output.resolveSibling("jump-hint.png"));
+            for (int i=0;i<80 && fences.player.code==0;i++) view.advance();
+            if (fences.player.code!=Episode.FALL) throw new AssertionError("Missing fence fall");
+            String attempt=Files.readString(fences.save(home));
+            if (!attempt.contains("\"policy\":\"Search\"") || !attempt.contains("\"outcome\":\"fall\"")) {
+                throw new AssertionError("Missing failed attempt or ghost");
+            }
+            fences.reset();
+            if (fences.player.ticks!=0 || fences.player.body.y!=.5) throw new AssertionError("Fence reset");
+            System.out.println("Time trial inputs, equal finish, caves, fenced gaps, resets and saved ghosts passed");
         } finally {
             dialog.dispose();
         }

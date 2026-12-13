@@ -13,6 +13,7 @@ import unittest
 
 from neural.recording import changing_blocks, combined, replays, title, trial
 from neural.reference.courses import change_report, measure_latency, takeoff
+from neural.reference.tick_metrics import landings
 from neural.view import bundle
 
 
@@ -95,6 +96,37 @@ class RecordingTest(unittest.TestCase):
         self.assertEqual(data["comparison"]["ticks"][1]["action"], "W")
         self.assertEqual(data["comparison"]["ticks"][1]["controller"], "Soprano")
         self.assertEqual(data["route"], data["comparison"]["route"])
+
+    def test_replay_marks_climb_contacts_and_live_path_distance(self):
+        with self.samples.open() as stream:
+            seed = next(csv.DictReader(stream, delimiter="\t"))
+        rows = []
+        for tick, y in enumerate((1, 1.42, 1.78, 2.1, 2, 2.42, 3.01, 3, 3.42)):
+            ground = tick in (0, 4, 7)
+            rows.append(dict(seed, tick=tick, y=y, keys="W" if ground else "W Jump",
+                             ground=str(ground).lower(), horizontal=str(tick in (0, 1, 2, 3, 6)).lower(),
+                             minor=str(tick == 2).lower(), result="timeout" if tick == 8 else "",
+                             deviation="" if not tick else str((tick-1)*1.24678)))
+        rows[2]["player_tick"] = 211
+        ticks, _, _ = trial(iter(rows), {211: "FLIGHT"}, {}, {})
+        self.assertEqual([i for i, t in enumerate(ticks) if t.get("controlled")], [2])
+        self.assertTrue(ticks[0]["contactsRecorded"])
+        self.assertNotIn("deviation", ticks[0])
+        self.assertEqual(ticks[1]["deviation"], 0)
+        self.assertEqual(ticks[2]["deviation"], 1.2468)
+        self.assertEqual(ticks[1]["climb"], {"end": 4, "rise": 1, "contacts": 2})
+        self.assertEqual(ticks[5]["climb"], {"end": 7, "rise": 1, "contacts": 0})
+        self.assertNotIn("climb", ticks[8])
+        self.assertEqual([t["contact"] for t in ticks if "contact" in t], ["wall", "minor", "wall", "wall"])
+        summary = landings(rows)
+        self.assertEqual(sum(t.get("climb", {}).get("contacts", 0) for t in ticks), summary["climb_contacts"])
+        self.assertEqual(summary["clean_ascents"], 1)
+        self.assertEqual(summary["unfinished_jumps"], 1)
+        for row in rows:
+            del row["horizontal"]
+        old, _, _ = trial(rows, {}, {}, {})
+        self.assertNotIn("contactsRecorded", old[0])
+        self.assertIsNone(old[1]["climb"]["contacts"])
 
     def test_intent_uses_only_the_remaining_in_game_forecast(self):
         with (self.run_dir / "gradle.log").open("a") as log:

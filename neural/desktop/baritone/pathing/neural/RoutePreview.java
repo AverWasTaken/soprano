@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** A cutaway of the selected course before a player is simulated. */
 final class RoutePreview extends JPanel {
-    private record Tile(double across, double depth, double height, Material material) {}
+    private record Tile(double across,double depth,double height,Material material,double rx,double rz) {}
     private final ArrayList<Tile> tiles = new ArrayList<>();
     private final Path2D.Double route = new Path2D.Double();
     private double cos, sin;
@@ -45,6 +45,7 @@ final class RoutePreview extends JPanel {
         // Show the uppermost floor at or below the nearest route point.
         // No client data or graphics resources are loaded by the launcher.
         GridWorld world = episode.course.world;
+        var boxes = new baritone.pathing.sim.BoxList();
         for (int x=-18; x<22; x++) for (int z=-5; z<40; z++) {
             double closest = 6.26, y = Double.NaN;
             for (int i=0; i<=end; i++) {
@@ -60,8 +61,18 @@ final class RoutePreview extends JPanel {
             for (int h=top; h>=top-2; h--) {
                 Material m=world.at(x,h,z);
                 if (m==Material.AIR || m==Material.UNKNOWN) continue;
-                double height=Math.min(y,h+1);
-                tiles.add(new Tile(across(x+.5,z+.5),depth(x+.5,z+.5),height,m));
+                if (m.thin()) {
+                    boxes.clear();
+                    world.boxes(x,h,z,boxes);
+                    for (int i=0;i<boxes.size();i++) {
+                        double px=(boxes.get(i,0)+boxes.get(i,3))*.5, pz=(boxes.get(i,2)+boxes.get(i,5))*.5;
+                        tiles.add(new Tile(across(px,pz),depth(px,pz),boxes.get(i,4),m,
+                                boxes.get(i,3)-px,boxes.get(i,5)-pz));
+                    }
+                } else {
+                    double height=Math.min(y,h+1);
+                    tiles.add(new Tile(across(x+.5,z+.5),depth(x+.5,z+.5),height,m,.5,.5));
+                }
                 break;
             }
         }
@@ -76,6 +87,9 @@ final class RoutePreview extends JPanel {
         return new Color(switch (m) {
             case ICE, PACKED_ICE -> 0x7aceee;
             case BLUE_ICE, WATER -> 0x548ced;
+            case FENCE -> 0xf4bb80;
+            case WALL -> 0xa5acb6;
+            case PANE -> 0x80e6eb;
             case SLIME -> 0x76ce80;
             case HONEY -> 0xeaae44;
             case SOUL_SOIL, SOUL_SAND -> 0xb99783;
@@ -106,26 +120,40 @@ final class RoutePreview extends JPanel {
             g.scale(scale,scale);
             g.translate(-bounds.getCenterX(),-bounds.getCenterY());
             Path2D.Double face=new Path2D.Double();
-            face.moveTo(across(-.5,-.5),.48*depth(-.5,-.5));
-            face.lineTo(across(.5,-.5),.48*depth(.5,-.5));
-            face.lineTo(across(.5,.5),.48*depth(.5,.5));
-            face.lineTo(across(-.5,.5),.48*depth(-.5,.5));
-            face.closePath();
+
             g.setStroke(new BasicStroke((float)(.7/scale)));
             for (Tile t:tiles) {
+                face.reset();
+                face.moveTo(across(-t.rx,-t.rz),.48*depth(-t.rx,-t.rz));
+                face.lineTo(across(t.rx,-t.rz),.48*depth(t.rx,-t.rz));
+                face.lineTo(across(t.rx,t.rz),.48*depth(t.rx,t.rz));
+                face.lineTo(across(-t.rx,t.rz),.48*depth(-t.rx,t.rz));
+                face.closePath();
                 double y=.48*t.depth-.88*t.height;
                 Color color=shade(t.material);
-                g.translate(t.across,y+.28);
+                double thickness=t.material.thin()?1.04:.28;
+                g.translate(t.across,y+thickness);
                 g.setColor(color.darker().darker());
                 g.fill(face);
-                g.translate(0,-.28);
+                if (t.material.thin()) {
+                    g.setColor(color.darker());
+                    for (double v=thickness;v>0;v-=.04) {
+                        g.translate(0,-v);
+                        g.fill(face);
+                        g.translate(0,v);
+                    }
+                }
+                g.translate(0,-thickness);
                 g.setColor(color);
                 g.fill(face);
                 g.setColor(getBackground());
                 g.draw(face);
                 g.translate(-t.across,-y);
             }
-            g.setStroke(new BasicStroke((float)(2.5/scale),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+            g.setStroke(tiles.stream().anyMatch(t->t.material.thin())
+                    ? new BasicStroke((float)(1.65/scale),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND,
+                    0,new float[]{(float)(4/scale),(float)(4/scale)},0)
+                    : new BasicStroke((float)(2.5/scale),BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
             g.setColor(new Color(0xffefe0));
             g.draw(route);
             double[] point=new double[2];
