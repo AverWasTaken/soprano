@@ -547,6 +547,7 @@ public class EntityTracker extends Tracker {
                             proj.velocity = projEntity.getDeltaMovement();
                             proj.gravity = ProjectileHelper.hasGravity(projEntity) ? ProjectileHelper.ARROW_GRAVITY_ACCEL : 0;
                             proj.projectileType = projEntity.getClass();
+                            proj.entity = projEntity;
                             _projectiles.add(proj);
                         }
                     }
