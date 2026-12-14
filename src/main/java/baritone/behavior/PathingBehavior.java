@@ -37,6 +37,7 @@ import baritone.pathing.movement.FailedMoves;
 import baritone.pathing.movement.SwimStalls;
 import baritone.pathing.path.BoatLaunch;
 import baritone.pathing.path.PathExecutor;
+import baritone.pathing.path.MovingPlayerGoal;
 import baritone.pathing.path.SprintTelemetry;
 import baritone.pathing.sim.AscendHop;
 import baritone.utils.ExperimentalMovement;
@@ -310,7 +311,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 return;
             }
             // at this point, we know current is in progress
-            if (safeToCancel && next != null && next.snipsnapifpossible()) {
+            // A pursuit extension can start under our feet during a jump.
+            // Keep its landing plan until the driver can adopt the longer path.
+            if (safeToCancel && next != null && !(current.usingCadence() && goal instanceof MovingPlayerGoal)
+                    && next.snipsnapifpossible()) {
                 // a movement just ended; jump directly onto the next path
                 logDebug("Splicing into planned next path early...");
                 queuePathEvent(PathEvent.SPLICING_ONTO_NEXT_EARLY);

@@ -51,6 +51,11 @@ incoming velocity. For a planned level jump five blocks forward and one sideways
 the planner can approach the runway early from the side. Cadence checks the
 actual launch and landing before jumping.
 
+For a one-block rise with room to run on top, the planner tests a forward
+sprint jump along the route. It can aim between block centres when that keeps
+the landing and the slide after it on solid ground. A turn, low roof or short
+landing leaves the jump to the usual model.
+
 With `sprintThroughDescends` on, the planner can keep sprinting down a straight
 one- or two-block drop when the movement model would walk or coast. Flight
 first compares eligible one-block jumps with running. The planner compares

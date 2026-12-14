@@ -129,6 +129,66 @@ public final class Flight {
         return false;
     }
 
+    /**
+     * On an open one-block rise the natural sprint landing can be between
+     * guide nodes. Test the forward jump at that position before the actor
+     * shortens it to stay on one particular block.
+     */
+    public boolean sprintRise(Body b, Guide route, boolean diagonal, Plan out, Supplier<Aim> mouse) {
+        out.length=0;
+        if (!b.sprint || !MotionPlanner.ready(b) || b.horizontal || b.previousSneak || b.crouch
+                || b.y!=Math.floor(b.y) || b.y!=route.y(route.index())) return false;
+        int lip=-1, end=-1;
+        for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+Frame.LOOK);i++) {
+            double d=Math.hypot(route.x(i)-b.x,route.z(i)-b.z);
+            if (route.shallow(i) || route.corner(i)
+                    || Math.hypot(route.x(i)-route.x(i-1),route.z(i)-route.z(i-1))>1.5) return false;
+            if (lip<0) {
+                if (d>3.2) return false;
+                if (route.y(i)==b.y) continue;
+                if (d<1.25) return false;
+                lip=i;
+            }
+            if (route.y(i)!=b.y+1) return false;
+            if (d>=5.5) {
+                end=i;
+                break;
+            }
+        }
+        if (end<0 || floorAt(world,b.x,b.y,b.z)!=STONE) return false;
+        double dx=route.x(end)-b.x, dz=route.z(end)-b.z, distance=Math.hypot(dx,dz);
+        dx/=distance;
+        dz/=distance;
+        double speed=b.vx*dx+b.vz*dz;
+        if (speed<.12 || speed>.28 || Math.abs(b.vx*dz-b.vz*dx)>.035) return false;
+        for (int i=route.index()+1;i<=end;i++) {
+            if (Math.abs((route.x(i)-b.x)*dz-(route.z(i)-b.z)*dx)>.55
+                    || floorAt(world,route.x(i),route.y(i),route.z(i))!=STONE) return false;
+        }
+        // Aim midway between touchdown and the end of the release slide.
+        // The simulation must put BOTH inside the ordinary landing margin.
+        double reach=3.1+4*(speed-.153);
+        int y=(int)b.y;
+        for (double s=0;s<=5.5;s+=.25) {
+            double x=b.x+dx*s,z=b.z+dz*s;
+            for (int i=(int)Math.floor(x-.4);i<=Math.floor(x+.4);i++) {
+                for (int j=(int)Math.floor(z-.4);j<=Math.floor(z+.4);j++) {
+                    Material top=world.at(i,y,j);
+                    if (top!=STONE && (s>=reach+.5 || top!=AIR || world.at(i,y-1,j)!=STONE)) return false;
+                    for (int h=1;h<=3;h++) if (world.at(i,y+h,j)!=AIR) return false;
+                }
+            }
+        }
+        Target lane=new Target(b.x+dx*reach,b.y+1,b.z+dz*reach,route.x(end),b.y+1,route.z(end),false,STONE);
+        if (!Double.isFinite(evaluate(b,lane,0,out,mouse==null ? null : mouse.get()))
+                || !out.sprintJump || !diagonal && out.diagonalLaunch()) {
+            out.length=0;
+            return false;
+        }
+        out.rank=0;
+        return true;
+    }
+
     // Use the stretch of flat ground below a step as the landing target.
     // Leave room to carry speed through touchdown and coast to rest
     // before the next change of grade.

@@ -4,11 +4,12 @@ import adris.altoclef.AltoClef;
 import adris.altoclef.BotBehaviour;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.ui.HudText;
-import adris.altoclef.util.baritone.SnapshotGoal;
 import adris.altoclef.util.helpers.WorldHelper;
 import baritone.Baritone;
 import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalXZ;
 import baritone.behavior.PathingBehavior;
+import baritone.pathing.path.MovingPlayerGoal;
 import baritone.pathing.path.PathExecutor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -52,7 +53,8 @@ public class RunFromPlayerTask extends Task {
         double dist = _threat.distanceTo(mod.getPlayer());
         // live, so a #runDistance change lands on the run already going
         double keep = RunRules.keep(Baritone.settings().runDistance.value);
-        _running = RunRules.run(_running, dist, keep, RunRules.closing(_closing));
+        boolean closing = RunRules.closing(_closing);
+        _running = RunRules.run(_running, dist, keep, closing);
         if (!_running) {
             // dropping the child lets go of its path (a handover, so mid jump it lands first)
             _flee = null;
@@ -62,6 +64,7 @@ public class RunFromPlayerTask extends Task {
         if (_flee == null || _flee._from != _threat || _flee._keep != keep) {
             _flee = new Flee(_threat, keep);
         }
+        _flee.closing = closing;
         setDebugState("Running away");
         return _flee;
     }
@@ -137,50 +140,82 @@ public class RunFromPlayerTask extends Task {
         return _threat == null ? "Keeping away from players" : "Keeping away from " + HudText.entity(_threat);
     }
 
-    // the walk itself: away to the ring (RunRules.ring), flat distance so it never digs a hole to hide in. kept while the
-    // threat and the setting stay the same, so its stuck checks build up
-    private static final class Flee extends RunAwayFromEntitiesTask {
+    // Block centres keep east/west and north/south escapes symmetric. Cost
+    // remaining in blocks gives A* a useful direction even for a long run.
+    record Escape(double x, double z, double radius) implements Goal {
+        private double distance(int bx, int bz) {
+            return Math.hypot(bx + .5 - x, bz + .5 - z);
+        }
+
+        @Override
+        public boolean isInGoal(int bx, int by, int bz) {
+            return distance(bx, bz) >= radius;
+        }
+
+        @Override
+        public double heuristic(int bx, int by, int bz) {
+            return GoalXZ.calculate(Math.max(0, radius - distance(bx, bz)), 0);
+        }
+    }
+
+    private static final class Flee extends CustomBaritoneGoalTask {
         private final Entity _from;
         private final double _keep;
-        private long _staleAt;
-        private boolean _staleFired;
+        private boolean closing;
+        private Escape anchor;
+        private long lastTurn = Long.MIN_VALUE / 2;
 
         Flee(Entity from, double keep) {
-            // the same low penalty TerminatorTask runs from players with: around things, not through them
-            super(from, RunRules.ring(keep), true, 0.1);
+            super(false); // a random wander can take us straight back into the pursuer
             _from = from;
             _keep = keep;
         }
 
         @Override
-        protected Task onTick(AltoClef mod) {
-            Task sub = super.onTick(mod);
-            if (sub == null && _cachedGoal != null && stale(mod)) {
-                // a new goal object (not equal) is what makes the goal process soft cancel the old path, same as
-                // GetToEntityTask's retarget. it gets its first look at the world before anyone asks it anything
-                Goal fresh = newGoal(mod);
-                if (fresh instanceof SnapshotGoal snapshot) snapshot.refresh();
-                _cachedGoal = fresh;
-                mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(fresh);
-            }
-            return sub;
+        protected Goal newGoal(AltoClef mod) {
+            anchor = snapshot();
+            return new MovingPlayerGoal(anchor);
         }
 
-        private boolean stale(AltoClef mod) {
+        private Escape snapshot() {
+            return new Escape(_from.getX(), _from.getZ(), RunRules.routeDistance(_keep, closing));
+        }
+
+        @Override
+        protected Task onTick(AltoClef mod) {
             PathingBehavior pathing = mod.getClientBaritone().getPathingBehavior();
+            if (_cachedGoal instanceof MovingPlayerGoal goal) {
+                double drift = Math.hypot(anchor.x - _from.getX(), anchor.z - _from.getZ());
+                if (cutOff(mod, pathing)) {
+                    lastTurn = WorldHelper.getTicks();
+                    _cachedGoal = newGoal(mod);
+                    mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(_cachedGoal);
+                } else if (RunRules.extend(drift, closing) || anchor.radius != RunRules.routeDistance(_keep, closing)
+                        || goal.isInGoal(mod.getPlayer().blockPosition())) {
+                    Escape next = snapshot();
+                    if (goal.extend(pathing, next)) anchor = next;
+                }
+            }
+            return super.onTick(mod);
+        }
+
+        private boolean cutOff(AltoClef mod, PathingBehavior pathing) {
             PathExecutor current = pathing.getCurrent();
             if (current == null || current.getPath().getGoal() != _cachedGoal) return false;
-            // mid step a plain path drops the soft cancel, a cadence run parks it (see GetToEntityTask.retargetDue)
-            if (!pathing.isSafeToCancel() && !current.usingCadence()) return false;
-            long now = WorldHelper.getTicks();
-            if (_staleFired && now >= _staleAt && now - _staleAt < RunRules.STALE_GAP_TICKS) return false;
+            if ((!pathing.isSafeToCancel() && !current.usingCadence()) || pathing.wantsMovementHandoff()
+                    || WorldHelper.getTicks() - lastTurn < RunRules.STALE_GAP_TICKS) return false;
+            double distance = mod.getPlayer().position().subtract(_from.position()).horizontalDistance();
             var end = current.getPath().getDest();
-            double dx = end.x + 0.5 - _from.getX();
-            double dz = end.z + 0.5 - _from.getZ();
-            if (!RunRules.pathStale(Math.sqrt(dx * dx + dz * dz), _keep)) return false;
-            _staleFired = true;
-            _staleAt = now;
-            return true;
+            if (RunRules.pathStale(distance, Math.hypot(end.x + .5 - _from.getX(), end.z + .5 - _from.getZ()))) return true;
+            // They can cut across a long route without ever reaching its end.
+            if (Math.hypot(anchor.x - _from.getX(), anchor.z - _from.getZ()) < 2) return false;
+            var nodes = current.getPath().positions();
+            for (int i = current.getPosition() + 1; i < Math.min(nodes.size(), current.getPosition() + 7); i++) {
+                var p = nodes.get(i);
+                if (Math.abs(p.y - _from.getY()) < 2 && Math.hypot(p.x + .5 - _from.getX(), p.z + .5 - _from.getZ())
+                        < Math.min(3.5, distance - 1)) return true;
+            }
+            return false;
         }
 
         @Override

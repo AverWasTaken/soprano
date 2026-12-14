@@ -1,8 +1,7 @@
 package adris.altoclef.tasks.movement;
 
-// a GoalFollowEntity reads the target live, but the path under it was planned to where the target stood back then, and the
-// plan-ahead segments start from that old end too. so a player who turns gets chased to the spot they turned at. this says
-// when the running path is stale enough to throw away and plan again from where we stand.
+// Extend a chase in chunks while the player runs ahead. Only a turn or
+// reversal warrants abandoning the approach and searching from our feet.
 // "stale" is a drift that is big next to how far off the target is: two blocks matter at five, not at forty. and never more
 // than once per GAP_TICKS, every replan is a search and a tick or two with the keys up
 final class ChaseRetarget {
@@ -21,6 +20,20 @@ final class ChaseRetarget {
 
     static double line(double range) {
         return Math.max(MIN_DRIFT, range * DRIFT_SHARE);
+    }
+
+    static boolean extend(double drift, double distanceToEnd) {
+        return drift >= (distanceToEnd < 4 ? 1.5 : 4);
+    }
+
+    // Horizontal vectors from our feet. A step down in the same direction
+    // needs more route across the lip, not a stop on the lip.
+    static boolean continues(double endX, double endZ, double playerX, double playerZ) {
+        double length = Math.hypot(endX, endZ);
+        if (length < 1) return true;
+        double along = (endX * playerX + endZ * playerZ) / length;
+        double side = Math.abs(endX * playerZ - endZ * playerX) / length;
+        return along >= length - 1 && side < line(Math.hypot(playerX, playerZ));
     }
 
     // anchorDrift: how far the target got from where it stood when the running path's goal was made. endDrift: how far it is

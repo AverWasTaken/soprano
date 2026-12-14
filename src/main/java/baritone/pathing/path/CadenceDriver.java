@@ -241,6 +241,7 @@ final class CadenceDriver {
     private double previousX=Double.NaN,previousY,previousZ;
     private int ticks, stalled, contacts, airborne, settled, reached;
     private boolean safe, sprint, stopping, settlingGoal, changedAhead;
+    private boolean extended;
     private boolean needsStroke;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
     private Keys sent = Keys.NONE;
@@ -448,6 +449,12 @@ final class CadenceDriver {
     int position() { return from + reached; }
     boolean settlingGoal() { return settlingGoal; }
 
+    void extended() {
+        // A segment ending at a gate or other unsupported movement still
+        // hands off there normally. Only the old terminal node has changed.
+        extended = end == path.movements().size();
+    }
+
     List<Vec3> preview() {
         int age=behavior.ctx.player().tickCount-drawnAt;
         return age>=0 && age<=1 ? projection : List.of();
@@ -562,6 +569,18 @@ final class CadenceDriver {
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
         if (onRoute) reached = adviceIndex;
+        if (extended && b.ground && !stopping && !b.water && !b.climbing && runway == null
+                && !behavior.wantsMovementHandoff() && !busy(behavior) && eligible(behavior) && !guard.wading(b)) {
+            // A racing line can land between nodes. Reuse the normal movement
+            // validity checks and keep the original driver if none fits.
+            int at = onRoute ? from + adviceIndex : GroundShortcut.resumeIndex(
+                    i -> ((Movement) path.movements().get(i)).getValidPositions(), from, end, path.movements().size(),
+                    behavior.ctx.playerFeet(), path.positions().get(end));
+            if (at >= from && at <= end) {
+                reached = at - from;
+                return done(Result.REBASE, "player-route");
+            }
+        }
         if (onRoute && !b.water && !guard.wading(b) && !behavior.wantsMovementHandoff() && (rolling && reached>=WINDOW/2
                 || reached>=reconsiderAt && reached+5<=advice.last() && !busy(behavior) && eligible(behavior))) {
             return done(Result.REBASE,"next-window");
@@ -800,6 +819,16 @@ final class CadenceDriver {
         if (parkour && ExperimentalMovement.allowMomentumJumps() && Baritone.settings().sprintJumpingDiagonals.value) {
             Flight.Target gap=RunUp.ahead(b,route,terrain);
             if (gap!=null && momentum(b,gap)) return true;
+        }
+        if (b.planRises && jump.sprintRise(b,route,Baritone.settings().sprintJumpingDiagonals.value,plan,this::copyAim)) {
+            jumpTick=0;
+            takeoffFloor=b.y;
+            launchFrom=adviceIndex;
+            if (continueJump(b)) {
+                if (TRACE) System.out.println("CADENCE planner rise ticks="+plan.length);
+                return true;
+            }
+            jumpTick=-1;
         }
         return jump.targets(b,route,parkour,target -> launch(b,target));
     }
@@ -1057,7 +1086,8 @@ final class CadenceDriver {
         }
         b.sprintAllowed=Baritone.settings().allowSprint.value;
         b.downhillAllowed=fallLimit(player)>=1;
-        b.planDescents=Baritone.settings().cadencePlanner.value && Baritone.settings().sprintThroughDescends.value;
+        b.planRises=Baritone.settings().cadencePlanner.value;
+        b.planDescents=b.planRises && Baritone.settings().sprintThroughDescends.value;
         return b;
     }
 }

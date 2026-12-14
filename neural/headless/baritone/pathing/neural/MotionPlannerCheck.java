@@ -92,6 +92,47 @@ final class MotionPlannerCheck {
         check(planner.runway(b)==null,"replaced a straight runway");
     }
 
+    private void rise(int side) {
+        grid.clear();
+        int step=side==0 ? 3 : 2;
+        for (int x=-14;x<=14;x++) for (int z=-3;z<=14;z++) grid.put(x,z<step ? -1:0,z,STONE);
+        path.start(.5,0,.5);
+        for (int i=1;i<=10;i++) path.add(.5+side*i,i<step ? 0:1,.5+i);
+        Flight flight=new Flight(grid,path);
+        Flight.Plan jump=new Flight.Plan();
+        for (double offset:new double[]{0,.1,.2,.3,.4,.5}) {
+            Body b=start();
+            b.x+=offset*side;
+            b.z+=offset;
+            b.vz=.153/Math.hypot(side,1);
+            b.vx=side*b.vz;
+            b.sprint=b.previousForward=true;
+            if (side!=0) check(!flight.sprintRise(b,path,false,jump,null),"disabled diagonal");
+            check(flight.sprintRise(b,path,true,jump,()->k->Math.round(k.yaw()/.15f)*.15f),"missed rise "+side+" "+offset);
+            sim.reset(b);
+            for (int t=0;t<jump.length;t++) {
+                Keys k=jump.inputs[t];
+                check(k.sprint() && flight.safe(b,jump,t,k,k.yaw(),0),"unsafe rise");
+                sim.step(k);
+                check(b.sprint && !b.horizontal,"lost sprint on rise");
+            }
+            check(b.ground && b.y==1 && Math.hypot(b.vx,b.vz)>.22,"slow landing");
+        }
+        Body b=start();
+        b.vz=.153/Math.hypot(side,1);
+        b.vx=side*b.vz;
+        b.previousForward=b.sprint=true;
+        grid.put(4*side,0,4,LAVA);
+        check(!flight.sprintRise(b,path,true,jump,null),"lava past landing");
+        grid.put(4*side,0,4,STONE);
+        grid.put(side,3,1,STONE);
+        check(!flight.sprintRise(b,path,true,jump,null),"low roof");
+        grid.put(side,3,1,AIR);
+        path.start(.5,0,.5);
+        for (int i=1;i<=step;i++) path.add(.5+side*i,i<step ? 0:1,.5+i);
+        check(!flight.sprintRise(b,path,true,jump,null),"short landing");
+    }
+
     private void ground(CadenceModel.Session actor) {
         grid.clear();
         for (int x=-8;x<=8;x++) for (int z=-1;z<=18;z++) grid.put(x,-1,z,STONE);
@@ -213,6 +254,7 @@ final class MotionPlannerCheck {
             for (int side:new int[]{1,-1}) check.runway(side,flight.new Session());
             check.ground(CadenceModel.readLineTime(l).new Session());
             check.downhillChecks();
+            for (int side:new int[]{0,1,-1}) check.rise(side);
             CadenceModel actor=CadenceModel.read(a);
             for (double z:new double[]{.25,.4,.5,.65,.8}) {
                 int off=check.descend(actor.new Session(),z,false);

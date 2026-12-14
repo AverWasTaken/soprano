@@ -8,6 +8,32 @@ import static org.junit.Assert.assertTrue;
 
 public class ChaseRetargetTest {
 
+    @Test
+    public void aRunnerAheadNeedsMorePathWithoutCancellingTheCurrentOne() {
+        // Vectors from us to the path end and to the runner, in blocks.
+        assertTrue(ChaseRetarget.continues(0, 6, 0, 10));
+        assertTrue(ChaseRetarget.continues(4, 4, 7, 8));
+        assertTrue(ChaseRetarget.continues(-5, 0, -9, 1));
+        assertFalse(ChaseRetarget.continues(0, 6, 5, 4));
+        assertFalse(ChaseRetarget.continues(0, 6, 0, -3));
+        assertFalse(ChaseRetarget.continues(0, 9, 0, 3));
+    }
+
+    @Test
+    public void straightChaseExtendsInBatches() {
+        double anchor = 0;
+        int searches = 0;
+        for (int tick = 1; tick <= 160; tick++) {
+            double along = tick * .28;
+            if (ChaseRetarget.extend(along - anchor, 8)) {
+                anchor = along;
+                searches++;
+            }
+            assertTrue(along - anchor < 5);
+        }
+        assertTrue(searches > 3 && searches <= 15);
+    }
+
     // the friend turned 4 blocks off the spot the path was planned to, 8 blocks from us: replan
     @Test
     public void aTurnPastTheLineReplans() {

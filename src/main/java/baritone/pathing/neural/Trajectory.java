@@ -99,6 +99,7 @@ public final class Trajectory {
     private void decide(Body b,Guide line,boolean jumps,boolean parkour,boolean diagonal) {
         queried=true;
         if (jumps) {
+            if (b.planRises && jump.sprintRise(b,line,diagonal,following,null)) return;
             // Speculate at most one takeoff. The controller can consider
             // additional, nearer landings at the actual decision point.
             boolean attempted=jump.targets(b,line,parkour,target -> {

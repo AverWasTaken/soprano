@@ -1766,7 +1766,9 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     public PathExecutor trySplice(PathExecutor next) {
-        if (groundShortcut != null || cadence != null) {
+        if (groundShortcut != null || cadence != null && (next == null || !(path.getGoal() instanceof MovingPlayerGoal)
+                || next.path.getGoal() != path.getGoal() || behavior.getGoal() != path.getGoal()
+                || behavior.wantsMovementHandoff() || path.length() > Baritone.settings().maxPathHistoryLength.value)) {
             return this; // finish the short ground segment before replacing its executor and indices
         }
         if (next == null) {
@@ -1780,6 +1782,16 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
             PathExecutor ret = new PathExecutor(behavior, path);
             ret.pathPosition = pathPosition;
+            if (cadence != null) {
+                // The splice preserves every original index. Keep the live
+                // flight and this tick's inputs until a grounded rebase.
+                ret.cadence = cadence;
+                ret.cadence.extended();
+                ret.sprintNextTick = sprintNextTick;
+                ret.cadenceReturnedAt = cadenceReturnedAt;
+                ret.cadenceLastRefusal = cadenceLastRefusal;
+                ret.cadenceBlockedAt = cadenceBlockedAt;
+            }
             ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
             ret.costEstimateIndex = costEstimateIndex;
             ret.ticksOnCurrent = ticksOnCurrent;
@@ -1799,7 +1811,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             ret.boatRefusedUntil = boatRefusedUntil;
             ret.shortcutCooldownEnd = shortcutCooldownEnd;
             return ret;
-        }).orElseGet(this::cutIfTooLong); // dont actually call cutIfTooLong every tick if we won't actually use it, use a method reference
+        }).orElseGet(() -> cadence == null ? cutIfTooLong() : this);
     }
 
     // the lane the renderer draws for each of boatRuns(), same order, cached alongside them

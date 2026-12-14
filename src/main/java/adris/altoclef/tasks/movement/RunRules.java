@@ -5,8 +5,8 @@ final class RunRules {
     // a calm player has to be this much past the line before we stop. stop right on the line and one step from them starts
     // the whole run again
     static final double MARGIN = 2;
-    // how far past the line the path aims. a run that ends on the stop line is a run that stops every second while
-    // someone sprints at us
+    // Leave room to turn, accelerate and land a sprint jump.
+    static final double START_AHEAD = 4;
     static final double RUN_AHEAD = 6;
     // blocks a tick toward us (smoothed) that counts as coming at us. a walk is 0.22, sneaking 0.06, standing about 0
     static final double CLOSING_SPEED = 0.05;
@@ -30,6 +30,16 @@ final class RunRules {
         return keep + RUN_AHEAD;
     }
 
+    // Plan far enough to keep sprinting until the next stretch is ready.
+    // The live distance still decides when to actually let go.
+    static double routeDistance(double keep, boolean closing) {
+        return keep + (closing ? 20 : MARGIN);
+    }
+
+    static boolean extend(double drift, boolean closing) {
+        return drift >= (closing ? 8 : 1);
+    }
+
     static boolean closing(double closingSpeed) {
         return closingSpeed > CLOSING_SPEED;
     }
@@ -38,18 +48,20 @@ final class RunRules {
     // at us), the stop line is MARGIN past it for someone who stopped, and the ring for someone still coming
     static boolean run(boolean running, double dist, double keep, boolean closing) {
         if (!running) {
-            return dist < keep || (closing && dist < keep + MARGIN);
+            return dist < keep || (closing && dist < keep + START_AHEAD);
         }
         return dist < keep + MARGIN || (closing && dist < ring(keep) + MARGIN);
     }
 
-    // the running path ends somewhere they have got within the line of since: it was planned from where they were. a path
-    // that only falls short of the ring is fine, baritone plans the next bit from its end on its own
-    static boolean pathStale(double endToThem, double keep) {
-        return endToThem < keep;
+    // An endpoint inside the requested distance can still be a useful first
+    // step out. Replace the path when it would lead back toward the pursuer.
+    static boolean pathStale(double distance, double endToThem) {
+        return endToThem + 1 < distance;
     }
 
     static double smooth(double previous, double sample) {
+        // A teleport changes the separation immediately but gives no velocity.
+        if (Math.abs(sample) > 1) return 0;
         return previous + (sample - previous) * CLOSING_ALPHA;
     }
 

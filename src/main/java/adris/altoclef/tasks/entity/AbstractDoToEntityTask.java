@@ -94,10 +94,6 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
     private final WaitCap _waitCap = new WaitCap();
     private Entity _waitCapEntity;
     private Entity _waitEntity;
-    // a sight line task (see needsSightLine) last saw a wall between us and the target this close, and walks right up to it
-    // until a while after that, see BLIND_HOLD_TICKS
-    private long _blindUntil = Long.MIN_VALUE;
-    private Entity _blindEntity;
     private long _swingsSeen;
     // the back-off we started has to be getting somewhere, and a stuck one is not started again for a while
     private final BackOffRules.Watch _backOffWatch = new BackOffRules.Watch();
@@ -143,8 +139,6 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
         _aimStalled = false;
         _unaimedTicks = 0;
         _unaimedEntity = null;
-        _blindUntil = Long.MIN_VALUE;
-        _blindEntity = null;
         ItemStack cursorStack = StorageHelper.getItemStackInCursorSlot();
         if (!cursorStack.isEmpty()) {
             Optional<Slot> moveTo = mod.getItemStorage().getSlotThatCanFitInPlayerInventory(cursorStack, false);
@@ -232,8 +226,6 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             if (needsSightLine() && sqDist < BLIND_RANGE * BLIND_RANGE && !mod.getControllerExtras().sightLine(entity)) {
                 // the raycast above went through the wall. a player on the other side is not a shot, it's a walk around
                 shot = false;
-                _blindUntil = now + BLIND_HOLD_TICKS;
-                _blindEntity = entity;
             }
             if (isKillTask()) {
                 _aimStalled = aimStalled(mod, entity, inReach && shot);
@@ -347,7 +339,9 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                     }
                     // a kill task walks in to hop range, not to the edge of reach: the swing plan kicks in at the kill
                     // reach anyway and the crit walk-up closes the rest, this is for when it doesn't (no clear shot yet)
-                    return approach(mod, entity, isKillTask() ? killApproach(entity, now) : maintainDistance);
+                    // The hunt goal stays within one block even in open terrain.
+                    // Passing cover must not restart the entire approach task.
+                    return approach(mod, entity, tracksMovingTarget() ? 1 : isKillTask() ? ReachRules.KILL_APPROACH : maintainDistance);
                 case KEEP_CHILD:
                     // the approach that is already walking is what walks off a bridge: over lava it ends, the foe comes to us
                     if (isKillTask() && lavaUnderUs(mod, entity)) {
@@ -748,16 +742,6 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
 
     // a wall this close is checked for. past it the approach walks in anyway and the check gets its turn on the way
     private static final double BLIND_RANGE = 6;
-    // a player strafing along a wall's edge flips the sight line every few ticks, and every flip would be a new approach task and
-    // a new search. a second of "walk all the way" after the last blind tick keeps it one walk
-    private static final int BLIND_HOLD_TICKS = 20;
-    // the follow goal's own block and not much else, see GoalFollowEntity.isInGoal. the usual KILL_APPROACH is happily met
-    // right here at the wall, and the walk around never starts
-    static final double BLIND_APPROACH = 0.9;
-
-    private double killApproach(Entity entity, long now) {
-        return entity == _blindEntity && now < _blindUntil ? BLIND_APPROACH : ReachRules.KILL_APPROACH;
-    }
 
     // the swing for a stall the plan gave up waiting out (kill tasks only)
     protected Task onStalledSwing(AltoClef mod, Entity entity) {
@@ -963,8 +947,10 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                 _blocker = new DestroyBlockTask(blocker);
                 return _blocker;
             }
-            Debug.logMessage("Failed to get to target, blacklisting.");
-            mod.getEntityTracker().requestEntityUnreachable(entity);
+            if (!tracksMovingTarget()) {
+                Debug.logMessage("Failed to get to target, blacklisting.");
+                mod.getEntityTracker().requestEntityUnreachable(entity);
+            }
         }
         // Move to target
         return approachTask(entity, maintainDistance);

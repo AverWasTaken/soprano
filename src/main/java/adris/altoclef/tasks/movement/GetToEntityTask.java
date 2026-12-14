@@ -12,7 +12,9 @@ import adris.altoclef.util.helpers.PortalExit;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.progresscheck.MovementProgressChecker;
 import adris.altoclef.ui.HudText;
+import baritone.api.pathing.goals.GoalNear;
 import baritone.behavior.PathingBehavior;
+import baritone.pathing.path.MovingPlayerGoal;
 import baritone.pathing.path.PathExecutor;
 import net.minecraft.world.entity.player.Player;
 import baritone.api.utils.input.Input;
@@ -35,6 +37,8 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     private final ChaseRetarget _retarget = new ChaseRetarget();
     // see trackMoving
     private boolean _tracksMoving;
+    private MovingPlayerGoal _pursuit;
+    private Vec3 _anchor;
     private final Entity _entity;
     private final double _closeEnoughDistance;
     private Task _unstuckTask = null;
@@ -115,6 +119,8 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         _wanderTask.resetWander();
         _calcWatch.disarm();
         _retarget.reset();
+        _pursuit = null;
+        _anchor = null;
         _misses = 0;
     }
 
@@ -203,11 +209,10 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
 
         if (!mod.getClientBaritone().getCustomGoalProcess().isActive()) {
             _calcWatch.arm(mod.getClientBaritone().getPathingBehavior().calcFailures());
-            mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalFollowEntity(_entity, _closeEnoughDistance));
-        } else if (_tracksMoving && retargetDue(mod)) {
-            // a new goal made here (a new spot, so not equal) is what makes the goal process soft cancel the old path
-            _calcWatch.arm(mod.getClientBaritone().getPathingBehavior().calcFailures());
-            mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalFollowEntity(_entity, _closeEnoughDistance));
+            if (_tracksMoving) beginChase(mod);
+            else mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalFollowEntity(_entity, _closeEnoughDistance));
+        } else if (_tracksMoving) {
+            updateChase(mod);
         }
 
         if (mod.getPlayer().closerThan(_entity, _closeEnoughDistance)) {
@@ -222,25 +227,35 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         return null;
     }
 
-    private boolean retargetDue(AltoClef mod) {
-        if (mod.getPlayer().closerThan(_entity, _closeEnoughDistance)) return false;
+    private void beginChase(AltoClef mod) {
+        _anchor = _entity.position();
+        _pursuit = new MovingPlayerGoal(new GoalNear(BlockPos.containing(_anchor), 1));
+        mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(_pursuit);
+    }
+
+    private void updateChase(AltoClef mod) {
         PathingBehavior pathing = mod.getClientBaritone().getPathingBehavior();
         PathExecutor current = pathing.getCurrent();
-        // no path running means the first search is still out, nothing stale to throw away yet. a path that isn't ours (the
-        // back-off's run-away, someone else's goal) is not ours to cancel either
-        if (current == null || !(current.getPath().getGoal() instanceof GoalFollowEntity planned) || !planned.follows(_entity)) {
-            return false;
-        }
-        // mid step a plain path drops the soft cancel on the floor, and the goal process only asks once: next safe tick it is.
-        // a cadence run parks it until it can stop (PathingBehavior.deferCadenceCancel), so that one can be asked any time
-        if (!pathing.isSafeToCancel() && !current.usingCadence()) return false;
+        if (_pursuit == null || current == null || current.getPath().getGoal() != _pursuit
+                || pathing.wantsMovementHandoff()) return;
+        Vec3 us = mod.getPlayer().position();
         Vec3 now = _entity.position();
-        var end = current.getPath().getDest();
-        double endDrift = now.distanceTo(new Vec3(end.x + 0.5, end.y, end.z + 0.5));
-        // checking the goal on the running path (and not the one we handed over last) means a replan that got lost is
-        // tried again next gap, the path still carries the old spot
-        return _retarget.due(WorldHelper.getTicks(), planned.madeAt().distanceTo(now), endDrift,
-                mod.getPlayer().distanceTo(_entity));
+        // A sprint jump is horizontal progress, not a request to build up to its apex.
+        if (!_entity.onGround() && !_entity.isInWater()) now = new Vec3(now.x, _anchor.y, now.z);
+        Vec3 end = Vec3.atBottomCenterOf(current.getPath().getDest());
+        double drift = _anchor.distanceTo(now);
+        if (!ChaseRetarget.continues(end.x - us.x, end.z - us.z, now.x - us.x, now.z - us.z)) {
+            if ((pathing.isSafeToCancel() || current.usingCadence())
+                    && _retarget.due(WorldHelper.getTicks(), drift, end.distanceTo(now), us.distanceTo(now))) {
+                beginChase(mod);
+            }
+            return;
+        }
+        // Let plan-ahead search from the end of a useful route. Update sooner
+        // near the end so we don't coast to the runner's old block.
+        if (ChaseRetarget.extend(drift, us.distanceTo(end)) || Math.abs(now.y - _anchor.y) >= 1) {
+            if (_pursuit.extend(pathing, new GoalNear(BlockPos.containing(now), 1))) _anchor = now;
+        }
     }
 
     @Override
