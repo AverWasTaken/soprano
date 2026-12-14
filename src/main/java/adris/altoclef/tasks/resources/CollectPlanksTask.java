@@ -8,10 +8,19 @@ import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.*;
 import baritone.api.utils.Dimension;
 import adris.altoclef.util.helpers.ItemHelper;
+import adris.altoclef.util.helpers.LocalBlockSearch;
+import adris.altoclef.util.helpers.PlankRules;
 import adris.altoclef.util.helpers.StorageHelper;
-import java.util.ArrayList;
+import baritone.Baritone;
+import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.Arrays;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 public class CollectPlanksTask extends ResourceTask {
 
@@ -21,6 +30,23 @@ public class CollectPlanksTask extends ResourceTask {
     private boolean _logsInNether;
     // we already fell through to mining logs for this target (see craftHeldLogsNow)
     private boolean _chopping;
+
+    // the top of each column the first time we asked about it, see PlankRules.safePlank. static because a task restart
+    // must not forget it: the roof plank we dug out last time would make the floor under it look like the surface
+    private static final Long2IntOpenHashMap SURFACE_SEEN = new Long2IntOpenHashMap();
+    // planks we already looked around for a door or a bed, see PlankRules.buildMarker. a box of 1331 blocks is fine once
+    // per plank, not once per plank per tick
+    private static final Long2BooleanOpenHashMap BUILD_SEEN = new Long2BooleanOpenHashMap();
+    private static Level _surfaceLevel;
+    // no tree anywhere near, so planks go on the mine list too (PlankRules.plankMode). sticky so the miner doesn't get
+    // swapped every time we walk along the edge of the log range
+    private boolean _plankMode;
+    // plankNear's last look, see there
+    private long _plankLookTick = Long.MIN_VALUE / 2;
+    private boolean _plankSeen;
+    // logs stay tracked for the whole job, not just while a miner runs. the miner swap in and out of planks mode drops
+    // its tracking for a tick, the tracker forgets it ever looked, and "not scanned" flips us right back
+    private Block[] _logBlocks;
 
     public CollectPlanksTask(Item[] planks, Item[] logs, int count, boolean logsInNether) {
         super(new ItemTarget(planks, count));
@@ -74,6 +100,9 @@ public class CollectPlanksTask extends ResourceTask {
     @Override
     protected void onResourceStart(AltoClef mod) {
         _chopping = false;
+        _plankMode = false;
+        _logBlocks = MineAndCollectTask.itemTargetToBlockList(new ItemTarget[]{new ItemTarget(_logs)});
+        mod.getBlockTracker().trackBlock(_logBlocks);
     }
 
     @Override
@@ -105,15 +134,27 @@ public class CollectPlanksTask extends ResourceTask {
         // nothing left to craft from, the rest of the target is trees
         _chopping = true;
         // Collect planks and logs
-        ArrayList<ItemTarget> blocksTomine = new ArrayList<>(2);
-        blocksTomine.add(new ItemTarget(_logs));
-        // Ignore planks if we're told to.
-        if (!mod.getBehaviour().exclusivelyMineLogs()) {
-            // TODO: Add planks back in, but with a heuristic check (so we don't go for abandoned mineshafts)
-            //blocksTomine.add(new ItemTarget(ItemUtil.PLANKS));
+        boolean wasPlankMode = _plankMode;
+        _plankMode = PlankRules.plankMode(Baritone.settings().altoMinePlanksWithoutTrees.value, mod.getBehaviour().exclusivelyMineLogs(),
+                _logsInNether, mod.getBlockTracker().hasBeenScanned(_logBlocks), nearestLog(mod), _plankMode);
+        if (_plankMode != wasPlankMode) {
+            Debug.logMessage(_plankMode ? "planks: no tree within " + (int) PlankRules.LOG_NEAR + " blocks, surface planks count too"
+                    : "planks: there's a tree again, back to logs");
         }
-
-        ResourceTask mineTask = new MineAndCollectTask(blocksTomine.toArray(ItemTarget[]::new), MiningRequirement.HAND);
+        Block[] plankBlocks = MineAndCollectTask.itemTargetToBlockList(new ItemTarget[]{new ItemTarget(_planks)});
+        MineAndCollectTask mineTask;
+        if (_plankMode && plankNear(mod, plankBlocks)) {
+            // planks only, and found by looking round our feet ourselves. the tracker keeps the 25 nearest of a type, a hut
+            // next door fills all 25, and the pile behind it never makes the list. with logs on the list too a buried log
+            // 180 blocks off won over the planks we could see
+            setDebugState("No trees near, planks on the surface count too");
+            mineTask = new MineAndCollectTask(new ItemTarget[]{new ItemTarget(_planks)}, MiningRequirement.HAND)
+                    .onlyWhere(pos -> !isOneOf(knownBlock(mod, pos), plankBlocks) || plankOk(mod, pos))
+                    .localSearch(PlankRules.PLANK_SEARCH);
+        } else {
+            // the plain logs miner from before, the tree logic only runs for an all logs list
+            mineTask = new MineAndCollectTask(new ItemTarget[]{new ItemTarget(_logs)}, MiningRequirement.HAND);
+        }
         // Kinda jank
         if (_logsInNether) {
             mineTask.forceDimension(Dimension.NETHER);
@@ -121,9 +162,106 @@ public class CollectPlanksTask extends ResourceTask {
         return mineTask;
     }
 
+    private static Block knownBlock(AltoClef mod, BlockPos pos) {
+        if (mod.getChunkTracker().isChunkLoaded(pos)) {
+            return mod.getWorld().getBlockState(pos).getBlock();
+        }
+        return mod.getBlockTracker().knownBlockAt(pos);
+    }
+
+    private static boolean isOneOf(Block block, Block[] blocks) {
+        if (block == null) {
+            return false;
+        }
+        for (Block b : blocks) {
+            if (b == block) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // a plank we'd take, within PLANK_SEARCH of the feet. a cube of block reads, so once a second and not every tick
+    private boolean plankNear(AltoClef mod, Block[] plankBlocks) {
+        long tick = mod.getWorld().getGameTime();
+        if (tick - _plankLookTick >= 20 || tick < _plankLookTick) {
+            _plankLookTick = tick;
+            _plankSeen = LocalBlockSearch.nearest(mod.getPlayer().blockPosition(), PlankRules.PLANK_SEARCH,
+                    pos -> isOneOf(mod.getWorld().getBlockState(pos).getBlock(), plankBlocks) && plankOk(mod, pos)).isPresent();
+        }
+        return _plankSeen;
+    }
+
+    private boolean plankOk(AltoClef mod, BlockPos pos) {
+        // out past render distance we can't see what is under it, and that is the one thing we need to know
+        if (!mod.getChunkTracker().isChunkLoaded(pos)) {
+            return false;
+        }
+        BlockState below = mod.getWorld().getBlockState(pos.below());
+        boolean solidBelow = !below.isAir() && below.getFluidState().isEmpty() && below.isCollisionShapeFullBlock(mod.getWorld(), pos.below());
+        return PlankRules.safePlank(pos.getY(), surfaceTop(mod, pos), solidBelow) && !nearBuild(mod, pos);
+    }
+
+    private static boolean nearBuild(AltoClef mod, BlockPos pos) {
+        Level level = mod.getWorld();
+        forgetOtherLevels(level);
+        long key = pos.asLong();
+        if (BUILD_SEEN.containsKey(key)) {
+            return BUILD_SEEN.get(key);
+        }
+        int r = PlankRules.BUILD_RADIUS;
+        // a corner chunk we can't see reads as air, and air says "nobody lives here". so: unsafe for now, and not
+        // remembered, the next look once it loads decides
+        if (!mod.getChunkTracker().isChunkLoaded(pos.offset(-r, 0, -r)) || !mod.getChunkTracker().isChunkLoaded(pos.offset(r, 0, r))
+                || !mod.getChunkTracker().isChunkLoaded(pos.offset(-r, 0, r)) || !mod.getChunkTracker().isChunkLoaded(pos.offset(r, 0, -r))) {
+            return true;
+        }
+        boolean found = false;
+        for (BlockPos p : BlockPos.betweenClosed(pos.offset(-r, -r, -r), pos.offset(r, r, r))) {
+            Block block = level.getBlockState(p).getBlock();
+            if (PlankRules.buildMarker(block)) {
+                Debug.logInternal("planks: leaving " + pos.toShortString() + " alone, " + block + " at " + p.toShortString() + " says somebody lives there");
+                found = true;
+                break;
+            }
+        }
+        BUILD_SEEN.put(key, found);
+        return found;
+    }
+
+    private static void forgetOtherLevels(Level level) {
+        if (level != _surfaceLevel) {
+            // a new world (or dimension, a new ClientLevel either way): the old columns mean nothing here
+            SURFACE_SEEN.clear();
+            BUILD_SEEN.clear();
+            _surfaceLevel = level;
+        }
+    }
+
+    // getNearestTracking already skips the ones we gave up on as unreachable, so a log across a ravine doesn't count
+    private double nearestLog(AltoClef mod) {
+        return mod.getBlockTracker().getNearestTracking(mod.getPlayer().position(), _logBlocks)
+                .map(p -> Math.sqrt(p.distToCenterSqr(mod.getPlayer().position())))
+                .orElse(Double.MAX_VALUE);
+    }
+
+    private static int surfaceTop(AltoClef mod, BlockPos pos) {
+        Level level = mod.getWorld();
+        forgetOtherLevels(level);
+        long column = BlockPos.asLong(pos.getX(), 0, pos.getZ());
+        if (!SURFACE_SEEN.containsKey(column)) {
+            // the heightmap is the first free block above the top, so the top solid block is one under it
+            SURFACE_SEEN.put(column, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()) - 1);
+        }
+        return SURFACE_SEEN.get(column);
+    }
+
     @Override
     protected void onResourceStop(AltoClef mod, Task interruptTask) {
-
+        if (_logBlocks != null) {
+            mod.getBlockTracker().stopTracking(_logBlocks);
+            _logBlocks = null;
+        }
     }
 
     @Override
