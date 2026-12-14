@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 public final class TaskJournal {
     public static final int LIMIT = 40;
     private static final Set<String> REPEATABLE = Set.of("get", "mine", "goto", "follow", "food", "meat",
-            "gamer", "branchmine", "equip", "hunt", "locate_structure", "locatestructure", "farm", "explore", "wait");
+            "gamer", "branchmine", "equip", "hunt", "run", "locate_structure", "locatestructure", "farm", "explore", "wait");
 
     // Transferring items is a real job, but one slipped click should never give them away again.
     private static final Set<String> REPORT_ONLY = Set.of("give", "deposit", "stash", "punk", "hero", "selfcare",

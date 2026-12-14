@@ -12,6 +12,8 @@ import adris.altoclef.util.helpers.PortalExit;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.progresscheck.MovementProgressChecker;
 import adris.altoclef.ui.HudText;
+import baritone.behavior.PathingBehavior;
+import baritone.pathing.path.PathExecutor;
 import net.minecraft.world.entity.player.Player;
 import baritone.api.utils.input.Input;
 import net.minecraft.core.BlockPos;
@@ -22,6 +24,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.FlowerBlock;
+import net.minecraft.world.phys.Vec3;
 
 public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     private final MovementProgressChecker stuckCheck = new MovementProgressChecker();
@@ -29,6 +32,9 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     private final TimeoutWanderTask _wanderTask = new TimeoutWanderTask(5);
     private final CalcFailureWatch _calcWatch = new CalcFailureWatch();
     private final ChaseStallWatch _chase = new ChaseStallWatch();
+    private final ChaseRetarget _retarget = new ChaseRetarget();
+    // see trackMoving
+    private boolean _tracksMoving;
     private final Entity _entity;
     private final double _closeEnoughDistance;
     private Task _unstuckTask = null;
@@ -50,6 +56,13 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
 
     public GetToEntityTask(Entity entity) {
         this(entity, 1);
+    }
+
+    // for a target that runs (a #hunt player): the path is thrown away and planned again from here when the target has
+    // drifted off the spot it was planned to, see ChaseRetarget. a mob wandering about doesn't need it and doesn't get it
+    public GetToEntityTask trackMoving() {
+        _tracksMoving = true;
+        return this;
     }
 
     private static BlockPos[] generateSides(BlockPos pos) {
@@ -101,6 +114,7 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         stuckCheck.reset();
         _wanderTask.resetWander();
         _calcWatch.disarm();
+        _retarget.reset();
         _misses = 0;
     }
 
@@ -190,6 +204,10 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         if (!mod.getClientBaritone().getCustomGoalProcess().isActive()) {
             _calcWatch.arm(mod.getClientBaritone().getPathingBehavior().calcFailures());
             mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalFollowEntity(_entity, _closeEnoughDistance));
+        } else if (_tracksMoving && retargetDue(mod)) {
+            // a new goal made here (a new spot, so not equal) is what makes the goal process soft cancel the old path
+            _calcWatch.arm(mod.getClientBaritone().getPathingBehavior().calcFailures());
+            mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(new GoalFollowEntity(_entity, _closeEnoughDistance));
         }
 
         if (mod.getPlayer().closerThan(_entity, _closeEnoughDistance)) {
@@ -202,6 +220,27 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
 
         setDebugState("Going to entity");
         return null;
+    }
+
+    private boolean retargetDue(AltoClef mod) {
+        if (mod.getPlayer().closerThan(_entity, _closeEnoughDistance)) return false;
+        PathingBehavior pathing = mod.getClientBaritone().getPathingBehavior();
+        PathExecutor current = pathing.getCurrent();
+        // no path running means the first search is still out, nothing stale to throw away yet. a path that isn't ours (the
+        // back-off's run-away, someone else's goal) is not ours to cancel either
+        if (current == null || !(current.getPath().getGoal() instanceof GoalFollowEntity planned) || !planned.follows(_entity)) {
+            return false;
+        }
+        // mid step a plain path drops the soft cancel on the floor, and the goal process only asks once: next safe tick it is.
+        // a cadence run parks it until it can stop (PathingBehavior.deferCadenceCancel), so that one can be asked any time
+        if (!pathing.isSafeToCancel() && !current.usingCadence()) return false;
+        Vec3 now = _entity.position();
+        var end = current.getPath().getDest();
+        double endDrift = now.distanceTo(new Vec3(end.x + 0.5, end.y, end.z + 0.5));
+        // checking the goal on the running path (and not the one we handed over last) means a replan that got lost is
+        // tried again next gap, the path still carries the old spot
+        return _retarget.due(WorldHelper.getTicks(), planned.madeAt().distanceTo(now), endDrift,
+                mod.getPlayer().distanceTo(_entity));
     }
 
     @Override

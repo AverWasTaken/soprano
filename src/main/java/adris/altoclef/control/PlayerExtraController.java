@@ -40,9 +40,11 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.monster.Enderman;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class PlayerExtraController {
@@ -670,6 +672,31 @@ public class PlayerExtraController {
         Vec3 eye = player.getEyePosition();
         AABB box = target.getBoundingBox();
         return ReachRules.gap(eye.x, eye.y, eye.z, box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+    }
+
+    // head, middle and shins, the parts a swing could be turned onto
+    private static final double[] SIGHT_HEIGHTS = {0.9, 0.5, 0.15};
+
+    // a straight line from our eye to some part of it that no block stops, by the same both-shapes rule as CombatAim.onTarget
+    // (grass doesn't hide anything, a fence only hides what is under its outline). the kill tasks' raycast goes straight
+    // through walls, so #hunt asks this before it calls a player in reach a shot. not the turned head, that comes after
+    public boolean sightLine(Entity entity) {
+        LocalPlayer player = _mod.getPlayer();
+        Vec3 eye = player.getEyePosition();
+        AABB box = entity.getBoundingBox();
+        double x = (box.minX + box.maxX) / 2;
+        double z = (box.minZ + box.maxZ) / 2;
+        for (double share : SIGHT_HEIGHTS) {
+            Vec3 to = new Vec3(x, box.minY + (box.maxY - box.minY) * share, z);
+            if (clear(player, eye, to, ClipContext.Block.COLLIDER) || clear(player, eye, to, ClipContext.Block.OUTLINE)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean clear(LocalPlayer player, Vec3 from, Vec3 to, ClipContext.Block shape) {
+        return _mod.getWorld().clip(new ClipContext(from, to, shape, ClipContext.Fluid.NONE, player)).getType() == HitResult.Type.MISS;
     }
 
     // the kill tasks' idea of "close enough to hit": the eye to its box inside the swing's own reach, minus the bit the ray

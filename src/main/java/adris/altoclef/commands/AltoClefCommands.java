@@ -109,6 +109,7 @@ public final class AltoClefCommands {
                 new MeatCommand(baritone),
                 new PunkCommand(baritone),
                 new HuntCommand(baritone),
+                new RunCommand(baritone),
                 new CoordsCommand(baritone),
                 new InventoryCommand(baritone),
                 new ListCommand(baritone),

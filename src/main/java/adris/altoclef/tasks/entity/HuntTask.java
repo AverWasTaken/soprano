@@ -48,7 +48,8 @@ public class HuntTask extends AbstractKillEntityTask {
             setDebugState("Nobody in sight, waiting");
             return null;
         }
-        _lastSeen = _target.position();
+        // the ground under them, not the top of a jump: a spot a block up in the air is a walk to nowhere
+        if (_lastSeen == null || _target.onGround() || _target.isInWater()) _lastSeen = _target.position();
         return super.onTick(mod);
     }
 
@@ -76,6 +77,18 @@ public class HuntTask extends AbstractKillEntityTask {
     private static boolean valid(AltoClef mod, Player player) {
         // creative players can't be hurt, so swinging at them is just a long walk
         return player != mod.getPlayer() && player.isAlive() && !player.isSpectator() && !player.isCreative();
+    }
+
+    // a player runs and turns, the path to where they stood a second ago is no good
+    @Override
+    protected boolean tracksMovingTarget() {
+        return true;
+    }
+
+    // no swinging at someone through a wall, walk round to them (the swing itself was already gated on the turned head)
+    @Override
+    protected boolean needsSightLine() {
+        return true;
     }
 
     @Override

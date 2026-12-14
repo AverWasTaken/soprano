@@ -4,6 +4,7 @@ import baritone.api.pathing.goals.Goal;
 import baritone.api.pathing.goals.GoalBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Objects;
 
@@ -13,11 +14,22 @@ public class GoalFollowEntity implements Goal {
     private final double _closeEnoughDistance;
     // where the entity was when this goal was made. the goal itself follows it live, this is only for equals
     private final BlockPos _madeAt;
+    // the exact spot, for telling how far the entity has run off since the path that carries this goal was planned
+    private final Vec3 _madeAtPos;
 
     public GoalFollowEntity(Entity entity, double closeEnoughDistance) {
         _entity = entity;
         _closeEnoughDistance = closeEnoughDistance;
         _madeAt = entity.blockPosition();
+        _madeAtPos = entity.position();
+    }
+
+    public boolean follows(Entity entity) {
+        return entity != null && entity.getId() == _entity.getId();
+    }
+
+    public Vec3 madeAt() {
+        return _madeAtPos;
     }
 
     @Override

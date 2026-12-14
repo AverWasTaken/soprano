@@ -46,6 +46,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -93,6 +94,10 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
     private final WaitCap _waitCap = new WaitCap();
     private Entity _waitCapEntity;
     private Entity _waitEntity;
+    // a sight line task (see needsSightLine) last saw a wall between us and the target this close, and walks right up to it
+    // until a while after that, see BLIND_HOLD_TICKS
+    private long _blindUntil = Long.MIN_VALUE;
+    private Entity _blindEntity;
     private long _swingsSeen;
     // the back-off we started has to be getting somewhere, and a stuck one is not started again for a while
     private final BackOffRules.Watch _backOffWatch = new BackOffRules.Watch();
@@ -138,6 +143,8 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
         _aimStalled = false;
         _unaimedTicks = 0;
         _unaimedEntity = null;
+        _blindUntil = Long.MIN_VALUE;
+        _blindEntity = null;
         ItemStack cursorStack = StorageHelper.getItemStackInCursorSlot();
         if (!cursorStack.isEmpty()) {
             Optional<Slot> moveTo = mod.getItemStorage().getSlotThatCanFitInPlayerInventory(cursorStack, false);
@@ -222,6 +229,12 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             // a child that was walking to some other mob is not the one to keep
             boolean inReach = inReach(mod, entity);
             boolean shot = result != null && result.getType() == HitResult.Type.ENTITY;
+            if (needsSightLine() && sqDist < BLIND_RANGE * BLIND_RANGE && !mod.getControllerExtras().sightLine(entity)) {
+                // the raycast above went through the wall. a player on the other side is not a shot, it's a walk around
+                shot = false;
+                _blindUntil = now + BLIND_HOLD_TICKS;
+                _blindEntity = entity;
+            }
             if (isKillTask()) {
                 _aimStalled = aimStalled(mod, entity, inReach && shot);
                 shot = shot && !_aimStalled;
@@ -256,7 +269,8 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                 WaitCap.Verdict verdict = _waitCap.tick(stuckWaiting);
                 if (verdict == WaitCap.Verdict.APPROACH) {
                     plan = ApproachRules.Plan.APPROACH;
-                } else if (verdict == WaitCap.Verdict.BAN) {
+                } else if (verdict == WaitCap.Verdict.BAN && !(tracksMovingTarget() && entity instanceof Player)) {
+                    // (a #hunt player is never banned, same as GetToEntityTask: a banned one is a hunt that stands still for minutes)
                     BanPolicy.noPath(mod.getBans(), entity.getId(), EntityTracker.describe(entity));
                     _waitCapEntity = null;
                     return null;
@@ -333,7 +347,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                     }
                     // a kill task walks in to hop range, not to the edge of reach: the swing plan kicks in at the kill
                     // reach anyway and the crit walk-up closes the rest, this is for when it doesn't (no clear shot yet)
-                    return approach(mod, entity, isKillTask() ? ReachRules.KILL_APPROACH : maintainDistance);
+                    return approach(mod, entity, isKillTask() ? killApproach(entity, now) : maintainDistance);
                 case KEEP_CHILD:
                     // the approach that is already walking is what walks off a bridge: over lava it ends, the foe comes to us
                     if (isKillTask() && lavaUnderUs(mod, entity)) {
@@ -721,6 +735,30 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
         return false;
     }
 
+    // a target that runs off and turns (a #hunt player): the approach replans when it drifts, see GetToEntityTask.trackMoving
+    protected boolean tracksMovingTarget() {
+        return false;
+    }
+
+    // only a clear line from our eye counts as a shot (PlayerExtraController.sightLine). off for the mob tasks, whose aim stall
+    // and blocker digging already deal with walls their own way
+    protected boolean needsSightLine() {
+        return false;
+    }
+
+    // a wall this close is checked for. past it the approach walks in anyway and the check gets its turn on the way
+    private static final double BLIND_RANGE = 6;
+    // a player strafing along a wall's edge flips the sight line every few ticks, and every flip would be a new approach task and
+    // a new search. a second of "walk all the way" after the last blind tick keeps it one walk
+    private static final int BLIND_HOLD_TICKS = 20;
+    // the follow goal's own block and not much else, see GoalFollowEntity.isInGoal. the usual KILL_APPROACH is happily met
+    // right here at the wall, and the walk around never starts
+    static final double BLIND_APPROACH = 0.9;
+
+    private double killApproach(Entity entity, long now) {
+        return entity == _blindEntity && now < _blindUntil ? BLIND_APPROACH : ReachRules.KILL_APPROACH;
+    }
+
     // the swing for a stall the plan gave up waiting out (kill tasks only)
     protected Task onStalledSwing(AltoClef mod, Entity entity) {
         return null;
@@ -937,6 +975,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
         boolean same = _approach != null && _approachEntity == entity && Math.abs(_approachDistance - maintainDistance) < 0.1;
         if (!same) {
             _approach = new GetToEntityTask(entity, maintainDistance);
+            if (tracksMovingTarget()) _approach.trackMoving();
             _approachEntity = entity;
             _approachDistance = maintainDistance;
         }
