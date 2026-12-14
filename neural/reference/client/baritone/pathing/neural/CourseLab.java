@@ -35,6 +35,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final String SELECTION = System.getProperty("soprano.lab.courses");
     private static final boolean PRACTICE = Boolean.getBoolean("soprano.lab.practice");
     private static final boolean FIRST = Boolean.getBoolean("soprano.lab.cadenceFirst");
+    private static final boolean PLANNER_PAIR = Boolean.getBoolean("soprano.lab.plannerPair");
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
     private static final boolean JUMPS = Boolean.getBoolean("soprano.lab.sprintJumping");
     private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
@@ -265,7 +266,11 @@ public final class CourseLab implements AbstractGameEventListener {
                 || course.ravine() && course != Course.RAVINEOFF;
         settings.allowNeos.value = course.neo() || course.circuit() || course == Course.OFFSETNEO;
         settings.sprintJumping.value = JUMPS || course == Course.SPRINT || course == Course.SPRINTLOCK;
-        settings.cadenceMovement.value = enabled;
+        settings.cadenceMovement.value = PLANNER_PAIR || enabled;
+        if (PLANNER_PAIR) {
+            localCommand("#cadencePlanner " + enabled);
+            if (settings.cadencePlanner.value != enabled) throw new IllegalStateException("Planner toggle failed");
+        }
         layout = null;
         tick = settled = 0;
         requested = applied = held = resumed = 0;
@@ -276,7 +281,8 @@ public final class CourseLab implements AbstractGameEventListener {
         path = firstPath = List.of();
         mark("BEGIN", player, " model=" + MODEL + " fastMode=" + settings.fastMode.value + " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value + " momentum=" + settings.allowMomentumJumps.value + " sprintPreset=" + JUMPS
-                + " allowSprint=" + settings.allowSprint.value + " diagonalJumps=" + settings.sprintJumpingDiagonals.value);
+                + " allowSprint=" + settings.allowSprint.value + " diagonalJumps=" + settings.sprintJumpingDiagonals.value
+                + " plannerPair=" + PLANNER_PAIR);
         sample(mc, player, false, "");
         if (PRACTICE) {
             localCommand("#goto "+course.goal.getX()+" "+course.goal.getY()+" "+course.goal.getZ());

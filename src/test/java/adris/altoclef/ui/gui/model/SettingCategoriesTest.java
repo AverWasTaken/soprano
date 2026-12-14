@@ -34,6 +34,8 @@ public class SettingCategoriesTest {
         is(SettingCategories.MOVEMENT, "maxFallHeightNoWater", "strictFallCheck");
         is(SettingCategories.MOVEMENT, "cadenceMovement");
         assertFalse(SettingCategories.isAdvanced("cadenceMovement"));
+        is(SettingCategories.MOVEMENT, "cadencePlanner");
+        assertFalse(SettingCategories.isAdvanced("cadencePlanner"));
         is(SettingCategories.MOVEMENT, "cadenceModel");
         assertFalse(SettingCategories.isAdvanced("cadenceModel"));
     }

@@ -137,7 +137,8 @@ enum Course {
     RAVINEGAP(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
     LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4), MIRROR43(-3,0,4),
     LIPSTOP(1,0,5), LANDSTOP(1,0,5), LIPSWITCH(1,0,5), BRUSHGAP(1,0,11), SHORTRUN(1,0,5),
-    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5);
+    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
+    RUNIN(6,0,10), RUNMIRROR(-6,0,10), RUNWALL(6,0,10);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -253,7 +254,7 @@ enum Course {
     }
 
     boolean ravine() {
-        return ordinal()>=RAVINEGAP.ordinal() && ordinal()<=SLOWGAP.ordinal();
+        return ordinal()>=RAVINEGAP.ordinal() && ordinal()<=RUNWALL.ordinal();
     }
 
     boolean runwayTest() {
@@ -778,6 +779,14 @@ enum Course {
         // floor, well below the allowed drop. This is an estimated layout.
         private void ravineMap() {
             int x=goal.getX()-START.getX(), z=goal.getZ()-START.getZ();
+            if (Course.this==RUNIN || Course.this==RUNMIRROR || Course.this==RUNWALL) {
+                // Approach the only possible 5-by-1 crossing from the side.
+                // A wall on the third course blocks the early turn, not the runway.
+                fill(-5,-1,-2,5,-1,5,Blocks.STONE);
+                fill(x,-1,z,x,-1,z,Blocks.STONE);
+                if (Course.this==RUNWALL) fill(3,0,0,3,3,2,Blocks.STONE);
+                return;
+            }
             if (Course.this.ordinal()>=LEDGE32.ordinal() && Course.this.ordinal()<=MIRROR43.ordinal()) {
                 fill(0,-1,0,0,-1,0,Blocks.GRASS_BLOCK);
                 fill(x,-1,z,x,-1,z,Blocks.GRASS_BLOCK);

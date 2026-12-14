@@ -53,11 +53,12 @@ def measure_latency(run):
             begin = re.search(r'SOPRANO_COURSE_BEGIN course=(\w+) mode=(off|on) .*?model=(\w+) fastMode=(\w+)', line)
             if begin:
                 current = begin.groups()
+                planner_pair = ' plannerPair=true' in line
             elif 'SOPRANO_COURSE_END ' in line:
                 current = None
             elif current and 'CADENCE profile ' in line:
                 m = re.search(r'actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)', line)
-                if not m or current[1] != 'on':
+                if not m or current[1] != 'on' and not planner_pair:
                     raise ValueError(f'Invalid decision timing for {current[0]} {current[1]}')
                 timings.append((*current, int(m[3]), int(m[1]), int(m[2])))
     if not timings:
@@ -164,6 +165,8 @@ def summarize(rows, trace):
 def analyze(run):
     with (run / 'gradle.log').open(errors='replace') as log:
         counts = traces(log)
+    with (run / 'gradle.log').open(errors='replace') as log:
+        planner_pair = any('SOPRANO_COURSE_BEGIN ' in line and ' plannerPair=true' in line for line in log)
     pairs = {}
     with (run / 'course-ticks.tsv').open(newline='') as samples:
         reader = csv.DictReader(samples, delimiter='\t')
@@ -181,6 +184,8 @@ def analyze(run):
         writer = csv.DictWriter(output, fieldnames=results[0].keys(), delimiter='\t', lineterminator='\n')
         writer.writeheader()
         writer.writerows(results)
+    if planner_pair:
+        print('Cadence active in both trials. Off/on refers to the motion planner.')
     print('Course      off / ticks     on / ticks      on-off   actions')
     for course, pair in pairs.items():
         off, on = pair['off'], pair['on']
@@ -189,8 +194,10 @@ def analyze(run):
               f"     {delta:>4}     {on['cadence_actions']:4}")
     print(dest)
     measure_latency(run)
-    if any(pair['off']['cadence_actions'] for pair in pairs.values()):
+    if not planner_pair and any(pair['off']['cadence_actions'] for pair in pairs.values()):
         raise ValueError('Cadence acted during a baseline run')
+    if planner_pair and not any(pair['off']['cadence_actions'] for pair in pairs.values()):
+        raise ValueError('No Cadence actions with the planner disabled')
     for course in TURNS.intersection(pairs):
         if pairs[course]['on']['stalls']:
             raise ValueError(f'Cadence stopped or oscillated on {course}')

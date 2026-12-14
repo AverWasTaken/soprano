@@ -163,7 +163,7 @@ public final class RacingLine {
         return h;
     }
 
-    private boolean leg(Guide line,double tx,double tz,boolean steps) {
+    boolean leg(Guide line,double tx,double tz,boolean steps) {
         int last=line.last();
         double sx=line.x(last),sz=line.z(last);
         double dx=tx-sx,dz=tz-sz,d=Math.hypot(dx,dz);
@@ -350,13 +350,17 @@ public final class RacingLine {
             }
         }
         if (best==null || savedTicks()<0.75) return original;
+        return join(best);
+    }
+
+    Guide join(Guide best) {
         Guide result=new Guide(best.last()+original.last()-end+1);
         result.start(x,base,z);
         for (int i=1;i<=best.last();i++) {
             result.add(best.x(i),best.y(i),best.z(i),best.shallow(i));
             peak=Math.max(peak,Math.sqrt(original.lateralSquared(best.x(i),best.z(i))));
         }
-        for (int i=end+1;i<=original.last();i++) result.add(original.x(i),original.y(i),original.z(i));
+        for (int i=end+1;i<=original.last();i++) result.add(original.x(i),original.y(i),original.z(i),original.shallow(i));
         return result;
     }
 }

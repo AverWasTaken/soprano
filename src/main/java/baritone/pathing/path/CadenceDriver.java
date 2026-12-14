@@ -218,6 +218,7 @@ final class CadenceDriver {
     private final Guide advice, route;
     private final Flight jump;
     private RunUp runUp;
+    private MotionPlanner.Runway runway;
     private Flight.Target brakingFor;
     private final Flight.Plan plan=new Flight.Plan();
     private Flight.Target retryStep;
@@ -254,15 +255,32 @@ final class CadenceDriver {
         this.terrain = terrain;
         this.advice = route;
         int window=RacingLine.window(advice,terrain);
-        reconsiderAt=RacingLine.nextWindow(advice,terrain,window);
+        int next=RacingLine.nextWindow(advice,terrain,window);
         Guide selected=advice;
+        Body start=snapshot(behavior.ctx.player());
+        CadenceModel.Session estimator=window>0 ? Weights.lineModel.new Session():null;
         if (window>0) {
             RacingLine lines=new RacingLine(terrain,advice,window);
-            selected=lines.choose(snapshot(behavior.ctx.player()),Weights.lineModel.new Session(),jumpsAllowed(behavior));
+            selected=lines.choose(start,estimator,jumpsAllowed(behavior));
             if (TRACE && lines.proposals()>1) System.out.printf(Locale.ROOT,
                     "CADENCE lines choices=%d selected=%b length=%.2f via=%.2f peak=%.2f saving=%.2f%n",
                     lines.proposals(),selected!=advice,selected.length(),advice.length(),lines.peak(),lines.savedTicks());
         }
+        if (Baritone.settings().cadencePlanner.value && !ford && start.canSprint()) {
+            // Bound extra work on the game thread. Keep stock guidance on a timeout.
+            MotionPlanner planner=new MotionPlanner(terrain,advice,System.nanoTime()+2_000_000L);
+            if (runwayAllowed()) runway=planner.runway(start);
+            if (runway!=null) {
+                selected=advice;
+                if (TRACE) System.out.println("CADENCE planner runway ticks="+runway.ticks());
+            } else if (window>0) {
+                Guide refined=planner.refine(selected,start,estimator,jumpsAllowed(behavior));
+                if (TRACE && refined!=selected) System.out.println("CADENCE planner bend length="+refined.length());
+                selected=refined;
+                if (window>28) next=Math.min(next,20);
+            }
+        }
+        reconsiderAt=next;
         this.route=RacingLine.corners(terrain,selected);
         this.jump = new Flight(terrain,advice);
         this.jumpActor = Weights.jumpModel.new Session();
@@ -588,6 +606,7 @@ final class CadenceDriver {
 
         boolean predicted=false;
         if (!stopping && settled==0) {
+            if (runway!=null && approachRunway(b)) return Result.ACTIVE;
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
@@ -748,6 +767,25 @@ final class CadenceDriver {
             jumpTick=-1;
         }
         return false;
+    }
+
+    private boolean runwayAllowed() {
+        return Baritone.settings().cadencePlanner.value && ExperimentalMovement.allowParkour()
+                && ExperimentalMovement.allowMomentumJumps() && Baritone.settings().sprintJumpingDiagonals.value
+                && jumpsAllowed(behavior);
+    }
+
+    // Keep the original block-centred gap and cursor. Only the strides before
+    // the setup hop change. A veto, drift or a change of gear ends this attempt.
+    private boolean approachRunway(Body b) {
+        MotionPlanner.Runway approach=runway;
+        runway=null;
+        if (!runwayAllowed() || !MotionPlanner.ready(b) || b.y!=approach.target().y()
+                || ticks>approach.ticks()+3 || contacts>0) return false;
+        if (approach.aligned(b)) return momentum(b,approach.target());
+        if (!apply(b,approach.stride(b),"runway")) return false;
+        runway=approach;
+        return true;
     }
 
     private boolean jumpAhead(Body b) {

@@ -29,7 +29,10 @@ case "$mode:$#" in
     *) echo "Usage: $0 [reference | courses [flat,slab,...] | terrain [train|validation|test|audit|reserve|all|development|unseen|expedition]]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
-test "$(git branch --show-current)" = experiment/neural-movement-26.4 || exit 2
+case "$(git branch --show-current)" in
+    experiment/neural-movement-26.4|experiment/cadence-planner-26.4) ;;
+    *) exit 2 ;;
+esac
 test ! -e "$HOME/bt/NO_BUILDS" && test ! -e "$HOME/bt/RELEASE_PRIORITY" || exit 3
 lock="$HOME/bt/LAB_LOCK"
 mkdir "$lock" || { echo "Lab in use"; exit 4; }

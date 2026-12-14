@@ -545,6 +545,12 @@ public final class Settings {
      */
     public final Setting<Boolean> cadenceMovement = new Setting<>(true);
 
+    /**
+     * Compare local approaches using terrain, incoming speed and the next turn or takeoff.
+     * Experimental. Applies to new Cadence segments and respects the existing jump settings.
+     */
+    public final Setting<Boolean> cadencePlanner = new Setting<>(true);
+
     public enum CadenceModelChoice {
         BUNDLED, FULL, DISTILLED, BASELINE, MEDIUM, TAKEOFF, TAKEOFF_FULL
     }
