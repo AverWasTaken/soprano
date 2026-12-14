@@ -60,6 +60,22 @@ public final class MotionGuard {
         return new MotionGuard(world,allowSecondStep,original,plannedDropLimit,passages);
     }
 
+    // At equal sprint speed a runner can stay just beyond reach indefinitely.
+    // Prove the full sprint arc and release slide on this level stretch first.
+    // The driver still checks the actual camera and the usual release exit.
+    public Action catchUp(Body b, Frame f, Guide guide, Action pick, boolean diagonal) {
+        if ((pick!=Action.SPRINT && pick!=Action.LINE) || !b.sprint || !MotionPlanner.ready(b)
+                || b.horizontal || b.crouch || b.jumpDelay>0 || f.floor!=STONE || f.unknown || f.nearLava
+                || f.low || f.lowLine || f.forwardSpeed<.12 || Math.abs(f.sideSpeed)>.035 || Math.abs(f.turn)>.1
+                || f.remaining<2.2 || f.riseIn<5 || f.dropIn<5 || f.gapIn<5) return pick;
+        Action jump=pick==Action.SPRINT ? Action.LEAP : Action.BOUND;
+        Keys keys=jump.keys(f,b);
+        if (!diagonal && Math.abs(Math.IEEEremainder(keys.yaw(),90))>10) return pick;
+        if (!project(b,keys,keys.yaw(),b.y,guide,Exit.CARRY) || clippedJump || stopY!=b.y
+                || (stopX-b.x)*f.ux+(stopZ-b.z)*f.uz<4) return pick;
+        return jump;
+    }
+
     public Exit assess(Body actual, Keys proposed, float cameraYaw, double lastFloor, Guide guide) {
         stopX = stopY = stopZ = Double.NaN;
         if (passages!=null && !passages.intact()) return Exit.REJECT;

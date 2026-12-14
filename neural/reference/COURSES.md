@@ -359,8 +359,10 @@ crosses the chase path. The player then pursues Dev for eight seconds at
 each distance (8 and 7 blocks). A third trial at 8 replays a full-speed
 sprint jump from the flat course. The test counts ticks within reach from
 the start of pursuit and checks the requested separation after the reaction
-period. In the final chase Dev follows the runner down one- and two-block
-drops. Review `tag-ticks.tsv` and `SOPRANO_TAG_CASE`
+period. On `huntflat`, Dev must catch a sprinting player who never stops.
+In the final chase Dev follows the runner down one- and two-block drops.
+The chase tests trim old routes after just 16 nodes so a stop during a trim
+will show up on the short course. Review `tag-ticks.tsv` and `SOPRANO_TAG_CASE`
 for separation, time within reach, sprinting, stops and searches.
 The server has no second account and does not measure hits or damage.
 Look for `SOPRANO_TAG passed` in the client log.

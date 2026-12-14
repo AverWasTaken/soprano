@@ -188,6 +188,27 @@ final class MotionPlannerCheck {
         }
     }
 
+    private void chaseChecks() {
+        // The player's current block is nearby, but the runner is moving away.
+        ledge(0,12);
+        path.start(.5,0,.5);
+        for (int i=1;i<=3;i++) path.add(.5,0,.5+i);
+        Frame f=new Frame();
+        Body b=start();
+        b.vz=.153;
+        b.sprint=b.previousForward=true;
+        path.update(b,grid,f,true);
+        MotionGuard guard=new MotionGuard(grid,true,path,3);
+        check(guard.catchUp(b,f,path,Action.LINE,true)==Action.BOUND,"missed moving runner");
+        check(guard.catchUp(b,f,path,Action.BRAKE,true)==Action.BRAKE,"changed a chase brake");
+        grid.put(0,-1,5,LAVA);
+        check(guard.catchUp(b,f,path,Action.LINE,true)==Action.LINE,"unsafe chase landing");
+        grid.put(0,-1,5,STONE);
+        grid.put(0,2,2,STONE);
+        path.update(b,grid,f,true);
+        check(guard.catchUp(b,f,path,Action.SPRINT,true)==Action.SPRINT,"low chase ceiling");
+    }
+
     private void downhillChecks() {
         Body b=start();
         b.z=2.1;
@@ -267,6 +288,7 @@ final class MotionPlannerCheck {
             CadenceModel flight=CadenceModel.readFlight(f);
             for (int side:new int[]{1,-1}) check.runway(side,flight.new Session());
             check.ground(CadenceModel.readLineTime(l).new Session());
+            check.chaseChecks();
             check.downhillChecks();
             for (int side:new int[]{0,1,-1}) check.rise(side);
             CadenceModel actor=CadenceModel.read(a);

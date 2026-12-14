@@ -20,6 +20,17 @@ public class ChaseRetargetTest {
     }
 
     @Test
+    public void onlyCatchUpToAStraightRunnerOutOfReach() {
+        assertTrue(ChaseRetarget.pullingAway(0, 5, 0, .28));
+        assertTrue(ChaseRetarget.pullingAway(-3, 3, -.2, .2));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, -.28));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, .28, 0));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, 0));
+        assertFalse(ChaseRetarget.pullingAway(0, 3, 0, .28));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, 6));
+    }
+
+    @Test
     public void straightChaseExtendsInBatches() {
         double anchor = 0;
         int searches = 0;

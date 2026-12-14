@@ -505,7 +505,10 @@ final class CadenceDriver {
         settlingGoal = false;
         LocalPlayer player=behavior.ctx.player();
         Body b = snapshot(player);
-        b.paceSprint = path.getGoal() instanceof MovingPlayerGoal goal && goal.preferGroundSprint();
+        if (path.getGoal() instanceof MovingPlayerGoal goal && behavior.getGoal()==goal && !behavior.wantsMovementHandoff()) {
+            b.paceSprint = goal.preferGroundSprint();
+            b.catchUp = goal.catchUp();
+        }
         terrain.refresh(behavior.baritone.bsi);
         offset=Math.sqrt(advice.lateralSquared(b.x,b.z));
         if (b.water && !guard.wading(b,previousX,previousY,previousZ)) return done(Result.RESUME,"water-depth");
@@ -921,7 +924,9 @@ final class CadenceDriver {
     private boolean nextChoice(Body b) {
         Action action=Action.take(choices);
         if (action==null) return false;
-        Action paced=action.paced(frame,b);
+        Action paced=b.catchUp && jumpsAllowed(behavior)
+                ? guard.catchUp(b,frame,route,action,Baritone.settings().sprintJumpingDiagonals.value)
+                : action.paced(frame,b);
         if (paced!=action && apply(b,paced.keys(frame,b),paced.name())) return true;
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;

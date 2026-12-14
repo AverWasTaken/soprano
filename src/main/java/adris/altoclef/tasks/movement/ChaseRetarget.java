@@ -26,6 +26,15 @@ final class ChaseRetarget {
         return drift >= (distanceToEnd < 4 ? 1.5 : 4);
     }
 
+    // A short path to a moving player looks like a stop to the ground
+    // policy. Only keep up the jumps if the player is running away from us.
+    static boolean pullingAway(double x, double z, double dx, double dz) {
+        double range = Math.hypot(x, z);
+        double speed = Math.hypot(dx, dz);
+        return range >= 3.6 && range <= 10 && speed >= .2 && speed <= .75
+                && x * dx + z * dz >= .94 * range * speed;
+    }
+
     // Horizontal vectors from our feet. A step down in the same direction
     // needs more route across the lip, not a stop on the lip.
     static boolean continues(double endX, double endZ, double playerX, double playerZ) {

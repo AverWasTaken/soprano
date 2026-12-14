@@ -28,7 +28,7 @@ import java.util.function.Consumer;
 
 /** Only the disposable loopback lab loads this scripted second player. */
 final class CourseTag {
-    private enum Stage { SETUP, WAIT, AVOID, FARTHER, RESET, COVER, CHASE, PREP, PURSUE, HUNT }
+    private enum Stage { SETUP, WAIT, AVOID, FARTHER, RESET, COVER, CHASE, PREP, PURSUE, SPRINT, HUNT }
     private static final Vec3 START=new Vec3(312.5,280,320.5);
     // one big flat floor for every check. the old 27x27 pad left about six blocks
     // to steer in once #run overshot, and past the edge there is only the void
@@ -349,11 +349,11 @@ final class CourseTag {
                 }
             }
             case PREP -> {
-                boolean hunt=trial>=KEEPS.length;
+                boolean hunt=trial>KEEPS.length;
                 Vec3 spot=hunt ? HUNTER:FLEE;
                 if (ticks>300) {
                     // could not stage this one. skip it, the rest still gets measured
-                    fail("Could not stage "+(hunt ? "hunt":"pursue"+KEEPS[trial])+", at "+p.position());
+                    fail("Could not stage trial "+trial+", at "+p.position());
                     return nextCase(mc,p);
                 }
                 if (ticks<12 || Math.hypot(p.getX()-spot.x,p.getZ()-spot.z)>.1 || Math.abs(p.getY()-spot.y)>.01
@@ -371,6 +371,12 @@ final class CourseTag {
                     measure=new Measure("hunt",0);
                     measure.from=measure.hitFrom=HUNT_DELAY+REACT;
                     next(Stage.HUNT,p);
+                    command.accept("#hunt");
+                } else if (trial==KEEPS.length) {
+                    place(FLEE.add(0,0,7));
+                    measure=new Measure("huntflat",0);
+                    measure.from=measure.hitFrom=HUNT_DELAY+1;
+                    next(Stage.SPRINT,p);
                     command.accept("#hunt");
                 } else {
                     int keep=KEEPS[trial];
@@ -412,6 +418,21 @@ final class CourseTag {
                     if (m.reach>0) fail(m.name+": pursuer had Dev in reach for "+m.reach+" ticks");
                     if (m.swings>0) fail(m.name+": swung during #run");
                     m.report(passed);
+                    command.accept("#stop");
+                    return nextCase(mc,p);
+                }
+            }
+            case SPRINT -> {
+                // Keep running. Catching a stationary target cannot pass this test.
+                double step=ticks>HUNT_DELAY ? SPRINT : 0;
+                place(other.position().add(0,0,step),new Vec3(0,0,step));
+                boolean reach=devReach(p);
+                measure.sample(p,reach);
+                boolean caught=step>0 && reach && p.hasLineOfSight(other) && p.isSwinging();
+                if (caught || ticks>=HUNT_DELAY+PURSUIT) {
+                    if (caught) measure.caught=ticks;
+                    else fail("huntflat: never caught the sprinting runner");
+                    measure.report(caught);
                     command.accept("#stop");
                     return nextCase(mc,p);
                 }
@@ -473,12 +494,12 @@ final class CourseTag {
     private boolean nextCase(Minecraft mc, LocalPlayer p) throws IOException {
         measure=null;
         trial++;
-        if (trial<KEEPS.length) {
+        if (trial<=KEEPS.length) {
             Files.writeString(console,"tp Dev "+FLEE.x+" "+FLEE.y+" "+FLEE.z+" 0 0\n",StandardOpenOption.APPEND);
             next(Stage.PREP,p);
             return false;
         }
-        if (trial==KEEPS.length) {
+        if (trial==KEEPS.length+1) {
             Files.writeString(console,"fill 300 280 290 324 282 319 minecraft:stone\n"
                     +"fill 300 280 320 324 281 333 minecraft:stone\n"
                     +"tp Dev "+HUNTER.x+" "+HUNTER.y+" "+HUNTER.z+" 0 0\n",StandardOpenOption.APPEND);

@@ -38,7 +38,7 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     // see trackMoving
     private boolean _tracksMoving;
     private MovingPlayerGoal _pursuit;
-    private Vec3 _anchor;
+    private Vec3 _anchor, _previousRunner;
     private final Entity _entity;
     private final double _closeEnoughDistance;
     private Task _unstuckTask = null;
@@ -62,8 +62,8 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         this(entity, 1);
     }
 
-    // for a target that runs (a #hunt player): the path is thrown away and planned again from here when the target has
-    // drifted off the spot it was planned to, see ChaseRetarget. a mob wandering about doesn't need it and doesn't get it
+    // Extend the current route when a #hunt player keeps running ahead.
+    // A sharp turn can still start a new path from the hunter's feet.
     public GetToEntityTask trackMoving() {
         _tracksMoving = true;
         return this;
@@ -228,7 +228,7 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     }
 
     private void beginChase(AltoClef mod) {
-        _anchor = _entity.position();
+        _previousRunner = _anchor = _entity.position();
         _pursuit = new MovingPlayerGoal(new GoalNear(BlockPos.containing(_anchor), 1));
         mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(_pursuit);
     }
@@ -236,14 +236,18 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     private void updateChase(AltoClef mod) {
         PathingBehavior pathing = mod.getClientBaritone().getPathingBehavior();
         PathExecutor current = pathing.getCurrent();
-        if (_pursuit == null || current == null || current.getPath().getGoal() != _pursuit
-                || pathing.wantsMovementHandoff()) return;
+        if (_pursuit == null) return;
         Vec3 us = mod.getPlayer().position();
         Vec3 now = _entity.position();
+        Vec3 step = now.subtract(_previousRunner);
+        _previousRunner = now;
+        _pursuit.catchUp(false);
+        if (current == null || current.getPath().getGoal() != _pursuit || pathing.wantsMovementHandoff()) return;
         // Follow the horizontal part of a sprint jump. When the runner
         // drops below the launch floor, the same height ahead is midair.
         // Keep the current route until we see the new landing.
-        if (!_entity.onGround() && !_entity.isInWater()) {
+        if (!_entity.onGround() && !_entity.isInWater() && !_entity.isPassenger()
+                && !(_entity instanceof Player player && player.onClimbable())) {
             if (now.y < _anchor.y - .05) return;
             now = new Vec3(now.x, _anchor.y, now.z);
         }
@@ -258,6 +262,8 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         }
         // Let plan-ahead search from the end of a useful route. Update sooner
         // near the end so we don't coast to the runner's old block.
+        _pursuit.catchUp(_entity.onGround() && Math.abs(now.y - us.y) < .1
+                && ChaseRetarget.pullingAway(now.x - us.x, now.z - us.z, step.x, step.z));
         if (ChaseRetarget.extend(drift, us.distanceTo(end)) || Math.abs(now.y - _anchor.y) >= 1) {
             if (_pursuit.extend(pathing, new GoalNear(BlockPos.containing(now), 1))) _anchor = now;
         }
