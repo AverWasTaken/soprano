@@ -123,14 +123,102 @@ final class MotionPlannerCheck {
         check(MotionPlanner.nextReview(longRun,36)==28,"missed distant runway");
     }
 
+    private void ledge(int depth,int end) {
+        grid.clear();
+        path.start(.5,0,.5);
+        for (int i=-2;i<=end;i++) {
+            int y=i<3 ? 0:-depth;
+            for (int x=-3;x<=3;x++) grid.put(x,y-1,i,STONE);
+            if (i>0) path.add(.5,y,.5+i);
+        }
+    }
+
+    private void downhillChecks() {
+        Body b=start();
+        b.z=2.1;
+        b.vz=.153;
+        b.planDescents=b.sprint=b.previousForward=true;
+        Frame f=new Frame();
+        float[] scores=new float[Action.ALL.length];
+        scores[Action.WALK.ordinal()]=1;
+        MotionGuard guard=new MotionGuard(grid,true,path,3);
+        for (int depth:new int[]{1,2}) {
+            ledge(depth,16);
+            path.update(b,grid,f,true);
+            check(guard.planDescent(b,f,path,scores,null)==Action.SPRINT,"missed drop "+depth);
+            check(guard.planDescent(b,f,path,scores,()->k->90)==null,"aim deflection");
+            grid.put(0,-depth-1,4,LAVA);
+            check(guard.planDescent(b,f,path,scores,null)==null,"changed landing");
+        }
+        ledge(2,16);
+        path.update(b,grid,f,true);
+        check(new MotionGuard(grid,true,path,1).planDescent(b,f,path,scores,null)==null,"fall limit");
+        b.planDescents=false;
+        check(guard.planDescent(b,f,path,scores,null)==null,"planner off");
+        b.planDescents=true;
+        b.food=6;
+        check(guard.planDescent(b,f,path,scores,null)==null,"hunger");
+        b.food=20;
+        scores[Action.BRAKE.ordinal()]=2;
+        check(guard.planDescent(b,f,path,scores,null)==null,"overrode braking");
+        scores[Action.BRAKE.ordinal()]=0;
+        ledge(2,4);
+        path.update(b,grid,f,true);
+        check(guard.planDescent(b,f,path,scores,null)==null,"short landing");
+        for (int i=1;i<=3;i++) {
+            grid.put(i,-3,4,STONE);
+            path.add(.5+i,-2,4.5);
+        }
+        path.update(b,grid,f,true);
+        check(guard.planDescent(b,f,path,scores,null)==null,"turn after drop");
+    }
+
+    // Replay the same two-block walk-off with the bundled movement actor.
+    // Compare time to a fixed point well beyond touchdown.
+    private int descend(CadenceModel.Session actor,double offset,boolean enabled) {
+        ledge(2,20);
+        MotionGuard guard=new MotionGuard(grid,true,path,3,new Passages(grid,path));
+        Frame frame=new Frame();
+        Body b=start();
+        b.z=offset;
+        b.vz=.153;
+        b.sprint=b.previousForward=true;
+        b.planDescents=enabled;
+        sim.reset(b);
+        double floor=b.y;
+        for (int t=1;t<=50;t++) {
+            path.update(b,grid,frame,true);
+            if (b.ground) floor=b.y;
+            float[] scores=actor.logits(frame.vector);
+            Action a=guard.planDescent(b,frame,path,scores,()->k->Math.round(k.yaw()/.15f)*.15f);
+            if (a==null) a=guard.downhill(b,frame,path,scores);
+            if (a==null) a=Action.take(scores);
+            Keys k=a.keys(frame,b);
+            check(guard.assess(b,k,k.yaw(),floor,path)!=MotionGuard.Exit.REJECT,"refused descent");
+            if (!k.sprint()) b.sprint=false;
+            sim.step(k);
+            check(!b.horizontal && b.y>=-2 && (!enabled || b.sprint),"lost sprint or footing");
+            if (b.z>=9.5) return t;
+        }
+        throw new AssertionError("stalled on descent");
+    }
+
     public static void main(String[] args) throws Exception {
         Path root=Path.of("src/main/resources/assets/soprano/cadence");
         try (var f=Files.newInputStream(root.resolve("Cadence-1-Flight.bin"));
-             var l=Files.newInputStream(root.resolve("Cadence-1-Line.bin"))) {
+             var l=Files.newInputStream(root.resolve("Cadence-1-Line.bin"));
+             var a=Files.newInputStream(root.resolve("Cadence-1.bin"))) {
             MotionPlannerCheck check=new MotionPlannerCheck();
             CadenceModel flight=CadenceModel.readFlight(f);
             for (int side:new int[]{1,-1}) check.runway(side,flight.new Session());
             check.ground(CadenceModel.readLineTime(l).new Session());
+            check.downhillChecks();
+            CadenceModel actor=CadenceModel.read(a);
+            for (double z:new double[]{.25,.4,.5,.65,.8}) {
+                int off=check.descend(actor.new Session(),z,false);
+                int on=check.descend(actor.new Session(),z,true);
+                check(on<off,"no gain at "+z+" ("+off+" vs "+on+")");
+            }
             System.out.println("Planner checks passed for both approaches, jumps, terrain, permissions and fallback");
         }
     }

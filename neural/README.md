@@ -49,7 +49,15 @@ which gaps may be crossed. It scores alternate lines through bends over up to
 clearance and contact risk. A short simulation estimates drift from the player's
 incoming velocity. For a planned level jump five blocks forward and one sideways,
 the planner can approach the runway early from the side. Cadence checks the
-actual launch and landing before jumping. The planner uses the bundled weights
+actual launch and landing before jumping.
+
+With `sprintThroughDescends` on, the planner can keep sprinting down a straight
+one- or two-block drop when the movement model would walk or coast. Flight
+first compares eligible one-block jumps with running. The planner compares
+running and walking up to the runner's landing tick and checks the slide to
+a complete stop. A two-block descent must already be in the route and stays
+a walk-off. Short ledges, sharp turns and planned braking keep their usual
+controls. The planner uses the bundled weights
 and needs no new model. [Comparison courses](reference/COURSES.md#planner-comparison)
 exercise both settings.
 

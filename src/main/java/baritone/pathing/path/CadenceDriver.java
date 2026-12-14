@@ -614,6 +614,11 @@ final class CadenceDriver {
             needsStroke=guard.needsStroke(b,frame);
             predicted=true;
             if (retryStep!=null && stepSetup(b)) return Result.ACTIVE;
+            Action descent=guard.planDescent(b,frame,route,choices,this::copyAim);
+            if (descent!=null && apply(b,descent.keys(frame,b),descent.name())) {
+                if (TRACE) System.out.println("CADENCE planner descent ticks="+ticks);
+                return Result.ACTIVE;
+            }
             Action running=guard.downhill(b,frame,route,choices);
             if (running!=null && apply(b,running.keys(frame,b),running.name())) return Result.ACTIVE;
             if (nextChoice(b)) return Result.ACTIVE;
@@ -1052,6 +1057,7 @@ final class CadenceDriver {
         }
         b.sprintAllowed=Baritone.settings().allowSprint.value;
         b.downhillAllowed=fallLimit(player)>=1;
+        b.planDescents=Baritone.settings().cadencePlanner.value && Baritone.settings().sprintThroughDescends.value;
         return b;
     }
 }

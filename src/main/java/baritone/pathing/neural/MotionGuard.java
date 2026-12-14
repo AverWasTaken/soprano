@@ -4,6 +4,7 @@
 package baritone.pathing.neural;
 
 import baritone.pathing.sim.BoxList;
+import java.util.function.Supplier;
 
 import static baritone.pathing.neural.Material.*;
 
@@ -17,6 +18,7 @@ public final class MotionGuard {
     private static final Keys CROUCH = new Keys(0,0,false,false,true,0,0);
     private final MotionWorld world;
     private final MotionSim sim;
+    private MotionSim descentSim;
     private final BoxList boxes = new BoxList();
     private double stopX, stopY, stopZ;
     private boolean clippedJump;
@@ -94,6 +96,65 @@ public final class MotionGuard {
             }
         }
         return Exit.REJECT;
+    }
+
+    /**
+     * Flight already compares an eligible downhill jump with running.
+     * If it declined, compare walking and running to the same tick. Only
+     * replace an easy stride, never a deliberate brake or a turn.
+     */
+    public Action planDescent(Body b,Frame f,Guide guide,float[] scores,Supplier<Flight.Aim> mouse) {
+        if (!b.planDescents || !b.downhillAllowed || !b.ground || !b.canSprint() || b.y!=f.y[0]
+                || b.water || b.lava || b.climbing || b.horizontal || b.crouch || b.useSpeed!=1
+                || f.nearLava || f.dropIn>2.75 || f.forwardSpeed<.07 || Math.abs(f.sideSpeed)>.04) return null;
+        Action best=Action.ALL[0];
+        for (Action a:Action.ALL) if (scores[a.ordinal()]>scores[best.ordinal()]) best=a;
+        if (best!=Action.WALK && best!=Action.COAST) return null;
+
+        // Measure clearance from the lip so it doesn't shrink as we approach.
+        // Require four more level blocks beyond the first lower block.
+        int lip=0;
+        for (int i=1;i<=f.count;i++) {
+            double dx=f.x[i]-f.x[i-1],dz=f.z[i]-f.z[i-1],drop=f.y[i-1]-f.y[i];
+            int node=guide.index()+i;
+            if (guide.shallow(node) || guide.corner(node) || Math.abs(dx-f.ux)>.01 || Math.abs(dz-f.uz)>.01
+                    || Flight.floorAt(world,f.x[i],f.y[i],f.z[i])!=STONE) return null;
+            if (drop!=0) {
+                if (lip!=0 || (drop!=1 && drop!=2) || drop>plannedDropLimit || !b.safeFall(drop,18)) return null;
+                lip=i;
+            }
+            if (lip>0 && i==lip+4) break;
+        }
+        if (lip==0 || lip+4>f.count) return null;
+        Action run=scores[Action.SPRINT.ordinal()]>=scores[Action.LINE.ordinal()] ? Action.SPRINT:Action.LINE;
+        if (!Float.isFinite(scores[run.ordinal()])) return null;
+        Keys stride=run.keys(f,b);
+        if (Math.abs(Math.IEEEremainder(stride.yaw()-Frame.angle(f.ux,f.uz,0,1),360))>12) return null;
+        Flight.Aim aim=mouse==null ? null:mouse.get();
+        Body runner=b.copy();
+        if (descentSim==null) descentSim=new MotionSim(world);
+        descentSim.reset(runner);
+        for (int ticks=1;ticks<=18;ticks++) {
+            float yaw=aim==null ? stride.yaw():aim.turn(stride);
+            Keys k=new Keys(1,0,false,true,false,yaw,0);
+            if (assess(runner,k,yaw,b.y,guide)==Exit.REJECT) return null;
+            descentSim.step(k);
+            if (!runner.sprint || runner.horizontal || runner.water || runner.lava || runner.climbing) return null;
+            if (!runner.ground || runner.y==b.y) continue;
+            if (runner.y!=f.y[lip] || assess(runner,Keys.NONE,yaw,runner.y,guide)!=Exit.RELEASE
+                    || stopY!=runner.y || (f.x[lip+4]-stopX)*f.ux+(f.z[lip+4]-stopZ)*f.uz<.5) return null;
+            // Walking is the faster of the two cautious inputs on dry ground.
+            Body walker=b.copy();
+            sim.reset(walker);
+            Keys walk=Action.WALK.keys(f,b);
+            for (int i=0;i<ticks;i++) {
+                walker.sprint=false;
+                sim.step(walk);
+            }
+            double gain=(runner.x-walker.x)*f.ux+(runner.z-walker.z)*f.uz;
+            return gain>.12 ? run:null;
+        }
+        return null;
     }
 
     /**

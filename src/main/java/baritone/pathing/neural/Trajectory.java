@@ -108,7 +108,8 @@ public final class Trajectory {
             if (attempted) return;
         }
         float[] scores=ground.logits(frame.vector);
-        Action pick=guard.downhill(b,frame,line,scores);
+        Action pick=guard.planDescent(b,frame,line,scores,null);
+        if (pick==null) pick=guard.downhill(b,frame,line,scores);
         if (pick==null) pick=Action.take(scores);
         if (pick==null) return;
         Keys move=pick.keys(frame,b);
