@@ -29,7 +29,7 @@ public enum Material {
         return this == FENCE || this == WALL || this == PANE;
     }
 
-    /** One layer of ordinary snow has no collision in 26.4. */
+    /** One layer of ordinary snow has no collision (26.2 and 26.4 alike). */
     public boolean clearFeet() {
         return this == AIR || this == SNOW_1;
     }
