@@ -53,17 +53,12 @@ The [movement lab](neural/README.md) includes the offline simulator,
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.7 | Fabric | [Soprano v1.3.0-nightly.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.7) |
+| 26.4 | 1.3.0-nightly.8 | Fabric | [Soprano v1.3.0-nightly.8](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.8) |
 | 26.3 | 1.1.8-nightly.4 | Fabric, Forge, NeoForge | [Soprano v1.1.8-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4) |
+| 26.2 | 1.4.0-nightly.1 | Fabric | [Soprano v1.4.0-nightly.1](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.1) |
 | Any Version | 1.1.8-nightly.4 | Fabric | [Soprano v1.1.8-nightly.4 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4-anyversion) |
 
-<details>
-<summary><b>Minecraft 26.2</b></summary>
-<br>
-
-The 26.2 line is Soprano 1.4.x, Fabric only. No 26.2 release has been published yet. To try it, build it from the `26.2` branch (see [SETUP.md](SETUP.md)) and put `dist/soprano-api-fabric-1.4.0.jar` in your `mods` folder with Fabric Loader 0.20.1 or newer.
-
-</details>
+For Minecraft 26.2, use Fabric Loader 0.20.1 or newer with Java 25.
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
