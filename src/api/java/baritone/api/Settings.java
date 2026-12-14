@@ -2405,6 +2405,14 @@ public final class Settings {
     public final Setting<Boolean> altoDodgeProjectiles = new Setting<>(true);
 
     /**
+     * Hit ghast fireballs back instead of blocking them with the shield. When a fireball is coming with enough time to
+     * turn, the bot faces the ghast that shot it and swings at the ball as it comes into reach, which sends it back at
+     * the ghast. The shield still goes up for one that is already too close to turn for, and for arrows. Needs
+     * {@link #altoDodgeProjectiles}.
+     */
+    public final Setting<Boolean> altoDeflectFireballs = new Setting<>(true);
+
+    /**
      * Skeletons and big groups of mobs are a pain. With this on the bot may fight or run from mobs that really need
      * dealing with, see {@link #altoCommitCombat} for what that means. Off, the bot never commits to a fight or a run,
      * mobs are scenery (the safety stays: fire, falls, the arrow shield and the force field swinging at what is hitting
