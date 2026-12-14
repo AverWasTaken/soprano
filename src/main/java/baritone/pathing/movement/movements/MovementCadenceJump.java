@@ -10,6 +10,7 @@ import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.MovementState;
+import baritone.pathing.neural.Flight;
 import baritone.pathing.neural.Material;
 import baritone.utils.pathing.MutableMoveResult;
 import net.minecraft.core.BlockPos;
@@ -138,13 +139,83 @@ public final class MovementCadenceJump extends Movement {
         out.cost=c.biasJump(19+span+c.jumpPenalty);
     }
 
+    // Share the common near-edge probes. In particular, a search over flat
+    // terrain should not scan every possible landing distance in each lane.
+    public static void scan(CalculationContext c,int x,int y,int z,int dx,int dz,MutableMoveResult out) {
+        price(c,x,y,z,dx,dz,out);
+        if (out.cost<COST_INF || !c.cadenceDiagonal || dx==0 || dz==0) return;
+        int a=Math.abs(dx), b=Math.abs(dz);
+        if (a+b<4) return;
+        int sx=Integer.signum(dx), sz=Integer.signum(dz);
+        boolean narrow=a==1 || b==1;
+        if (!c.get(x+(narrow && a==1 ? 0:sx),y-1,z+(narrow && b==1 ? 0:sz)).isAir()) return;
+        if (a==b) {
+            price(c,x,y,z,3*sx,3*sz,out);
+        } else {
+            price(c,x,y,z,a>b ? 4*sx:dx,b>a ? 4*sz:dz,out);
+            if (out.cost<COST_INF) return;
+            if (narrow && c.allowMomentumJumps) price(c,x,y,z,a>b ? 5*sx:dx,b>a ? 5*sz:dz,out);
+            if (!narrow) price(c,x,y,z,a>b ? 4*sx:3*sx,b>a ? 4*sz:3*sz,out);
+        }
+    }
+
+    private static boolean ordinaryFloor(CalculationContext c,int x,int y,int z) {
+        BlockState s=c.get(x,y-1,z);
+        return !ice(s) && !MovementHelper.isBottomSlab(s) && support(c,s,x,y-1,z,null);
+    }
+
+    // Only dry, level, full blocks. Check the entire swept width and apex
+    // including the three blocks needed to build speed for a setup hop.
+    private static void wide(CalculationContext c,int x,int y,int z,int dx,int dz,MutableMoveResult out) {
+        int a=Math.abs(dx), b=Math.abs(dz), n=Math.max(a,b);
+        boolean hop=n==5;
+        if (!Flight.Gap.supports(a,b) || hop && (!c.allowMomentumJumps || !c.cadenceRunUp)) return;
+        int sx=Integer.signum(dx), sz=Integer.signum(dz);
+        if (!c.get(x+sx*((2*a+n)/(2*n)),y-1,z+sz*((2*b+n)/(2*n))).isAir()) return;
+        int tx=x+dx,tz=z+dz;
+        if (!c.worldBorder.entirelyContains(tx,tz) || !c.bsi.worldContainsLoadedChunk(tx,tz)
+                || !ordinaryFloor(c,tx,y,tz) || !ordinaryFloor(c,x,y,z)) return;
+        // An unprovable launch has no ordinary executor. A price penalty
+        // alone keeps winning against a long detour, or the only exit.
+        // Let this exact directed edge cool down with the failure cache.
+        if (c.failedMoves.penalty(x,y,z,tx,y,tz)>0) return;
+        for (int i=2;i<n;i++) {
+            int px=x+sx*((2*i*a+n)/(2*n)),pz=z+sz*((2*i*b+n)/(2*n));
+            if (!c.get(px,y-1,pz).isAir()) return;
+        }
+        for (int u=0;u<=a;u++) for (int v=0;v<=b;v++) {
+            if (Math.abs(u*b-v*a)>=0.8*(a+b)) continue;
+            int px=x+sx*u,pz=z+sz*v;
+            if (!c.worldBorder.entirelyContains(px,pz) || !c.bsi.worldContainsLoadedChunk(px,pz)
+                    || !overhead(c,px,y,pz) || !MovementHelper.fullyPassable(c,px,y+3,pz)) return;
+            BlockState below=c.get(px,y-1,pz);
+            if (!below.isAir() && !ordinaryFloor(c,px,y,pz)) return;
+        }
+        if (hop) for (int i=1;i<=3;i++) {
+            int px=x-(a>b ? i*sx:0),pz=z-(b>a ? i*sz:0);
+            if (!c.worldBorder.entirelyContains(px,pz) || !c.bsi.worldContainsLoadedChunk(px,pz)
+                    || !ordinaryFloor(c,px,y,pz) || !overhead(c,px,y,pz) || !MovementHelper.fullyPassable(c,px,y+3,pz)) return;
+        }
+        out.x=tx;
+        out.y=y;
+        out.z=tz;
+        // A 4-by-3 needs a five-tick corner approach and a tight turn.
+        // Prefer stepping one block closer for a more forgiving jump.
+        int setup=hop ? 15 : a+b==7 ? 7 : 0;
+        out.cost=c.biasJump(Math.max(15,Math.hypot(dx,dz)*SPRINT_ONE_BLOCK_COST)+setup+c.jumpPenalty);
+    }
+
     public static void price(CalculationContext c, int x, int y, int z, int dx, int dz, MutableMoveResult out) {
         int distance=Math.abs(dx)+Math.abs(dz);
-        if (!c.cadenceParkour || distance==0 || distance>4 || !c.allowJumpAtBuildLimit && y>=c.maxY) return;
+        if (!c.cadenceParkour || distance==0 || !c.allowJumpAtBuildLimit && y>=c.maxY) return;
         boolean cardinal = dx==0 || dz==0;
         if (cardinal ? distance!=1 : distance<3 || !c.cadenceDiagonal) return;
-        // Cardinal directions scan to the first support. Off-axis landings
-        // have fixed integer offsets. A solid approach is for ordinary walking.
+        if (distance>4) {
+            wide(c,x,y,z,dx,dz,out);
+            return;
+        }
+        // Cardinal directions scan to the first support. A solid approach
+        // is for ordinary walking.
         int count=cardinal ? 4 : Math.max(Math.abs(dx),Math.abs(dz));
         int stepX=cardinal ? dx : Math.round((float)dx/count);
         int stepZ=cardinal ? dz : Math.round((float)dz/count);

@@ -19,6 +19,8 @@ neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
 neural/reference/hp.sh courses downhills
 CADENCE_FIRST=1 CADENCE_FAST=1 neural/reference/hp.sh courses corners
+CADENCE_FIRST=1 CADENCE_FAST=1 neural/reference/hp.sh courses ravines
+CADENCE_FIRST=1 CADENCE_FAST=1 neural/reference/hp.sh courses runups
 CADENCE_AIR_CLICK=1 neural/reference/hp.sh courses postmix,railneo,wallrun,neoleft,postrun,slabhops
 neural/reference/hp.sh courses audit7023
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
@@ -292,6 +294,8 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 | `grades` | 8 | Pass a ridge, a hollow or trees and finish one to three blocks higher or one to two lower. |
 | `streams` | 7 | Wade downstream or across [a flowing channel](STREAMS.md), with and without Depth Strider. |
 | `parkour` | 12 | Chain jumps between fences, isolated panes and walls. Stop on a single post. |
+| `ravines` | 11 | Compare jumping and walking around the same gap, try a low roof and isolated offset landings. |
+| `runups` | 8 | Interrupt a setup hop, cancel in flight and check runway length, effects and parkour settings. |
 | `skyline` | 12 | Mix rising posts, slabs, bars, diagonal turns and changes of surface. |
 | `frost` | 8 | Jump from ice to a ledge, a fence or a pane and land on single blocks of ice. |
 | `circuits` | 4 | Travel 56 blocks over combinations of fences, panes, steps, ice and wall jumps. Also available as a [practice world](PRACTICE.md). |
@@ -315,6 +319,33 @@ from waiting at the goal. A wall contact during descent counts in total
 contacts. It does not count as scraping a riser if the feet already cleared
 the landing. Keep the `course-ticks.tsv`, `gradle.log`, `scenes/`, and
 `courses.tsv` from each run together for synchronized replays.
+
+### Offset ledges
+
+These purpose-built courses reproduce the estimated spacing of a reported
+ravine. No seed, block coordinates or settings were available for the
+original world. Each run supplies a goal and leaves the route to A*.
+The measurements below refer to the distance between block centers.
+
+- In `ravinegap` and `ravineleft`, the opposite lip is five blocks forward
+  and one sideways. The player can walk around the gap. In `ravinelip` the
+  player starts at the edge and has to back up for a running start.
+- A roof blocks the direct jump on `ravinerock`. `ravineoff` forces Fast
+  Mode and parkour off. Both should go around. The six isolated ledges
+  include the mirror of the four-by-three jump. A controller without a
+  suitable move can report `no_path` there.
+- Run `runups` with `CADENCE_FAST=1`. On Cadence attempts, `lipstop` cancels
+  during setup and expects a stop on the near side. `landstop` cancels
+  over the gap and expects a safe landing. `lipswitch` turns Fast Mode off
+  during setup. These three controls test handoff behavior, not race times.
+- `runuponly` enables parkour and momentum jumps without Fast Mode.
+  `brushgap` adds short grass. `shortrun` has only two blocks behind the
+  start. `speedgap` starts at the lip with Speed II.
+  `slowgap` gives Slowness I and a walking route longer than the
+  failed-movement cache lifetime. Check for repeated approaches in the log.
+
+To test the setting boundary, run `neural/reference/hp.sh courses ravinegap,runuponly`
+without Fast Mode. Only the second course permits momentum jumps.
 
 ### Compare sprinting downhill across two builds
 

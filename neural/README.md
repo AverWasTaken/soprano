@@ -36,6 +36,7 @@ changes, new terrain and server corrections can change the arrow.
 | `#cadencePreview false` | Hide the arrow and leave the A* line alone. |
 | `#cadencePreview true` | Show the arrow when `#renderPath` is on. |
 | `#allowParkour true` | Allow the planner to consider gaps and post jumps. Fast Mode also allows these. |
+| `#allowMomentumJumps true` | With parkour on, allow a setup hop for longer jumps. Both settings default to off. |
 | `#allowNeos true` | Also allow jumps around walls with parkour and diagonal sprint jumps enabled. |
 | `#cadenceMovement false` | Use the regular Soprano executor. |
 | `#cadenceMovement true` | Give movement back to Cadence. |
@@ -153,6 +154,16 @@ also keep ordinary movement.
 Existing sprint and parkour permissions apply. The Cadence switch
 independently enables its ordinary sprint jumps, low-ceiling jumps and corner
 cuts on eligible ground.
+
+With parkour and `sprintJumpingDiagonals` on, A* also checks level, dry
+landings three blocks forward and two or three sideways, or four forward
+and one to three sideways. A landing five forward and one sideways needs
+momentum jumps and a straight, clear runway of at least three blocks
+behind the edge. Cadence may back up before the setup hop. Flight ranks
+the second jump from the predicted touchdown. Both hops and the final
+stop are simulated before the first stride. A stop request during the
+setup brakes on the runway. Once across the lip it waits for touchdown.
+See the [paired ravine tests](reference/COURSES.md#offset-ledges).
 
 A jump can start higher than the edge it clears. Cadence limits an ordinary
 momentum jump to one whole block of net descent and checks actual fall

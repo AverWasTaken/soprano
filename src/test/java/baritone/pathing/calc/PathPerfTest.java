@@ -246,7 +246,7 @@ public class PathPerfTest {
             assertTrue(out.cost >= 1e6);
         }
         assertEquals(4, java.util.Arrays.stream(Moves.live(axial)).filter(m -> m.cadence).count());
-        assertEquals(24, java.util.Arrays.stream(Moves.live(active)).filter(m -> m.cadence).count());
+        assertEquals(32, java.util.Arrays.stream(Moves.live(active)).filter(m -> m.cadence).count());
         Run r=search(active,new GoalBlock(1,FLOOR+1,1),null,true);
         assertTrue(r.positions().contains(new BetterBlockPos(0,FLOOR+1,-6)));
         assertTrue(r.positions().contains(new BetterBlockPos(1,FLOOR+1,-4)));
@@ -453,6 +453,69 @@ public class PathPerfTest {
     }
 
     @Test
+    public void wideJumpsSurvivePathReconstructionInEveryDirection() {
+        settings.cadenceMovement.value=true;
+        settings.sprintJumpingDiagonals.value=true;
+        for (int[] pair:new int[][]{{3,2},{3,3},{4,1},{4,2},{4,3},{5,1}}) {
+            flags(true,false,pair[0]==5,false);
+            for (int dir=0;dir<8;dir++) {
+                int dx=((dir&1)==0?1:-1)*pair[dir>>2];
+                int dz=((dir&2)==0?1:-1)*pair[1-(dir>>2)];
+                VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+                w.set(0,FLOOR,-8,Blocks.GRASS_BLOCK.defaultBlockState());
+                w.set(dx,FLOOR,dz-8,Blocks.GRASS_BLOCK.defaultBlockState());
+                if (pair[0]==5) for (int i=1;i<=3;i++) {
+                    w.set(-i*(dx/5),FLOOR,-8-i*(dz/5),Blocks.GRASS_BLOCK.defaultBlockState());
+                }
+                IPath path=search(new Ctx(w,true),new GoalBlock(dx,FLOOR+1,dz-8),null,true)
+                        .path.orElseThrow().postProcess();
+                assertEquals(new BetterBlockPos(dx,FLOOR+1,dz-8),path.positions().getLast());
+                assertEquals(1,path.movements().size());
+                assertTrue(path.movements().getFirst() instanceof MovementCadenceJump);
+            }
+        }
+    }
+
+    private static boolean offersRavine(Ctx c) {
+        MutableMoveResult m=new MutableMoveResult();
+        Moves.CADENCE_E1S3.apply(c,0,FLOOR+1,0,m);
+        return m.cost<1e6 && m.x==1 && m.y==FLOOR+1 && m.z==5;
+    }
+
+    @Test
+    public void ravineNeedsMomentumClearanceAndASolidRunway() {
+        flags(true,false,false,false);
+        settings.cadenceMovement.value=true;
+        settings.sprintJumpingDiagonals.value=true;
+        VineLogPathTest.MapWorld w=new VineLogPathTest.MapWorld();
+        for (int z=-3;z<=0;z++) w.set(0,FLOOR,z,Blocks.STONE.defaultBlockState());
+        w.set(1,FLOOR,5,Blocks.STONE.defaultBlockState());
+        assertTrue(!offersRavine(new Ctx(w,true)));
+        flags(true,false,true,false);
+        assertTrue(offersRavine(new Ctx(w,true)));
+        assertTrue(!offersRavine(new Ctx(w,false)));
+        Ctx slowed=new Ctx(w,true);
+        slowed.cadenceRunUp=false;
+        assertTrue(!offersRavine(slowed));
+        settings.sprintJumpingDiagonals.value=false;
+        assertTrue(!offersRavine(new Ctx(w,true)));
+        settings.sprintJumpingDiagonals.value=true;
+        for (int[] cell:new int[][]{{0,0,-3},{0,0,0},{1,0,5}}) {
+            for (var hazard:List.of(Blocks.AIR,Blocks.GLASS_PANE,Blocks.HONEY_BLOCK,Blocks.ICE,Blocks.LAVA,Blocks.MAGMA_BLOCK)) {
+                w.set(cell[0],FLOOR,cell[2],hazard.defaultBlockState());
+                assertTrue(!offersRavine(new Ctx(w,true)));
+            }
+            w.set(cell[0],FLOOR,cell[2],Blocks.STONE.defaultBlockState());
+        }
+        for (int[] cell:new int[][]{{0,4,-2},{1,3,2},{0,1,3},{1,2,5}}) {
+            w.set(cell[0],FLOOR+cell[1],cell[2],Blocks.STONE.defaultBlockState());
+            assertTrue(!offersRavine(new Ctx(w,true)));
+            w.set(cell[0],FLOOR+cell[1],cell[2],Blocks.AIR.defaultBlockState());
+        }
+        assertTrue(offersRavine(new Ctx(w,true)));
+    }
+
+    @Test
     public void everythingOnSkipsNothing() {
         sameSearch(true, true, true, true, true, 42);
     }
@@ -508,7 +571,7 @@ public class PathPerfTest {
                 }
             }
         }
-        assertEquals(24 + 24 + 4, dropped); // All 24 landings and four currents are also inactive.
+        assertEquals(24 + 32 + 4, dropped); // All 32 landing directions and four currents are also inactive.
     }
 
     // a rule that doesn't change gets the same path with or without the memo, and the memo is what makes it cheap

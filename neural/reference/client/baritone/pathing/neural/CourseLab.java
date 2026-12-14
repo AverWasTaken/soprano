@@ -141,7 +141,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
-            case "ravines" -> Arrays.stream(Course.values()).filter(Course::ravine).toList();
+            case "ravines" -> Arrays.stream(Course.values()).filter(c -> c.ravine() && !c.runwayTest()).toList();
+            case "runups" -> Arrays.stream(Course.values()).filter(Course::runwayTest).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
@@ -253,7 +254,8 @@ public final class CourseLab implements AbstractGameEventListener {
         // behind the runner so the wall jump and the next post stay in view.
         if (CHASE && PRACTICE) player.setXRot(course == Course.ENCORE ? 50 : 36);
         Settings settings = BaritoneAPI.getSettings();
-        settings.fastMode.value = FAST;
+        settings.fastMode.value = FAST && course!=Course.RAVINEOFF && course!=Course.RUNUPONLY;
+        settings.allowMomentumJumps.value = course==Course.RUNUPONLY;
         settings.allowBreak.value = course == Course.MINE;
         settings.allowPlace.value = course == Course.BRIDGE;
         settings.allowSprint.value = course.allowSprint;
@@ -272,8 +274,8 @@ public final class CourseLab implements AbstractGameEventListener {
         events.clear();
         travelled.clear();
         path = firstPath = List.of();
-        mark("BEGIN", player, " model=" + MODEL + " fastMode=" + FAST + " sprintJumping=" + settings.sprintJumping.value
-                + " parkour=" + settings.allowParkour.value + " sprintPreset=" + JUMPS
+        mark("BEGIN", player, " model=" + MODEL + " fastMode=" + settings.fastMode.value + " sprintJumping=" + settings.sprintJumping.value
+                + " parkour=" + settings.allowParkour.value + " momentum=" + settings.allowMomentumJumps.value + " sprintPreset=" + JUMPS
                 + " allowSprint=" + settings.allowSprint.value + " diagonalJumps=" + settings.sprintJumpingDiagonals.value);
         sample(mc, player, false, "");
         if (PRACTICE) {
@@ -331,6 +333,26 @@ public final class CourseLab implements AbstractGameEventListener {
                 resumed=tick;
                 mark("RESUME",p," z="+z);
             }
+        }
+    }
+
+    // Issue a real cancel during the setup hop or after takeoff across the
+    // gap. In the third case revoke momentum permission during the approach.
+    // Stock has no off-axis momentum edge and simply walks around.
+    private void interruptRunway(LocalPlayer p,boolean idle) {
+        double z=p.getZ()-course.start.getZ()-.5;
+        boolean across=course==Course.LANDSTOP;
+        if (requested==0) {
+            if (path.isEmpty() || p.onGround() || (across ? z<1.5 || z>3.5 : z<-.5 || z>.55
+                    || p.getDeltaMovement().y>=0)) return;
+            if (course==Course.LIPSWITCH) BaritoneAPI.getSettings().fastMode.value=false;
+            else if (!bot.getCommandManager().execute("cancel")) throw new IllegalStateException("cancel");
+            requested=tick;
+            mark("REQUEST",p," z="+z+" ground=false");
+        } else if (applied==0 && p.onGround() && (across ? z>=4.5 : z<.5)) {
+            if (course!=Course.LIPSWITCH && (!idle || p.getDeltaMovement().horizontalDistance()>=.01)) return;
+            applied=tick;
+            mark("APPLIED",p," z="+z+" ground=true");
         }
     }
 
@@ -433,6 +455,8 @@ public final class CourseLab implements AbstractGameEventListener {
         boolean idle = !bot.getCustomGoalProcess().isActive() && behavior.getCurrent() == null
                 && behavior.getInProgress().isEmpty();
         if (course.changing()) applyChange(mc,p,idle);
+        boolean interrupt=enabled && (course==Course.LIPSTOP || course==Course.LANDSTOP || course==Course.LIPSWITCH);
+        if (interrupt) interruptRunway(p,idle);
         if (course == Course.LAVA && !gateOpened) {
             var gate = mc.level.getBlockState(Course.START.offset(0, 0, 6));
             gateOpened = gate.is(Blocks.WARPED_FENCE_GATE) && gate.getValue(FenceGateBlock.OPEN);
@@ -445,7 +469,9 @@ public final class CourseLab implements AbstractGameEventListener {
         else if (p.getY() < course.lowestFloor() - 1.1 && !plannedRavineLanding(p)) result = "fall";
         else if (p.getHealth() < p.getMaxHealth()) result = "damage";
         else if (settled >= 8) {
-            if (course.changing() && (applied==0 || course==Course.PAUSEGAP && resumed==0)) result = "change_missed";
+            if (interrupt && applied==0) result = "change_missed";
+            else if (interrupt && course==Course.LIPSTOP) result = "success";
+            else if (course.changing() && (applied==0 || course==Course.PAUSEGAP && resumed==0)) result = "change_missed";
             else if (course==Course.CANCELGAP) result = "success";
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
@@ -453,7 +479,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (!course.soilIntact(mc.level)) result = "trampled";
             else result = "success";
         }
-        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() ? 1200 : course.outside() || course.circuit() ? 600
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() || course==Course.SLOWGAP ? 1200 : course.outside() || course.circuit() ? 600
                 : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;

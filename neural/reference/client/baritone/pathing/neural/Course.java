@@ -135,7 +135,9 @@ enum Course {
 
     // A walkable way around the gap, and isolated landings at nearby offsets.
     RAVINEGAP(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
-    LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4);
+    LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4), MIRROR43(-3,0,4),
+    LIPSTOP(1,0,5), LANDSTOP(1,0,5), LIPSWITCH(1,0,5), BRUSHGAP(1,0,11), SHORTRUN(1,0,5),
+    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -251,7 +253,11 @@ enum Course {
     }
 
     boolean ravine() {
-        return ordinal()>=RAVINEGAP.ordinal() && ordinal()<=LEDGE43.ordinal();
+        return ordinal()>=RAVINEGAP.ordinal() && ordinal()<=SLOWGAP.ordinal();
+    }
+
+    boolean runwayTest() {
+        return ordinal()>=LIPSTOP.ordinal() && ordinal()<=SLOWGAP.ordinal();
     }
 
     boolean oblique() {
@@ -674,11 +680,11 @@ enum Course {
                 if (this == BOOST) l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
                 if (this == FLOAT) l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
             }
-            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED, BEAMSPEED, DROPSPEED -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
+            case SPEED, BLUEBOOST, TURNSPEED, STEPSPEED, BENDSPEED, SHELFSPEED, BEAMSPEED, DROPSPEED, SPEEDGAP -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
             case BEAMLIFT, BEAMRUN, BEAMWIDE -> l.commands.append("effect give Dev minecraft:jump_boost 120 0 true\n");
             case SLIMEGAPS, TURNBOOST, BENDBOOST, BEAMHIGH, DROPLIFT -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
             case LONGFLOAT, BLUEFLOAT -> l.commands.append("effect give Dev minecraft:slow_falling 120 0 true\n");
-            case SLOWNESS, BENDSLOW, BEAMSLOW -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
+            case SLOWNESS, BENDSLOW, BEAMSLOW, SLOWGAP -> l.commands.append("effect give Dev minecraft:slowness 120 0 true\n");
             case SOULSAND -> l.fill(-3, -1, 4, 3, -1, 19, Blocks.SOUL_SAND);
             // The route planner excludes honey as support. Give it a dry bypass.
             case HONEY -> l.fill(-2, -1, 4, 2, -1, 19, Blocks.HONEY_BLOCK);
@@ -772,19 +778,37 @@ enum Course {
         // floor, well below the allowed drop. This is an estimated layout.
         private void ravineMap() {
             int x=goal.getX()-START.getX(), z=goal.getZ()-START.getZ();
-            if (Course.this.ordinal()>=LEDGE32.ordinal()) {
+            if (Course.this.ordinal()>=LEDGE32.ordinal() && Course.this.ordinal()<=MIRROR43.ordinal()) {
                 fill(0,-1,0,0,-1,0,Blocks.GRASS_BLOCK);
                 fill(x,-1,z,x,-1,z,Blocks.GRASS_BLOCK);
                 return;
             }
-            fill(0,-1,-3,0,-1,z-5,Blocks.GRASS_BLOCK);
+            int first=Course.this==SHORTRUN ? -2:-3;
+            fill(0,-1,first,0,-1,z-5,Blocks.GRASS_BLOCK);
+            if (Course.this==SLOWGAP) {
+                // Slowness makes the setup hop fall short. The walk around
+                // lasts longer than the failed-edge memory on a 20 TPS server.
+                fill(-17,-1,first,0,-1,first,Blocks.GRASS_BLOCK);
+                fill(-17,-1,first,-17,-1,60,Blocks.GRASS_BLOCK);
+                fill(-17,-1,60,-11,-1,60,Blocks.GRASS_BLOCK);
+                fill(-11,-1,12,-11,-1,60,Blocks.GRASS_BLOCK);
+                fill(-11,-1,12,-5,-1,12,Blocks.GRASS_BLOCK);
+                fill(-5,-1,12,-5,-1,60,Blocks.GRASS_BLOCK);
+                fill(-5,-1,60,x,-1,60,Blocks.GRASS_BLOCK);
+                fill(x,-1,z,x,-1,60,Blocks.GRASS_BLOCK);
+                return;
+            }
             int end=10*x;
             fill(Math.min(x,end),-1,z,Math.max(x,end),-1,z,Blocks.GRASS_BLOCK);
             // At the lip the only alternative is to back up first.
-            int back=Course.this==RAVINELIP ? -3 : 0;
+            int back=z==5 ? first : 0;
             fill(Math.min(0,end),-1,back,Math.max(0,end),-1,back,Blocks.GRASS_BLOCK);
             fill(end,-1,back,end,-1,z,Blocks.GRASS_BLOCK);
             if (Course.this==RAVINEROCK) fill(-3,2,z-3,4,4,z-2,Blocks.STONE);
+            if (Course.this==BRUSHGAP) {
+                fill(0,0,z-7,0,0,z-7,Blocks.SHORT_GRASS);
+                fill(x,0,z,x,0,z,Blocks.SHORT_GRASS);
+            }
         }
 
         // Local height profiles from the reported turns, moved to the lab.
@@ -1254,9 +1278,10 @@ enum Course {
             double speed = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
             if ((Course.this == SPEED || Course.this == BLUEBOOST || Course.this == TURNSPEED
                     || Course.this == STEPSPEED || Course.this == BENDSPEED || Course.this == SHELFSPEED
-                    || Course.this == NEOSPEED || Course.this == BEAMSPEED || Course.this == DROPSPEED || kit.equals("SPEED_II")) != (speed > 0.13)
+                    || Course.this == NEOSPEED || Course.this == BEAMSPEED || Course.this == DROPSPEED
+                    || Course.this == SPEEDGAP || kit.equals("SPEED_II")) != (speed > 0.13)
                     || (Course.this == SLOWNESS || Course.this == BENDSLOW || Course.this == NEOSLOW
-                            || Course.this == BEAMSLOW || kit.equals("SLOWNESS")) != (speed < 0.095)
+                            || Course.this == BEAMSLOW || Course.this == SLOWGAP || kit.equals("SLOWNESS")) != (speed < 0.095)
                     || (Course.this == BOOST || Course.this == SLIMEGAPS || Course.this == TURNBOOST
                             || Course.this == BENDBOOST || Course.this == BEAMHIGH || Course.this == DROPLIFT || lowBoost() || boostedPosts() || kit.equals("JUMP_II"))
                     != p.hasEffect(MobEffects.JUMP_BOOST)

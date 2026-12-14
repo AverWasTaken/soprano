@@ -299,9 +299,11 @@ public final class Settings {
      * never goes down, and these don't need a long run up), and a few pairs of jumps that land on a block in the middle and
      * jump again on the very tick they touch down.
      * <p>
-     * Only actually takes effect if {@link #allowParkour} is also true. Needs sprinting and a straight line along one
-     * direction. Drops are limited by {@link #maxFallHeightNoWater}. The first time you play with this on, it takes a few seconds in the background to
-     * work out which jumps are possible, and the result is saved to momentum-table.txt in the baritone folder.
+     * Requires {@link #allowParkour} and sprinting. The run-up must be straight. With {@link #cadenceMovement}
+     * and {@link #sprintJumpingDiagonals} enabled, a level landing across a four-block gap may be one block to
+     * either side. Cadence checks the setup hop and landing before moving. Drops are limited by
+     * {@link #maxFallHeightNoWater}. On first use, Soprano spends a few seconds in the background checking
+     * possible straight jumps and saves the result to momentum-table.txt in the baritone folder.
      */
     public final Setting<Boolean> allowMomentumJumps = new Setting<>(false);
 
@@ -557,7 +559,8 @@ public final class Settings {
     public final Setting<CadenceModelChoice> cadenceModel = new Setting<>(CadenceModelChoice.BUNDLED);
 
     /**
-     * Also sprint jump along flat diagonal stretches of path when {@link #sprintJumping} is enabled.
+     * Allow sprint jumps along flat diagonal stretches when {@link #sprintJumping} is enabled.
+     * Also let Cadence aim for offset landings when {@link #allowParkour} is enabled.
      */
     public final Setting<Boolean> sprintJumpingDiagonals = new Setting<>(true);
 

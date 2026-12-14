@@ -20,7 +20,7 @@ public final class Trajectory {
     private final CadenceModel.Session ground, air, approach;
     private boolean queried;
     private Action next;
-    private final double[] x=new double[Flight.HORIZON+AHEAD+1];
+    private final double[] x=new double[Flight.PLAN_TICKS+AHEAD+1];
     private final double[] y=new double[x.length],z=new double[x.length];
     private int count;
 

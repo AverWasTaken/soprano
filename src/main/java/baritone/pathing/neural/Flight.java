@@ -16,6 +16,10 @@ import static baritone.pathing.neural.Material.*;
  */
 public final class Flight {
     public static final int SCHEMA=42, INPUTS=64, ACTIONS=8*4*8, HORIZON=32;
+    // A complete momentum plan can include backing up, a setup hop and
+    // the jump across the gap. Single-arc evaluation keeps its old limit.
+    static final int PLAN_TICKS=48;
+    static final int YAW_MARGIN=2;
     private static final double INF=Double.POSITIVE_INFINITY;
     private final MotionWorld world;
     private final MotionSim sim;
@@ -43,8 +47,8 @@ public final class Flight {
         for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+6);i++) {
             double x=route.x(i),y=route.y(i),z=route.z(i);
             double d=Math.hypot(x-b.x,z-b.z);
-            if (d>5) break;
             double span=Math.hypot(x-route.x(i-1),z-route.z(i-1));
+            if (d>5 && (span<3.5 || d>6.2 || route.shallow(i))) break;
             Material surface=floorAt(world,x,y,z);
             if (route.shallow(i) && span<=1.5) {
                 if (i!=route.index()+1 || Math.abs(b.y-y)>0.1 || surface!=STONE) return false;
@@ -153,7 +157,7 @@ public final class Flight {
             if (Math.abs(x*dz-z*dx)>.8 || x*dx+z*dz>d) return false;
         }
         Target lane=new Target(b.x+dx*4.95,lower,b.z+dz*4.95,
-                route.x(edge),lower,route.z(edge),false,STONE,Double.NaN,Double.NaN,true);
+                route.x(edge),lower,route.z(edge),false,STONE,Double.NaN,Double.NaN,true,null);
         return accept.test(lane);
     }
 
@@ -165,17 +169,40 @@ public final class Flight {
         return true;
     }
 
+    /** Level off-axis jumps supported by both the planner and the jump policy. */
+    public record Gap(int dx,int dz) {
+        public static boolean supports(int dx,int dz) {
+            int a=Math.abs(dx),b=Math.abs(dz);
+            int length=Math.max(a,b),side=Math.min(a,b);
+            return length==3 && side>=2 || length==4 && side>=1 && side<=3 || length==5 && side==1;
+        }
+
+        public boolean momentum() {
+            return Math.max(Math.abs(dx),Math.abs(dz))==5;
+        }
+
+        boolean overLip(Body b,Target t) {
+            return Math.max(Math.abs(b.x-(t.x-dx)),Math.abs(b.z-(t.z-dz)))<=.74;
+        }
+    }
+
     /** A single landing. The following waypoint only sets the desired exit momentum. */
     public record Target(double x, double y, double z, double nextX, double nextY, double nextZ,
-                         boolean precise, Material surface, double turnX, double turnZ, boolean runout) {
+                         boolean precise, Material surface, double turnX, double turnZ, boolean runout,Gap gap) {
         public Target(double x, double y, double z, double nextX, double nextY, double nextZ,
                       boolean precise, Material surface) {
-            this(x,y,z,nextX,nextY,nextZ,precise,surface,Double.NaN,Double.NaN,false);
+            this(x,y,z,nextX,nextY,nextZ,precise,surface,Double.NaN,Double.NaN,false,null);
         }
         public static Target of(Guide guide, int i, boolean precise, MotionWorld world) {
             int next=Math.min(guide.last(),i+1);
             double x=guide.x(i), y=guide.y(i), z=guide.z(i);
-            return new Target(x,y,z,guide.x(next),guide.y(next),guide.z(next),precise,floorAt(world,x,y,z));
+            Gap gap=null;
+            if (precise && i>0 && y==guide.y(i-1)) {
+                double dx=x-guide.x(i-1),dz=z-guide.z(i-1);
+                if (dx==(int)dx && dz==(int)dz && Gap.supports((int)dx,(int)dz)) gap=new Gap((int)dx,(int)dz);
+            }
+            return new Target(x,y,z,guide.x(next),guide.y(next),guide.z(next),precise,
+                    floorAt(world,x,y,z),Double.NaN,Double.NaN,false,gap);
         }
 
         boolean bent() { return Double.isFinite(turnX); }
@@ -192,7 +219,7 @@ public final class Flight {
                     || ux*vx+uz*vz!=0 || floorAt(world,px,y-1,pz)!=STONE) return this;
             int wx=(int)Math.floor(x-ux),wz=(int)Math.floor(z-uz);
             if (world.at(wx,h,wz)!=STONE || world.at(wx,h-1,wz)!=STONE) return this;
-            return new Target(x,y,z,nextX,nextY,nextZ,false,surface,px,pz,false);
+            return new Target(x,y,z,nextX,nextY,nextZ,false,surface,px,pz,false,null);
         }
 
         public double distance(Body b) { return Math.hypot(x-b.x,z-b.z); }
@@ -215,7 +242,7 @@ public final class Flight {
     public static final class Plan {
         // Send the original request to the real mouse. Safety checks and
         // the preview use the inputs after rounding and looking offsets.
-        public final Keys[] requested=new Keys[HORIZON], inputs=new Keys[HORIZON];
+        public final Keys[] requested=new Keys[PLAN_TICKS], inputs=new Keys[PLAN_TICKS];
 
         Keys record(int tick,Keys k,Aim aim) {
             requested[tick]=k;
@@ -223,12 +250,12 @@ public final class Flight {
             return inputs[tick]=k;
         }
 
-        public final double[] x=new double[HORIZON+1],y=new double[HORIZON+1],z=new double[HORIZON+1];
+        public final double[] x=new double[PLAN_TICKS+1],y=new double[PLAN_TICKS+1],z=new double[PLAN_TICKS+1];
         public int length,id,rank;
         public boolean sprintJump;
         public double cost;
         public Target target;
-        private void point(int i, Body b) {
+        void point(int i, Body b) {
             x[i]=b.x;
             y[i]=b.y;
             z[i]=b.z;
@@ -253,8 +280,28 @@ public final class Flight {
             cost++;
         }
 
-        private int lead,setup;
+        void runUp(Plan prefix,int launch,int count) {
+            if (lead!=0 || count+length>PLAN_TICKS) throw new IllegalArgumentException("Invalid runway sequence");
+            System.arraycopy(requested,0,requested,count,length);
+            System.arraycopy(inputs,0,inputs,count,length);
+            System.arraycopy(x,0,x,count,length+1);
+            System.arraycopy(y,0,y,count,length+1);
+            System.arraycopy(z,0,z,count,length+1);
+            System.arraycopy(prefix.requested,0,requested,0,count);
+            System.arraycopy(prefix.inputs,0,inputs,0,count);
+            System.arraycopy(prefix.x,0,x,0,count);
+            System.arraycopy(prefix.y,0,y,0,count);
+            System.arraycopy(prefix.z,0,z,0,count);
+            first=launch;
+            lead=count;
+            length+=count;
+            cost+=count;
+        }
+
+        private int lead,setup,first=-1;
         int setupChecks;
+        public int firstJump() { return first<0 ? lead:first; }
+        public boolean setupHop() { return first>=0; }
         public int setupSteps() { return setup; }
         public int approach() { return lead; }
         boolean diagonalLaunch() {
@@ -495,7 +542,12 @@ public final class Flight {
                 };
                 return new Keys(1,0,false,sprint,false,yaw,0);
             }
-            if (launch==Launch.RUNUP) return new Keys(1,0,false,sprint,false,yaw,0);
+            if (launch==Launch.RUNUP) {
+                // Three walking strides can put a five-tick run on the
+                // corner of a single block without overrunning the lip.
+                boolean walk=t.gap!=null && id/32==5 && offset<=-3;
+                return new Keys(1,0,false,sprint && !walk,false,yaw,0);
+            }
             if (id/32==4) return Keys.NONE;
             if (id/32==5) return new Keys(-1,0,false,false,false,yaw,0);
             return new Keys(1,0,false,sprint,false,yaw,0);
@@ -532,6 +584,11 @@ public final class Flight {
             }
             if (launch==Launch.SHORTEN) return new Keys(1,0,true,id%8==1 && sprint,false,yaw,0);
             int start=(id/8)%4;
+            if (t.gap!=null && Math.abs(t.gap.dx)+Math.abs(t.gap.dz)==7) {
+                // Aim into the near corner of a 4-by-3 landing. Spending
+                // all the impulse on the center line barely clears one face.
+                yaw+=Math.copySign(3f,(float)(ux*uz*(Math.abs(uz)-Math.abs(ux))));
+            }
             return new Keys(start<2 ? 1 : start==2 ? 0 : -1,0,true,start==0 && sprint,false,yaw,0);
         }
         if (late && offset==1 && id>=21) {
@@ -634,14 +691,16 @@ public final class Flight {
 
     private double evaluate(Body actual, Target goal, int id, Plan save, Aim aim) {
         double d=goal.distance(actual);
-        if (!actual.ground || d<0.05 || d>5 || actual.vy>0 || id<0 || id>=ACTIONS) return INF;
+        if (!actual.ground || d<0.05 || d>(goal.gap==null ? 5:6.2) || actual.vy>0 || id<0 || id>=ACTIONS) return INF;
+        if (goal.gap!=null && (!actual.canSprint() || goal.surface!=STONE || actual.y!=goal.y
+                || id%32>=8 || goal.gap.momentum() && id>=8)) return INF;
         // For a running descent rank only launches that preserve sprint.
         // The other impulses and air brakes are useful on small targets.
         if (goal.runout && (id%32>=8 || id%8==1 || id/32==4 || id/32==5)) return INF;
         // Four and five run-up ticks fill the gap between the short
         // approaches and a six-tick sprint under a low staircase.
         boolean roof=id>=32 && coveredRise(actual,goal);
-        boolean runup=roof && (id/32==4 || id/32==5);
+        boolean runup=(roof || goal.gap!=null) && (id/32==4 || id/32==5);
         int lead=runup ? id/32 : approach(id,goal);
         double ux=(goal.x-actual.x)/d, uz=(goal.z-actual.z)/d;
         Launch launch=goal.bent() ? Launch.NORMAL : launch(actual,goal,id,d,ux,uz);
@@ -655,10 +714,12 @@ public final class Flight {
         if (save!=null) {
             save.sprintJump=false;
             save.setup=0;
+            save.first=-1;
             save.point(0,b);
         }
         for (int t=0;t<HORIZON;t++) {
             if (t==lead) {
+                if (goal.gap!=null && !takeoff(b,goal)) return INF;
                 duration=airtime(b,goal.y-b.y,floorAt(world,b.x,b.y,b.z),!goal.precise && goal.y>b.y+.6);
                 if (lead>0 && goal.bent()) {
                     double n=Math.max(.01,goal.distance(b));
@@ -693,7 +754,8 @@ public final class Flight {
             if (t==lead && (b.ground || b.y<=floor)) return INF;
             if (k.forward()<0) smooth+=0.014;
             if (!b.ground) continue;
-            if (b.vy>0 || Math.abs(b.y-goal.y)>0.025 || !onBlock(b,goal,actual.x,floor,actual.z)) return INF;
+            if (b.vy>0 || Math.abs(b.y-goal.y)>0.025 || !touchdown(x,z,goal)
+                    || !onBlock(b,goal,actual.x,floor,actual.z)) return INF;
             double xTouch=b.x, zTouch=b.z, speed=Math.hypot(b.vx,b.vz);
             double touchError=goal.distance(b);
             // A jump must also survive a pause or a delayed next decision.
@@ -733,12 +795,25 @@ public final class Flight {
         return INF;
     }
 
+    private boolean takeoff(Body b,Target g) {
+        return b.ground && b.canSprint() && g.gap.overLip(b,g)
+                && floorAt(world,g.x-g.gap.dx,g.y,g.z-g.gap.dz)==STONE;
+    }
+
+    // Vertical collision resolves before the last horizontal displacement.
+    // Test the footprint at that instant, even if the next position would
+    // have been over the ledge. Coasting must still end at the usual margin.
+    private boolean touchdown(double x,double z,Target g) {
+        return g.gap==null || floorAt(world,g.x,g.y,g.z)==STONE
+                && Math.max(Math.abs(g.x-x),Math.abs(g.z-z))<=.70;
+    }
+
     // A sliding player may touch down on the near half. Keep the center
     // over the landing block throughout the slide and demand the original
     // tighter margin at rest. The sides of a pane or a fence never qualify.
     private boolean onBlock(Body b,Target g,double startX,double startY,double startZ) {
         double dx=g.x-b.x, dz=g.z-b.z;
-        if (g.surface.friction()>0.8) return Math.max(Math.abs(dx),Math.abs(dz))<=0.465;
+        if (g.surface.friction()>0.8 || g.gap!=null) return Math.max(Math.abs(dx),Math.abs(dz))<=0.465;
         if (validLanding(b,g)) return true;
         // Allow contact on the near part of a solid step only while moving
         // inward. Keep the lateral margin. The simulation of releasing the
@@ -794,12 +869,15 @@ public final class Flight {
     }
 
     public boolean choose(Body b, Target target, float[] scores, boolean diagonalSprint, Plan out, Supplier<Aim> mouse) {
-        System.arraycopy(scores,0,ranks,0,ACTIONS);
+        // A setup hop must be followed by an immediate sprint impulse.
+        // Only the first eight actions share that takeoff.
+        int count=target.gap!=null && target.gap.momentum() ? 8:ACTIONS;
+        System.arraycopy(scores,0,ranks,0,count);
         out.length=0;
-        for (int rank=0;rank<ACTIONS;rank++) {
+        for (int rank=0;rank<count;rank++) {
             int id=-1;
             float best=Float.NEGATIVE_INFINITY;
-            for (int i=0;i<ranks.length;i++) {
+            for (int i=0;i<count;i++) {
                 if (ranks[i]>best) {
                     id=i;
                     best=ranks[i];
@@ -812,11 +890,76 @@ public final class Flight {
             // steering from the rounded takeoff and each new velocity.
             if (mouse!=null && !Double.isFinite(evaluate(b,target,id,out,mouse.get()))) continue;
             if (!diagonalSprint && out.diagonalLaunch()) continue;
+            if (target.gap!=null && (!diagonalSprint || !margin(b,out))) continue;
             out.rank=rank;
             return true;
         }
         out.length=0;
         return false;
+    }
+
+    // Reject borderline long jumps even when the idealized arc would fit.
+    // Keep the actual rounded keys after launch for both perturbed replays.
+    private boolean margin(Body actual,Plan plan) {
+        Body launch=actual.copy();
+        sim.reset(launch);
+        int at=plan.approach();
+        for (int i=0;i<at;i++) {
+            Keys k=plan.inputs[i];
+            if (!k.sprint()) launch.sprint=false;
+            sim.step(k);
+        }
+        launch.vx*=.97;
+        launch.vz*=.97;
+        Keys k=plan.inputs[at];
+        for (int sign=-1;sign<=1;sign+=2) {
+            Keys off=new Keys(k.forward(),k.left(),k.jump(),k.sprint(),k.sneak(),k.yaw()+YAW_MARGIN*sign,k.pitch());
+            if (!safe(launch,plan,at,off,off.yaw(),actual.y)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Abort an approach before the gap jump. Momentum can carry a player
+     * over the edge even after letting go. Find a short braking sequence
+     * that coasts to a supported stop on the runway, then recheck it from
+     * the next measured state. Never request a second jump to recover.
+     */
+    public Keys stopShort(Body actual,Target target,Supplier<Aim> mouse) {
+        Gap gap=target.gap;
+        if (gap==null) return null;
+        double x=target.x-gap.dx,z=target.z-gap.dz;
+        for (int n=0;n<=8;n++) {
+            Body b=actual.copy();
+            sim.reset(b);
+            double apex=b.y+b.fallDistance;
+            Aim aim=mouse==null || n==0 ? null:mouse.get();
+            double dx=b.x-x+2*b.vx,dz=b.z-z+2*b.vz;
+            if (!b.ground) {
+                // Before the setup hop comes down, aim against incoming
+                // motion and cancel lateral drift toward the void.
+                dx=Math.abs(gap.dx)==5 ? b.vx*4 : b.x-x+6*b.vx;
+                dz=Math.abs(gap.dz)==5 ? b.vz*4 : b.z-z+6*b.vz;
+            }
+            Keys brake=new Keys(-1,0,false,false,false,Frame.angle(dx,dz,gap.dx,gap.dz),0);
+            for (int i=0;i<32;i++) {
+                Keys k=i<n ? brake:Keys.NONE;
+                if (aim!=null && i<n) k=new Keys(-1,0,false,false,false,aim.turn(k),0);
+                double px=b.x,py=b.y,pz=b.z;
+                b.sprint=false;
+                sim.step(k);
+                apex=Math.max(apex,b.y);
+                if (b.horizontal || b.water || b.lava || b.climbing || b.y<target.y-.01
+                        || !b.safeFall(apex-b.y,i+1) || !guard.clear(px,py,pz,b,target.y,true)) break;
+                if (!b.ground || i<n || b.vx*b.vx+b.vz*b.vz>=9e-6) continue;
+                if (b.y==target.y && floorAt(world,b.x-.12,b.y,b.z-.12)==STONE
+                        && floorAt(world,b.x+.12,b.y,b.z-.12)==STONE
+                        && floorAt(world,b.x-.12,b.y,b.z+.12)==STONE
+                        && floorAt(world,b.x+.12,b.y,b.z+.12)==STONE) return n==0 ? Keys.NONE:brake;
+                break;
+            }
+        }
+        return null;
     }
 
     /**
@@ -919,6 +1062,7 @@ public final class Flight {
         int end=plan.length+releaseTicks(plan.target);
         for (int i=at;i<end;i++) {
             Keys k=i==at ? effective : i<plan.length ? plan.inputs[i] : Keys.NONE;
+            if (plan.target.gap!=null && i==plan.approach() && !takeoff(b,plan.target)) return false;
             double x=b.x,y=b.y,z=b.z;
             if (!k.sprint()) b.sprint=false;
             sim.step(k,cameraYaw);
@@ -926,12 +1070,15 @@ public final class Flight {
             if (plan.target.runout && i<=plan.approach() && !b.sprint) return false;
             if (b.horizontal || b.water || b.lava || b.climbing || !b.safeFall(apex-b.y,i-at+1)
                     || !corridor(x,y,z,b,i<plan.length?lastFloor:plan.target.y,plan.target)) return false;
-            if (i<plan.approach()) {
+            if (plan.setupHop() && i>=plan.firstJump() && i<plan.approach()-1) {
+                if (b.ground || b.vertical || b.y<=lastFloor) return false;
+            } else if (i<plan.approach()) {
                 if (!b.ground || Math.abs(b.y-lastFloor)>0.1251) return false;
             } else if (i<plan.length-1) {
                 if (b.ground || b.y<lastFloor-1.12) return false;
             } else {
-                if (!b.ground || b.vy>0 || Math.abs(b.y-plan.target.y)>0.025 || !onBlock(b,plan.target,plan.x[0],plan.y[0],plan.z[0])) return false;
+                if (!b.ground || b.vy>0 || Math.abs(b.y-plan.target.y)>0.025
+                        || !touchdown(x,z,plan.target) || !onBlock(b,plan.target,plan.x[0],plan.y[0],plan.z[0])) return false;
                 if (b.vx*b.vx+b.vz*b.vz<9e-6) return validLanding(b,plan.target);
             }
         }

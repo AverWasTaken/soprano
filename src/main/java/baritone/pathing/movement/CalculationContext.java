@@ -22,6 +22,7 @@ import baritone.altoclef.AltoClefSettings;
 import baritone.api.IBaritone;
 import baritone.api.pathing.movement.ActionCosts;
 import baritone.cache.WorldData;
+import baritone.pathing.neural.RunUp;
 import baritone.pathing.path.PathExecutor;
 import baritone.pathing.precompute.PrecomputedData;
 import baritone.utils.BridgeBudget;
@@ -35,6 +36,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
@@ -96,6 +98,8 @@ public class CalculationContext {
     public final boolean allowParkour;
     public final boolean cadenceParkour;
     public final boolean cadenceDiagonal;
+    // Hand-built contexts assume an ordinary unmodified player.
+    public boolean cadenceRunUp = true;
     public final boolean cadenceWading;
     public final boolean allowParkourPlace;
     // back place bridging at walk speed instead of the sneak crawl, see GodBridge
@@ -248,7 +252,13 @@ public class CalculationContext {
                 hasBoat(baritone, baritone.getPlayerContext().player())
         );
         // not with the other arguments because a context built by hand has no fire to be on
-        this.burning = baritone.getPlayerContext().player().isOnFire();
+        LocalPlayer player = baritone.getPlayerContext().player();
+        this.burning = player.isOnFire();
+        if (cadenceDiagonal && allowMomentumJumps) {
+            double speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED) / (player.isSprinting() ? 1 + (double) 0.3f : 1);
+            this.cadenceRunUp = RunUp.regularHop(speed, player.hasEffect(MobEffects.JUMP_BOOST),
+                    player.hasEffect(MobEffects.SLOW_FALLING));
+        }
         this.lavaWakes = baritone.getPlayerContext().world().dimension() == Level.NETHER;
     }
 

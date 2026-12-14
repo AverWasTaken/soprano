@@ -1261,6 +1261,7 @@ public final class FlightLab {
                 CadenceModel movement=CadenceModel.read(input);
                 CadenceModel jumps=read(args[2]);
                 lab.checkOblique(jumps.new Session());
+                new GapCheck(jumps.new Session()).check();
                 if (args.length>=4) try (InputStream line=Files.newInputStream(Path.of(args[3]))) {
                     Trajectory.warmup(movement,jumps,CadenceModel.readLineTime(line));
                 }

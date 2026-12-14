@@ -141,7 +141,7 @@ All off by default unless it says otherwise.
 - `headHitters` (sprint jump head bonks in 1x2 tunnels, slightly faster than plain sprinting)
 - `headHittersDiagonal` (on by default, allows diagonal head bonks when `headHitters` is enabled)
 - `sprintJumping` (sprint jump along straight path stretches, up single steps and down small hills, and over 1 and 2 block parkour gaps when you reach them sprinting and the path goes on straight past the landing)
-- `sprintJumpingDiagonals` (on by default, allows diagonal sprint jumps when `sprintJumping` is enabled)
+- `sprintJumpingDiagonals` (on by default, allows diagonal sprint jumps with `sprintJumping` and offset landings with Cadence and `allowParkour`)
 - `sprintThroughDescends` (on by default, keeps sprinting off a ledge or step when the path carries on roughly the same way and the cells you coast over after landing are safe: no lava, fire, magma, powder snow, cactus, berry bushes, water or void, and no drop deeper than the planned one)
 - `sprintThroughCorners` (on by default, keeps sprinting through turns of 60 degrees or less and starts turning a fraction of a block early so the corner gets cut instead of clipped. Both of these stay off in the nether, near lava, at 6 health or less and next to anything placing blocks or breaking something slower than an instant break)
 - `checkForUpdates` (on by default. When the title screen first opens it asks GitHub once whether a newer Soprano release is out for your Minecraft version, and the title screen offers to update. Nothing is downloaded until you click update. The new jar is checked (size, checksum, loader, Minecraft version) and swapped in after you close the game, so the next launch runs it. Off stops the check, an update that was already downloaded still gets finished)
@@ -169,6 +169,8 @@ All off by default unless it says otherwise.
 - `schematicGhostAlpha` (0.45, how see-through the ghost blocks of the schematic picked in the gui's Schematics tab are, 0 to 1, nothing under 0.1) and `schematicGhostDistance` (64, how far from the camera they are drawn, in blocks, at most 128). Ghosts show only where the world differs from the schematic, judged the way `#build` judges it (so `buildIgnoreDirection`, `buildIgnoreProperties`, `buildValidSubstitutes`, `buildIgnoreBlocks` and `okIfAir` count): blue-white where a block is missing, orange where the right block faces the wrong way, red over a different block, and a faint red box over a block that should be air (water and lava are left alone)
 
 `fastMode` is the "just go fast" switch. It turns on all the parkour (neos, climb jumps, momentum jumps and placing a block mid jump too), diagonal ascends and descends, sprint jumping, head hitters, ground shortcuts, god bridging, ladder clutches, swimming, boats, elytra takeoff from the ground and faster pathing, takes falls that cost some health when that saves time, cuts corners, smooths straight runs, places blocks more freely and leans toward jumps. If you'd rather pick features one by one, leave it off and use the settings above.
+
+For offset ravine jumps with Cadence, use `#allowParkour true` and `#allowMomentumJumps true`. Leave `sprintJumpingDiagonals` on. To clear four blocks of air and land one block to either side, Cadence needs three clear, flat blocks behind the edge. It can back up for a run-up, hop to the edge and jump again as it lands. If the landing or run-up is unsafe it can still take the walking route.
 
 ## Settings from Baritone
 

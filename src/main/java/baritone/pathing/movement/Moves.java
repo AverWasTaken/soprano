@@ -570,13 +570,16 @@ public enum Moves {
     },
 
     // Additional dry parkour edges. The short constructor marks a Cadence
-    // direction. Axial directions scan for a post, others use a fixed span.
+    // direction. Axial directions scan for a post. Diagonal directions
+    // check the near landing first, then the longer gap in the same lane.
     CADENCE_E1(1,0), CADENCE_W1(-1,0), CADENCE_S1(0,1), CADENCE_N1(0,-1),
     CADENCE_E1S2(1,2), CADENCE_E1N2(1,-2), CADENCE_W1S2(-1,2), CADENCE_W1N2(-1,-2),
     CADENCE_E2S1(2,1), CADENCE_E2N1(2,-1), CADENCE_W2S1(-2,1), CADENCE_W2N1(-2,-1),
     CADENCE_E2S2(2,2), CADENCE_E2N2(2,-2), CADENCE_W2S2(-2,2), CADENCE_W2N2(-2,-2),
     CADENCE_E1S3(1,3), CADENCE_E1N3(1,-3), CADENCE_W1S3(-1,3), CADENCE_W1N3(-1,-3),
     CADENCE_E3S1(3,1), CADENCE_E3N1(3,-1), CADENCE_W3S1(-3,1), CADENCE_W3N1(-3,-1),
+    CADENCE_E2S3(2,3), CADENCE_E2N3(2,-3), CADENCE_W2S3(-2,3), CADENCE_W2N3(-2,-3),
+    CADENCE_E3S2(3,2), CADENCE_E3N2(3,-2), CADENCE_W3S2(-3,2), CADENCE_W3N2(-3,-2),
 
     FORD_EAST(1,0,true), FORD_WEST(-1,0,true), FORD_SOUTH(0,1,true), FORD_NORTH(0,-1,true);
 
@@ -629,7 +632,7 @@ public enum Moves {
             return;
         }
         if (cadence) {
-            MovementCadenceJump.price(context,x,y,z,xOffset,zOffset,result);
+            MovementCadenceJump.scan(context,x,y,z,xOffset,zOffset,result);
             return;
         }
         if (dynamicXZ || dynamicY) {

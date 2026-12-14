@@ -217,6 +217,8 @@ final class CadenceDriver {
     private double offset;
     private final Guide advice, route;
     private final Flight jump;
+    private RunUp runUp;
+    private Flight.Target brakingFor;
     private final Flight.Plan plan=new Flight.Plan();
     private Flight.Target retryStep;
     private float[] retryRanks;
@@ -356,9 +358,12 @@ final class CadenceDriver {
             if (m instanceof MovementMomentum momentum && (!ExperimentalMovement.allowMomentumJumps()
                     || !momentum.cadenceFlight())) return false;
             int dx = Math.abs(m.getSrc().x-m.getDest().x), dz = Math.abs(m.getSrc().z-m.getDest().z);
+            boolean wide=m instanceof MovementCadenceJump && Flight.Gap.supports(dx,dz);
+            if (wide && (m.getSrc().y!=m.getDest().y
+                    || Math.max(dx,dz)==5 && !ExperimentalMovement.allowMomentumJumps())) return false;
             if (!ExperimentalMovement.allowParkour() || !jumpsAllowed(behavior) || !Baritone.settings().allowSprint.value
                     || behavior.ctx.player().getFoodData().getFoodLevel() <= 6
-                    || dx*dz!=0 && !Baritone.settings().sprintJumpingDiagonals.value || Math.hypot(dx,dz)>4
+                    || dx*dz!=0 && !Baritone.settings().sprintJumpingDiagonals.value || !wide && Math.hypot(dx,dz)>4
                     || m.getDest().y>m.getSrc().y && !ExperimentalMovement.allowParkourAscend()
                     || m.getDest().y<m.getSrc().y && fallLimit(behavior.ctx.player())<1) return false;
         } else if (m instanceof MovementCadenceWade) {
@@ -486,6 +491,12 @@ final class CadenceDriver {
             return done(Result.RESUME,"lost-footing");
         }
         ticks++;
+        boolean approach=jumpTick>0 && turn==null && wrap==null && plan.target.gap()!=null
+                && jumpTick<=plan.approach();
+        if (brakingFor!=null || approach && (busy(behavior) || behavior.wantsMovementHandoff()
+                || !eligible(behavior) || readyModel()!=model || !jumpsAllowed(behavior))) {
+            return stopAtLip(b);
+        }
         if (busy(behavior)) {
             boolean planned = committed && jumpTick>=0;
             // An ordinary hop can also depend on holding forward to reach
@@ -516,6 +527,7 @@ final class CadenceDriver {
                     "CADENCE %s from=%d targetError=%.4f ground=%b step=%d/%d%n",
                     b.ground && jumpTick==plan.length ? "landed":"arcChanged",from+launchFrom,plan.target.distance(b),
                     b.ground,jumpTick,plan.length);
+            if (approach) return stopAtLip(b);
             jumpTick=-1;
             turn=null;
             wrap=null;
@@ -624,6 +636,33 @@ final class CadenceDriver {
         return completeLanding(b);
     }
 
+    // During a setup hop, braking on the runway is still possible. After
+    // the gap jump itself we must keep steering toward the far landing.
+    private Result stopAtLip(Body b) {
+        if (brakingFor==null) brakingFor=plan.target;
+        jumpTick=-1;
+        committed=false;
+        Keys brake=jump.stopShort(b,brakingFor,this::copyAim);
+        if (brake==null || b.ground && brake==Keys.NONE) {
+            brakingFor=null;
+            if (!b.ground) return completeLanding(b);
+            releaseMovement();
+            safe=true;
+            return done(busy(behavior) || behavior.wantsMovementHandoff() ? Result.YIELD:Result.RESUME,"runway-stop");
+        }
+        InputOverrideHandler keys=behavior.baritone.getInputOverrideHandler();
+        keys.setInputForceState(Input.CLICK_LEFT,false);
+        keys.setInputForceState(Input.CLICK_RIGHT,false);
+        Rotation current=behavior.ctx.playerRotations();
+        Rotation desired=turnTarget(current,brake.forward()==0 ? current.getYaw():brake.yaw());
+        Rotation actual=behavior.baritone.getLookBehavior().getAimProcessor().peekRotation(desired);
+        Keys effective=new Keys(brake.forward(),0,false,false,false,actual.getYaw(),actual.getPitch());
+        safe=false;
+        exit=MotionGuard.Exit.RELEASE;
+        send(b,brake,effective,desired,"runway-brake");
+        return Result.ACTIVE;
+    }
+
     // A pause, interaction or veto in the air cannot cancel the landing
     // we committed to. Recheck the previously simulated exit every tick.
     private Result completeLanding(Body b) {
@@ -713,7 +752,31 @@ final class CadenceDriver {
 
     private boolean jumpAhead(Body b) {
         retryStep=null;
-        return jumpsAllowed(behavior) && jump.targets(b,route,ExperimentalMovement.allowParkour(),target -> launch(b,target));
+        if (!jumpsAllowed(behavior)) return false;
+        boolean parkour=ExperimentalMovement.allowParkour();
+        if (parkour && ExperimentalMovement.allowMomentumJumps() && Baritone.settings().sprintJumpingDiagonals.value) {
+            Flight.Target gap=RunUp.ahead(b,route,terrain);
+            if (gap!=null && momentum(b,gap)) return true;
+        }
+        return jump.targets(b,route,parkour,target -> launch(b,target));
+    }
+
+    private boolean momentum(Body b,Flight.Target gap) {
+        if (runUp==null) runUp=new RunUp(terrain,jump);
+        long start=PROFILE ? System.nanoTime():0;
+        boolean found=runUp.choose(b,gap,jumpActor,plan,this::copyAim);
+        if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
+        if (!found) return false;
+        jumpTick=0;
+        takeoffFloor=b.y;
+        launchFrom=adviceIndex;
+        if (continueJump(b)) {
+            if (TRACE) System.out.println("CADENCE momentum id="+plan.id+" rank="+plan.rank
+                    +" hop="+plan.firstJump()+" launch="+plan.approach()+" ticks="+plan.length);
+            return true;
+        }
+        jumpTick=-1;
+        return false;
     }
 
     private boolean launch(Body b, Flight.Target target) {
@@ -765,10 +828,13 @@ final class CadenceDriver {
     private boolean continueJump(Body b) {
         if (jumpTick<0 || jumpTick>=plan.length) return false;
         Keys k=plan.requested[jumpTick];
+        if (turn==null && wrap==null && plan.target.gap()!=null && jumpTick<=plan.approach()
+                && (!ExperimentalMovement.allowParkour() || !Baritone.settings().sprintJumpingDiagonals.value
+                || plan.target.gap().momentum() && !ExperimentalMovement.allowMomentumJumps())) return false;
         if (k.sprint() && !b.canSprint()) k=new Keys(k.forward(),k.left(),k.jump(),false,k.sneak(),k.yaw(),0);
         if (k.jump() && (!jumpsAllowed(behavior) || !eligible(behavior))) return false;
         if (apply(b,k,turn!=null ? "CORNER" : wrap!=null ? "NEO" : "FLIGHT")) {
-            committed=turn!=null || wrap!=null || jumpTick>=plan.approach();
+            committed=turn!=null || wrap!=null || jumpTick>=plan.firstJump();
             jumpTick++;
             if (PROFILE && decisionNs<0) decisionNs=0;
             return true;
