@@ -31,7 +31,7 @@ final class ChaseRetarget {
     static boolean pullingAway(double x, double z, double dx, double dz) {
         double range = Math.hypot(x, z);
         double speed = Math.hypot(dx, dz);
-        return range >= 3.6 && range <= 10 && speed >= .2 && speed <= .75
+        return range > 3 && range <= 10 && speed >= .2 && speed <= .75
                 && x * dx + z * dz >= .94 * range * speed;
     }
 

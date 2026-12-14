@@ -113,7 +113,8 @@ public final class Trajectory {
         if (pick==null) pick=guard.downhill(b,frame,line,scores);
         if (pick==null) pick=Action.take(scores);
         if (pick==null) return;
-        pick=b.catchUp && jumps ? guard.catchUp(b,frame,line,pick,diagonal) : pick.paced(frame,b);
+        Action chase=b.catchUp && jumps ? guard.catchUp(b,frame,line,pick,diagonal) : null;
+        pick=chase!=null ? chase : pick.paced(frame,b);
         Keys move=pick.keys(frame,b);
         if (move.forward()>0 && pick!=Action.SURFACE && pick!=Action.DIVE && pick!=Action.CLIMB
                 && (!move.jump() || jumps && (!move.sprint() || diagonal

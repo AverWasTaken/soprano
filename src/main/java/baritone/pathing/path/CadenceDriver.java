@@ -955,15 +955,17 @@ final class CadenceDriver {
     private boolean nextChoice(Body b) {
         Action action=Action.take(choices);
         if (action==null) return false;
-        Action paced=b.catchUp && jumpsAllowed(behavior)
+        Action chase=b.catchUp && jumpsAllowed(behavior)
                 ? guard.catchUp(b,frame,route,action,Baritone.settings().sprintJumpingDiagonals.value)
-                : action.paced(frame,b);
-        if (paced!=action) {
+                : null;
+        Action paced=chase!=null ? chase : action.paced(frame,b);
+        if (chase!=null || paced!=action) {
             Keys stride=paced.keys(frame,b);
             if (apply(b,stride,paced.name())) {
-                if (stride.jump()) chaseStride=new Keys(1,0,false,true,false,stride.yaw(),0);
+                if (chase!=null) chaseStride=new Keys(1,0,false,true,false,stride.yaw(),0);
                 return true;
             }
+            if (paced==action) return false;
         }
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;

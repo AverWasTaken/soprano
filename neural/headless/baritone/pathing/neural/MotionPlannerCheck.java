@@ -200,13 +200,17 @@ final class MotionPlannerCheck {
         path.update(b,grid,f,true);
         MotionGuard guard=new MotionGuard(grid,true,path,3);
         check(guard.catchUp(b,f,path,Action.LINE,true)==Action.BOUND,"missed moving runner");
-        check(guard.catchUp(b,f,path,Action.BRAKE,true)==Action.BRAKE,"changed a chase brake");
+        check(guard.catchUp(b,f,path,Action.BOUND,true)==Action.BOUND,"missed actor's chase jump");
+        check(guard.catchUp(b,f,path,Action.BRAKE,true)==null,"changed a chase brake");
+        f.remaining=1.9;
+        check(guard.catchUp(b,f,path,Action.SPRINT,true)==Action.LEAP,"braked for old path end");
         grid.put(0,-1,5,LAVA);
-        check(guard.catchUp(b,f,path,Action.LINE,true)==Action.LINE,"unsafe chase landing");
+        check(guard.catchUp(b,f,path,Action.LINE,true)==null,"unsafe chase landing");
+        check(guard.catchUp(b,f,path,Action.BOUND,true)==null,"carried actor jump into lava");
         grid.put(0,-1,5,STONE);
         grid.put(0,2,2,STONE);
         path.update(b,grid,f,true);
-        check(guard.catchUp(b,f,path,Action.SPRINT,true)==Action.SPRINT,"low chase ceiling");
+        check(guard.catchUp(b,f,path,Action.SPRINT,true)==null,"low chase ceiling");
     }
 
     private void downhillChecks() {

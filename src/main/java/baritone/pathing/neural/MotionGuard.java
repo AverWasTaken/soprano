@@ -64,15 +64,21 @@ public final class MotionGuard {
     // Prove the full sprint arc and release slide on this level stretch first.
     // The driver still checks the actual camera and the usual release exit.
     public Action catchUp(Body b, Frame f, Guide guide, Action pick, boolean diagonal) {
-        if ((pick!=Action.SPRINT && pick!=Action.LINE) || !b.sprint || !MotionPlanner.ready(b)
+        // A jump the actor already selected needs the same carry check as
+        // one we propose here. Null leaves the original action untouched.
+        Action jump=switch (pick) {
+            case SPRINT, LEAP -> Action.LEAP;
+            case LINE, BOUND -> Action.BOUND;
+            default -> null;
+        };
+        if (jump==null || !b.sprint || !MotionPlanner.ready(b)
                 || b.horizontal || b.crouch || b.jumpDelay>0 || f.floor!=STONE || f.unknown || f.nearLava
                 || f.low || f.lowLine || f.forwardSpeed<.12 || Math.abs(f.sideSpeed)>.035 || Math.abs(f.turn)>.1
-                || f.remaining<2.2 || f.riseIn<5 || f.dropIn<5 || f.gapIn<5) return pick;
-        Action jump=pick==Action.SPRINT ? Action.LEAP : Action.BOUND;
+                || f.remaining<1.2 || f.riseIn<5 || f.dropIn<5 || f.gapIn<5) return null;
         Keys keys=jump.keys(f,b);
-        if (!diagonal && Math.abs(Math.IEEEremainder(keys.yaw(),90))>10) return pick;
+        if (!diagonal && Math.abs(Math.IEEEremainder(keys.yaw(),90))>10) return null;
         if (!project(b,keys,keys.yaw(),b.y,guide,Exit.CARRY) || clippedJump || stopY!=b.y
-                || (stopX-b.x)*f.ux+(stopZ-b.z)*f.uz<4) return pick;
+                || (stopX-b.x)*f.ux+(stopZ-b.z)*f.uz<4) return null;
         return jump;
     }
 
