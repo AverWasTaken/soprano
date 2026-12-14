@@ -2709,6 +2709,19 @@ public final class Settings {
     public final Setting<Boolean> altoJumpCrits = new Setting<>(true);
 
     /**
+     * Skip logs that look like part of somebody's base when gathering wood: a log with a build block nearby (a crafting
+     * table, furnace, chest, door, wool, glass and the like), or a vertical log with no natural leaves near its trunk
+     * top. Logs placed by us never count as a base. Off means every log is fair game as before.
+     */
+    public final Setting<Boolean> ignoreBasesWhenMining = new Setting<>(true);
+
+    /**
+     * How many blocks around a log are checked for build blocks and natural leaves by ignoreBasesWhenMining. The
+     * default is 4 and values are clamped at 8 so one log check stays cheap.
+     */
+    public final Setting<Integer> ignoreBasesWhenMiningRadius = new Setting<>(4);
+
+    /**
      * A map of lowercase setting field names to their respective setting
      */
     public final Map<String, Setting<?>> byLowerName;

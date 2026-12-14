@@ -8,6 +8,9 @@ import adris.altoclef.control.EdgeBrake;
 import adris.altoclef.control.InputControls;
 import adris.altoclef.control.PlayerExtraController;
 import adris.altoclef.control.SlotHandler;
+import adris.altoclef.eventbus.EventBus;
+import adris.altoclef.eventbus.events.GameOverlayEvent;
+import adris.altoclef.eventbus.events.SystemChatEvent;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskRunner;
 import adris.altoclef.trackers.*;
@@ -23,6 +26,8 @@ import adris.altoclef.ui.GamerHudOverlay;
 import adris.altoclef.ui.MessagePriority;
 import adris.altoclef.ui.MessageSender;
 import adris.altoclef.util.helpers.InputHelper;
+import adris.altoclef.util.helpers.LogProtectionWatch;
+import adris.altoclef.util.helpers.OwnPlacementGate;
 import adris.altoclef.util.helpers.SeenFilter;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WorldHelper;
@@ -98,6 +103,8 @@ public class AltoClef {
     private SlotHandler _slotHandler;
     // Butler
     private Butler _butler;
+    // last protection-looking chat line, matched against log swings by MineAndCollectTask (see LogProtection)
+    private final LogProtectionWatch _protectionWatch = new LogProtectionWatch();
     // asks the player whether to get food when they run out mid task (altoOfferFoodWhenHungry)
     private final FoodOffer _foodOffer = new FoodOffer();
     // asks once whether to eat rotten flesh when it is the only food left (altoRottenFleshPolicy)
@@ -128,6 +135,18 @@ public class AltoClef {
         _instance = this;
         // baritone's quiet debug lines go to the log from here on
         Monitors.tapBaritone();
+        EventBus.subscribe(SystemChatEvent.class, evt -> {
+            ClientLevel level = Minecraft.getInstance().level;
+            if (level != null) {
+                _protectionWatch.noteMessage(evt.message, level.getGameTime());
+            }
+        });
+        EventBus.subscribe(GameOverlayEvent.class, evt -> {
+            ClientLevel level = Minecraft.getInstance().level;
+            if (level != null) {
+                _protectionWatch.noteMessage(evt.message, level.getGameTime());
+            }
+        });
 
         // Central Managers
         _taskRunner = new TaskRunner(this);
@@ -181,6 +200,7 @@ public class AltoClef {
     // Client tick. Soprano calls this at the top of its own tick (ahead of baritone's behaviors and processes), the
     // same spot the old Minecraft.tick HEAD mixin ran from.
     public void onClientTick() {
+        OwnPlacementGate.reset();
         runEnqueuedPostInits();
         Safe.run("task history", TaskActivity::tick);
         Safe.run("welcome", WelcomeHud::tick);
@@ -272,6 +292,10 @@ public class AltoClef {
     }
 
     /// GETTERS AND SETTERS
+
+    public LogProtectionWatch getProtectionWatch() {
+        return _protectionWatch;
+    }
 
     // Called from Soprano's hud extract mixin at the end of every frame
     public void onClientRenderOverlay(GuiGraphicsExtractor graphics) {

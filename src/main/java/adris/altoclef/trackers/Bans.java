@@ -62,6 +62,23 @@ public final class Bans {
         }
     }
 
+    // a whole sphere of blocks out at once (a protected base). logs the tracker only discovers later are already in it
+    private record AreaBan(Dimension dim, int x, int y, int z, long radiusSq, String reason, long until, String scope) {
+        boolean holds(Key key, long now, String asking) {
+            if (until <= now || key.kind != Kind.BLOCK || key.dim != dim || (scope != null && !scope.equals(asking))) {
+                return false;
+            }
+            long dx = key.x - x;
+            long dy = key.y - y;
+            long dz = key.z - z;
+            return dx * dx + dy * dy + dz * dz <= radiusSq;
+        }
+
+        String where() {
+            return x + " " + y + " " + z + " (" + (dim == null ? "?" : dim.name().toLowerCase()) + ")";
+        }
+    }
+
     // the "n failures then out" bookkeeping, see strike
     private static final class Strikes {
         int failures;
@@ -72,6 +89,7 @@ public final class Bans {
 
     private final Consumer<String> log;
     private final Map<Key, List<Ban>> bans = new HashMap<>();
+    private final List<AreaBan> areaBans = new ArrayList<>();
     private final Map<Key, Strikes> strikes = new HashMap<>();
     // chunks that unloaded since, per dimension (packed x/z). a load only counts as a REload for these: the client also sends
     // a load for a chunk that is still there whenever a tracked block in it changes, a furnace going lit is enough
@@ -100,6 +118,16 @@ public final class Bans {
         for (List<Ban> list : bans.values()) {
             for (Ban b : list) {
                 nextExpiry = Math.min(nextExpiry, b.until);
+            }
+        }
+        Iterator<AreaBan> areas = areaBans.iterator();
+        while (areas.hasNext()) {
+            AreaBan a = areas.next();
+            if (a.until <= now) {
+                areas.remove();
+                log.accept("ban: - area near " + a.where() + ", " + a.reason + " (expired)");
+            } else {
+                nextExpiry = Math.min(nextExpiry, a.until);
             }
         }
     }
@@ -162,6 +190,7 @@ public final class Bans {
             log.accept("ban: run over (" + why + "), dropped " + n);
         }
         bans.clear();
+        areaBans.clear();
         strikes.clear();
         unloaded.clear();
         nextExpiry = Long.MAX_VALUE;
@@ -173,6 +202,34 @@ public final class Bans {
     // a different reason is a second ban that has to run out on its own
     public synchronized boolean ban(Key key, String reason, long ticks, Until... until) {
         return add(key, reason, ticks, false, null, false, until);
+    }
+
+    // ban every block inside a sphere. one line for the whole area, and any block found later inside it is banned too
+    public synchronized boolean banArea(Dimension dim, int x, int y, int z, int radius, String reason, long ticks) {
+        return addArea(null, dim, x, y, z, radius, reason, ticks);
+    }
+
+    // the same, visible only to callers asking for `scope`. the trackers and WorldHelper ask without a scope, so a
+    // protected-base area does not stop stone mining, escaping or bed use
+    public synchronized boolean banAreaFor(String scope, Dimension dim, int x, int y, int z, int radius, String reason, long ticks) {
+        return addArea(scope, dim, x, y, z, radius, reason, ticks);
+    }
+
+    private boolean addArea(String scope, Dimension dim, int x, int y, int z, int radius, String reason, long ticks) {
+        long radiusSq = (long) Math.max(0, radius) * Math.max(0, radius);
+        for (AreaBan a : areaBans) {
+            if (a.dim == dim && a.x == x && a.y == y && a.z == z && a.radiusSq == radiusSq
+                    && a.reason.equals(reason) && Objects.equals(a.scope, scope) && a.until > now) {
+                return false;
+            }
+        }
+        long end = ticks == RUN ? RUN : now + ticks;
+        AreaBan a = new AreaBan(dim, x, y, z, radiusSq, reason, end, scope);
+        areaBans.add(a);
+        nextExpiry = Math.min(nextExpiry, end);
+        log.accept("ban: + area near " + a.where() + ", " + reason + ", " + describe(ticks, EnumSet.noneOf(Until.class))
+                + (scope == null ? "" : ", only for " + scope));
+        return true;
     }
 
     // a ban only callers asking for `scope` see (banned(key, scope)). the trackers never ask, so every other task still gets
@@ -278,12 +335,16 @@ public final class Bans {
     // the everybody bans plus the ones only `scope` sees
     public synchronized boolean banned(Key key, String scope) {
         List<Ban> list = bans.get(key);
-        if (list == null) {
-            return false;
+        if (list != null) {
+            for (Ban b : list) {
+                // a ban past its clock is over even if the sweep has not been round yet
+                if (b.holds(now, scope)) {
+                    return true;
+                }
+            }
         }
-        for (Ban b : list) {
-            // a ban past its clock is over even if the sweep has not been round yet
-            if (b.holds(now, scope)) {
+        for (AreaBan a : areaBans) {
+            if (a.holds(key, now, scope)) {
                 return true;
             }
         }
@@ -299,7 +360,7 @@ public final class Bans {
     }
 
     public synchronized int count() {
-        int n = 0;
+        int n = areaBans.size();
         for (List<Ban> list : bans.values()) {
             n += list.size();
         }
