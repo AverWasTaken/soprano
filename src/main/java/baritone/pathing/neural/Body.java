@@ -54,7 +54,7 @@ public final class Body implements Cloneable {
         return jumpStrength * (floor == Material.HONEY ? 0.5f : 1) + 0.1f * jumpBoost;
     }
 
-    /** Jump Boost adds one block of safe fall distance per level in 26.4.
+    /** Jump Boost adds one block of safe fall distance per level (26.2 and 26.4 alike).
      * Give it no credit if it could expire before the projected landing.
      * This does not change the planner's permitted height difference. */
     public boolean safeFall(double distance,int ticks) {

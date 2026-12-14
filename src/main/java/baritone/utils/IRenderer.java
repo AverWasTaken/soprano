@@ -20,19 +20,24 @@ package baritone.utils;
 import baritone.api.BaritoneAPI;
 import baritone.api.Settings;
 import baritone.utils.accessor.IEntityRenderManager;
+import baritone.utils.accessor.IRenderPipelines;
 import baritone.utils.accessor.IRenderType;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.renderpearl.api.pipeline.*;
+import com.mojang.blaze3d.PrimitiveTopology;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.platform.BlendFactor;
+import com.mojang.blaze3d.platform.CompareOp;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.RenderPassLayouts;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.StagedVertexBuffer;
-import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.blockentity.BeaconRenderer;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -44,8 +49,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.awt.*;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.function.BiFunction;
 
 public interface IRenderer {
@@ -53,20 +56,8 @@ public interface IRenderer {
     StagedVertexBuffer stagedVertexBuffer = new StagedVertexBuffer(() -> "Baritone Render", 256);
     IEntityRenderManager renderManager = (IEntityRenderManager) Minecraft.getInstance().getEntityRenderDispatcher();
     Settings settings = BaritoneAPI.getSettings();
-    // 26.4 made the vanilla snippets private (and dropped LINES/DEBUG_FILLED, it builds those per parameters now), so the
-    // same snippets get rebuilt here from the public parts. they match what 26.3 had, so the shaders and bindings don't change
-    RenderPipeline.Snippet MATRICES_FOG_SNIPPET = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
-        .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-        .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-        .withBindGroupLayout(BindGroupLayouts.FOG)
-        .buildSnippet();
-
     // depth is reversed in 26.x (cleared to 0, nearer is bigger), so "in front of the terrain" is >= and not <=. the other way round is sky only
-    RenderPipeline.Snippet BARITONE_LINES_SNIPPET = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
-        .withVertexShader("core/rendertype_lines")
-        .withFragmentShader("core/rendertype_lines")
-        .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH)
-        .withPrimitiveTopology(PrimitiveTopology.LINES)
+    RenderPipeline.Snippet BARITONE_LINES_SNIPPET = RenderPipeline.builder(((IRenderPipelines) new RenderPipelines()).getLinesSnippet())
         .withColorTargetState(new ColorTargetState(new BlendFunction(
             BlendFactor.SRC_ALPHA,
             BlendFactor.ONE_MINUS_SRC_ALPHA,
@@ -78,13 +69,7 @@ public interface IRenderer {
         .buildSnippet();
 
     // translucent quads for the ribbon and the box fills: the debug filled box pipeline with the same blending as the lines
-    RenderPipeline.Snippet BARITONE_QUADS_SNIPPET = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET)
-        .withBindGroupLayout(BindGroupLayouts.PROJECTION)
-        .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-        .withVertexShader("core/position_color")
-        .withFragmentShader("core/position_color")
-        .withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-        .withPrimitiveTopology(PrimitiveTopology.QUADS)
+    RenderPipeline.Snippet BARITONE_QUADS_SNIPPET = RenderPipeline.builder(((IRenderPipelines) new RenderPipelines()).getDebugFilledSnippet())
         .withColorTargetState(new ColorTargetState(new BlendFunction(
             BlendFactor.SRC_ALPHA,
             BlendFactor.ONE_MINUS_SRC_ALPHA,
@@ -95,7 +80,7 @@ public interface IRenderer {
         .withCull(false)
         .buildSnippet();
 
-    RenderPipeline.Snippet BARITONE_BEACON_BEAM_SNIPPET = RenderPipeline.builder(MATRICES_FOG_SNIPPET)
+    RenderPipeline.Snippet BARITONE_BEACON_BEAM_SNIPPET = RenderPipeline.builder(((IRenderPipelines) new RenderPipelines()).getMatricesFogSnippet())
             .withVertexShader("core/rendertype_beacon_beam")
             .withFragmentShader("core/rendertype_beacon_beam")
             .withBindGroupLayout(BindGroupLayouts.SAMPLER0)
@@ -103,25 +88,23 @@ public interface IRenderer {
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .buildSnippet();
 
-    // no precompile registration on 26.4 (it's private and closes after RenderPipelines loads). the pipeline cache compiles
-    // anything it hasn't seen on first use, same as our line pipelines always did
-    RenderPipeline BEACON_BEAM_OPAQUE = RenderPipeline.builder(BARITONE_BEACON_BEAM_SNIPPET)
+    RenderPipeline BEACON_BEAM_OPAQUE = ((IRenderPipelines) new RenderPipelines()).baritone$registerPipeline(RenderPipeline.builder(BARITONE_BEACON_BEAM_SNIPPET)
             .withLocation("pipeline/baritone_beacon_beam_opaque")
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
             .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(true)
-            .build();
+            .build());
 
-    RenderPipeline BEACON_BEAM_TRANSLUCENT = RenderPipeline.builder(BARITONE_BEACON_BEAM_SNIPPET)
+    RenderPipeline BEACON_BEAM_TRANSLUCENT = ((IRenderPipelines) new RenderPipelines()).baritone$registerPipeline(RenderPipeline.builder(BARITONE_BEACON_BEAM_SNIPPET)
             .withLocation("pipeline/baritone_beacon_beam_translucent")
             .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
             .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
             .withCull(true)
-            .build();
+            .build());
 
     RenderType linesWithDepthRenderType = ((IRenderType) RenderTypes.lines()).createRenderType(
         "renderType/baritone_lines_with_depth",
-        RenderSetup.nonOitBuilder(RenderPipeline.builder(BARITONE_LINES_SNIPPET)
+        RenderSetup.builder(RenderPipeline.builder(BARITONE_LINES_SNIPPET)
             .withLocation("pipelines/baritone_lines_with_depth")
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build())
@@ -129,7 +112,7 @@ public interface IRenderer {
     );
     RenderType linesNoDepthRenderType = ((IRenderType) RenderTypes.lines()).createRenderType(
         "renderType/baritone_lines_no_depth",
-        RenderSetup.nonOitBuilder(RenderPipeline.builder(BARITONE_LINES_SNIPPET)
+        RenderSetup.builder(RenderPipeline.builder(BARITONE_LINES_SNIPPET)
                 .withLocation("pipelines/baritone_lines_no_depth")
                 .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
                 .build())
@@ -137,7 +120,7 @@ public interface IRenderer {
     );
     RenderType quadsWithDepthRenderType = ((IRenderType) RenderTypes.lines()).createRenderType(
         "renderType/baritone_quads_with_depth",
-        RenderSetup.nonOitBuilder(RenderPipeline.builder(BARITONE_QUADS_SNIPPET)
+        RenderSetup.builder(RenderPipeline.builder(BARITONE_QUADS_SNIPPET)
             .withLocation("pipelines/baritone_quads_with_depth")
             .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
             .build())
@@ -145,7 +128,7 @@ public interface IRenderer {
     );
     RenderType quadsNoDepthRenderType = ((IRenderType) RenderTypes.lines()).createRenderType(
         "renderType/baritone_quads_no_depth",
-        RenderSetup.nonOitBuilder(RenderPipeline.builder(BARITONE_QUADS_SNIPPET)
+        RenderSetup.builder(RenderPipeline.builder(BARITONE_QUADS_SNIPPET)
                 .withLocation("pipelines/baritone_quads_no_depth")
                 .withDepthStencilState(new DepthStencilState(CompareOp.ALWAYS_PASS, false))
                 .build())
@@ -155,7 +138,7 @@ public interface IRenderer {
     BiFunction<Identifier, Boolean, RenderType> BEACON_BEAM = Util.memoize(
             (identifier, boolean_) -> ((IRenderType) RenderTypes.beaconBeam(BeaconRenderer.BEAM_LOCATION, boolean_)).createRenderType(
                     boolean_ ? "renderType/baritone_beacon_beam_translucent" : "renderType/baritone_beacon_beam_opaque",
-            RenderSetup.nonOitBuilder(boolean_ ? BEACON_BEAM_TRANSLUCENT : BEACON_BEAM_OPAQUE)
+            RenderSetup.builder(boolean_ ? BEACON_BEAM_TRANSLUCENT : BEACON_BEAM_OPAQUE)
                     .withTexture("Sampler0", identifier)
                     .sortOnUpload()
                     .createRenderSetup())
@@ -211,18 +194,8 @@ public interface IRenderer {
             stagedVertexBuffer.upload();
             StagedVertexBuffer.ExecuteInfo info = stagedVertexBuffer.getExecuteInfo(draw[0]);
             if (info != null) {
-                var preparedRenderType = renderType.prepare();
-                var renderTarget = Minecraft.getInstance().gameRenderer.mainRenderTarget();
-                try (var renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "Baritone Render Pass",
-                    RenderPassLayouts.COLOR_DEPTH,
-                    renderTarget.getColorTextureView(),
-                    Optional.empty(),
-                    renderTarget.getDepthTextureView(),
-                    OptionalDouble.empty())
-                ) {
-                    preparedRenderType.drawFromBuffer(info, renderPass);
-                }
+                // 26.2 opens its own render pass on the main target inside drawFromBuffer, 26.3 hands one in
+                renderType.prepare().drawFromBuffer(info);
             }
         } finally {
             draw[0] = null;

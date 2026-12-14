@@ -10,15 +10,10 @@ import adris.altoclef.ui.gui.kit.TextStyle;
 import adris.altoclef.ui.gui.kit.Theme;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.blaze3d.textures.FilterMode;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 
 import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
@@ -26,7 +21,6 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 
 // the cpu side atlases (they are kept between opens, rasterising inter is the slow part) and the gpu side of each page.
 // textures only live while the screen is open: release() on removed, they are re-uploaded on demand next time. if
@@ -35,51 +29,23 @@ final class McAtlases {
 
     private static McAtlases instance;
 
-    // 26.4 dropped DynamicTexture, so this is the same thing by hand: a cpu image we write into and a gpu texture it
-    // gets copied to. both are ours, close() frees them (samplers belong to the shared cache, never close those)
     private static final class Slot {
-        final NativeImage pixels;
-        final TextureResources gpu;
+        final DynamicTexture texture;
         // built once, the renderer batches draws by comparing these and a fresh record per glyph would be a lot of garbage
         final TextureSetup setup;
         int version = -1;
 
-        Slot(Supplier<String> label, int width, int height) {
-            this(label, width, height, false);
+        Slot(DynamicTexture texture) {
+            this(texture, false);
         }
 
-        Slot(Supplier<String> label, int width, int height, boolean smooth) {
-            // nearest and repeat is what DynamicTexture sampled with and what a pixel exact atlas wants. a smooth
+        Slot(DynamicTexture texture, boolean smooth) {
+            this.texture = texture;
+            // a dynamic texture already samples nearest and repeat, which is what a pixel exact atlas wants. a smooth
             // picture gets drawn a bit off its baked size (a dock tile mid magnification), nearest would make its
-            // round corners crawl, so that one borrows the shared linear clamp sampler
-            GpuSampler sampler = smooth ? RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
-                    : RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST);
-            NativeImage image = new NativeImage(width, height, true);
-            try {
-                GpuDevice device = RenderSystem.getDevice();
-                GpuTexture texture = device.createTexture(label,
-                        GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, GpuFormat.RGBA8_UNORM,
-                        width, height, 1, 1);
-                GpuTextureView view = device.createTextureView(texture);
-                this.gpu = new TextureResources(texture, view, sampler);
-            } catch (Throwable t) {
-                image.close();
-                throw t;
-            }
-            this.pixels = image;
-            this.setup = TextureSetup.singleTexture(gpu.textureView(), sampler);
-        }
-
-        void upload() {
-            pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), gpu.texture());
-        }
-
-        void close() {
-            try {
-                gpu.close();
-            } finally {
-                pixels.close();
-            }
+            // round corners crawl, so that one borrows the shared linear clamp sampler (the cache owns it, never close it)
+            this.setup = TextureSetup.singleTexture(texture.getTextureView(),
+                    smooth ? RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR) : texture.getSampler());
         }
     }
 
@@ -154,12 +120,14 @@ final class McAtlases {
         Slot slot = slots.get(page.id());
         if (slot == null) {
             // not registered with the texture manager: the draws carry the view themselves, so nothing needs a name
-            slot = new Slot(() -> "soprano gui atlas " + page.id(), page.width(), page.height());
+            DynamicTexture tex = new DynamicTexture(() -> "soprano gui atlas " + page.id(),
+                    new NativeImage(page.width(), page.height(), true));
+            slot = new Slot(tex);
             slots.put(page.id(), slot);
         }
         int version = page.version();
         if (slot.version != version) {
-            copy(page, slot);
+            copy(page, slot.texture);
             slot.version = version;
         }
         lastPage = page;
@@ -168,10 +136,11 @@ final class McAtlases {
     }
 
     // pages are white with coverage in alpha, so whether setPixel wants argb or abgr makes no difference to them
-    private static void copy(AtlasPage page, Slot slot) {
+    private static void copy(AtlasPage page, DynamicTexture texture) {
+        NativeImage image = texture.getPixels();
         int[] argb = ((DataBufferInt) page.image().getRaster().getDataBuffer()).getData();
-        copy(argb, page.width(), page.height(), slot.pixels);
-        slot.upload();
+        copy(argb, page.width(), page.height(), image);
+        texture.upload();
     }
 
     // setPixel takes argb (setPixelABGR is the other one), which is what the map colours are
@@ -188,13 +157,15 @@ final class McAtlases {
     TextureSetup setup(PixelImage picture) {
         Slot slot = images.get(picture);
         if (slot == null) {
-            slot = new Slot(() -> "soprano gui picture", picture.width(), picture.height(), picture.isSmooth());
+            DynamicTexture tex = new DynamicTexture(() -> "soprano gui picture",
+                    new NativeImage(picture.width(), picture.height(), true));
+            slot = new Slot(tex, picture.isSmooth());
             images.put(picture, slot);
         }
         int version = picture.version();
         if (slot.version != version) {
-            copy(picture.pixels(), picture.width(), picture.height(), slot.pixels);
-            slot.upload();
+            copy(picture.pixels(), picture.width(), picture.height(), slot.texture.getPixels());
+            slot.texture.upload();
             slot.version = version;
         }
         return slot.setup;
@@ -211,12 +182,12 @@ final class McAtlases {
     // tick extracts, so by then this frame has drawn. the second hop is belt and braces in case a drain loops
     private void release() {
         Minecraft mc = Minecraft.getInstance();
-        List<Slot> dead = new ArrayList<>();
+        List<DynamicTexture> dead = new ArrayList<>();
         for (Slot slot : slots.values()) {
-            dead.add(slot);
+            dead.add(slot.texture);
         }
         for (Slot slot : images.values()) {
-            dead.add(slot);
+            dead.add(slot.texture);
         }
         slots.clear();
         images.clear();
@@ -233,18 +204,18 @@ final class McAtlases {
         }
         Slot slot = instance.images.remove(picture);
         if (slot != null) {
-            List<Slot> dead = new ArrayList<>();
-            dead.add(slot);
+            List<DynamicTexture> dead = new ArrayList<>();
+            dead.add(slot.texture);
             closeLater(Minecraft.getInstance(), dead);
         }
     }
 
-    private static void closeLater(Minecraft mc, List<Slot> dead) {
+    private static void closeLater(Minecraft mc, List<DynamicTexture> dead) {
         if (!dead.isEmpty()) {
             mc.schedule(() -> mc.schedule(() -> {
-                for (Slot slot : dead) {
+                for (DynamicTexture tex : dead) {
                     try {
-                        slot.close();
+                        tex.close();
                     } catch (Throwable t) {
                         Safe.report("gui texture release", t);
                     }

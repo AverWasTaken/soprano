@@ -30,7 +30,7 @@ import baritone.utils.schematic.library.SchematicImporter;
 import baritone.utils.schematic.library.SchematicInfo;
 import baritone.utils.schematic.library.SchematicLibrary;
 import baritone.utils.schematic.library.SchematicPlacement;
-import com.mojang.blaze3d.Blaze3D;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -1099,7 +1099,7 @@ public final class McSchematics implements SchematicsAccess {
         try {
             Path dir = library.directory().toPath();
             Files.createDirectories(dir);
-            Blaze3D.openPath(dir);
+            Util.getPlatform().openPath(dir);
             return Result.ok("Opened the schematics folder");
         } catch (Throwable t) {
             Safe.report("gui schematic folder", t);

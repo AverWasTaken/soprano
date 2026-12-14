@@ -145,7 +145,7 @@ public final class MenuSounds {
             Identifier id = Identifier.fromNamespaceAndPath(NAMESPACE, "ui/" + name);
             Sound sound = new Sound(id, ConstantFloat.of(1f), ConstantFloat.of(1f), 1, Sound.Type.FILE, false, false, 16);
             // no subtitle: a menu blip in the subtitles box would be silly
-            WeighedSoundEvents events = new WeighedSoundEvents(null);
+            WeighedSoundEvents events = new WeighedSoundEvents(id, null);
             events.addSound(sound);
             return new Clip(id, sound, events);
         }
@@ -162,12 +162,10 @@ public final class MenuSounds {
             this.clip = clip;
         }
 
-        // 26.4 renamed getOrResolve to this and wants a yes/no back instead of the events
         @Override
-        public boolean resolveAndSelectSound(SoundManager manager) {
-            this.soundEvent = clip.events();
+        public WeighedSoundEvents resolve(SoundManager manager) {
             this.sound = clip.sound();
-            return true;
+            return clip.events();
         }
     }
 }

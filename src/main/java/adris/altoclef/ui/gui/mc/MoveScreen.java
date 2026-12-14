@@ -157,7 +157,7 @@ public final class MoveScreen extends Screen implements MoveSession.MoveScreenMa
 
     // no blur and no dim, the world is what you're here to look at
     @Override
-    public void extractBackground(GuiGraphicsExtractor g) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
     }
 
     @Override
@@ -169,7 +169,7 @@ public final class MoveScreen extends Screen implements MoveSession.MoveScreenMa
     // ----- drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         Window win = mc.getWindow();
         int winW = win.getWidth();
         int winH = win.getHeight();
@@ -222,11 +222,13 @@ public final class MoveScreen extends Screen implements MoveSession.MoveScreenMa
     // ----- input, in framebuffer pixels like the gui
 
     private float pointerX() {
-        return KitSurface.pointerX();
+        Window win = mc.getWindow();
+        return (float) (mc.mouseHandler.xpos() * win.getWidth() / Math.max(1, win.getScreenWidth()));
     }
 
     private float pointerY() {
-        return KitSurface.pointerY();
+        Window win = mc.getWindow();
+        return (float) (mc.mouseHandler.ypos() * win.getHeight() / Math.max(1, win.getScreenHeight()));
     }
 
     private double fbW() {

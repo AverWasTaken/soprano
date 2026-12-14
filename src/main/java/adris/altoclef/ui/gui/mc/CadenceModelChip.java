@@ -75,7 +75,7 @@ public final class CadenceModelChip extends AbstractButton {
 
     private boolean clearAt(List<? extends GuiEventListener> others, int y) {
         for (GuiEventListener other : others) {
-            if (other != this && other instanceof AbstractWidget o && o.isVisible()
+            if (other != this && other instanceof AbstractWidget o && o.visible
                     && o.getX() < getRight() + 2 && o.getRight() > getX() - 2
                     && o.getY() < y + getHeight() + 2 && o.getY() + o.getHeight() > y - 2) {
                 return false;
@@ -144,7 +144,7 @@ public final class CadenceModelChip extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor g) {
+    protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         String label = label();
         int w = widthFor(label);
         if (w != getWidth()) {

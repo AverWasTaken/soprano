@@ -30,8 +30,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.entity.boss.enderdragon.phases.DragonPhaseInstance;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
-import net.minecraft.world.entity.monster.Enderman;
-import net.minecraft.world.item.component.SwingAnimation;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -422,7 +421,7 @@ public class KillEnderDragonWithBedsTask extends Task {
         BlockHitResult hit = new BlockHitResult(at, Direction.UP, block, false);
         InteractionResult used = Minecraft.getInstance().gameMode.useItemOn(mod.getPlayer(), InteractionHand.MAIN_HAND, hit);
         if (used.consumesAction()) {
-            mod.getPlayer().swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
+            mod.getPlayer().swing(InteractionHand.MAIN_HAND);
         }
         return used;
     }
@@ -454,7 +453,7 @@ public class KillEnderDragonWithBedsTask extends Task {
     // then it is a fight like any other, except on a nearly won landing with health to spare)
     private boolean ownedOrHeld(Entity entity) {
         if (KillEnderDragonTask.ownedByTheDragonFight(entity)) return true;
-        if (!_holdStand || !(entity instanceof Enderman)) return false;
+        if (!_holdStand || !(entity instanceof EnderMan)) return false;
         if (_mod == null || _mod.getPlayer() == null) return true;
         LocalPlayer player = _mod.getPlayer();
         double gap = entity.distanceTo(player);
@@ -467,7 +466,7 @@ public class KillEnderDragonWithBedsTask extends Task {
     }
 
     private boolean spareFromAura(Entity entity) {
-        if (!(entity instanceof Enderman) || _mod == null || _mod.getPlayer() == null) return false;
+        if (!(entity instanceof EnderMan) || _mod == null || _mod.getPlayer() == null) return false;
         LocalPlayer player = _mod.getPlayer();
         return auraSparesEnderman(_holdStand, nearlyWonNow(), player.getHealth() + player.getAbsorptionAmount());
     }

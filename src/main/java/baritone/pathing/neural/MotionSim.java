@@ -256,7 +256,8 @@ public final class MotionSim {
                     ? -0.003 : b.vy - sink;
         }
         if (!b.water) b.vy -= gravity / 4;
-        if ((k.jump() || b.swim) && b.horizontal && freeOfFluid(b.x+b.vx, oldY+b.vy+0.6f, b.z+b.vz)) {
+        // 26.2's jumpOutOfFluid pops you up a wall whether or not you hold jump, 26.4 added the jump/swim check
+        if (b.horizontal && freeOfFluid(b.x+b.vx, oldY+b.vy+0.6f, b.z+b.vz)) {
             b.vy = 0.3f;
         }
     }

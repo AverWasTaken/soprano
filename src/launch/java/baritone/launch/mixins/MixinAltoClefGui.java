@@ -22,6 +22,7 @@ import adris.altoclef.ui.gui.kit.Safe;
 import adris.altoclef.ui.gui.mc.TripToastHud;
 import adris.altoclef.ui.gui.mc.WelcomeHud;
 import baritone.altoclef.AltoClefBridge;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.components.SubtitleOverlay;
@@ -43,10 +44,10 @@ public class MixinAltoClefGui {
 
     // RETURN so the hud lands on top of everything vanilla drew
     @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
             at = @At("RETURN")
     )
-    private void altoclef$onRenderHud(final GuiGraphicsExtractor graphics, final CallbackInfo ci) {
+    private void altoclef$onRenderHud(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker, final CallbackInfo ci) {
         TripToastHud.beginFrame();
         AltoClefBridge.renderHud(graphics);
         // its own call and its own guard, after altoclef's so it lands on top: a trip question comes up when altoclef's

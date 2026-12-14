@@ -8,8 +8,8 @@ import adris.altoclef.ui.gui.kit.Safe;
 import adris.altoclef.ui.gui.update.UpdateCard;
 import baritone.utils.update.Snapshot;
 import baritone.utils.update.Updater;
-import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.Window;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -101,7 +101,7 @@ public final class UpdateCardWidget extends AbstractWidget {
     // ----- drawing
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         if (!ok) {
             return;
         }
@@ -261,7 +261,7 @@ public final class UpdateCardWidget extends AbstractWidget {
 
         @Override
         public void openMods(Path folder) {
-            Blaze3D.openPath(folder);
+            Util.getPlatform().openPath(folder);
         }
 
         @Override

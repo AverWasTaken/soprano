@@ -304,7 +304,8 @@ public final class SchematicGhostRenderer implements AbstractGameEventListener {
         int[] rgb = new int[model.length];
         for (int i = 0; i < model.length; i++) {
             BakedQuad q = model[i];
-            Direction shadeDir = q.materialInfo().shadeDirectionOverride() != null ? q.materialInfo().shadeDirectionOverride() : q.direction();
+            // 26.2 has a shade on/off flag per quad where 26.3 has a direction override. off means unshaded, same as shade(null)
+            Direction shadeDir = q.materialInfo().shade() ? q.direction() : null;
             rgb[i] = multiply(multiply(kindRgb, tint(colors, want, q.materialInfo().tintIndex())), shade(shadeDir));
         }
         return new Placed(g.x(), g.y(), g.z(), model, rgb, g.kind() != Kind.MISSING, 0, false, g.faces());

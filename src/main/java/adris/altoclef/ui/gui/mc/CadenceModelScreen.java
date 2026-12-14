@@ -7,8 +7,8 @@ import adris.altoclef.ui.gui.model.CadenceModelCatalog;
 import adris.altoclef.ui.gui.model.CadenceModelCatalog.Entry;
 import adris.altoclef.ui.gui.model.CadenceModelCatalog.Status;
 import baritone.Baritone;
-import com.mojang.blaze3d.Blaze3D;
 import baritone.api.Settings.CadenceModelChoice;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -151,7 +151,7 @@ public final class CadenceModelScreen extends Screen {
         try {
             Path folder = dir.resolve(CadenceModelCatalog.FOLDER);
             Files.createDirectories(folder);
-            Blaze3D.openPath(folder);
+            Util.getPlatform().openPath(folder);
             say("Put the .bin files in this folder, then reopen this menu.", GREY);
         } catch (Exception e) {
             say("Could not open " + CadenceModelCatalog.FOLDER + " in your game folder.", YELLOW);
@@ -252,13 +252,13 @@ public final class CadenceModelScreen extends Screen {
     // ----- drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         try {
             drawFrame(g);
         } catch (Throwable t) {
             Safe.report("model picker frame", t);
         }
-        super.extractRenderState(g);
+        super.extractRenderState(g, mouseX, mouseY, partial);
         try {
             drawDetail(g);
             drawNote(g);
@@ -431,7 +431,7 @@ public final class CadenceModelScreen extends Screen {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor g) {
+        protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
             Status s = scan.get(entry.choice());
             boolean usable = override == null && CadenceModelCatalog.usable(s);
             boolean current = override == null && entry == currentEntry();

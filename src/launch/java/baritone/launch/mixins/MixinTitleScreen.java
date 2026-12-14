@@ -92,6 +92,7 @@ public abstract class MixinTitleScreen extends Screen {
         if (menu != null && !menu.broken()) {
             try {
                 menu.rebuild(children(), getMultiplayerDisabledReason(), minecraft.getWindow().getGuiScale());
+                addRenderableOnly(menu.chrome());
                 for (TitleTile tile : menu.tilesBeforeCard()) {
                     addRenderableWidget(tile);
                 }
@@ -125,8 +126,8 @@ public abstract class MixinTitleScreen extends Screen {
 
     // buttons added after our init tail (fabric's after init event, mod menu) get their tile here, before the widget
     // pass starts walking the list. a menu that broke last frame gets vanilla put back here for the same reason
-    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"))
-    private void soprano$head(GuiGraphicsExtractor g, CallbackInfo ci) {
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"))
+    private void soprano$head(GuiGraphicsExtractor g, int mouseX, int mouseY, float a, CallbackInfo ci) {
         TitleMenu menu = soprano$menu;
         if (menu == null) {
             return;
@@ -148,14 +149,14 @@ public abstract class MixinTitleScreen extends Screen {
 
     // one full screen blur over the panorama (vanilla's menu blur option, nothing when it's 0), then our backdrop
     @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/screens/TitleScreen;extractPanorama(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+                    target = "Lnet/minecraft/client/gui/screens/TitleScreen;extractPanorama(Lnet/minecraft/client/gui/GuiGraphicsExtractor;F)V",
                     shift = At.Shift.AFTER
             )
     )
-    private void soprano$backdrop(GuiGraphicsExtractor g, CallbackInfo ci) {
+    private void soprano$backdrop(GuiGraphicsExtractor g, int mouseX, int mouseY, float a, CallbackInfo ci) {
         TitleMenu menu = soprano$menu;
         if (menu == null || menu.broken()) {
             return;
@@ -172,38 +173,16 @@ public abstract class MixinTitleScreen extends Screen {
         }
     }
 
-    // 26.4 took addRenderableOnly away, so the chrome draws here instead of from the widget list. it sat right after
-    // vanilla's buttons there, and those are all hidden by now, so drawing it just before the widget pass stacks the
-    // same: under the tiles, the update card and anything mods add after init
     @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
-            )
-    )
-    private void soprano$chrome(GuiGraphicsExtractor g, CallbackInfo ci) {
-        TitleMenu menu = soprano$menu;
-        if (menu == null || menu.broken()) {
-            return;
-        }
-        try {
-            menu.chrome().extractRenderState(g);
-        } catch (Throwable t) {
-            menu.fail("title chrome", t);
-        }
-    }
-
-    @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+                    target = "Lnet/minecraft/client/gui/screens/Screen;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
                     shift = At.Shift.AFTER
             ),
             cancellable = true
     )
-    private void soprano$skipVanillaChrome(GuiGraphicsExtractor g, CallbackInfo ci) {
+    private void soprano$skipVanillaChrome(GuiGraphicsExtractor g, int mouseX, int mouseY, float a, CallbackInfo ci) {
         TitleMenu menu = soprano$menu;
         if (menu != null && !menu.broken()) {
             ci.cancel();

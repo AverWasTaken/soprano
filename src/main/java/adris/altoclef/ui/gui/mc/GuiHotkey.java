@@ -17,8 +17,8 @@ public final class GuiHotkey {
     private GuiHotkey() {
     }
 
-    // true means the press was ours and the game should not see it. the event is the game's (sdl scancode, repeat is -1),
-    // the bind is the setting's (glfw number), McKeys is the bridge
+    // true means the press was ours and the game should not see it. the event and the bind are both glfw numbers on
+    // 26.2, McKeys is still the bridge so the 26.3 and 26.4 builds only differ in there
     public static boolean onKey(KeyEvent event, int action) {
         // the corner toast's Y / N first: only while it's asking with nothing open, so it never fights the gui key.
         // under the inventory or the pause menu the screen gets the key first (MixinScreenTripKeys)
@@ -29,9 +29,9 @@ public final class GuiHotkey {
             Minecraft mc = Minecraft.getInstance();
             // the game looks at ctrl+b (narrator) before it asks the screen, and a text field of ours is not an edit box
             // it knows about, so typing it in the search field would flip the narrator. hand it to the screen ourselves
-            // same test vanilla runs: the layout's b (shortcutKey is the keycode, not the physical key) and the platform's
-            // shortcut modifier, so it also holds on azerty and with cmd on a mac
-            if (event.shortcutKey() == InputConstants.KEYCODE_B && (action == InputConstants.PRESS || action == InputConstants.REPEAT)
+            // same test vanilla's narrator hotkey runs: glfw's b and the platform's shortcut modifier, so it also holds
+            // with cmd on a mac
+            if (event.key() == InputConstants.KEY_B && (action == InputConstants.PRESS || action == InputConstants.REPEAT)
                     && event.hasControlDownWithQuirk() && mc.gui.screen() instanceof GuiScreen gui) {
                 gui.keyPressed(event);
                 return true;

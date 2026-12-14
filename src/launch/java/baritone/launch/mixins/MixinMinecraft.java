@@ -124,7 +124,7 @@ public class MixinMinecraft {
             method = "tick",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/player/LocalPlayer;sendChanges()V",
+                    target = "net/minecraft/client/multiplayer/ClientLevel.tickEntities()V",
                     shift = At.Shift.AFTER
             )
     )

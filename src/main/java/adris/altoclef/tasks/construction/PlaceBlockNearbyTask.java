@@ -28,7 +28,6 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -290,8 +289,8 @@ public class PlaceBlockNearbyTask extends Task {
             // BlockPlaceHelper
             if (Minecraft.getInstance().gameMode.useItemOn(mod.getPlayer(), hand, (BlockHitResult) mouseOver) instanceof InteractionResult.Success success &&
                     mod.getPlayer().isShiftKeyDown()) {
-                if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-                    mod.getPlayer().swing(hand, SwingAnimation.DEFAULT, false);
+                if (success.swingSource() == InteractionResult.SwingSource.CLIENT) {
+                    mod.getPlayer().swing(hand);
                 }
                 _justPlaced = targetPlace;
                 return true;

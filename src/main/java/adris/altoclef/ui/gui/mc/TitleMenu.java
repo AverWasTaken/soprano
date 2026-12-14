@@ -120,7 +120,7 @@ public final class TitleMenu {
     private static PixelImage shade;
 
     private final Minecraft mc = Minecraft.getInstance();
-    private final Renderable chrome = this::drawChrome;
+    private final Renderable chrome = (g, mouseX, mouseY, partial) -> drawChrome(g);
 
     // what we hid, so a failure only ever re-shows our own doing (mods hide their own buttons on purpose too)
     private final Set<Button> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -376,7 +376,7 @@ public final class TitleMenu {
         broken = true;
         MenuMusic.titleGone();
         for (Button b : hidden) {
-            b.setVisible(true);
+            b.visible = true;
         }
         hidden.clear();
         List<TitleTile> ours = tilesBeforeCard();
@@ -402,7 +402,7 @@ public final class TitleMenu {
         List<Button> found = new ArrayList<>();
         for (GuiEventListener child : new ArrayList<>(children)) {
             // one somebody else hid stays unseen, so it gets its tile the frame they show it again
-            if (child instanceof Button b && !(child instanceof TitleTile) && b.isVisible() && seen.add(b)) {
+            if (child instanceof Button b && !(child instanceof TitleTile) && b.visible && seen.add(b)) {
                 found.add(b);
             }
         }
@@ -419,7 +419,7 @@ public final class TitleMenu {
 
     // a button somebody already hid keeps its own business. everything else goes invisible, most of it gets a tile
     private Piece piece(Button b) {
-        if (!b.isVisible()) {
+        if (!b.visible) {
             return null;
         }
         Component msg = b.getMessage();
@@ -517,8 +517,8 @@ public final class TitleMenu {
     }
 
     private void hide(Button b) {
-        if (b.isVisible()) {
-            b.setVisible(false);
+        if (b.visible) {
+            b.visible = false;
             hidden.add(b);
         }
     }

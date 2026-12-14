@@ -85,10 +85,10 @@ public final class PlaceRules {
             // trapdoors below, and vanilla places all three open if there's power, so the file can't win that one anyway
             return prop == FenceGateBlock.IN_WALL || prop == FenceGateBlock.OPEN;
         }
-        if (block instanceof RedstoneWireBlock) {
-            return prop == RedstoneWireBlock.NORTH || prop == RedstoneWireBlock.EAST
-                    || prop == RedstoneWireBlock.SOUTH || prop == RedstoneWireBlock.WEST
-                    || prop == RedstoneWireBlock.POWER;
+        if (block instanceof RedStoneWireBlock) {
+            return prop == RedStoneWireBlock.NORTH || prop == RedStoneWireBlock.EAST
+                    || prop == RedStoneWireBlock.SOUTH || prop == RedStoneWireBlock.WEST
+                    || prop == RedStoneWireBlock.POWER;
         }
         if (block instanceof LeavesBlock) {
             // distance is the log count, persistent is "a player put this here", which we are

@@ -25,7 +25,6 @@ import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.utils.BetterBlockPos;
 import baritone.api.utils.Helper;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
@@ -68,11 +67,9 @@ public class GuiClick extends Screen implements Helper {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor grapics) {
-        // 26.4 hides the raw window position, undo the gui scale to get it back
-        Window win = mc.getWindow();
-        double mx = mc.mouseHandler.getScaledXPos(win) * win.getScreenWidth() / Math.max(1, win.getGuiScaledWidth());
-        double my = mc.mouseHandler.getScaledYPos(win) * win.getScreenHeight() / Math.max(1, win.getGuiScaledHeight());
+    public void extractRenderState(GuiGraphicsExtractor grapics, int mouseX, int mouseY, float partialTicks) {
+        double mx = mc.mouseHandler.xpos();
+        double my = mc.mouseHandler.ypos();
 
         my = mc.getWindow().getScreenHeight() - my;
         my *= mc.getWindow().getHeight() / (double) mc.getWindow().getScreenHeight();
@@ -93,7 +90,7 @@ public class GuiClick extends Screen implements Helper {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor grapics) {
+    public void extractBackground(GuiGraphicsExtractor grapics, int mouseX, int mouseY, float partialTicks) {
         // Prevent default background rendering
     }
 
@@ -109,7 +106,7 @@ public class GuiClick extends Screen implements Helper {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         if (currentMouseOver != null) { //Catch this, or else a click into void will result in a crash
-            if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            if (event.button() == 0) {
                 if (clickStart != null && !clickStart.equals(currentMouseOver)) {
                     BaritoneAPI.getProvider().getPrimaryBaritone().getSelectionManager().removeAllSelections();
                     BaritoneAPI.getProvider().getPrimaryBaritone().getSelectionManager().addSelection(BetterBlockPos.from(clickStart), BetterBlockPos.from(currentMouseOver));

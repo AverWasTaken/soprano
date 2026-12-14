@@ -37,7 +37,7 @@ import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.monster.Enderman;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.piglin.Piglin;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.level.Level;
@@ -603,7 +603,7 @@ public class PlayerExtraController {
                         + String.format(java.util.Locale.ROOT, "%.1f", player.getHealth()) + ", last swing " + (now - _swingAt) + " ticks ago");
                 continue;
             }
-            if (!(mob instanceof ZombifiedPiglin || mob instanceof Piglin || mob instanceof Enderman)) {
+            if (!(mob instanceof ZombifiedPiglin || mob instanceof Piglin || mob instanceof EnderMan)) {
                 continue;
             }
             boolean inBox = !target && _swingBox != null && SwordSwing.inSweepBox(_swingBox, mob.getBoundingBox(), player.distanceToSqr(mob));

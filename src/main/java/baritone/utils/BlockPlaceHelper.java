@@ -28,7 +28,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Block;
@@ -162,8 +161,8 @@ public class BlockPlaceHelper {
             // never matched one. no swing, no scaffold, no trace, and then the off hand clicked too. same split as
             // vanilla startUseItem: success is done, fail is done, only a pass goes on to the item and the other hand
             if (result instanceof InteractionResult.Success success) {
-                if (success.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-                    ctx.player().swing(hand, SwingAnimation.DEFAULT, false);
+                if (success.swingSource() == InteractionResult.SwingSource.CLIENT) {
+                    ctx.player().swing(hand);
                 }
                 if (scaffold != null) {
                     pending.add(scaffold);

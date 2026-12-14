@@ -46,7 +46,7 @@ public final class ItemFixture {
             return;
         }
         if (!Items.WATER_BUCKET.builtInRegistryHolder().areComponentsBound()) {
-            BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup()).forEach(DataComponentInitializers.PendingComponents::apply);
+            BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createLookup()).forEach(DataComponentInitializers.PendingComponents::apply);
         }
         Map<TagKey<Item>, List<Holder<Item>>> tags = new HashMap<>();
         for (TagKey<Item> tag : List.of(ItemTags.SWORDS, ItemTags.AXES, ItemTags.PICKAXES, ItemTags.SHOVELS, ItemTags.HOES,

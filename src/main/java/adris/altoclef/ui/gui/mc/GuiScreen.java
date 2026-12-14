@@ -191,9 +191,8 @@ public class GuiScreen extends Screen {
             scrim.snap(0f);
             scrim.set(1f, now, Theme.ANIM_SLOW);
             shell.open(now);
-            // sdl only sends characters while text input is on, and vanilla turns it on per edit box. ours are not edit
-            // boxes it knows about, so it stays on for as long as the screen is up (setScreen turns it off again)
-            mc.textInputManager().startTextInput(this);
+            // no text input to turn on here: 26.2 reads keys through glfw, which sends characters all the time. its
+            // TextInputManager is only the ime switch, and vanilla flips that per edit box
         }
     }
 
@@ -231,7 +230,7 @@ public class GuiScreen extends Screen {
     // everything in the strata before it (the world and the hud) and leaves the ones after it sharp, and it quietly does
     // nothing when the menu blur option is at 0
     @Override
-    public void extractBackground(GuiGraphicsExtractor g) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         extractBlurredBackground(g);
     }
 
@@ -262,7 +261,7 @@ public class GuiScreen extends Screen {
     // ----- drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g) {
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
         Window win = mc.getWindow();
         int winW = win.getWidth();
         int winH = win.getHeight();
@@ -357,14 +356,16 @@ public class GuiScreen extends Screen {
 
     // ----- input. the game hands us gui units, the kit lives in framebuffer pixels
 
-    // the cursor in framebuffer pixels, from the same place render reads it. the x and y the game passes in are whole
-    // gui units, and multiplying those back up lands a few pixels off at the far edge of the window
+    // the cursor in framebuffer pixels, from the same place render reads it. the x and y the game passes in are gui
+    // units, and multiplying those back up lands a few pixels off at the far edge of the window
     private float pointerX() {
-        return KitSurface.pointerX();
+        Window win = mc.getWindow();
+        return (float) (mc.mouseHandler.xpos() * win.getWidth() / Math.max(1, win.getScreenWidth()));
     }
 
     private float pointerY() {
-        return KitSurface.pointerY();
+        Window win = mc.getWindow();
+        return (float) (mc.mouseHandler.ypos() * win.getHeight() / Math.max(1, win.getScreenHeight()));
     }
 
     private double scale() {
@@ -405,7 +406,7 @@ public class GuiScreen extends Screen {
     }
 
     // always true: a key the shell did not want still must not reach the game or the default screen handling
-    // event.key() is an sdl scancode (escape is 41), the kit wants glfw's numbers (escape is 256). the modifiers come in
+    // event.key() is a glfw key code (escape is 256), which is what the kit speaks. the modifiers come in
     // the event, McKeys turns them into the kit's bits
     @Override
     public boolean keyPressed(KeyEvent event) {
