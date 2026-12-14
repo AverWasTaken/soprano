@@ -56,7 +56,7 @@ if courses:
         sys.argv.extend(['--seed', case[1]])
         revisit = ','.join([selection, *case.groups()[1:]])
         selection = 'revisit'
-    elif not re.fullmatch('[a-z]+(,[a-z]+)*', selection) or 'revisit' in selection.split(','):
+    elif not re.fullmatch('[a-z]+[0-9]*(,[a-z]+[0-9]*)*', selection) or 'revisit' in selection.split(','):
         raise SystemExit('Expected comma-separated course names')
     model = os.getenv('CADENCE_MODEL')
     choice = os.getenv('CADENCE_CHOICE', 'BUNDLED').upper()
