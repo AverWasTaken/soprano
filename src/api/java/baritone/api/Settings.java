@@ -2147,6 +2147,41 @@ public final class Settings {
     public final Setting<Integer> guiKey = new Setting<>(344);
 
     /**
+     * The command the "Run command 1" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand1 = new Setting<>("");
+
+    /**
+     * The command the "Run command 2" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand2 = new Setting<>("");
+
+    /**
+     * The command the "Run command 3" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand3 = new Setting<>("");
+
+    /**
+     * The command the "Run command 4" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand4 = new Setting<>("");
+
+    /**
+     * The command the "Run command 5" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand5 = new Setting<>("");
+
+    /**
      * Use the dark appearance in the click gui. The sidebar's Light and Dark buttons save this preference.
      */
     public final Setting<Boolean> guiDarkMode = new Setting<>(true);

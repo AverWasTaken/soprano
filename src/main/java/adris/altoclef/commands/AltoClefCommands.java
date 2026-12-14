@@ -198,18 +198,23 @@ public final class AltoClefCommands {
      * @param butler true when the text came from somebody else's whisper, which narrows it to {@link #isButlerAllowed}
      */
     public static void execute(String line, Runnable onFinish, Consumer<String> onError, boolean butler) {
-        String text = line.trim();
-        String prefix = prefix();
-        if (text.startsWith(prefix)) {
-            text = text.substring(prefix.length());
-        }
+        runParts(splitLine(line, prefix()), 0, generation, onFinish, onError, butler);
+    }
+
+    // "#stop;#goto 1 2 3" is how everybody writes it, and only the first prefix used to come off, so the second half
+    // died as "command #goto does not exist"
+    static List<String> splitLine(String line, String prefix) {
         List<String> parts = new ArrayList<>();
-        for (String p : text.split(";")) {
-            if (!p.isBlank()) {
-                parts.add(p.trim());
+        for (String p : line.split(";")) {
+            String part = p.trim();
+            if (part.startsWith(prefix)) {
+                part = part.substring(prefix.length()).trim();
+            }
+            if (!part.isEmpty()) {
+                parts.add(part);
             }
         }
-        runParts(parts, 0, generation, onFinish, onError, butler);
+        return parts;
     }
 
     // idle/death/custom lines come from the user's own config, so they get everything, and a bad one is a warning
