@@ -338,6 +338,23 @@ approach a single offset landing diagonally. A wall obstructs the early turn
 on `runwall`. The setup hop is already aligned on `ravinegap`, and parkour is
 disabled on `ravineoff`. Check `CADENCE planner` in the trace for decisions.
 
+Use `deepdrops` for the two-block walk-offs. `deepearly` starts three blocks
+from the drop, `deeprun` gives the player room to build speed and `deeppair`
+has two separate drops. `deepstop` ends on a ledge one block wide and two
+blocks long. A `CADENCE planner descent` line records one accepted stride.
+For a paired comparison with the one-block and turning cases, run
+
+```bash
+CADENCE_PLANNER_PAIR=1 CADENCE_TAG=1 neural/reference/hp.sh courses deepearly,deeprun,deeppair,deepstop,earlydrop,loneledge,droptight,dropturn,cliffturn,flat
+```
+
+`CADENCE_TAG=1` adds a separate check after the timed trials in the
+disposable loopback world. A scripted client-side player approaches Dev,
+waits during a live `#runDistance` change, then starts behind a wall and
+crosses the chase path. The test checks movement and swings in the client.
+The server has no second account and does not measure hits or damage.
+Look for `SOPRANO_TAG passed` in the client log.
+
 ### Offset ledges
 
 These purpose-built courses reproduce the estimated spacing of a reported

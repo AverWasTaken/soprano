@@ -83,5 +83,8 @@ if test "$mode" = courses; then
     if test "${CADENCE_COMMANDS:-0}" = 1; then
         grep -q 'SOPRANO_CADENCE_COMMANDS passed choices=7' "$run/gradle.log"
     fi
+    if test "${CADENCE_TAG:-0}" = 1; then
+        grep -q 'SOPRANO_TAG passed' "$run/gradle.log"
+    fi
     python3 -I neural/reference/courses.py "$run"
 fi

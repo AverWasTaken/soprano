@@ -130,6 +130,8 @@ enum Course {
     DESCENDERS(0,-4,40), DROPSPEED(0,-3,44), DROPLIFT(0,-3,46),
     DROPCROSS(14,-3,29), DROPTIGHT(0,-4,29), DROPROOF(0,-2,36),
     DROPSTOP(0,-1,17), DROPWALK(0,-2,28), DROPTURN(10,-1,13),
+    // A single two-block walk-off, two in sequence, and a short landing.
+    DEEPEARLY(0,-2,22), DEEPRUN(0,-2,28), DEEPPAIR(0,-4,38), DEEPSTOP(0,-2,8),
     CLIFFTURN(3,-3,3), SNOWTURN(-6,-2,6), SNOWBEND(-4,0,4), SNOWLIP(0,-2,1),
     OBLIQUE(-3,1,1), MIRRORUP(1,1,3), WIDEUP(3,1,1), OFFSETCHAIN(-6,3,6), OFFSETNEO(-15,3,6),
 
@@ -312,7 +314,11 @@ enum Course {
     }
 
     boolean downhillRun() {
-        return ordinal()>=LONELEDGE.ordinal() && ordinal()<=DROPTURN.ordinal();
+        return ordinal()>=LONELEDGE.ordinal() && ordinal()<=DEEPSTOP.ordinal();
+    }
+
+    boolean deepDrop() {
+        return ordinal()>=DEEPEARLY.ordinal() && ordinal()<=DEEPSTOP.ordinal();
     }
 
     boolean beam() {
@@ -944,6 +950,10 @@ enum Course {
                 case DROPSTOP -> new int[]{16};
                 case DROPWALK -> new int[]{7,17};
                 case DROPTURN -> new int[]{12};
+                case DEEPEARLY -> new int[]{3};
+                case DEEPRUN -> new int[]{12};
+                case DEEPPAIR -> new int[]{6,21};
+                case DEEPSTOP -> new int[]{7};
                 default -> throw new IllegalStateException(id);
             };
             int right=Course.this==DROPCROSS ? 18:4;
@@ -951,7 +961,12 @@ enum Course {
             // plenty of room beyond the stop target to expose overshoot.
             for (int i=0;i<=lips.length;i++) {
                 int from=i==0 ? -3:lips[i-1], to=i==lips.length ? 55:lips[i]-1;
-                fill(-4,-1-i,from,right,-1-i,to,Blocks.STONE);
+                int floor=-1-i*(deepDrop() ? 2:1);
+                if (Course.this==DEEPSTOP && i==1) {
+                    fill(0,floor,from,0,floor,from+1,Blocks.STONE);
+                } else {
+                    fill(-4,floor,from,right,floor,to,Blocks.STONE);
+                }
             }
             if (Course.this==DROPROOF) {
                 for (int i=0;i<lips.length;i++) {

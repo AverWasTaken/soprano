@@ -92,6 +92,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private List<BetterBlockPos> firstPath = List.of();
     private Course course;
     private Course.Layout layout;
+    private CourseTag tag;
     private GoalBlock goal;
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
     private boolean releaseAirClick;
@@ -138,7 +139,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "grades" -> Arrays.stream(Course.values()).filter(Course::grade).toList();
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
-            case "downhills" -> Arrays.stream(Course.values()).filter(Course::downhillRun).toList();
+            case "downhills" -> Arrays.stream(Course.values()).filter(c -> c.downhillRun() && !c.deepDrop()).toList();
+            case "deepdrops" -> Arrays.stream(Course.values()).filter(Course::deepDrop).toList();
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
@@ -423,6 +425,10 @@ public final class CourseLab implements AbstractGameEventListener {
 
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
+        if (tag!=null) {
+            if (tag.advance(mc,p)) finish(mc);
+            return;
+        }
         if (layout != null) {
             boolean staged = atStart(p, course.start) && p.getHealth() >= p.getMaxHealth();
             if (staged && System.currentTimeMillis() < retryUntil) return;
@@ -513,18 +519,24 @@ public final class CourseLab implements AbstractGameEventListener {
             mark("END", p, " result=" + result);
             CourseScene.write(mc.level, firstPath, travelled, dir.resolve("scenes").resolve(course.id + "-" + mode() + ".txt"));
             if (++trial == courses.size() * 2) {
-                done = true;
-                ticks.close();
                 bot.getPathingBehavior().forceCancel();
-                BaritoneAPI.getSettings().cadenceMovement.value = false;
-                if (CHASE) mc.gui.hud.getChat().setVisibleMessageFilter(message -> true);
-                System.out.println("SOPRANO_COURSES_DONE trials=" + trial);
+                if (Boolean.getBoolean("soprano.lab.tag")) {
+                    tag=new CourseTag(dir.resolve("server/cmd.txt"),this::localCommand);
+                } else finish(mc);
             } else {
                 prepare();
             }
         } else if (tick % 20 == 0) {
             mark("TICK", p, "");
         }
+    }
+
+    private void finish(Minecraft mc) throws IOException {
+        done=true;
+        ticks.close();
+        BaritoneAPI.getSettings().cadenceMovement.value=false;
+        if (CHASE) mc.gui.hud.getChat().setVisibleMessageFilter(message -> true);
+        System.out.println("SOPRANO_COURSES_DONE trials="+trial);
     }
 
     private String mode() {
