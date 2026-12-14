@@ -286,7 +286,7 @@ python3 -B neural/reference/ownership.py "$(cat neural/build/game/latest)" --out
 | `downhills` | 12 | Sprint down isolated steps, long and uneven terraces, a diagonal slope and a staircase. Check Speed II, Jump Boost II, low ceilings, disabled sprint, a close stop and a tight turn. |
 | `beams` | 8 | Climb five or six covered steps spaced two to four blocks apart. Includes both levels of Jump Boost, Speed II, Slowness and no sprint. |
 | `elbows` | 12 | Turn into a higher corridor or clear a lower shelf. Includes left and right turns, short approaches, low ceilings, effects and sprint restrictions. |
-| `ascents` | 12 | Check the feet against each riser on [short approaches, stairs, diagonals and a low roof](BENCHMARK_OUTSIDE.md). |
+| `ascents` | 14 | Check the feet against each riser on [short approaches, stairs, diagonals and a low roof](BENCHMARK_OUTSIDE.md). |
 | `outside` | 10 | Travel directly on a [generated 26.4 landscape](BENCHMARK_OUTSIDE.md) across hills and between trees. |
 | `detours` | 8 | Choose a side of a hill or cross it. The wide lane gives room for a long detour. |
 | `flanks` | 8 | Try both sides of banks, an interrupted causeway, a long turn and a gap between trees. |
@@ -338,6 +338,10 @@ approach a single offset landing diagonally. A wall obstructs the early turn
 on `runwall`. The setup hop is already aligned on `ravinegap`, and parkour is
 disabled on `ravineoff`. Check `CADENCE planner` in the trace for decisions.
 
+Use `riseleft,riseright` for mirrored diagonal jumps onto an open upper
+floor, with `stepdiag` and `stephook` for a staircase and a turn. The trace
+records `CADENCE planner rise` when the sprint jump passes the landing checks.
+
 Use `deepdrops` for the two-block walk-offs. `deepearly` starts three blocks
 from the drop, `deeprun` gives the player room to build speed and `deeppair`
 has two separate drops. `deepstop` ends on a ledge one block wide and two
@@ -351,7 +355,13 @@ CADENCE_PLANNER_PAIR=1 CADENCE_TAG=1 neural/reference/hp.sh courses deepearly,de
 `CADENCE_TAG=1` adds a separate check after the timed trials in the
 disposable loopback world. A scripted client-side player approaches Dev,
 waits during a live `#runDistance` change, then starts behind a wall and
-crosses the chase path. The test checks movement and swings in the client.
+crosses the chase path. The player then pursues Dev for eight seconds at
+each distance (8 and 7 blocks). A third trial at 8 replays a full-speed
+sprint jump from the flat course. The test counts ticks within reach from
+the start of pursuit and checks the requested separation after the reaction
+period. In the final chase Dev follows the runner down one- and two-block
+drops. Review `tag-ticks.tsv` and `SOPRANO_TAG_CASE`
+for separation, time within reach, sprinting, stops and searches.
 The server has no second account and does not measure hits or damage.
 Look for `SOPRANO_TAG passed` in the client log.
 

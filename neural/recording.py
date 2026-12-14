@@ -36,6 +36,7 @@ TITLES = {
     "stepnear": "Step from rest", "stepodd": "Short run up", "stepfar": "Long run up",
     "fourup": "Four steep steps", "eightup": "Eight steep steps", "doubledeep": "Two-block treads",
     "tripledeep": "Three-block treads", "stephook": "Climb around a corner", "stepdiag": "Diagonal climb",
+    "riseleft": "Open diagonal rise left", "riseright": "Open diagonal rise right",
     "stepspeed": "Climbing with Speed II", "stepwalk": "Climbing without sprint", "steproof": "Low stairwell",
     "bendleft": "Climb left", "bendright": "Climb right", "bendroof": "Low ceiling at the turn",
     "bendwalk": "Turn without sprint", "bendspeed": "Fast entry", "bendboost": "Jump Boost under a roof",

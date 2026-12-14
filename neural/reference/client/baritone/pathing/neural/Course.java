@@ -73,7 +73,8 @@ enum Course {
     // Full stone faces. Every finish stays at the height of the final step.
     STEPNEAR(0,1,9), STEPODD(0,1,13), STEPFAR(0,1,27),
     FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27),
-    STEPHOOK(8,4,19), STEPDIAG(11,4,21), STEPSPEED(0,5,23), STEPWALK(0,5,23), STEPROOF(0,4,24),
+    STEPHOOK(8,4,19), STEPDIAG(11,4,21), RISELEFT(-14,1,14), RISERIGHT(14,1,14),
+    STEPSPEED(0,5,23), STEPWALK(0,5,23), STEPROOF(0,4,24),
     // Turn into a raised tunnel, or cross a low shelf alongside its wall.
     BENDLEFT(-10,1,8), BENDRIGHT(10,1,10), BENDROOF(-10,1,9), BENDWALK(10,1,11),
     BENDSPEED(-10,1,12), BENDBOOST(10,1,8), BENDSLOW(-10,1,13), BENDFIRST(10,1,1),
@@ -572,6 +573,10 @@ enum Course {
                 case STEPNEAR -> l.rises(1, 1);
                 case STEPODD -> l.rises(5, 1);
                 case STEPFAR -> l.rises(19, 1);
+                case RISELEFT, RISERIGHT -> {
+                    l.fill(-17,-1,-3,17,-1,17,Blocks.STONE);
+                    l.fill(-17,0,7,17,0,17,Blocks.STONE);
+                }
                 case FOURUP -> l.rises(3, 1);
                 case EIGHTUP -> l.rises(8, 1);
                 case DOUBLEDEEP, STEPSPEED, STEPWALK -> l.rises(7, 2);

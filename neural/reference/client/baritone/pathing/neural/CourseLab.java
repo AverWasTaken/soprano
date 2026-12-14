@@ -295,7 +295,9 @@ public final class CourseLab implements AbstractGameEventListener {
 
     @Override
     public void onPathEvent(PathEvent event) {
-        if (!done && layout == null) {
+        // the tag check counts its own searches, the course list is long finished by then
+        if (tag != null) tag.pathEvent(event);
+        else if (!done && layout == null) {
             if (event == PathEvent.CALC_STARTED) pathSearches++;
             events.add(event);
         }

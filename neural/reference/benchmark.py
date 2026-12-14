@@ -30,7 +30,7 @@ FIELD_GROUPS = {
     "downhills": "loneledge earlydrop terraces descenders dropspeed droplift dropcross droptight droproof dropstop dropwalk dropturn",
     "beams": "beamshort beamspeed beamslow beamwalk beamlift beamrun beamhigh beamwide",
     "elbows": "bendleft bendright bendroof bendwalk bendspeed bendboost bendslow bendfirst shelfleft shelfright shelfspeed shelfwalk",
-    "ascents": "stepnear stepodd stepfar fourup eightup doubledeep tripledeep stephook stepdiag stepspeed stepwalk steproof",
+    "ascents": "stepnear stepodd stepfar fourup eightup doubledeep tripledeep stephook stepdiag riseleft riseright stepspeed stepwalk steproof",
     "outside": "hilltop downhill contour meadow ridgeline woodline grove hollow riverbank crosshill",
     "detours": "hillpass hillleft hillcrest ripple weave knolls widelane slalom",
     "flanks": "eastbank westbank earlybank latebank causeway longturn treegap tornfield",
