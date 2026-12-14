@@ -262,7 +262,11 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         }
         // Let plan-ahead search from the end of a useful route. Update sooner
         // near the end so we don't coast to the runner's old block.
-        _pursuit.catchUp(_entity.onGround() && Math.abs(now.y - us.y) < .1
+        // For a jumping runner now.y is the launch floor. Waiting for the
+        // runner's ground tick would miss our own chance to jump.
+        _pursuit.catchUp(!_entity.isPassenger() && !_entity.isInWater()
+                && us.y >= now.y - .1 && us.y <= now.y + (mod.getPlayer().onGround() ? .1 : 1.3)
+                && _entity.getY() - now.y <= 1.3
                 && ChaseRetarget.pullingAway(now.x - us.x, now.z - us.z, step.x, step.z));
         if (ChaseRetarget.extend(drift, us.distanceTo(end)) || Math.abs(now.y - _anchor.y) >= 1) {
             if (_pursuit.extend(pathing, new GoalNear(BlockPos.containing(now), 1))) _anchor = now;

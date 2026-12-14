@@ -241,7 +241,9 @@ final class CadenceDriver {
     private double previousX=Double.NaN,previousY,previousZ;
     private int ticks, stalled, contacts, airborne, settled, reached;
     private boolean safe, sprint, stopping, settlingGoal, changedAhead;
-    private boolean extended;
+    private IPath extension;
+    private int extensionFrom;
+    private Keys chaseStride;
     private boolean needsStroke;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
     private Keys sent = Keys.NONE;
@@ -452,10 +454,26 @@ final class CadenceDriver {
     int length() { return end - from; }
     boolean settlingGoal() { return settlingGoal; }
 
-    void extended() {
+    void extended(IPath longer,int start) {
         // A segment ending at a gate or other unsupported movement still
         // hands off there normally. Only the old terminal node has changed.
-        extended = end == path.movements().size();
+        if (end == path.movements().size()) {
+            extension = longer;
+            extensionFrom = start;
+        }
+    }
+
+    // A sprint jump can land beyond the old last node. Only accept an exact
+    // landing on the appended flat walking moves, never across an interaction.
+    private int extendedLanding() {
+        int oldEnd=extensionFrom+length();
+        for (int i=oldEnd;i<Math.min(oldEnd+5,extension.movements().size());i++) {
+            Movement m=(Movement)extension.movements().get(i);
+            if (!(m instanceof MovementTraverse || m instanceof MovementDiagonal)
+                    || m.getSrc().y!=m.getDest().y || !clear(m,behavior.baritone.bsi,behavior)) break;
+            if (m.getDest().equals(behavior.ctx.playerFeet())) return i+1-extensionFrom;
+        }
+        return -1;
     }
 
     List<Vec3> preview() {
@@ -517,6 +535,7 @@ final class CadenceDriver {
         previousZ=b.z;
         if (b.climbing && !guard.onLadder(b)) return done(Result.RESUME,"ladder-changed");
         if (b.ground || b.climbing) {
+            chaseStride=null;
             lastFloor = b.y;
             airborne = 0;
         } else if (++airborne > 48 || b.lava || player.isPassenger()) {
@@ -576,8 +595,13 @@ final class CadenceDriver {
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
         if (onRoute) reached = adviceIndex;
-        if (extended && b.ground && !stopping && !b.water && !b.climbing && runway == null
+        if (extension!=null && b.ground && !stopping && !b.water && !b.climbing && runway == null
                 && !behavior.wantsMovementHandoff() && !busy(behavior) && eligible(behavior) && !guard.wading(b)) {
+            int landing=onRoute ? -1 : extendedLanding();
+            if (landing>=0) {
+                reached=landing;
+                return done(Result.REBASE,"player-landing");
+            }
             // A racing line can land between nodes. Reuse the normal movement
             // validity checks and keep the original driver if none fits.
             int at = onRoute ? from + adviceIndex : GroundShortcut.resumeIndex(
@@ -632,6 +656,13 @@ final class CadenceDriver {
 
         boolean predicted=false;
         if (!stopping && settled==0) {
+            // The old guide can end underneath us while the next stretch
+            // is already available. Carry only the checked chase jump.
+            if (chaseStride!=null) {
+                if (b.catchUp && b.canSprint() && !b.horizontal && !b.water && !busy(behavior)
+                        && apply(b,chaseStride,"chase-carry")) return Result.ACTIVE;
+                chaseStride=null;
+            }
             if (runway!=null && approachRunway(b)) return Result.ACTIVE;
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
@@ -927,7 +958,13 @@ final class CadenceDriver {
         Action paced=b.catchUp && jumpsAllowed(behavior)
                 ? guard.catchUp(b,frame,route,action,Baritone.settings().sprintJumpingDiagonals.value)
                 : action.paced(frame,b);
-        if (paced!=action && apply(b,paced.keys(frame,b),paced.name())) return true;
+        if (paced!=action) {
+            Keys stride=paced.keys(frame,b);
+            if (apply(b,stride,paced.name())) {
+                if (stride.jump()) chaseStride=new Keys(1,0,false,true,false,stride.yaw(),0);
+                return true;
+            }
+        }
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
         // The sprint trigger can turn a second forward tap into a sprint.

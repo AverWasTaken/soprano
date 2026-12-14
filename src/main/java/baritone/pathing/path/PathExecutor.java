@@ -1806,7 +1806,7 @@ public class PathExecutor implements IPathExecutor, Helper {
                 ret = ret.cutIfTooLong();
                 int shift = pathPosition - ret.pathPosition;
                 ret.cadence = cadence;
-                ret.cadence.extended();
+                ret.cadence.extended(ret.path,ret.pathPosition);
                 ret.sprintNextTick = sprintNextTick;
                 ret.cadenceReturnedAt = cadenceReturnedAt;
                 ret.cadenceLastRefusal = Math.max(-1, cadenceLastRefusal - shift);

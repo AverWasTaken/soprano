@@ -46,6 +46,7 @@ final class CourseTag {
     private static final double[] JUMP_Y={.42,.7532,1.0013,1.1661,1.2492,1.2522,1.1768,1.0244,.7967,.4952,.1213,0};
     private static final int[] KEEPS={8,7,8};
     private static final int JUMP_TRIAL=2;
+    private static final int FLAT_HUNT=KEEPS.length, JUMP_HUNT=FLAT_HUNT+1, DROP_HUNT=JUMP_HUNT+1;
     private static final Vec3 FLEE=new Vec3(312.5,280,300.5);
     // terraces for #hunt: top stands at 283, one block down at z 320, two more down at z 334
     private static final Vec3 HUNTER=new Vec3(312.5,283,293.5), QUARRY=new Vec3(312.5,283,300.5);
@@ -349,8 +350,8 @@ final class CourseTag {
                 }
             }
             case PREP -> {
-                boolean hunt=trial>KEEPS.length;
-                Vec3 spot=hunt ? HUNTER:FLEE;
+                boolean terraces=trial==DROP_HUNT;
+                Vec3 spot=terraces ? HUNTER:FLEE;
                 if (ticks>300) {
                     // could not stage this one. skip it, the rest still gets measured
                     fail("Could not stage trial "+trial+", at "+p.position());
@@ -358,23 +359,23 @@ final class CourseTag {
                 }
                 if (ticks<12 || Math.hypot(p.getX()-spot.x,p.getZ()-spot.z)>.1 || Math.abs(p.getY()-spot.y)>.01
                         || !p.onGround() || p.getDeltaMovement().horizontalDistance()>.001
-                        || !arenaReady(mc) || hunt && !terracesReady(mc)) return false;
+                        || !arenaReady(mc) || terraces && !terracesReady(mc)) return false;
                 var settings=BaritoneAPI.getSettings();
                 settings.allowBreak.value=settings.allowPlace.value=false;
                 settings.fastMode.value=settings.allowSprint.value=true;
                 // Exercise long-run history trimming more than once in this arena.
                 settings.maxPathHistoryLength.value=16;
                 settings.pathHistoryCutoffAmount.value=10;
-                if (hunt) {
+                if (terraces) {
                     place(QUARRY);
                     quarryFall=0;
                     measure=new Measure("hunt",0);
                     measure.from=measure.hitFrom=HUNT_DELAY+REACT;
                     next(Stage.HUNT,p);
                     command.accept("#hunt");
-                } else if (trial==KEEPS.length) {
+                } else if (trial==FLAT_HUNT || trial==JUMP_HUNT) {
                     place(FLEE.add(0,0,7));
-                    measure=new Measure("huntflat",0);
+                    measure=new Measure(trial==JUMP_HUNT ? "huntjump":"huntflat",0);
                     measure.from=measure.hitFrom=HUNT_DELAY+1;
                     next(Stage.SPRINT,p);
                     command.accept("#hunt");
@@ -424,15 +425,22 @@ final class CourseTag {
             }
             case SPRINT -> {
                 // Keep running. Catching a stationary target cannot pass this test.
-                double step=ticks>HUNT_DELAY ? SPRINT : 0;
-                place(other.position().add(0,0,step),new Vec3(0,0,step));
+                boolean jumping=trial==JUMP_HUNT;
+                int phase=Math.max(0,ticks-HUNT_DELAY-1)%JUMP_STEP.length;
+                double step=ticks<=HUNT_DELAY ? 0 : jumping ? JUMP_STEP[phase] : SPRINT;
+                double y=FLEE.y+(jumping && ticks>HUNT_DELAY ? JUMP_Y[phase] : 0);
+                place(new Vec3(FLEE.x,y,other.getZ()+step),new Vec3(0,y-other.getY(),step));
                 boolean reach=devReach(p);
                 measure.sample(p,reach);
                 boolean caught=step>0 && reach && p.hasLineOfSight(other) && p.isSwinging();
                 if (caught || ticks>=HUNT_DELAY+PURSUIT) {
                     if (caught) measure.caught=ticks;
-                    else fail("huntflat: never caught the sprinting runner");
-                    measure.report(caught);
+                    // Equal-speed sprint jumpers need only keep pace. Losing more
+                    // than one block over the whole chase is a regression.
+                    measure.endStall();
+                    boolean passed=caught || jumping && measure.farthest<=8 && measure.stalls==0;
+                    if (!passed) fail(measure.name+": failed to "+(jumping ? "keep pace":"catch the runner"));
+                    measure.report(passed);
                     command.accept("#stop");
                     return nextCase(mc,p);
                 }
@@ -494,12 +502,12 @@ final class CourseTag {
     private boolean nextCase(Minecraft mc, LocalPlayer p) throws IOException {
         measure=null;
         trial++;
-        if (trial<=KEEPS.length) {
+        if (trial<=JUMP_HUNT) {
             Files.writeString(console,"tp Dev "+FLEE.x+" "+FLEE.y+" "+FLEE.z+" 0 0\n",StandardOpenOption.APPEND);
             next(Stage.PREP,p);
             return false;
         }
-        if (trial==KEEPS.length+1) {
+        if (trial==DROP_HUNT) {
             Files.writeString(console,"fill 300 280 290 324 282 319 minecraft:stone\n"
                     +"fill 300 280 320 324 281 333 minecraft:stone\n"
                     +"tp Dev "+HUNTER.x+" "+HUNTER.y+" "+HUNTER.z+" 0 0\n",StandardOpenOption.APPEND);

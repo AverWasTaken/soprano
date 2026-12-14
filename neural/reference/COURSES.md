@@ -360,6 +360,8 @@ each distance (8 and 7 blocks). A third trial at 8 replays a full-speed
 sprint jump from the flat course. The test counts ticks within reach from
 the start of pursuit and checks the requested separation after the reaction
 period. On `huntflat`, Dev must catch a sprinting player who never stops.
+On `huntjump`, the runner repeats full-speed jumps with a seven-block lead.
+Dev must keep the gap within eight blocks without stopping.
 In the final chase Dev follows the runner down one- and two-block drops.
 The chase tests trim old routes after just 16 nodes so a stop during a trim
 will show up on the short course. Review `tag-ticks.tsv` and `SOPRANO_TAG_CASE`
