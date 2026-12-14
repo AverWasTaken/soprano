@@ -38,9 +38,12 @@
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.4 | Fabric | [Soprano v1.3.0-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.4) |
+| 26.4 | 1.3.0-nightly.8 | Fabric | [Soprano v1.3.0-nightly.8](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.8) |
 | 26.3 | 1.1.8-nightly.4 | Fabric, Forge, NeoForge | [Soprano v1.1.8-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4) |
+| 26.2 | 1.4.0-nightly.1 | Fabric | [Soprano v1.4.0-nightly.1](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.1) |
 | Any Version | 1.1.8-nightly.4 | Fabric | [Soprano v1.1.8-nightly.4 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4-anyversion) |
+
+Minecraft 26.2 requires Fabric Loader 0.20.1 or newer and Java 25. [Cadence-1 Distilled](https://soprano.jusjcb.xyz/models/cadence-1) is included and enabled by default on 26.2 and 26.4.
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
@@ -80,7 +83,7 @@ Don't want it? `#set checkForUpdates false`.
 </details>
 
 > [!NOTE]
-> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`). The newest version lives on `26.3`, the default branch. You're looking at **26.3**. To build it yourself, see [SETUP.md](SETUP.md).
+> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.2`, `26.3`, `26.4`). The newest Minecraft version lives on `26.4`. You're looking at **26.3**, the default branch. To build it yourself, see [SETUP.md](SETUP.md).
 
 ## Quick start
 
