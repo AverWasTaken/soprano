@@ -17,6 +17,9 @@
 
 package baritone.process;
 
+import adris.altoclef.AltoClef;
+import adris.altoclef.trackers.BanPolicy;
+import adris.altoclef.trackers.Bans;
 import adris.altoclef.ui.gui.mc.TaskActivity;
 import adris.altoclef.util.helpers.BaseLogScan;
 import adris.altoclef.util.helpers.WorldHelper;
@@ -545,6 +548,8 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         // baritone's own #mine log path picks targets here too, so it gets the same base filtering as the wood gather
         boolean skipBaseLogs = Baritone.settings().ignoreBasesWhenMining.value && hasLogTarget(filter);
         Dimension baseDim = skipBaseLogs ? WorldHelper.dimensionOf(ctx.world) : null;
+        AltoClef altoMod = skipBaseLogs ? AltoClef.getInstance() : null;
+        Bans baseBans = altoMod == null ? null : altoMod.getBans();
         long baseNow = skipBaseLogs ? ctx.world.getGameTime() : 0;
         int baseRadius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
         BaseLogScan.States baseStates = skipBaseLogs ? new BaseLogScan.States() {
@@ -584,8 +589,10 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
 
                 .filter(pos -> !skipBaseLogs || dropped.contains(pos)
                         || !ctx.get(pos.getX(), pos.getY(), pos.getZ()).is(BlockTags.LOGS)
-                        || LOG_BASE_SCAN.allowed(Baritone.settings().ignoreBasesWhenMining.value, baseStates, baseDim, baseNow,
-                        pos.getX(), pos.getY(), pos.getZ(), baseRadius))
+                        || (!(baseBans != null && BanPolicy.protectedAreaBanned(baseBans, baseDim,
+                                pos.getX(), pos.getY(), pos.getZ()))
+                        && LOG_BASE_SCAN.allowed(Baritone.settings().ignoreBasesWhenMining.value, baseStates, baseDim, baseNow,
+                        pos.getX(), pos.getY(), pos.getZ(), baseRadius)))
 
                 .sorted(Comparator.comparingDouble(ctx.getBaritone().getPlayerContext().player().blockPosition()::distSqr))
                 .collect(Collectors.toList());

@@ -207,11 +207,15 @@ public class BaseLogRulesTest {
             trunk(view, stem, 0, 64, 68, 0);
             // nether wart blocks / shroomlight are the canopy; no LeavesBlock anywhere
             view.put(1, 68, 0, Blocks.NETHER_WART_BLOCK.defaultBlockState());
-            assertTrue(stem + " should be gatherable", BaseLogRules.allowed(true, view, 0, 64, 0, BaseLogRules.DEFAULT_RADIUS));
+            assertTrue(stem + " should be gatherable in the nether",
+                    BaseLogRules.allowed(true, view, 0, 64, 0, BaseLogRules.DEFAULT_RADIUS, true));
+            assertFalse(stem + " is a build pillar in the overworld",
+                    BaseLogRules.allowed(true, view, 0, 64, 0, BaseLogRules.DEFAULT_RADIUS));
             FakeView withBase = new FakeView();
             trunk(withBase, stem, 0, 64, 68, 0);
             withBase.put(2, 64, 1, Blocks.CHEST.defaultBlockState());
-            assertFalse(stem + " next to a chest is a base", BaseLogRules.allowed(true, withBase, 0, 64, 0, BaseLogRules.DEFAULT_RADIUS));
+            assertFalse(stem + " next to a chest is a base in the nether too",
+                    BaseLogRules.allowed(true, withBase, 0, 64, 0, BaseLogRules.DEFAULT_RADIUS, true));
         }
     }
 

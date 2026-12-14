@@ -8,6 +8,7 @@ import adris.altoclef.tasks.construction.DestroyBlockTask;
 import adris.altoclef.tasks.movement.TimeoutWanderTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.ItemTarget;
+import adris.altoclef.trackers.BanPolicy;
 import adris.altoclef.util.MiningRequirement;
 import adris.altoclef.util.helpers.BaseLogScan;
 import adris.altoclef.util.helpers.ItemHelper;
@@ -58,8 +59,12 @@ public class CollectStrippedLogTask extends ResourceTask {
 
     private boolean logAllowed(AltoClef mod, BlockPos pos) {
         boolean ignoreBases = Baritone.settings().ignoreBasesWhenMining.value;
+        var dim = WorldHelper.getCurrentDimension();
+        if (ignoreBases && BanPolicy.protectedAreaBanned(mod.getBans(), dim, pos.getX(), pos.getY(), pos.getZ())) {
+            return false;
+        }
         int radius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
-        return _baseLogs.allowed(ignoreBases, mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
+        return _baseLogs.allowed(ignoreBases, mod.getWorld(), dim, mod.getWorld().getGameTime(), pos, radius);
     }
 
     // the drops wait while the tree still has bark on it, they fall to the floor anyway and walking down for each one is

@@ -232,11 +232,28 @@ public final class BanPolicy {
     }
 
     // a protected log (a protection line in chat, or a break the server reverted): the whole area around it goes for
-    // the rest of the session, so logs discovered later are skipped too and the client picks another tree
+    // the rest of the session, so logs discovered later are skipped too and the client picks another tree. scoped so
+    // every other task can still mine stone or escape through it
     public static final String PROTECTED_REASON = "protected base log";
+    public static final String PROTECTED_SCOPE = "base log gather";
 
     public static boolean protectedArea(Bans bans, Dimension dim, int x, int y, int z) {
-        return bans.banArea(dim, x, y, z, LogProtection.BLACKLIST_RADIUS, PROTECTED_REASON, Bans.RUN);
+        return bans.banAreaFor(PROTECTED_SCOPE, dim, x, y, z, LogProtection.BLACKLIST_RADIUS, PROTECTED_REASON, Bans.RUN);
+    }
+
+    public static boolean protectedAreaBanned(Bans bans, Dimension dim, int x, int y, int z) {
+        return bans.banned(Key.block(dim, x, y, z), PROTECTED_SCOPE);
+    }
+
+    // a single ghost-block correction on a laggy server is not a claim: two reverts of the same log earn the area ban
+    public static final long PROTECTED_REVERT_TICKS = 6000;
+
+    public static boolean revertedLog(Bans bans, Dimension dim, int x, int y, int z) {
+        if (!bans.strike(Key.block(dim, x, y, z), "log reverted after break", 1, 0,
+                PROTECTED_REVERT_TICKS, Until.BETTER_TOOL)) {
+            return false;
+        }
+        return protectedArea(bans, dim, x, y, z);
     }
 
     // an outpost at (x, z) went quiet. its bans go unless `stillCovered` says another live outpost reaches the block.

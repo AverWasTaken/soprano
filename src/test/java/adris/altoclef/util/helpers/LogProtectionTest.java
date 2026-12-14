@@ -25,6 +25,8 @@ public class LogProtectionTest {
         assertTrue(LogProtection.protectedMessage("This land is claimed"));
         assertTrue(LogProtection.protectedMessage("You don\u2019t have permission to build here"));
         assertTrue(LogProtection.protectedMessage("   You   cannot   break   this   "));
+        assertTrue(LogProtection.protectedMessage("You don't have Steve's permission to build here"));
+        assertTrue(LogProtection.protectedMessage("You are not allowed to destroy this block"));
     }
 
     @Test
@@ -72,15 +74,35 @@ public class LogProtectionTest {
         bans.tick(0);
         Dimension dim = Dimension.OVERWORLD;
         assertTrue(BanPolicy.protectedArea(bans, dim, 100, 64, 100));
-        assertTrue(bans.blockBanned(dim, 100, 64, 100));
-        assertTrue("a log the tracker has not seen yet is inside the area", bans.blockBanned(dim, 110, 64, 100));
-        assertTrue(bans.blockBanned(dim, 100, 70, 110));
-        assertFalse("outside the 16 block radius", bans.blockBanned(dim, 120, 64, 100));
-        assertFalse("another dimension has its own positions", bans.blockBanned(Dimension.NETHER, 100, 64, 100));
+        assertTrue(BanPolicy.protectedAreaBanned(bans, dim, 100, 64, 100));
+        assertTrue("a log the tracker has not seen yet is inside the area", BanPolicy.protectedAreaBanned(bans, dim, 110, 64, 100));
+        assertTrue(BanPolicy.protectedAreaBanned(bans, dim, 100, 70, 110));
+        assertFalse("outside the 16 block radius", BanPolicy.protectedAreaBanned(bans, dim, 120, 64, 100));
+        assertFalse("another dimension has its own positions", BanPolicy.protectedAreaBanned(bans, Dimension.NETHER, 100, 64, 100));
+        // the ordinary ban book stays open: stone, ore, escaping and beds inside the area still work
+        assertFalse(bans.blockBanned(dim, 100, 64, 100));
+        assertFalse(bans.blockBanned(dim, 105, 64, 100));
         // longer than any normal task ban: still out late in the session
         bans.tick(1_000_000);
-        assertTrue(bans.blockBanned(dim, 110, 64, 100));
+        assertTrue(BanPolicy.protectedAreaBanned(bans, dim, 110, 64, 100));
         assertTrue(lines.get(0).contains("area near 100 64 100"));
+        assertTrue(lines.get(0).endsWith("only for " + BanPolicy.PROTECTED_SCOPE));
         assertFalse("the same area twice is one ban", BanPolicy.protectedArea(bans, dim, 100, 64, 100));
+    }
+
+    @Test
+    public void oneRevertIsNotEnoughButTwoRevertsBanTheArea() {
+        bans.tick(0);
+        Dimension dim = Dimension.OVERWORLD;
+        assertFalse("a single lag correction is not a claim", BanPolicy.revertedLog(bans, dim, 100, 64, 100));
+        assertFalse(BanPolicy.protectedAreaBanned(bans, dim, 110, 64, 100));
+        assertFalse(bans.blockBanned(dim, 100, 64, 100));
+        assertTrue(BanPolicy.revertedLog(bans, dim, 100, 64, 100));
+        assertTrue(BanPolicy.protectedAreaBanned(bans, dim, 100, 64, 100));
+        assertTrue(BanPolicy.protectedAreaBanned(bans, dim, 110, 64, 100));
+        // still only log gathering: the general ban book does not get the area
+        assertFalse(bans.blockBanned(dim, 110, 64, 100));
+        bans.tick(1_000_000);
+        assertTrue(BanPolicy.protectedAreaBanned(bans, dim, 110, 64, 100));
     }
 }

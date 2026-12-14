@@ -49,7 +49,7 @@ public abstract class MixinBlockItem implements IBlockItem {
     )
     private void altoclef$beforePlace(final BlockPlaceContext context, final CallbackInfoReturnable<InteractionResult> cir) {
         if (isLocalPlacement(context)) {
-            OwnPlacementGate.begin();
+            OwnPlacementGate.begin(context.getClickedPos());
         }
     }
 

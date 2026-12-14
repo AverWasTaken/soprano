@@ -48,6 +48,21 @@ public class LogBreakWatchTest {
     }
 
     @Test
+    public void aSmallClockJumpKeepsTheSwingAlive() {
+        LogBreakWatch watch = new LogBreakWatch();
+        for (int i = 0; i < 60; i++) {
+            assertFalse(watch.tick(TARGET, true, 0, i));
+        }
+        // the server's time update jumps the client clock forward a few ticks
+        long now = 63;
+        assertFalse(watch.tick(TARGET, true, 0, now++));
+        for (int i = 0; i < 55; i++) {
+            assertFalse(watch.tick(TARGET, true, 0, now++));
+        }
+        assertTrue("the jump counted as part of the same continuous swing", watch.tick(TARGET, true, 0, now));
+    }
+
+    @Test
     public void switchingTargetsResetsTheTimer() {
         LogBreakWatch watch = new LogBreakWatch();
         long now = 0;

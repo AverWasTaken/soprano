@@ -829,8 +829,12 @@ public class MineAndCollectTask extends ResourceTask {
                     return true;
                 }
             }
+            Dimension dim = WorldHelper.getCurrentDimension();
+            if (ignoreBases && BanPolicy.protectedAreaBanned(mod.getBans(), dim, pos.getX(), pos.getY(), pos.getZ())) {
+                return false;
+            }
             int radius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
-            return _baseLogs.allowed(ignoreBases, mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
+            return _baseLogs.allowed(ignoreBases, mod.getWorld(), dim, mod.getWorld().getGameTime(), pos, radius);
         }
 
         // every protection/revert check belongs to the base-log feature and is off with the switch
@@ -853,6 +857,10 @@ public class MineAndCollectTask extends ResourceTask {
             }
             Dimension dim = WorldHelper.getCurrentDimension();
             boolean added = BanPolicy.protectedArea(mod.getBans(), dim, at.getX(), at.getY(), at.getZ());
+            finishBlacklist(at, why, added);
+        }
+
+        private void finishBlacklist(BlockPos at, String why, boolean added) {
             if (added) {
                 Debug.logMessage("Leaving the logs near " + at.toShortString() + " alone (" + why + ").");
             }
@@ -1528,8 +1536,8 @@ public class MineAndCollectTask extends ResourceTask {
             if (mod.getBlockTracker().unreachable(pos)) return false;
             if (hangsInTheNether(mod, pos)) return false;
             if (buriedLog(mod, pos)) return false;
-            if (!logAllowed(mod, pos)) return false;
             if (!mod.getBlockTracker().blockIsValid(pos, _blocks)) return false;
+            if (!logAllowed(mod, pos)) return false;
             // same answer as isValid, or a block that went unbreakable got dropped there and handed straight back here
             if (!WorldHelper.canBreak(mod, pos)) return false;
             // a block we placed is scaffolding, holding on to it skipped the notOurs filter in pickBlock. stone only: everyone
@@ -1664,8 +1672,11 @@ public class MineAndCollectTask extends ResourceTask {
                     BlockPos reverted = _recentlyBrokenLog;
                     _recentlyBrokenLog = null;
                     _recentlyBrokenAt = LogProtectionWatch.NEVER;
-                    blacklistProtected(mod, reverted, "it came back after the break");
-                    return true;
+                    Dimension dim = WorldHelper.getCurrentDimension();
+                    if (BanPolicy.revertedLog(mod.getBans(), dim, reverted.getX(), reverted.getY(), reverted.getZ())) {
+                        finishBlacklist(reverted, "it came back after the break", true);
+                        return true;
+                    }
                 }
             }
             if (_miningPos != null) {
@@ -1841,7 +1852,7 @@ public class MineAndCollectTask extends ResourceTask {
                 // a block we gave up on is not valid anymore, or the "new target must be twice as close" rule would
                 // keep us on it (it used to be swapped out for any other nearest block, which is how it got away with this)
                 return !mod.getBlockTracker().unreachable(b) && !hangsInTheNether(mod, b) && !buriedLog(mod, b)
-                        && logAllowed(mod, b) && mod.getBlockTracker().blockIsValid(b, _blocks) && WorldHelper.canBreak(mod, b);
+                        && mod.getBlockTracker().blockIsValid(b, _blocks) && WorldHelper.canBreak(mod, b) && logAllowed(mod, b);
             }
             if (obj instanceof ItemEntity drop) {
                 // picked up or despawned, don't keep chasing a ghost. one we gave up on or the pickup task banned stays dead

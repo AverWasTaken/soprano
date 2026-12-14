@@ -299,6 +299,19 @@ public class BansTest {
     }
 
     @Test
+    public void aScopedAreaBanIsOnlyForWhoAsks() {
+        bans.tick(0);
+        assertTrue(bans.banAreaFor("logs", Dimension.OVERWORLD, 10, 64, 10, 3, "protected base", 40));
+        assertFalse("the general ban book does not see it", bans.blockBanned(Dimension.OVERWORLD, 10, 64, 10));
+        assertTrue(bans.banned(block(10, 64, 10), "logs"));
+        assertTrue(bans.banned(block(12, 65, 11), "logs"));
+        assertFalse(bans.banned(block(10, 64, 10), "other"));
+        assertFalse(bans.banned(block(14, 64, 10), "logs"));
+        bans.tick(40);
+        assertFalse(bans.banned(block(10, 64, 10), "logs"));
+    }
+
+    @Test
     public void aBatchIsOneLineAndOnlyCountsTheNewOnes() {
         bans.ban(block(0, 0, 0), "outpost", Bans.RUN);
         lines.clear();

@@ -63,9 +63,9 @@ public final class Bans {
     }
 
     // a whole sphere of blocks out at once (a protected base). logs the tracker only discovers later are already in it
-    private record AreaBan(Dimension dim, int x, int y, int z, long radiusSq, String reason, long until) {
-        boolean holds(Key key, long now) {
-            if (until <= now || key.kind != Kind.BLOCK || key.dim != dim) {
+    private record AreaBan(Dimension dim, int x, int y, int z, long radiusSq, String reason, long until, String scope) {
+        boolean holds(Key key, long now, String asking) {
+            if (until <= now || key.kind != Kind.BLOCK || key.dim != dim || (scope != null && !scope.equals(asking))) {
                 return false;
             }
             long dx = key.x - x;
@@ -206,18 +206,29 @@ public final class Bans {
 
     // ban every block inside a sphere. one line for the whole area, and any block found later inside it is banned too
     public synchronized boolean banArea(Dimension dim, int x, int y, int z, int radius, String reason, long ticks) {
+        return addArea(null, dim, x, y, z, radius, reason, ticks);
+    }
+
+    // the same, visible only to callers asking for `scope`. the trackers and WorldHelper ask without a scope, so a
+    // protected-base area does not stop stone mining, escaping or bed use
+    public synchronized boolean banAreaFor(String scope, Dimension dim, int x, int y, int z, int radius, String reason, long ticks) {
+        return addArea(scope, dim, x, y, z, radius, reason, ticks);
+    }
+
+    private boolean addArea(String scope, Dimension dim, int x, int y, int z, int radius, String reason, long ticks) {
         long radiusSq = (long) Math.max(0, radius) * Math.max(0, radius);
         for (AreaBan a : areaBans) {
             if (a.dim == dim && a.x == x && a.y == y && a.z == z && a.radiusSq == radiusSq
-                    && a.reason.equals(reason) && a.until > now) {
+                    && a.reason.equals(reason) && Objects.equals(a.scope, scope) && a.until > now) {
                 return false;
             }
         }
         long end = ticks == RUN ? RUN : now + ticks;
-        AreaBan a = new AreaBan(dim, x, y, z, radiusSq, reason, end);
+        AreaBan a = new AreaBan(dim, x, y, z, radiusSq, reason, end, scope);
         areaBans.add(a);
         nextExpiry = Math.min(nextExpiry, end);
-        log.accept("ban: + area near " + a.where() + ", " + reason + ", " + describe(ticks, EnumSet.noneOf(Until.class)));
+        log.accept("ban: + area near " + a.where() + ", " + reason + ", " + describe(ticks, EnumSet.noneOf(Until.class))
+                + (scope == null ? "" : ", only for " + scope));
         return true;
     }
 
@@ -333,7 +344,7 @@ public final class Bans {
             }
         }
         for (AreaBan a : areaBans) {
-            if (a.holds(key, now)) {
+            if (a.holds(key, now, scope)) {
                 return true;
             }
         }

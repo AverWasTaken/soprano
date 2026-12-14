@@ -36,13 +36,21 @@ public final class BaseLogRules {
 
     // true when the switch is off so the gather behaves exactly as it did before this filter existed
     public static boolean allowed(boolean ignoreBasesWhenMining, View view, int logX, int logY, int logZ, int radius) {
+        return allowed(ignoreBasesWhenMining, view, logX, logY, logZ, radius, false);
+    }
+
+    public static boolean allowed(boolean ignoreBasesWhenMining, View view, int logX, int logY, int logZ, int radius, boolean inNether) {
         if (!ignoreBasesWhenMining) {
             return true;
         }
-        return allowed(view, logX, logY, logZ, radius);
+        return allowed(view, logX, logY, logZ, radius, inNether);
     }
 
     public static boolean allowed(View view, int logX, int logY, int logZ, int radius) {
+        return allowed(view, logX, logY, logZ, radius, false);
+    }
+
+    public static boolean allowed(View view, int logX, int logY, int logZ, int radius, boolean inNether) {
         BlockState state = view.stateAt(logX, logY, logZ);
         if (state == null) {
             return true;
@@ -55,9 +63,9 @@ public final class BaseLogRules {
         if (isHorizontal(state)) {
             return true;
         }
-        // nether stems and hyphae are a different kind of tree: no LeavesBlock canopy, and giant fungi grow wart blocks
-        // or shroomlight instead. with the build-marker check above they are gatherable
-        if (isNetherStem(state.getBlock())) {
+        // nether stems and hyphae are a different kind of tree only in the nether: no LeavesBlock canopy there, giant
+        // fungi grow wart blocks or shroomlight instead. in the overworld a stem pillar is a build and still fails below
+        if (inNether && isNetherStem(state.getBlock())) {
             return true;
         }
         // a vertical log needs a real tree's leaves somewhere around its top. player-placed leaves are persistent and

@@ -91,7 +91,7 @@ public final class BaseLogScan {
                         || PlacedByUs.GLOBAL.recent(bx, by, bz, now);
             }
         };
-        boolean ok = BaseLogRules.allowed(view, x, y, z, r);
+        boolean ok = BaseLogRules.allowed(view, x, y, z, r, dim == Dimension.NETHER);
         cache.put(key, new Cached(ok, now + CACHE_TICKS));
         if (cache.size() > CACHE_CAP) {
             Iterator<BlockPos> it = cache.keySet().iterator();

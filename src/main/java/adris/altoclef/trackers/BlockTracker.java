@@ -6,12 +6,10 @@ import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.BlockPlaceEvent;
 import adris.altoclef.eventbus.events.ChunkLoadEvent;
 import adris.altoclef.eventbus.events.ChunkUnloadEvent;
-import adris.altoclef.eventbus.events.OwnBlockPlacedEvent;
 import baritone.api.utils.Dimension;
 import adris.altoclef.util.helpers.BaritoneHelper;
 import adris.altoclef.util.helpers.ConfigHelper;
 import adris.altoclef.util.helpers.FluidSources;
-import adris.altoclef.util.helpers.OurBuildBlocks;
 import adris.altoclef.util.helpers.PlacedByUs;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.time.TimerGame;
@@ -92,9 +90,6 @@ public class BlockTracker extends Tracker {
             addBlock(evt.blockState.getBlock(), evt.blockPos);
             rememberOurPlacement(evt.blockPos);
         });
-        // every block our own local player places (non-solid ones included), for the whole session
-        EventBus.subscribe(OwnBlockPlacedEvent.class, evt ->
-                OurBuildBlocks.GLOBAL.record(WorldHelper.getCurrentDimension(), evt.blockPos.getX(), evt.blockPos.getY(), evt.blockPos.getZ()));
         // "until the chunk reloads" bans (the n-failures rule) end here. both halves, a load on its own is also what a furnace
         // going lit looks like (Bans.chunkLoaded)
         EventBus.subscribe(ChunkUnloadEvent.class, evt -> {
