@@ -268,4 +268,13 @@ public class AltoClefCommandsTest {
             assertTrue(name, tab(name, "").isEmpty());
         }
     }
+
+    @Test
+    public void everyPartLosesItsPrefix() {
+        // a command key set to "#stop;#goto 1 2 3" from chat, the death command, the idle command: all the same door
+        assertEquals(List.of("stop", "goto 1 2 3"), AltoClefCommands.splitLine("#stop;#goto 1 2 3", "#"));
+        assertEquals(List.of("get stick 4", "stop"), AltoClefCommands.splitLine("  get stick 4 ; stop ", "#"));
+        assertEquals(List.of("stop"), AltoClefCommands.splitLine("#stop;;#; ", "#"));
+        assertEquals(List.of(), AltoClefCommands.splitLine("#", "#"));
+    }
 }

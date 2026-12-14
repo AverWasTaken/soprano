@@ -1,5 +1,7 @@
 package adris.altoclef.ui.gui.mc;
 
+import adris.altoclef.Debug;
+import adris.altoclef.commands.AltoClefCommands;
 import adris.altoclef.ui.gui.kit.Safe;
 import adris.altoclef.ui.gui.model.KeyBind;
 import baritone.Baritone;
@@ -41,6 +43,14 @@ public final class GuiHotkey {
                 togglePause();
                 return true;
             }
+            // same rule for the command keys. an unbound one matches nothing, so out of the box this never fires
+            if (action == InputConstants.PRESS && mc.gui.screen() == null && mc.player != null) {
+                int n = SopranoKeys.commandKey(event);
+                if (n > 0) {
+                    runCommandKey(n);
+                    return true;
+                }
+            }
             int key = McKeys.toKit(event.key());
             if (action != InputConstants.PRESS || key < 0) {
                 return false;
@@ -64,6 +74,37 @@ public final class GuiHotkey {
         IBaritone b = BaritoneAPI.getProvider().getPrimaryBaritone();
         boolean paused = ExecutionControlCommands.isPaused() || b.getBuilderProcess().isPaused();
         b.getCommandManager().execute(paused ? "resume" : "pause");
+    }
+
+    // through the same door as a typed line: prefix optional, ; chains, alto commands and baritone ones alike. not
+    // executeTrusted, somebody pressed a key so this is the player's own task and a whisperer who had the bot gets told
+    static void runCommandKey(int n) {
+        String line = commandFor(n);
+        if (line == null) {
+            Debug.logMessage("Run command " + n + " has nothing to run yet. Set it with " + AltoClefCommands.prefix() + "set keyCommand" + n + " <command>");
+            return;
+        }
+        AltoClefCommands.execute(line, () -> {
+        }, Debug::logMessage, false);
+    }
+
+    // null when the setting is blank, or only the prefix (which would run help, not what anybody bound a key for)
+    static String commandFor(int n) {
+        Settings s = Baritone.settings();
+        String line = switch (n) {
+            case 1 -> s.keyCommand1.value;
+            case 2 -> s.keyCommand2.value;
+            case 3 -> s.keyCommand3.value;
+            case 4 -> s.keyCommand4.value;
+            case 5 -> s.keyCommand5.value;
+            default -> null;
+        };
+        if (line == null) {
+            return null;
+        }
+        String text = line.trim();
+        String bare = text.startsWith(s.prefix.value) ? text.substring(s.prefix.value.length()).trim() : text;
+        return bare.isEmpty() ? null : text;
     }
 
     // for #gui: null when it is open or on its way, else what to tell the player. it runs from inside chat's enter key,
