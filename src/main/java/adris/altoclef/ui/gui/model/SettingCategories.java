@@ -67,7 +67,7 @@ public final class SettingCategories {
             "prefix", "prefixControl", "shortBaritonePrefix", "chatControl", "chatControlAnyway", "logAsToast",
             "censorCoordinates", "censorRanCommands", "echoCommands", "desktopNotifications", "notificationOnPathComplete",
             "guiKey", "guiKeyEnabled", "guiDarkMode", "guiAnimations", "guiMenus", "guiMenuMusic", "keepFpsWhileBotting", "doBedWaypoints", "doDeathWaypoints", "backfill", "autoTorch",
-            "followRadius", "followOffsetDistance", "followOffsetDirection", "disconnectOnArrival", "enterPortal",
+            "followRadius", "followOffsetDistance", "followOffsetDirection", "runDistance", "disconnectOnArrival", "enterPortal",
             "rightClickContainerOnArrival", "splicePath", "askToGatherForPath",
             "elytraAutoJump", "elytraAutoSwap", "elytraConserveFireworks", "elytraPitchRange", "elytraFireworkSpeed",
             "elytraTermsAccepted", "elytraAllowAboveRoof", "elytraAllowAboveBuildLimit", "elytraUseCache",
@@ -98,6 +98,7 @@ public final class SettingCategories {
             return ALTO;
         }
         switch (name) {
+            case "runDistance" -> { return PATHING; }
             case "fastMode", "fastModeMinHealth", "cadenceMovement", "cadencePlanner", "cadenceModel" -> { return MOVEMENT; }
             case "cadencePreview", "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
             case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }

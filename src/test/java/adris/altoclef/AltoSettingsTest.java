@@ -69,6 +69,21 @@ public class AltoSettingsTest {
         }
     }
 
+    @Test
+    public void runDistanceIsAPositiveWholeNumberAndPersists() throws Exception {
+        Settings settings = fresh();
+        assertEquals(Integer.valueOf(4), settings.runDistance.value);
+        SettingsUtil.parseAndApply(settings, "rundistance", "8");
+        for (String invalid : List.of("0", "-5", "1.5")) {
+            assertThrows(IllegalArgumentException.class, () -> SettingsUtil.parseAndApply(settings, "rundistance", invalid));
+        }
+        Settings saved = fresh();
+        saveAndLoad(settings, saved);
+        assertEquals(Integer.valueOf(8), saved.runDistance.value);
+        saved.runDistance.reset();
+        assertEquals(Integer.valueOf(4), saved.runDistance.value);
+    }
+
     private static List<Settings.Setting<?>> altoSettings(Settings s) {
         List<Settings.Setting<?>> out = new ArrayList<>();
         for (Settings.Setting<?> setting : s.allSettings) {

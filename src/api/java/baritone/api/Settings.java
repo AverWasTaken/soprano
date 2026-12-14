@@ -1798,6 +1798,12 @@ public final class Settings {
     public final Setting<Integer> followRadius = new Setting<>(3);
 
     /**
+     * Minimum distance in blocks to keep from nearby players while #run is active.
+     * Changes take effect during the current run.
+     */
+    public final Setting<Integer> runDistance = new Setting<>(4);
+
+    /**
      * The maximum distance to the entity you're following
      */
     public final Setting<Integer> followTargetMaxDistance = new Setting<>(0);

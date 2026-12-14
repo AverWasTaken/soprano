@@ -249,6 +249,9 @@ public class SettingsUtil {
         Class intendedType = setting.getValueClass();
         ISettingParser ioMethod = Parser.getParser(setting.getType());
         Object parsed = ioMethod.parse(setting.getType(), settingValue);
+        if ("runDistance".equals(setting.getName()) && parsed instanceof Integer blocks && blocks < 1) {
+            throw new IllegalArgumentException("runDistance must be at least 1 block");
+        }
         if (!intendedType.isInstance(parsed)) {
             throw new IllegalStateException(ioMethod + " parser returned incorrect type, expected " + intendedType + " got " + parsed + " which is " + parsed.getClass());
         }

@@ -81,7 +81,8 @@ public class SettingCategoriesTest {
 
     @Test
     public void pathingAndProcesses() {
-        is(SettingCategories.PATHING, "followRadius", "farmMaxScanSize", "goalBreakFromAbove", "pathCutoffFactor",
+        assertFalse(SettingCategories.isAdvanced("runDistance"));
+        is(SettingCategories.PATHING, "followRadius", "runDistance", "farmMaxScanSize", "goalBreakFromAbove", "pathCutoffFactor",
                 "planAheadPrimaryTimeoutMS", "primaryTimeoutMS", "costHeuristic", "pathThroughCachedOnly", "pathingMaxChunkBorderFetch");
     }
 
