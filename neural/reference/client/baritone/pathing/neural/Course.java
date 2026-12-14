@@ -131,7 +131,11 @@ enum Course {
     DROPCROSS(14,-3,29), DROPTIGHT(0,-4,29), DROPROOF(0,-2,36),
     DROPSTOP(0,-1,17), DROPWALK(0,-2,28), DROPTURN(10,-1,13),
     CLIFFTURN(3,-3,3), SNOWTURN(-6,-2,6), SNOWBEND(-4,0,4), SNOWLIP(0,-2,1),
-    OBLIQUE(-3,1,1), MIRRORUP(1,1,3), WIDEUP(3,1,1), OFFSETCHAIN(-6,3,6), OFFSETNEO(-15,3,6);
+    OBLIQUE(-3,1,1), MIRRORUP(1,1,3), WIDEUP(3,1,1), OFFSETCHAIN(-6,3,6), OFFSETNEO(-15,3,6),
+
+    // A walkable way around the gap, and isolated landings at nearby offsets.
+    RAVINE(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
+    LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -196,7 +200,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+        return !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
@@ -244,6 +248,10 @@ enum Course {
 
     boolean corners() {
         return ordinal()>=CLIFFTURN.ordinal() && ordinal()<=OFFSETNEO.ordinal();
+    }
+
+    boolean ravine() {
+        return ordinal()>=RAVINE.ordinal() && ordinal()<=LEDGE43.ordinal();
     }
 
     boolean oblique() {
@@ -435,7 +443,9 @@ enum Course {
         l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
                 .append("fill 313 274 302 330 289 369 minecraft:air\n")
                 .append("fill 294 274 302 330 274 369 minecraft:stone\n");
-        if (corners()) {
+        if (ravine()) {
+            l.ravineMap();
+        } else if (corners()) {
             l.cornerMap();
         } else if (circuit()) {
             l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
@@ -756,6 +766,26 @@ enum Course {
         private final Map<BlockPos, Block> expected = new HashMap<>();
         private Path afterLoad;
         private int setupWait;
+
+        // Only the goal is supplied to A*. The approach runs along Z and
+        // the landing strip along X. Missing a landing falls onto the catch
+        // floor, well below the allowed drop. This is an estimated layout.
+        private void ravineMap() {
+            int x=goal.getX()-START.getX(), z=goal.getZ()-START.getZ();
+            if (Course.this.ordinal()>=LEDGE32.ordinal()) {
+                fill(0,-1,0,0,-1,0,Blocks.GRASS_BLOCK);
+                fill(x,-1,z,x,-1,z,Blocks.GRASS_BLOCK);
+                return;
+            }
+            fill(0,-1,-3,0,-1,z-5,Blocks.GRASS_BLOCK);
+            int end=10*x;
+            fill(Math.min(x,end),-1,z,Math.max(x,end),-1,z,Blocks.GRASS_BLOCK);
+            // At the lip the only alternative is to back up first.
+            int back=Course.this==RAVINELIP ? -3 : 0;
+            fill(Math.min(0,end),-1,back,Math.max(0,end),-1,back,Blocks.GRASS_BLOCK);
+            fill(end,-1,back,end,-1,z,Blocks.GRASS_BLOCK);
+            if (Course.this==RAVINEROCK) fill(-3,2,z-3,4,4,z-2,Blocks.STONE);
+        }
 
         // Local height profiles from the reported turns, moved to the lab.
         // The goal is the only guidance given to the pathfinder.
