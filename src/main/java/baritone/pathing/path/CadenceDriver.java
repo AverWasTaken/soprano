@@ -646,7 +646,10 @@ final class CadenceDriver {
     // the verified inputs together until there is a safe place to stop.
     private boolean turnAhead(Body b) {
         turn=corner.next(b,route);
-        if (turn==null) return false;
+        if (turn==null || turn.target().y()<b.y && fallLimit(behavior.ctx.player())<1) {
+            turn=null;
+            return false;
+        }
         long start=PROFILE ? System.nanoTime() : 0;
         float[] scores=cornerActor.logits(corner.observe(b,turn));
         if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;

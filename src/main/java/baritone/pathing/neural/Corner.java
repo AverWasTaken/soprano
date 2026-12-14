@@ -36,11 +36,11 @@ public final class Corner {
     }
 
     private boolean open(int x,int y,int z) {
-        for (int h=y-1;h<=y+1;h++) if (world.at(x,h,z)!=AIR) return false;
+        for (int h=y-1;h<=y+1;h++) if (!world.at(x,h,z).clearFeet()) return false;
         // A dry lower shelf leaves the same clearance as open air. A turn
         // must still carry the player across without dropping onto it.
         Material below=world.at(x,y-2,z);
-        return below==AIR || below==STONE;
+        return below.clearFeet() || below==STONE;
     }
 
     private static boolean block(Material m) {
@@ -48,7 +48,7 @@ public final class Corner {
     }
 
     private boolean ledge(int x,int y,int z) {
-        return block(world.at(x,y-1,z)) && world.at(x,y,z)==AIR && world.at(x,y+1,z)==AIR;
+        return block(world.at(x,y-1,z)) && world.at(x,y,z).clearFeet() && world.at(x,y+1,z)==AIR;
     }
 
     public Turn next(Body b,Guide route) {
@@ -101,14 +101,16 @@ public final class Corner {
         if (next>route.last()) return null;
         if (route.corner(next)) next++;
         if (next>route.last() || route.shallow(next) || !b.ground || b.vy>0 || b.water || b.climbing
-                || b.crouch || b.height!=1.8f || b.y!=route.y(i) || b.y!=route.y(next)
+                || b.crouch || b.height!=1.8f || b.y!=route.y(i)
+                || b.y!=route.y(next) && b.y-1!=route.y(next)
                 || b.y!=Math.floor(b.y)) return null;
         double dx=route.x(next)-route.x(i),dz=route.z(next)-route.z(i);
         if (Math.abs(dx)!=1 || Math.abs(dz)!=1) return null;
         int x=(int)Math.floor(route.x(i)),z=(int)Math.floor(route.z(i)),y=(int)b.y;
         int tx=x+(int)dx,tz=z+(int)dz;
-        if (route.x(i)!=x+0.5 || route.z(i)!=z+0.5 || !ledge(x,y,z) || !ledge(tx,y,tz)
-                || world.at(tx,y-1,tz)!=STONE) return null;
+        int landing=(int)route.y(next);
+        if (route.x(i)!=x+0.5 || route.z(i)!=z+0.5 || !ledge(x,y,z) || !dry(tx,landing,tz)
+                || landing<y && (world.at(x,y-1,z)!=STONE || world.at(tx,y+1,tz)!=AIR)) return null;
         boolean firstX=open(tx,y,z) && block(world.at(x,y,tz));
         if (!firstX && !(open(x,y,tz) && block(world.at(tx,y,z)))) return null;
         Turn turn=new Turn(x+0.5,z+0.5,firstX?(int)dx:0,firstX?0:(int)dz,firstX?0:(int)dx,firstX?(int)dz:0,
@@ -173,9 +175,11 @@ public final class Corner {
         return new Keys(1,0,false,sprint,false,Frame.angle(x*t.ux+z*t.vx,x*t.uz+z*t.vz,t.ux,t.uz),0);
     }
 
-    private boolean clear(double x,double y,double z,Body b,double floor) {
-        return !b.horizontal && !b.water && !b.lava && !b.climbing && b.y>=floor-0.09 && b.y<=floor+1e-5
-                && guard.clear(x,y,z,b,floor);
+    private boolean clear(double x,double y,double z,Body b,double start,double landing) {
+        // A descending diagonal can pass above the lower outside shoulder.
+        // Check down to the actual landing, never accept a lower touchdown.
+        return !b.horizontal && !b.water && !b.lava && !b.climbing && b.y>=landing-0.09 && b.y<=start+1e-5
+                && guard.clear(x,y,z,b,landing);
     }
 
     private static boolean inside(Flight.Target g,Body b,double margin) {
@@ -190,7 +194,7 @@ public final class Corner {
             double x=b.x,y=b.y,z=b.z;
             b.sprint=false;
             sim.step(Keys.NONE,cameraYaw);
-            if (!inside(g,b,0.47) || !clear(x,y,z,b,g.y())) return false;
+            if (!inside(g,b,0.47) || !clear(x,y,z,b,g.y(),g.y())) return false;
             if (b.vx*b.vx+b.vz*b.vz<9e-6) return inside(g,b,0.355);
         }
         return false;
@@ -222,7 +226,7 @@ public final class Corner {
             if (!k.sprint()) b.sprint=false;
             double x=b.x,y=b.y,z=b.z;
             sim.step(k);
-            if (!clear(x,y,z,b,actual.y) || t.u(b)>1.48 || t.v(b)>1.46
+            if (!clear(x,y,z,b,actual.y,t.target.y()) || t.u(b)>1.48 || t.v(b)>1.46
                     || (t.u(b)<u-0.12 && !pivot) || t.v(b)<v-0.17) return INVALID;
             if (!pivot || t.v(b)<0.61 || !inside(t.target,b,0.42)) continue;
             if (out!=null) {
@@ -262,9 +266,9 @@ public final class Corner {
     }
 
     public boolean safe(Body actual,Turn turn,Flight.Plan plan,int at,Keys effective,float cameraYaw) {
-        int sx=(int)Math.floor(turn.x),sz=(int)Math.floor(turn.z),h=(int)turn.target.y();
+        int sx=(int)Math.floor(turn.x),sz=(int)Math.floor(turn.z),h=(int)plan.y[0];
         int px=sx+turn.ux,pz=sz+turn.uz;
-        if (!dry(px+turn.vx,h,pz+turn.vz)) return false;
+        if (!dry(px+turn.vx,(int)turn.target.y(),pz+turn.vz)) return false;
         if (turn.supported ? !dry(px,h,pz) : !open(px,h,pz)) return false;
         Body b=actual.copy();
         sim.reset(b);
@@ -274,7 +278,7 @@ public final class Corner {
             if (!k.sprint()) b.sprint=false;
             double x=b.x,y=b.y,z=b.z;
             sim.step(k,cameraYaw);
-            if (!clear(x,y,z,b,floor)) return false;
+            if (!clear(x,y,z,b,h,floor)) return false;
         }
         return stops(b,plan.target,cameraYaw);
     }

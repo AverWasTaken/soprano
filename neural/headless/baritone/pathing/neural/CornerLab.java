@@ -180,6 +180,35 @@ public final class CornerLab {
         if (corner.next(new Body(),finished)!=null) throw new AssertionError("Turn past end of route");
         int count=0;
         for (int side=0;side<8;side++) {
+            // The outside shoulder is two blocks below the takeoff. One
+            // snow layer doesn't change the collision plane on either end.
+            for (int drop=0;drop<=1;drop++) for (Material cover:new Material[]{AIR,SNOW_1}) {
+                Body b=build(side,0,2,0,0,0,0);
+                put(0,0,0,cover);
+                put(1,-2,0,cover);
+                put(1,-1-drop,1,STONE);
+                put(1,-drop,1,cover);
+                guide.start(.5,0,.5);
+                guide.add(.5+ux+vx,-drop,.5+uz+vz);
+                var turn=corner.next(b,guide);
+                if (turn==null || !corner.choose(b,turn,actor.logits(corner.observe(b,turn)),plan)) {
+                    throw new AssertionError("Missed diagonal "+side+" drop="+drop+" "+cover);
+                }
+                for (Material m:new Material[]{AIR,UNKNOWN,LAVA,ICE}) {
+                    put(1,-1-drop,1,m);
+                    if (corner.next(b,guide)!=null || corner.safe(b,turn,plan,0,plan.inputs[0],0)) {
+                        throw new AssertionError("Changed diagonal landing "+m);
+                    }
+                }
+                put(1,-1-drop,1,STONE);
+                put(1,-drop,1,SNOW_2);
+                if (corner.next(b,guide)!=null || corner.safe(b,turn,plan,0,plan.inputs[0],0)) {
+                    throw new AssertionError("Snow changed the landing height");
+                }
+                put(1,-drop,1,cover);
+                run(b,turn);
+                count++;
+            }
             // Rest, an oncoming sprint and moving along a wall. Repeat
             // in both directions on both axes to expose axis-order bias.
             for (double[] start:new double[][]{{0,0,0,0},{-.055,0,.084,0},{-.26,.10,.1523,.0293},

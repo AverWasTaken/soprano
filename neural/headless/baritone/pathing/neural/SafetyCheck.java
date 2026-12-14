@@ -327,9 +327,15 @@ public final class SafetyCheck {
             if (!lip.ground || lip.y!=-depth || lip.z<=1) throw new AssertionError("missed walk-off");
             checks+=2;
             if (permitted.assess(b,run,0,0,route)==REJECT) throw new AssertionError("planned walk-off "+depth);
+            world.put(0,-depth,1,SNOW_1);
+            if (permitted.assess(b,run,0,0,route)==REJECT) throw new AssertionError("thin snow on walk-off "+depth);
             if (new MotionGuard(world,true,route,depth-1).assess(b,run,0,0,route)!=REJECT) {
                 throw new AssertionError("fall exceeds limit");
             }
+            world.put(0,-depth,1,SNOW_2);
+            if (permitted.assess(b,run,0,0,route)!=REJECT) throw new AssertionError("raised landing under snow");
+            world.put(0,-depth,1,AIR);
+            checks+=2;
             if (permitted.assess(b,jump,0,0,route)!=REJECT) throw new AssertionError("jump above fall limit");
             for (Material surface:new Material[]{AIR, LAVA, WATER, UNKNOWN, SLIME, FENCE}) {
                 world.put(0,-depth-1,1,surface);

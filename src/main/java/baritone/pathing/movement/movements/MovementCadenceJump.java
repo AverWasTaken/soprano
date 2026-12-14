@@ -70,15 +70,19 @@ public final class MovementCadenceJump extends Movement {
     // A diagonal can pass a center-cell test and still scrape a wall
     // between samples. Sweep the player's 0.6-wide footprint between
     // block centers, including both sides of a shallow diagonal.
-    private static boolean diagonalRoom(CalculationContext c,int x,int y,int z,int dx,int dz) {
+    private static boolean diagonalRoom(CalculationContext c,int x,int y,int z,int dx,int dz,boolean uphill) {
         int a=Math.abs(dx), b=Math.abs(dz);
         for (int u=0;u<=a;u++) for (int v=0;v<=b;v++) {
             // Center-line separation along the normal of the segment.
             // The half extents of a block and a player add up to 0.8.
             if (Math.abs(u*b-v*a)>=0.8*(a+b)) continue;
             int px=x+u*Integer.signum(dx), pz=z+v*Integer.signum(dz);
-            if (!c.worldBorder.entirelyContains(px,pz) || !c.bsi.worldContainsLoadedChunk(px,pz)
-                    || !overhead(c,px,y,pz)) return false;
+            // An uphill landing may continue sideways as a platform.
+            // Reject tall inside walls, even between center-line samples.
+            if (uphill && u==a && v==b) continue;
+            if (!c.worldBorder.entirelyContains(px,pz) || !c.bsi.worldContainsLoadedChunk(px,pz)) return false;
+            if (overhead(c,px,y,pz)) continue;
+            if (!uphill || !overhead(c,px,y+1,pz) || !support(c,c.get(px,y,pz),px,y,pz,null)) return false;
         }
         return true;
     }
@@ -189,12 +193,16 @@ public final class MovementCadenceJump extends Movement {
         if (cardinal && ty>=y && a==null && b==null && !MovementHelper.isBottomSlab(start)
                 && !MovementHelper.isBottomSlab(finish)) return;
         if (!support(c,start,x,y-1,z,a) || !support(c,finish,tx,ty-1,tz,b) || !overhead(c,x,y,z)) return;
-        if (!cardinal && a==null && b==null && ty<=y && !MovementHelper.isBottomSlab(start)
-                && !MovementHelper.isBottomSlab(finish) && !diagonalRoom(c,x,y,z,dx,dz)) return;
+        boolean full=a==null && b==null && !MovementHelper.isBottomSlab(start) && !MovementHelper.isBottomSlab(finish);
+        if (!cardinal && full && !diagonalRoom(c,x,y,z,dx,dz,ty>y)) return;
         double rise=ty-y+offset(finish,b)-offset(start,a);
         if (rise>1 || rise < -1 || rise>0 && !c.allowParkourAscend || rise<0 && c.maxFallHeightNoWater<1) return;
         double span=Math.hypot(tx-x,tz-z);
-        if (span>3.2 && (tall(a) || b!=null || rise!=0) || rise>=1 && span>3.01) return;
+        if (span>3.2 && (tall(a) || b!=null || rise!=0)) return;
+        // A 3-by-1 diagonal is sqrt(10) blocks center to center. Offer
+        // the uphill edge only between full, non-sliding blocks. Flight
+        // must still prove the takeoff, landing and stop from live speed.
+        if (rise>=1 && span>3.01 && (!full || ice(start) || ice(finish))) return;
         // Flight costs include the time to align on the destination. Don't
         // reward a risky post jump when a short dry walk is already available.
         out.x=tx;

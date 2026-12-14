@@ -708,6 +708,43 @@ public final class FlightLab {
         System.out.println(n+" matching Flight predictions, max error "+max+", parameters "+model.parameters());
     }
 
+    private void checkOblique(CadenceModel.Session actor) {
+        for (int side=0;side<8;side++) {
+            int dx=((side&1)==0 ? 1:-1)*((side&4)==0 ? 3:1);
+            int dz=((side&2)==0 ? 1:-1)*((side&4)==0 ? 1:3);
+            grid.clear();
+            grid.put(0,-1,0,STONE);
+            grid.put(dx,0,dz,STONE);
+            Body b=new Body();
+            b.x=b.z=.5;
+            b.ground=b.vertical=true;
+            b.vy=-.08*.98f;
+            guide.start(.5,0,.5);
+            guide.add(.5+dx,1,.5+dz);
+            Flight.Target target=Flight.Target.of(guide,1,true,grid);
+            float[] rank=actor.logits(flight.observe(b,target));
+            if (flight.targets(b,guide,false,t -> true)
+                    || !flight.targets(b,guide,true,t -> t.precise() && flight.choose(b,t,rank,true,plan))) {
+                throw new AssertionError("Oblique takeoff "+side);
+            }
+            grid.put(dx,0,dz,AIR);
+            if (flight.safe(b,plan,0,plan.inputs[0],0,0)) throw new AssertionError("Gone before takeoff");
+            grid.put(dx,0,dz,STONE);
+            sim.reset(b);
+            for (int i=0;i<plan.length;i++) {
+                Keys k=plan.inputs[i];
+                if (!flight.safe(b,plan,i,k,0,0)) throw new AssertionError("Unsafe diagonal "+side+" tick "+i);
+                if (!k.sprint()) b.sprint=false;
+                sim.step(k,0);
+                if (b.horizontal) throw new AssertionError("Clipped diagonal "+side);
+            }
+            if (!b.ground || b.y!=1 || Math.floor(b.x)!=dx || Math.floor(b.z)!=dz) {
+                throw new AssertionError("Missed diagonal "+side);
+            }
+        }
+        System.out.println("8 mirrored uphill 3-by-1 jumps and landing removal checks passed");
+    }
+
     private void checkHillside(CadenceModel jumps) {
         // Hollow, first 26.4 client landing at tick 111 of the recorded
         // route through (304,69,264). The inside corner is a block high
@@ -1223,6 +1260,7 @@ public final class FlightLab {
             if (args.length>=3) try (InputStream input=Files.newInputStream(Path.of(args[1]))) {
                 CadenceModel movement=CadenceModel.read(input);
                 CadenceModel jumps=read(args[2]);
+                lab.checkOblique(jumps.new Session());
                 if (args.length>=4) try (InputStream line=Files.newInputStream(Path.of(args[3]))) {
                     Trajectory.warmup(movement,jumps,CadenceModel.readLineTime(line));
                 }

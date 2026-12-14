@@ -18,6 +18,7 @@ neural/reference/hp.sh courses endurance
 neural/reference/hp.sh courses tasks
 neural/reference/hp.sh courses risers
 neural/reference/hp.sh courses downhills
+CADENCE_FIRST=1 CADENCE_FAST=1 neural/reference/hp.sh courses corners
 CADENCE_AIR_CLICK=1 neural/reference/hp.sh courses postmix,railneo,wallrun,neoleft,postrun,slabhops
 neural/reference/hp.sh courses audit7023
 CADENCE_MODEL=/absolute/path/to/Cadence-1.bin CADENCE_RECORD=1 neural/reference/hp.sh courses
@@ -38,6 +39,21 @@ An ordinary jump can also need forward input until landing or a crouch
 on slime. Include `slime,slimegaps,glacier,glacierwide` to exercise
 these cases. If releasing movement was already safe, the interaction
 can proceed immediately. Keep these runs outside the timing tables.
+
+The `corners` group recreates two reported problems on the sky platform.
+`cliffturn` descends three diagonals beside a raised wall. `snowturn`,
+`snowbend` and `snowlip` use one layer of snow on solid terrain. A player
+alternating forward and backward can pass the usual stillness test even
+when stuck. For these four courses the analyzer also flags ten ticks spent
+within a quarter block after departure and before reaching the goal.
+
+`oblique`, `mirrorup` and `wideup` jump three blocks along one axis, one
+along the other and one up. `offsetchain` includes the approach jumps.
+`offsetneo` adds the wall turn and runout. Keep Fast Mode on to match
+the original diagonal descents. Both modes use the same terrain and
+settings. The ordinary controller can report `no_path` or fall on the
+parkour controls, which keeps the paired runner's exit status nonzero.
+Check each mode in `courses.tsv` and the real contacts in `course-ticks.tsv`.
 
 By default Fast Mode is off. The normal control uses Soprano's default
 `sprintJumping false` except in `sprint` and `sprintlock`, which are

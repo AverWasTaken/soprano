@@ -129,7 +129,9 @@ enum Course {
     LONELEDGE(0,-1,38), EARLYDROP(0,-1,22), TERRACES(0,-4,51),
     DESCENDERS(0,-4,40), DROPSPEED(0,-3,44), DROPLIFT(0,-3,46),
     DROPCROSS(14,-3,29), DROPTIGHT(0,-4,29), DROPROOF(0,-2,36),
-    DROPSTOP(0,-1,17), DROPWALK(0,-2,28), DROPTURN(10,-1,13);
+    DROPSTOP(0,-1,17), DROPWALK(0,-2,28), DROPTURN(10,-1,13),
+    CLIFFTURN(3,-3,3), SNOWTURN(-6,-2,6), SNOWBEND(-4,0,4), SNOWLIP(0,-2,1),
+    OBLIQUE(-3,1,1), MIRRORUP(1,1,3), WIDEUP(3,1,1), OFFSETCHAIN(-6,3,6), OFFSETNEO(-15,3,6);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -194,7 +196,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+        return !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
@@ -238,6 +240,14 @@ enum Course {
 
     boolean parkour() {
         return ordinal()>=POSTRUN.ordinal() && ordinal()<=TIGHTROPE.ordinal() || skyline() || switches() || neo() || iceJump() || circuit();
+    }
+
+    boolean corners() {
+        return ordinal()>=CLIFFTURN.ordinal() && ordinal()<=OFFSETNEO.ordinal();
+    }
+
+    boolean oblique() {
+        return ordinal()>=OBLIQUE.ordinal() && ordinal()<=OFFSETNEO.ordinal();
     }
 
     boolean circuit() {
@@ -315,7 +325,7 @@ enum Course {
     }
 
     int lowestFloor() {
-        if (stream() || downhillRun()) return goal.getY();
+        if (stream() || downhillRun() || corners() && !oblique()) return goal.getY();
         if (grade()) return this==LOWPASS ? bottom-2 : Math.min(bottom,goal.getY());
         // The dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
@@ -425,7 +435,9 @@ enum Course {
         l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
                 .append("fill 313 274 302 330 289 369 minecraft:air\n")
                 .append("fill 294 274 302 330 274 369 minecraft:stone\n");
-        if (circuit()) {
+        if (corners()) {
+            l.cornerMap();
+        } else if (circuit()) {
             l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
         } else if (parkour()) {
             l.parkourMap();
@@ -744,6 +756,79 @@ enum Course {
         private final Map<BlockPos, Block> expected = new HashMap<>();
         private Path afterLoad;
         private int setupWait;
+
+        // Local height profiles from the reported turns, moved to the lab.
+        // The goal is the only guidance given to the pathfinder.
+        private void cornerMap() {
+            if (oblique()) {
+                fill(0,-1,0,0,-1,0,Blocks.STONE);
+                if (Course.this==OBLIQUE || Course.this==MIRRORUP || Course.this==WIDEUP) {
+                    int dx=goal.getX()-START.getX(), dz=goal.getZ()-START.getZ();
+                    fill(dx,0,dz,dx,0,Course.this==WIDEUP ? dz+2 : dz,Blocks.STONE);
+                } else {
+                    fill(1,-1,0,1,-1,0,Blocks.GRASS_BLOCK);
+                    fill(-1,-1,0,-1,-1,2,Blocks.STONE);
+                    fill(-3,0,2,-3,0,2,Blocks.STONE);
+                    fill(-3,1,5,-3,1,5,Blocks.STONE);
+                    fill(-6,2,6,-6,2,6,Blocks.STONE);
+                    if (Course.this==OFFSETNEO) {
+                        fill(-15,2,6,-7,2,6,Blocks.STONE);
+                        fill(-9,3,6,-8,4,6,Blocks.STONE);
+                    }
+                }
+                return;
+            }
+            int[][] terrain=switch (Course.this) {
+                case CLIFFTURN -> new int[][] {
+                        { 4, 4, 4, 4, 4, 4, 4, 4, 4},
+                        { 1, 3, 3, 4, 4, 4, 4, 4, 4},
+                        {-2,-1, 0, 2, 4, 4, 4, 4, 4},
+                        {-3,-2,-2,-1, 1, 3, 4, 4, 4},
+                        {-5,-4,-4,-3,-2,-1, 0, 2, 4},
+                        {-5,-5,-5,-5,-4,-3,-3,-1, 0},
+                        {-5,-5,-5,-5,-5,-5,-5,-4,-3}
+                };
+                case SNOWTURN -> new int[][] {
+                        { 0, 1, 2, 2, 2, 3, 3, 3, 3, 3},
+                        { 0, 0, 1, 1, 2, 2, 3, 3, 3, 3},
+                        {-1, 0, 0, 1, 1, 2, 2, 3, 3, 3},
+                        {-1,-1,-1, 0, 0, 1, 2, 2, 2, 2},
+                        {-1,-1,-1,-1, 0, 0, 1, 1, 1, 2},
+                        { 0,-1,-2,-2,-1,-1, 0, 0, 0, 1},
+                        { 0,-1,-2,-3,-3,-2,-2,-2,-1, 0},
+                        { 0, 0,-3,-3,-3,-2,-2,-2,-2,-2},
+                        {-1,-2,-4,-4,-4,-3,-2,-2,-2,-2},
+                        {-2,-2,-5,-5,-5,-4,-2,-2,-2,-2}
+                };
+                case SNOWBEND -> new int[][] {
+                        { 2, 1,-1,-2,-3,-4,-5,-5},
+                        { 3, 1, 0,-1,-2,-3,-3,-4},
+                        { 4, 2, 0,-1,-1,-1,-2,-2},
+                        { 4, 3, 0, 0, 0, 0,-1,-1},
+                        { 4, 3, 1, 0, 0, 0,-1,-1},
+                        { 4, 3, 1, 1, 0, 0, 0,-1},
+                        { 4, 3, 1, 1, 1, 0, 0,-1},
+                        { 4, 3, 2, 1, 1, 0, 0, 0}
+                };
+                case SNOWLIP -> new int[][] {
+                        { 2, 2, 1, 1, 0,-1,-2},
+                        { 2, 1, 1, 1, 0,-1,-2},
+                        { 1, 0, 0, 0,-1,-2,-3},
+                        { 0,-1,-1,-2,-3,-3,-4},
+                        {-2,-3,-4,-5,-5,-5,-5}
+                };
+                default -> throw new IllegalStateException(id);
+            };
+            for (int row=0; row<terrain.length; row++) {
+                for (int col=0; col<terrain[row].length; col++) {
+                    int h=terrain[row][col], z=row-2;
+                    int x=Course.this==CLIFFTURN ? col-2 : (Course.this==SNOWLIP ? 3 : 2)-col;
+                    if (h<=-5) continue;
+                    fill(x,-5,z,x,h-1,z,Blocks.STONE);
+                    if (Course.this!=CLIFFTURN) fill(x,h,z,x,h,z,Blocks.SNOW);
+                }
+            }
+        }
 
         /** The safe side alternates. Landing heights and gap widths are
          * implicit in the blocks, never sent to the controller as instructions. */
@@ -1113,7 +1198,7 @@ enum Course {
             if (block == Blocks.OAK_LEAVES) commands.append("[persistent=true]");
             if (block == Blocks.STONE_SLAB) commands.append("[type=bottom]");
             if (block == Blocks.FARMLAND) commands.append("[moisture=7]");
-            if (block == Blocks.SNOW) commands.append(Course.this==FLURRY ? "[layers=1]" : "[layers=2]");
+            if (block == Blocks.SNOW) commands.append(Course.this==FLURRY || corners() ? "[layers=1]" : "[layers=2]");
             commands.append('\n');
             for (int i = x; i <= endX; i++) {
                 for (int j = y; j <= endY; j++) {
