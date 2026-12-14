@@ -23,7 +23,7 @@ public class TaskCatalogueKeysTest {
     // keys that are short for something, or a spelling people use. each one points at the vanilla item it stands for
     private static final Set<String> ALIASES = Set.of(
             "chain", "lapis", "netherite_upgrade", "book_and_quill", "eye_of_ender",
-            "wooden_pick", "stone_pick", "iron_pick", "gold_pick", "diamond_pick", "netherite_pick",
+            "wooden_pick", "stone_pick", "iron_pick", "gold_pick", "copper_pick", "diamond_pick", "netherite_pick",
             "minecart_with_chest", "minecart_with_furnace", "minecart_with_hopper", "minecart_with_tnt",
             // the catalogue's own names for things whose vanilla id is a worse name (stem, raft, short_grass, milk_bucket)
             "milk", "grass", "bamboo_boat", "warped_log", "crimson_log");

@@ -20,6 +20,7 @@ import adris.altoclef.util.helpers.CreeperStep;
 import adris.altoclef.util.helpers.EntityHelper;
 import adris.altoclef.util.helpers.FoeRules;
 import adris.altoclef.util.helpers.GameClock;
+import adris.altoclef.util.helpers.FireballRules;
 import adris.altoclef.util.helpers.LookHelper;
 import adris.altoclef.util.helpers.NightSleepHook;
 import adris.altoclef.util.helpers.ProjectileHelper;
@@ -28,6 +29,7 @@ import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.slots.PlayerSlot;
 import adris.altoclef.util.slots.Slot;
 import baritone.Baritone;
+import baritone.api.utils.ForceFieldStrategy;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.pathing.path.IPathExecutor;
 import baritone.api.utils.BetterBlockPos;
@@ -116,6 +118,16 @@ public class MobDefenseChain extends SingleTaskChain {
     private double _impactDist;
     // one close projectile is near enough to be worth dropping a bite for, each by its own clock (BiteRules.shieldMayStart)
     private boolean _beatsBite;
+    // the ghast ball on course that lands first, and when (as of the last scanProjectiles), for FireballRules.deflect
+    private Entity _closeBall;
+    private double _closeBallTicks;
+    // something on course that is not a ghast ball: that one gets the shield whatever the ball does
+    private boolean _closeOther;
+    // the projectile the idle chain turns to face, the first close one in the list (what isProjectileClose always faced)
+    private CachedProjectile _facing;
+    private long _scanTick = Long.MIN_VALUE;
+    // the ball we chose to hit back, -1 for none. kept until it is gone or flies off (hit, or missed us), see FireballRules
+    private int _deflectId = -1;
     private boolean _capSneak;
     private final Object _capOwner = new Object();
     // anything that is not a block, for the main hand while the shield is up
@@ -425,12 +437,16 @@ public class MobDefenseChain extends SingleTaskChain {
             }
         }
 
+        // a ghast ball with time to spare gets hit back instead of shielded. creeper first: that shield is about our life
+        boolean deflecting = !creeperShield && deflectBall(mod, mode);
+        _killAura.setDeflecting(deflecting ? _deflectId : -1);
+
         // arrows: a shield that does not take the wheel. a fight walks on with it up, nothing else stops for an arrow, and a
         // run is feet's job. (not mid creeper step either, the arrow shield pauses the path and that is the step gone)
         boolean fighting = mode == CombatCommit.Mode.FIGHT;
         if (creeperShield) {
             // the creeper's shield is up, leave it be
-        } else if (!_creeperStep.active() && mode != CombatCommit.Mode.RUN && !_brain.walkNoArrowShield() && Baritone.settings().altoDodgeProjectiles.value && hasShield(mod)
+        } else if (!deflecting && !_creeperStep.active() && mode != CombatCommit.Mode.RUN && !_brain.walkNoArrowShield() && Baritone.settings().altoDodgeProjectiles.value && hasShield(mod)
                 && isProjectileClose(mod) && !(_closeFireball && mod.getBehaviour().noFireballShield())
                 && (!mod.getFoodChain().biting() || _beatsBite)
                 && !mod.getEntityTracker().entityFound(ThrownSplashPotion.class, ThrownLingeringPotion.class)
@@ -559,15 +575,40 @@ public class MobDefenseChain extends SingleTaskChain {
     // also stops the path and turns to face the shooter when one is about to land, so only ask with a shield to put up.
     // without one that is the user task standing still for no reason
     private boolean isProjectileClose(AltoClef mod) {
-        List<CachedProjectile> projectiles = mod.getEntityTracker().getProjectiles();
+        scanProjectiles(mod);
+        if (_facing == null) {
+            return false;
+        }
         // a run keeps walking: stopping to turn round for a fireball is how the ghast gets a free volley on a bot that was
         // leaving. a fight keeps swinging at its target for the same reason, only an idle chain stops to face the shooter
         boolean committed = _brain.mode() != CombatCommit.Mode.NONE;
+        // (a fight keeps walking at its target: no pause, no turning round to face the shooter)
+        // (not in lava either: the pause stops the escape's path and the look is the escape's)
+        if (!committed && !mod.getPlayer().isInLava()
+                && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
+            mod.getClientBaritone().getPathingBehavior().requestPause();
+            LookHelper.lookAt(mod, _facing.position);
+        }
+        return true;
+    }
+
+    // what is on course for us, once a tick: the shield (isProjectileClose) and the ghast ball swing (deflectBall) both read it
+    private void scanProjectiles(AltoClef mod) {
+        long now = mod.getWorld().getGameTime();
+        if (now == _scanTick) {
+            return;
+        }
+        _scanTick = now;
+        List<CachedProjectile> projectiles = mod.getEntityTracker().getProjectiles();
         boolean close = false;
         _closeFireball = false;
         _impactTicks = Double.POSITIVE_INFINITY;
         _impactType = null;
         _beatsBite = false;
+        _closeBall = null;
+        _closeBallTicks = Double.POSITIVE_INFINITY;
+        _closeOther = false;
+        _facing = null;
         try {
             if (!projectiles.isEmpty()) {
                 for (CachedProjectile projectile : projectiles) {
@@ -613,22 +654,65 @@ public class MobDefenseChain extends SingleTaskChain {
                                 _impactDist = Math.sqrt(distSq);
                             }
                             _closeFireball |= projectile.projectileType == LargeFireball.class;
+                            if (projectile.projectileType == LargeFireball.class && projectile.entity != null) {
+                                if (impact < _closeBallTicks) {
+                                    _closeBallTicks = impact;
+                                    _closeBall = projectile.entity;
+                                }
+                            } else {
+                                _closeOther = true;
+                            }
                             if (close) continue;
                             close = true;
-                            // (a fight keeps walking at its target: no pause, no turning round to face the shooter)
-                            // (not in lava either: the pause stops the escape's path and the look is the escape's)
-                            if (!committed && !mod.getPlayer().isInLava()
-                                    && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
-                                mod.getClientBaritone().getPathingBehavior().requestPause();
-                                LookHelper.lookAt(mod, projectile.position);
-                            }
+                            _facing = projectile;
                         }
                     }
                 }
             }
         } catch (ConcurrentModificationException ignored) {
         }
-        return close;
+    }
+
+    // a ghast ball coming at us with time to face its ghast: turn to the ghast and let the aura's forced hit on the ball send
+    // it back (KillAura.applyAura). the shield stays down for it. true while we are doing that
+    private boolean deflectBall(AltoClef mod, CombatCommit.Mode mode) {
+        if (!Baritone.settings().altoDodgeProjectiles.value || !Baritone.settings().altoDeflectFireballs.value) {
+            _deflectId = -1;
+            return false;
+        }
+        scanProjectiles(mod);
+        Entity ball = _closeBall;
+        if (ball == null) {
+            // gone, or not on course any more (hit back, or it missed)
+            _deflectId = -1;
+            return false;
+        }
+        LocalPlayer player = mod.getPlayer();
+        boolean latched = ball.getId() == _deflectId;
+        boolean inReach = mod.getControllerExtras().inRange(ball);
+        // the same reasons KillAura keeps its hands to itself (the lava, a meal, a clutch)
+        // and the aura has to swing at all: with the force field off it only swings from the shield branch, which goes
+        // quiet under the flee line. dropping the shield for a hit that never comes is the worst of both
+        boolean canSwing = !player.isInLava() && !mod.getFoodChain().needsToEat() && !mod.getMLGBucketChain().isFallingOhNo(mod)
+                && mod.getMLGBucketChain().doneMLG() && !mod.getMLGBucketChain().isChorusFruiting()
+                && (Baritone.settings().altoForceFieldStrategy.value != ForceFieldStrategy.OFF || CombatRules.aboveFleeLine(player.getHealth()));
+        if (!FireballRules.deflect(!_closeOther, canSwing, _closeBallTicks, inReach, latched)) {
+            _deflectId = -1;
+            return false;
+        }
+        Entity shooter = ball instanceof Projectile p ? p.getOwner() : null;
+        boolean aimAtShooter = shooter != null && shooter.isAlive();
+        if (!latched) {
+            _deflectId = ball.getId();
+            Debug.logInternal(FireballRules.deflectLine(_closeBallTicks, ball.distanceTo(player), aimAtShooter));
+        }
+        // the swing sends it where we look, so look at whoever threw it. the ball itself is the fallback, it came from
+        // over there. same idle-only rule as the shield's turn: a fight's and a run's head are theirs
+        if (mode == CombatCommit.Mode.NONE && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
+            mod.getClientBaritone().getPathingBehavior().requestPause();
+            LookHelper.lookAt(mod, aimAtShooter ? shooter.getBoundingBox().getCenter() : ball.position());
+        }
+        return true;
     }
 
     private static boolean hasShield(AltoClef mod) {
