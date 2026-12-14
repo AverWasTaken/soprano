@@ -141,7 +141,7 @@ public class BucketPourTest {
         assertTrue(BucketPour.isWaterSource(w, CELL));
     }
 
-    // 26.4 made flowing water the same fluid as still water, a source still has to be told apart from what runs off it
+    // a source has to be told apart from what runs off it, on every line (26.4 made both the same fluid, here they're two)
     @Test
     public void onlyStillWaterIsASource() {
         assertTrue(BucketPour.isWaterSource(new OneBlock(Blocks.WATER.defaultBlockState()), CELL));

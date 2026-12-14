@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
+import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import org.junit.After;
@@ -43,9 +44,10 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-// 26.4 folded flowing water and flowing lava into WATER and LAVA with a source flag. before that WATER on its own meant
-// still water only, so every check here used to be spelled with both fluids or with the still one on purpose. these pin
-// what the checks answered on 26.3, block state by block state, so a quiet change of meaning shows up here
+// 26.2 and 26.3 have a still and a flowing fluid each (WATER and FLOWING_WATER, LAVA and FLOWING_LAVA), 26.4 folded them
+// into one with a source flag. WATER on its own means still water only here, so every check is spelled with both fluids
+// or with the still one on purpose. these pin what the checks answer, block state by block state, the same answers the
+// 26.4 build pins for its own fluids, so a quiet change of meaning on either line shows up here
 public class FluidChecksTest {
 
     private static final class MapWorld extends BlockStateInterface {
@@ -119,21 +121,26 @@ public class FluidChecksTest {
         FluidState still = water(0).getFluidState();
         assertTrue(still.isSource());
         assertEquals(8, still.getAmount());
-        assertEquals(Fluids.WATER.getSource(), still);
+        assertEquals(Fluids.WATER.getSource(false), still);
+        assertEquals(Fluids.WATER, still.getType());
         for (int level = 1; level <= 7; level++) {
             FluidState f = water(level).getFluidState();
             assertFalse(f.isSource());
-            assertFalse(f.isFalling());
+            assertFalse(f.getValue(FlowingFluid.FALLING));
+            assertEquals(Fluids.FLOWING_WATER, f.getType());
             assertEquals(8 - level, f.getAmount());
         }
         for (int level = 8; level <= 15; level++) {
             FluidState f = water(level).getFluidState();
             assertFalse(f.isSource());
-            assertTrue(f.isFalling());
+            assertTrue(f.getValue(FlowingFluid.FALLING));
+            assertEquals(Fluids.FLOWING_WATER, f.getType());
             assertEquals(8, f.getAmount());
         }
         assertTrue(lava(0).getFluidState().isSource());
+        assertEquals(Fluids.LAVA, lava(0).getFluidState().getType());
         assertFalse(lava(3).getFluidState().isSource());
+        assertEquals(Fluids.FLOWING_LAVA, lava(3).getFluidState().getType());
     }
 
     @Test
@@ -169,19 +176,23 @@ public class FluidChecksTest {
         for (BlockState s : new BlockState[]{AIR, Blocks.STONE.defaultBlockState(), Blocks.MAGMA_BLOCK.defaultBlockState()}) {
             assertFalse(MovementHelper.isWater(s));
             assertFalse(MovementHelper.isLava(s));
-            assertFalse(MovementHelper.isFlowingWater(s.getFluidState()));
+            assertFalse(isFlowingWater(s.getFluidState()));
         }
     }
 
-    // what Fluids.FLOWING_WATER matched: everything but the source, falling water included
+    // the check canWalkOn makes on the block above: Fluids.FLOWING_WATER, everything but the source, falling water included
+    private static boolean isFlowingWater(FluidState fluidState) {
+        return fluidState.getType() == Fluids.FLOWING_WATER;
+    }
+
     @Test
     public void flowingWaterIsEverythingButTheSource() {
-        assertFalse(MovementHelper.isFlowingWater(water(0).getFluidState()));
+        assertFalse(isFlowingWater(water(0).getFluidState()));
         for (int level = 1; level <= 15; level++) {
-            assertTrue("level " + level, MovementHelper.isFlowingWater(water(level).getFluidState()));
+            assertTrue("level " + level, isFlowingWater(water(level).getFluidState()));
         }
-        assertFalse(MovementHelper.isFlowingWater(lava(0).getFluidState()));
-        assertFalse(MovementHelper.isFlowingWater(lava(4).getFluidState()));
+        assertFalse(isFlowingWater(lava(0).getFluidState()));
+        assertFalse(isFlowingWater(lava(4).getFluidState()));
     }
 
     // falling water is full height, so it never counted as "possibly flowing" for its neighbours
