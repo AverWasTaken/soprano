@@ -267,7 +267,7 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
         _pursuit.catchUp(!_entity.isPassenger() && !_entity.isInWater()
                 && us.y >= now.y - .1 && us.y <= now.y + (mod.getPlayer().onGround() ? .1 : 1.3)
                 && _entity.getY() - now.y <= 1.3
-                && ChaseRetarget.pullingAway(now.x - us.x, now.z - us.z, step.x, step.z));
+                && ChaseRetarget.pullingAway(now.x - us.x, now.z - us.z, step.x, step.z, !mod.getPlayer().onGround()));
         if (ChaseRetarget.extend(drift, us.distanceTo(end)) || Math.abs(now.y - _anchor.y) >= 1) {
             if (_pursuit.extend(pathing, new GoalNear(BlockPos.containing(now), 1))) _anchor = now;
         }

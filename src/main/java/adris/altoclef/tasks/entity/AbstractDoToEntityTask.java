@@ -309,6 +309,16 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             } else {
                 _rimStandTicks = 0;
             }
+            // A sprinting player can leave reach in the tick we spend
+            // stopping the approach. Take an already aligned hit on the
+            // move. attack() checks the actual crosshair, range and blocks.
+            if (tracksMovingTarget() && wasWalking && _approachEntity == entity && gatesOpen
+                    && shot && inReach && !tooClose && !rimWide && !shore
+                    && entity.isSprinting() && mod.getPlayer().isSprinting() && !mod.getPlayer().isUsingItem()
+                    && !mod.getControllerExtras().critInFlight() && mod.getControllerExtras().attackReady()
+                    && mod.getControllerExtras().attack(entity)) {
+                plan = ApproachRules.Plan.KEEP_CHILD;
+            }
             switch (plan) {
                 case INTERACT:
                     _progress.reset();

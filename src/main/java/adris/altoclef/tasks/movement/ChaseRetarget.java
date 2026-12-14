@@ -1,5 +1,7 @@
 package adris.altoclef.tasks.movement;
 
+import adris.altoclef.util.helpers.ReachRules;
+
 // Extend a chase in chunks while the player runs ahead. Only a turn or
 // reversal warrants abandoning the approach and searching from our feet.
 // "stale" is a drift that is big next to how far off the target is: two blocks matter at five, not at forty. and never more
@@ -28,10 +30,13 @@ final class ChaseRetarget {
 
     // A short path to a moving player looks like a stop to the ground
     // policy. Only keep up the jumps if the player is running away from us.
-    static boolean pullingAway(double x, double z, double dx, double dz) {
+    static boolean pullingAway(double x, double z, double dx, double dz, boolean airborne) {
         double range = Math.hypot(x, z);
         double speed = Math.hypot(dx, dz);
-        return range > 3 && range <= 10 && speed >= .2 && speed <= .75
+        // At the apex the horizontal gap is smaller than the eye-to-player
+        // distance. Finish the stride into approach range before letting go.
+        double minimum = airborne ? ReachRules.KILL_APPROACH : ReachRules.MELEE_REACH;
+        return range > minimum && range <= 10 && speed >= .2 && speed <= .75
                 && x * dx + z * dz >= .94 * range * speed;
     }
 

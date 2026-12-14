@@ -21,14 +21,16 @@ public class ChaseRetargetTest {
 
     @Test
     public void onlyCatchUpToAStraightRunnerOutOfReach() {
-        assertTrue(ChaseRetarget.pullingAway(0, 5, 0, .28));
-        assertTrue(ChaseRetarget.pullingAway(0, 3.57, 0, .28));
-        assertTrue(ChaseRetarget.pullingAway(-3, 3, -.2, .2));
-        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, -.28));
-        assertFalse(ChaseRetarget.pullingAway(0, 5, .28, 0));
-        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, 0));
-        assertFalse(ChaseRetarget.pullingAway(0, 3, 0, .28));
-        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, 6));
+        assertTrue(ChaseRetarget.pullingAway(0, 5, 0, .28, false));
+        assertTrue(ChaseRetarget.pullingAway(0, 3.57, 0, .28, false));
+        assertTrue(ChaseRetarget.pullingAway(-3, 3, -.2, .2, false));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, -.28, false));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, .28, 0, false));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, 0, false));
+        assertFalse(ChaseRetarget.pullingAway(0, 3, 0, .28, false));
+        assertTrue(ChaseRetarget.pullingAway(0, 2.9, 0, .28, true));
+        assertFalse(ChaseRetarget.pullingAway(0, 2, 0, .28, true));
+        assertFalse(ChaseRetarget.pullingAway(0, 5, 0, 6, true));
     }
 
     @Test
