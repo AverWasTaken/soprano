@@ -2355,6 +2355,15 @@ public final class Settings {
     public final Setting<Boolean> altoAvoidSearchingDungeonChests = new Setting<>(true);
 
     /**
+     * When a task needs planks and there is no tree within 128 blocks (badlands, deserts), mine planks out of the world
+     * instead. Only planks on top of the ground with something solid under them count, so the bot takes the exposed bits
+     * of a mineshaft and never digs or follows one down into the corridors under it. Planks within 5 blocks of a door,
+     * bed, chest, crafting table, furnace, glass, torch, lantern, sign, bell or bookshelf are left alone, since that's
+     * somebody's house. Off by default: a bare plank shack with none of those still looks exactly like loot.
+     */
+    public final Setting<Boolean> altoMinePlanksWithoutTrees = new Setting<>(false);
+
+    /**
      * Ignore mining and interacting with blocks below an ocean (in an ocean biome and below y 64). AltoClef does not
      * know what to do with oceans.
      */
