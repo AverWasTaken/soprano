@@ -40,6 +40,15 @@ public enum Action {
         return f.yaw;
     }
 
+    /** Let a comfortable escape match the chaser on a clear level stretch.
+     * Leave turns, steps, hazards, committed jumps and braking to the normal policy. */
+    public Action paced(Frame f, Body b) {
+        if (!b.paceSprint || !b.ground || !b.canSprint() || b.water || b.lava || b.horizontal || b.climbing
+                || f.unknown || f.nearLava || f.low || f.floor!=Material.STONE || f.remaining<5
+                || f.riseIn<5 || f.dropIn<5 || f.gapIn<5 || Math.abs(f.turn)>.1) return this;
+        return this==BOUND ? LINE : this==LEAP ? SPRINT : this;
+    }
+
     public Keys keys(Frame frame, Body body) {
         int forward = switch (this) {
             case BRAKE -> -1;

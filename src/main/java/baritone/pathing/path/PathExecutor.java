@@ -552,9 +552,9 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (result == CadenceDriver.Result.ACTIVE || result == CadenceDriver.Result.YIELD) {
             return cadence.safeToCancel();
         }
-        int end = cadence.end;
-        int start = cadence.from;
-        int landed = cadence.position();
+        int start = pathPosition;
+        int end = start + cadence.length();
+        int landed = start + cadence.progress();
         cadence = null;
         sprintNextTick = false;
         List<? extends IMovement> moves = path.movements();
@@ -1749,7 +1749,7 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     @Override
     public int getPosition() {
-        return cadence == null ? pathPosition : cadence.position();
+        return cadence == null ? pathPosition : pathPosition + cadence.progress();
     }
 
     public boolean settlingCadenceGoal() {
@@ -1768,7 +1768,7 @@ public class PathExecutor implements IPathExecutor, Helper {
     public PathExecutor trySplice(PathExecutor next) {
         if (groundShortcut != null || cadence != null && (next == null || !(path.getGoal() instanceof MovingPlayerGoal)
                 || next.path.getGoal() != path.getGoal() || behavior.getGoal() != path.getGoal()
-                || behavior.wantsMovementHandoff() || path.length() > Baritone.settings().maxPathHistoryLength.value)) {
+                || behavior.wantsMovementHandoff())) {
             return this; // finish the short ground segment before replacing its executor and indices
         }
         if (next == null) {
@@ -1782,16 +1782,6 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
             PathExecutor ret = new PathExecutor(behavior, path);
             ret.pathPosition = pathPosition;
-            if (cadence != null) {
-                // The splice preserves every original index. Keep the live
-                // flight and this tick's inputs until a grounded rebase.
-                ret.cadence = cadence;
-                ret.cadence.extended();
-                ret.sprintNextTick = sprintNextTick;
-                ret.cadenceReturnedAt = cadenceReturnedAt;
-                ret.cadenceLastRefusal = cadenceLastRefusal;
-                ret.cadenceBlockedAt = cadenceBlockedAt;
-            }
             ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
             ret.costEstimateIndex = costEstimateIndex;
             ret.ticksOnCurrent = ticksOnCurrent;
@@ -1810,6 +1800,18 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
             ret.boatRefusedUntil = boatRefusedUntil;
             ret.shortcutCooldownEnd = shortcutCooldownEnd;
+            if (cadence != null) {
+                // Only remove history behind the driver's starting node.
+                // Keep its flight and this tick's inputs through touchdown.
+                ret = ret.cutIfTooLong();
+                int shift = pathPosition - ret.pathPosition;
+                ret.cadence = cadence;
+                ret.cadence.extended();
+                ret.sprintNextTick = sprintNextTick;
+                ret.cadenceReturnedAt = cadenceReturnedAt;
+                ret.cadenceLastRefusal = Math.max(-1, cadenceLastRefusal - shift);
+                ret.cadenceBlockedAt = Math.max(-1, cadenceBlockedAt - shift);
+            }
             return ret;
         }).orElseGet(() -> cadence == null ? cutIfTooLong() : this);
     }
@@ -1859,7 +1861,8 @@ public class PathExecutor implements IPathExecutor, Helper {
             return this;
         }
         if (pathPosition > Baritone.settings().maxPathHistoryLength.value) {
-            int cutoffAmt = Baritone.settings().pathHistoryCutoffAmount.value;
+            int cutoffAmt = Math.min(pathPosition, Baritone.settings().pathHistoryCutoffAmount.value);
+            if (cutoffAmt <= 0) return this;
             CutoffPath newPath = new CutoffPath(path, cutoffAmt, path.length() - 1);
             if (!newPath.getDest().equals(path.getDest())) {
                 throw new IllegalStateException(String.format(

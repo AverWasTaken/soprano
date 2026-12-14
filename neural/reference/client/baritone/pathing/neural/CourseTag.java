@@ -70,6 +70,8 @@ final class CourseTag {
     private final boolean breakBefore=BaritoneAPI.getSettings().allowBreak.value;
     private final boolean placeBefore=BaritoneAPI.getSettings().allowPlace.value;
     private final boolean sprintBefore=BaritoneAPI.getSettings().allowSprint.value;
+    private final int historyBefore=BaritoneAPI.getSettings().maxPathHistoryLength.value;
+    private final int cutoffBefore=BaritoneAPI.getSettings().pathHistoryCutoffAmount.value;
     private double quarryFall;
 
     CourseTag(Path console, Consumer<String> command) throws IOException {
@@ -217,8 +219,8 @@ final class CourseTag {
             if (threatInReach) lateReach++;
             if (see) clear++;
             if (p.isSprinting()) sprint++;
-            // #run standing still with the threat inside keep, or #hunt standing still out of reach
-            boolean stuck=step<.03 && p.onGround() && (keep>0 ? sep<keep : !threatInReach);
+            // Count a stop even when a slow chaser hasn't caught up yet.
+            boolean stuck=step<.03 && p.onGround() && (keep>0 || !threatInReach);
             if (stuck) {
                 if (still++==0) stallAt=at;
             } else endStall();
@@ -360,6 +362,9 @@ final class CourseTag {
                 var settings=BaritoneAPI.getSettings();
                 settings.allowBreak.value=settings.allowPlace.value=false;
                 settings.fastMode.value=settings.allowSprint.value=true;
+                // Exercise long-run history trimming more than once in this arena.
+                settings.maxPathHistoryLength.value=16;
+                settings.pathHistoryCutoffAmount.value=10;
                 if (hunt) {
                     place(QUARRY);
                     quarryFall=0;
@@ -399,7 +404,9 @@ final class CourseTag {
                 if (m.from<0 && ticks==LURK+REACT*2) m.from=ticks;
                 m.sample(p,threatReach(p));
                 if (ticks>=LURK+PURSUIT) {
-                    boolean passed=m.reach==0 && m.swings==0 && !m.early && m.inside==0;
+                    m.endStall();
+                    boolean passed=m.reach==0 && m.swings==0 && !m.early && m.inside==0 && m.stalls==0;
+                    if (m.stalls>0) fail(m.name+": stopped for "+m.longest+" ticks during pursuit");
                     if (m.early) fail(m.name+": ran before the pursuer moved");
                     if (m.inside>0) fail(m.name+": inside requested distance for "+m.inside+" measured ticks");
                     if (m.reach>0) fail(m.name+": pursuer had Dev in reach for "+m.reach+" ticks");
@@ -432,8 +439,11 @@ final class CourseTag {
                 m.sample(p,reach);
                 if (m.stopped>=0 && reach && p.hasLineOfSight(other) && p.isSwinging()) {
                     m.caught=ticks;
-                    boolean passed=m.longest<LONG_STALL;
-                    if (!passed) fail("hunt: stood still for "+m.longest+" ticks while chasing");
+                    m.endStall();
+                    int starts=m.events.getOrDefault(PathEvent.CALC_STARTED,0);
+                    boolean passed=m.longest<LONG_STALL && starts<=3;
+                    if (m.longest>=LONG_STALL) fail("hunt: stood still for "+m.longest+" ticks while chasing");
+                    if (starts>3) fail("hunt: restarted the straight chase "+starts+" times");
                     m.report(passed);
                     command.accept("#stop");
                     return nextCase(mc,p);
@@ -484,6 +494,8 @@ final class CourseTag {
         settings.allowBreak.value=breakBefore;
         settings.allowPlace.value=placeBefore;
         settings.allowSprint.value=sprintBefore;
+        settings.maxPathHistoryLength.value=historyBefore;
+        settings.pathHistoryCutoffAmount.value=cutoffBefore;
         mc.level.removeEntity(other.getId(),Entity.RemovalReason.DISCARDED);
         tsv.close();
         if (failures.isEmpty()) System.out.println("SOPRANO_TAG passed hidden="+hidden);

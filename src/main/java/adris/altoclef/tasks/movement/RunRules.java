@@ -44,6 +44,13 @@ final class RunRules {
         return closingSpeed > CLOSING_SPEED;
     }
 
+    // On open ground a normal sprint already matches a sprinting player.
+    // Keep jumping when losing the buffer or facing a faster pursuer.
+    static boolean pace(double distance, double keep, double speed, long elapsed) {
+        // Let the first jump launch while the smoothed speed catches up.
+        return elapsed >= 10 && distance >= keep + MARGIN && closing(speed) && speed <= .30;
+    }
+
     // running: whether we were running last tick. the start line is the setting (a bit earlier for someone already coming
     // at us), the stop line is MARGIN past it for someone who stopped, and the ring for someone still coming
     static boolean run(boolean running, double dist, double keep, boolean closing) {

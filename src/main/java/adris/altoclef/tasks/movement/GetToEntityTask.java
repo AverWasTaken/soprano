@@ -240,8 +240,13 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
                 || pathing.wantsMovementHandoff()) return;
         Vec3 us = mod.getPlayer().position();
         Vec3 now = _entity.position();
-        // A sprint jump is horizontal progress, not a request to build up to its apex.
-        if (!_entity.onGround() && !_entity.isInWater()) now = new Vec3(now.x, _anchor.y, now.z);
+        // Follow the horizontal part of a sprint jump. When the runner
+        // drops below the launch floor, the same height ahead is midair.
+        // Keep the current route until we see the new landing.
+        if (!_entity.onGround() && !_entity.isInWater()) {
+            if (now.y < _anchor.y - .05) return;
+            now = new Vec3(now.x, _anchor.y, now.z);
+        }
         Vec3 end = Vec3.atBottomCenterOf(current.getPath().getDest());
         double drift = _anchor.distanceTo(now);
         if (!ChaseRetarget.continues(end.x - us.x, end.z - us.z, now.x - us.x, now.z - us.z)) {

@@ -11,6 +11,15 @@ public class RunRulesTest {
     private static final double KEEP = 4;
 
     @Test
+    public void sprintInsteadOfOutrunningASlowerPlayerAndWaiting() {
+        assertFalse(RunRules.pace(11, 8, .20, 2));
+        assertTrue(RunRules.pace(11, 8, .2806, 15));
+        assertFalse(RunRules.pace(9, 8, .2806, 15));
+        assertFalse(RunRules.pace(11, 8, .35, 15));
+        assertFalse(RunRules.pace(11, 8, 0, 15));
+    }
+
+    @Test
     public void aCalmEscapeStopsOnTheSameBlockInEveryDirection() {
         var goal = new RunFromPlayerTask.Escape(.5, .5, RunRules.routeDistance(KEEP, false));
         for (int sign : new int[]{-1, 1}) {

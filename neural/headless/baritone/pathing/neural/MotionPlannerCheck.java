@@ -141,6 +141,20 @@ final class MotionPlannerCheck {
         path.add(.5,0,21.5);
         Body b=start();
         b.vx=.14;
+        Frame level=new Frame();
+        level.floor=STONE;
+        level.remaining=level.riseIn=level.gapIn=level.dropIn=8;
+        check(Action.BOUND.paced(level,b)==Action.BOUND,"changed ordinary sprint jump");
+        b.paceSprint=true;
+        check(Action.BOUND.paced(level,b)==Action.LINE && Action.LEAP.paced(level,b)==Action.SPRINT,
+                "missed level escape pace");
+        check(Action.BRAKE.paced(level,b)==Action.BRAKE,"changed a brake");
+        level.gapIn=3;
+        check(Action.BOUND.paced(level,b)==Action.BOUND,"changed a gap approach");
+        level.gapIn=8;
+        level.riseIn=2;
+        check(Action.LEAP.paced(level,b)==Action.LEAP,"changed a jump up");
+        b.paceSprint=false;
         Guide choice=planner.refine(path,b,actor,true);
         check(choice.length()<path.length(),"missed a shorter bend");
         check(choice.z(choice.last()-1)==16.5 && choice.z(choice.last())==21.5,"moved the gap");

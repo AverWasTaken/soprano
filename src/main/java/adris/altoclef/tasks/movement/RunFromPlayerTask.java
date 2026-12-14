@@ -65,6 +65,7 @@ public class RunFromPlayerTask extends Task {
             _flee = new Flee(_threat, keep);
         }
         _flee.closing = closing;
+        _flee.pace = RunRules.pace(dist, keep, _closing, WorldHelper.getTicks() - _flee.started);
         setDebugState("Running away");
         return _flee;
     }
@@ -161,7 +162,8 @@ public class RunFromPlayerTask extends Task {
     private static final class Flee extends CustomBaritoneGoalTask {
         private final Entity _from;
         private final double _keep;
-        private boolean closing;
+        private final long started = WorldHelper.getTicks();
+        private boolean closing, pace;
         private Escape anchor;
         private long lastTurn = Long.MIN_VALUE / 2;
 
@@ -196,7 +198,9 @@ public class RunFromPlayerTask extends Task {
                     if (goal.extend(pathing, next)) anchor = next;
                 }
             }
-            return super.onTick(mod);
+            Task task = super.onTick(mod);
+            if (_cachedGoal instanceof MovingPlayerGoal goal) goal.preferGroundSprint(pace);
+            return task;
         }
 
         private boolean cutOff(AltoClef mod, PathingBehavior pathing) {

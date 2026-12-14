@@ -10,9 +10,18 @@ import baritone.behavior.PathingBehavior;
  */
 public final class MovingPlayerGoal implements Goal {
     private volatile Goal target;
+    private boolean groundSprint;
 
     public MovingPlayerGoal(Goal target) {
         this.target = target;
+    }
+
+    public void preferGroundSprint(boolean value) {
+        groundSprint = value;
+    }
+
+    boolean preferGroundSprint() {
+        return groundSprint;
     }
 
     // Called on the game thread, where searches are launched. Leave each

@@ -202,8 +202,8 @@ final class CadenceDriver {
         return Weights.loading();
     }
 
-    final int from;
-    final int end;
+    private final int from;
+    private final int end;
     private final PathingBehavior behavior;
     private final IPath path;
     private final CadenceTerrain terrain;
@@ -446,7 +446,10 @@ final class CadenceDriver {
 
     boolean safeToCancel() { return safe; }
     boolean sprinting() { return sprint; }
-    int position() { return from + reached; }
+    // The executor can trim the path behind this segment during a pursuit.
+    // Keep all driver indices relative to its own immutable route.
+    int progress() { return reached; }
+    int length() { return end - from; }
     boolean settlingGoal() { return settlingGoal; }
 
     void extended() {
@@ -502,6 +505,7 @@ final class CadenceDriver {
         settlingGoal = false;
         LocalPlayer player=behavior.ctx.player();
         Body b = snapshot(player);
+        b.paceSprint = path.getGoal() instanceof MovingPlayerGoal goal && goal.preferGroundSprint();
         terrain.refresh(behavior.baritone.bsi);
         offset=Math.sqrt(advice.lateralSquared(b.x,b.z));
         if (b.water && !guard.wading(b,previousX,previousY,previousZ)) return done(Result.RESUME,"water-depth");
@@ -917,6 +921,8 @@ final class CadenceDriver {
     private boolean nextChoice(Body b) {
         Action action=Action.take(choices);
         if (action==null) return false;
+        Action paced=action.paced(frame,b);
+        if (paced!=action && apply(b,paced.keys(frame,b),paced.name())) return true;
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
         // The sprint trigger can turn a second forward tap into a sprint.

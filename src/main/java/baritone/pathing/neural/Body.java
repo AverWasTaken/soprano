@@ -33,6 +33,7 @@ public final class Body implements Cloneable {
     public boolean blind, itemBlocksSprint, slowFall, dolphinsGrace, weaving, leatherBoots;
     public boolean sprintAllowed = true, downhillAllowed = true;
     public boolean planDescents, planRises;
+    public boolean paceSprint;
 
     /** All state here is primitive. Each safety prediction needs an independent tick boundary. */
     public Body copy() {
