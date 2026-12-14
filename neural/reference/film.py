@@ -44,6 +44,8 @@ def pairs(run):
                 title = "Soprano + sprint jumps"
             if mode == "on":
                 title = "Cadence-1" if model == "BUNDLED" else "Cadence-1 " + model.title()
+            if " plannerPair=true " in line:
+                title = f"Cadence-1 planner {mode}"
             marks[course, mode] = int(stamp)/1000 - start, title
     result = {}
     with (run / "course-ticks.tsv").open() as file:

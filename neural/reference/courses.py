@@ -36,10 +36,12 @@ def traces(lines):
         begin = re.search(r'SOPRANO_COURSE_BEGIN course=(\w+) mode=(off|on)\b', line)
         if begin:
             current = counts[begin.groups()] = Counter()
+            if ' plannerPair=true' in line:
+                current['planner_pair'] = 1
         elif 'SOPRANO_COURSE_END ' in line:
             current = None
         elif current is not None:
-            match = re.search(r'\bCADENCE (start|tick=\d+|RESUME|YIELD|REBASE|ARRIVED)\b', line)
+            match = re.search(r'\bCADENCE (start|tick=\d+|RESUME|YIELD|REBASE|ARRIVED|planner|momentum)\b', line)
             if match:
                 current[match[1].split('=')[0]] += 1
     return counts
@@ -58,7 +60,7 @@ def measure_latency(run):
                 current = None
             elif current and 'CADENCE profile ' in line:
                 m = re.search(r'actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)', line)
-                if not m or current[1] != 'on' and not planner_pair:
+                if not m or (current[1] != 'on' and not planner_pair):
                     raise ValueError(f'Invalid decision timing for {current[0]} {current[1]}')
                 timings.append((*current, int(m[3]), int(m[1]), int(m[2])))
     if not timings:
@@ -165,8 +167,9 @@ def summarize(rows, trace):
 def analyze(run):
     with (run / 'gradle.log').open(errors='replace') as log:
         counts = traces(log)
-    with (run / 'gradle.log').open(errors='replace') as log:
-        planner_pair = any('SOPRANO_COURSE_BEGIN ' in line and ' plannerPair=true' in line for line in log)
+    planner_pair = any(c['planner_pair'] for c in counts.values())
+    if planner_pair and not all(c['planner_pair'] for c in counts.values()):
+        raise ValueError('Mixed planner and movement comparisons')
     pairs = {}
     with (run / 'course-ticks.tsv').open(newline='') as samples:
         reader = csv.DictReader(samples, delimiter='\t')
@@ -175,6 +178,12 @@ def analyze(run):
             if key not in counts or mode in pairs.setdefault(course, {}):
                 raise ValueError(f'Missing marker or duplicate run for {course} {mode}')
             pairs[course][mode] = summarize(list(group), counts[key])
+            if planner_pair:
+                if mode == 'off' and counts[key]['planner']:
+                    raise ValueError(f'Planner active in the off trial on {course}')
+                pairs[course][mode].update(planner_enabled=mode == 'on',
+                                           planner_choices=counts[key]['planner'],
+                                           momentum_plans=counts[key]['momentum'])
     if not pairs or any(set(pair) != {'off', 'on'} for pair in pairs.values()):
         raise ValueError('Incomplete off/on pairs')
 

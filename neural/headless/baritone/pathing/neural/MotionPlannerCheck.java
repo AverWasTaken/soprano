@@ -1,0 +1,131 @@
+/*
+ * Soprano movement laboratory, LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import static baritone.pathing.neural.Material.*;
+
+/** Exercise the live planner with real model weights and deterministic terrain. */
+final class MotionPlannerCheck {
+    private final GridWorld grid=new GridWorld(-16,-6,-16,40,18,40);
+    private final MotionSim sim=new MotionSim(grid);
+    private final Guide path=new Guide(48);
+    private final MotionPlanner planner=new MotionPlanner(grid,path,Long.MAX_VALUE);
+
+    private static void check(boolean valid,String message) {
+        if (!valid) throw new AssertionError(message);
+    }
+
+    private Body start() {
+        Body b=new Body();
+        b.x=b.z=.5;
+        b.ground=b.vertical=true;
+        b.vy=-.08*.98f;
+        b.safeFallDistance=3;
+        return b;
+    }
+
+    private void runway(int side,CadenceModel.Session actor) {
+        grid.clear();
+        for (int x=-5;x<=5;x++) for (int z=-2;z<=5;z++) grid.put(x,-1,z,STONE);
+        grid.put(6*side,-1,10,STONE);
+        path.start(.5,0,.5);
+        for (int j=1;j<=5;j++) path.add(.5+side*j,0,.5+j);
+        path.add(.5+6*side,0,10.5);
+        Body b=start();
+        MotionPlanner.Runway plan=planner.runway(b);
+        check(plan!=null && plan.target().gap().momentum(),"missing approach");
+        check(path.index()==0 && b.x==.5 && !b.sprint,"mutated live state");
+        Body moving=b.copy();
+        moving.vz=.15;
+        moving.sprint=moving.previousForward=true;
+        MotionPlanner.Runway rolling=planner.runway(moving);
+        check(rolling!=null && rolling.stride(moving).yaw()!=plan.stride(b).yaw(),"ignored arrival velocity");
+        check(new MotionPlanner(grid,path,System.nanoTime()-1).runway(b)==null,"deadline");
+        Body tired=b.copy();
+        tired.food=6;
+        check(planner.runway(tired)==null && !MotionPlanner.ready(tired),"food");
+        tired=b.copy();
+        tired.jumpBoost=1;
+        check(planner.runway(tired)==null,"jump boost");
+        tired=b.copy();
+        tired.sprintAllowed=false;
+        check(planner.runway(tired)==null,"no sprint");
+        grid.put(5*side,-1,3,LAVA);
+        check(planner.runway(b)==null,"lava on the runway");
+        grid.put(5*side,-1,3,STONE);
+        for (int z=-1;z<=2;z++) grid.put(3*side,0,z,STONE);
+        check(planner.runway(b)==null,"blocked approach");
+        for (int z=-1;z<=2;z++) grid.put(3*side,0,z,AIR);
+
+        MotionGuard guard=new MotionGuard(grid,true,path);
+        sim.reset(b);
+        for (int i=0;i<plan.ticks();i++) {
+            Keys k=plan.stride(b);
+            check(guard.assess(b,k,k.yaw(),0,path)!=MotionGuard.Exit.REJECT,"vetoed stride");
+            sim.step(k);
+            check(b.ground && !b.horizontal,"missed runway");
+        }
+        check(plan.aligned(b),"missed entry");
+        Flight flight=new Flight(grid,path);
+        RunUp jump=new RunUp(grid,flight);
+        Flight.Plan hops=new Flight.Plan();
+        check(jump.choose(b,plan.target(),actor,hops,()->k->Math.round(k.yaw()/.15f)*.15f),"unusable entry");
+        check(hops.setupHop() && hops.firstJump()<10,"backtracked at the lip");
+        grid.put(6*side,-1,10,AIR);
+        check(!flight.safe(b,hops,0,hops.inputs[0],0,0),"missing landing");
+        grid.put(6*side,-1,10,STONE);
+        for (int i=0;i<hops.length;i++) {
+            Keys k=hops.inputs[i];
+            check(flight.safe(b,hops,i,k,k.yaw(),0),"unsafe jump");
+            if (!k.sprint()) b.sprint=false;
+            sim.step(k);
+        }
+        check(b.ground && b.y==0 && Math.floor(b.z)==10,"missed jump");
+        path.start(.5+5*side,0,.5);
+        for (int j=1;j<=5;j++) path.add(.5+5*side,0,.5+j);
+        path.add(.5+6*side,0,10.5);
+        b=start();
+        b.x+=5*side;
+        check(planner.runway(b)==null,"replaced a straight runway");
+    }
+
+    private void ground(CadenceModel.Session actor) {
+        grid.clear();
+        for (int x=-8;x<=8;x++) for (int z=-1;z<=18;z++) grid.put(x,-1,z,STONE);
+        path.start(.5,0,.5);
+        for (int i=1;i<=16;i++) path.add(.5+Math.min(4,Math.min(i,16-i)),0,.5+i);
+        path.add(.5,0,21.5);
+        Body b=start();
+        b.vx=.14;
+        Guide choice=planner.refine(path,b,actor,true);
+        check(choice.length()<path.length(),"missed a shorter bend");
+        check(choice.z(choice.last()-1)==16.5 && choice.z(choice.last())==21.5,"moved the gap");
+        check(path.index()==0 && b.vx==.14 && b.x==.5,"probe changed live movement");
+        for (int x=-8;x<=8;x++) grid.put(x,-1,8,UNKNOWN);
+        // The clear prefix may still change. Rejoin before the unknown row
+        // and preserve every subsequent waypoint including the gap.
+        Guide clipped=planner.refine(path,b,actor,true);
+        for (int i=path.last();i>=7;i--) {
+            int j=clipped.last()-(path.last()-i);
+            check(clipped.x(j)==path.x(i) && clipped.z(j)==path.z(i),"unknown terrain");
+        }
+        grid.put(4,-1,8,STONE);
+        for (int x=-8;x<=3;x++) grid.put(x,-1,8,LAVA);
+        check(planner.refine(path,b,actor,false)==path,"shortcut across lava");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root=Path.of("src/main/resources/assets/soprano/cadence");
+        try (var f=Files.newInputStream(root.resolve("Cadence-1-Flight.bin"));
+             var l=Files.newInputStream(root.resolve("Cadence-1-Line.bin"))) {
+            MotionPlannerCheck check=new MotionPlannerCheck();
+            CadenceModel flight=CadenceModel.readFlight(f);
+            for (int side:new int[]{1,-1}) check.runway(side,flight.new Session());
+            check.ground(CadenceModel.readLineTime(l).new Session());
+            System.out.println("Planner checks passed for both approaches, jumps, terrain, permissions and fallback");
+        }
+    }
+}

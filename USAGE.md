@@ -170,6 +170,8 @@ All off by default unless it says otherwise.
 
 `fastMode` is the "just go fast" switch. It turns on all the parkour (neos, climb jumps, momentum jumps and placing a block mid jump too), diagonal ascends and descends, sprint jumping, head hitters, ground shortcuts, god bridging, ladder clutches, swimming, boats, elytra takeoff from the ground and faster pathing, takes falls that cost some health when that saves time, cuts corners, smooths straight runs, places blocks more freely and leans toward jumps. If you'd rather pick features one by one, leave it off and use the settings above.
 
+This 26.4 test build enables `cadencePlanner` by default. With Cadence on, it compares approaches to bends and offset jumps using your current speed, direction, and the blocks ahead. To compare the same trip, use `#cadencePlanner false`, start a new `#goto`, then repeat from the same spot with `#cadencePlanner true`. Leave `cadenceMovement` on for both runs. The red route still shows the original A* plan.
+
 For offset ravine jumps with Cadence, use `#allowParkour true` and `#allowMomentumJumps true`. Leave `sprintJumpingDiagonals` on. To clear four blocks of air and land one block to either side, Cadence needs three clear, flat blocks behind the edge. It can back up for a run-up, hop to the edge and jump again as it lands. If the landing or run-up is unsafe it can still take the walking route.
 
 ## Settings from Baritone

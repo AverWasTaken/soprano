@@ -320,6 +320,24 @@ contacts. It does not count as scraping a riser if the feet already cleared
 the landing. Keep the `course-ticks.tsv`, `gradle.log`, `scenes/`, and
 `courses.tsv` from each run together for synchronized replays.
 
+### Planner comparison
+
+Run `neural/run planner` for the headless checks. On the 26.4 planner test branch,
+use the packaged API jar in the lab. For example, with `CADENCE_JAR` pointing
+at the build under test, run
+
+```bash
+CADENCE_FAST=1 CADENCE_PLANNER_PAIR=1 neural/reference/hp.sh courses runin,runmirror,runwall,ravinegap,ravineoff,flat,bend,steps,eastbank,rightgrade,lava,cliffturn
+```
+
+In this mode both players use the same Cadence model. The course runner sends
+`#cadencePlanner false` for the off trial and `#cadencePlanner true` for the on
+trial. The log records `plannerPair=true` on each start. Keep these results
+separate from comparisons against standard Soprano. The two mirrored starts
+approach a single offset landing diagonally. A wall obstructs the early turn
+on `runwall`. The setup hop is already aligned on `ravinegap`, and parkour is
+disabled on `ravineoff`. Check `CADENCE planner` in the trace for decisions.
+
 ### Offset ledges
 
 These purpose-built courses reproduce the estimated spacing of a reported

@@ -325,6 +325,12 @@ class RecordingTest(unittest.TestCase):
         log.write_text(f"{marker.replace('mode=on', 'mode=off')}\n{sample}\n")
         with self.assertRaises(ValueError):
             measure_latency(self.run_dir)
+        log.write_text(f"{marker.replace('mode=on', 'mode=off')} plannerPair=true\n{sample}\n")
+        with redirect_stdout(io.StringIO()):
+            measure_latency(self.run_dir)
+        with (self.run_dir / "latency.tsv").open() as stream:
+            [row] = list(csv.DictReader(stream, delimiter="\t"))
+        self.assertEqual(row["mode"], "off")
 
     def test_portable_file_contains_both_runs_and_metrics(self):
         _, data = next(replays(self.run_dir, ["flat"]))

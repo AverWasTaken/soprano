@@ -40,6 +40,18 @@ changes, new terrain and server corrections can change the arrow.
 | `#allowNeos true` | Also allow jumps around walls with parkour and diagonal sprint jumps enabled. |
 | `#cadenceMovement false` | Use the regular Soprano executor. |
 | `#cadenceMovement true` | Give movement back to Cadence. |
+| `#cadencePlanner false` | Use the original Cadence line selection on the next segment. |
+| `#cadencePlanner true` | Compare local approaches to bends and offset jumps. Enabled by default on the planner test branch. |
+
+The experimental planner keeps A* in charge of the destination, interactions and
+which gaps may be crossed. It scores alternate lines through bends over up to
+28 ordinary moves. The existing time model considers rises, drops, turns,
+clearance and contact risk. A short simulation estimates drift from the player's
+incoming velocity. For a planned level jump five blocks forward and one sideways,
+the planner can approach the runway early from the side. Cadence checks the
+actual launch and landing before jumping. The planner uses the bundled weights
+and needs no new model. [Comparison courses](reference/COURSES.md#planner-comparison)
+exercise both settings.
 
 A JVM override, `-Dsoprano.cadence.model=/absolute/path/to/Cadence-1.bin`,
 loads a different actor once at first use. If the optional file is missing,

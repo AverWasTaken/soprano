@@ -25,6 +25,13 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(pairs(self.root)["flat"]["off"].title,"Soprano + sprint jumps")
         self.assertEqual(pairs(self.root)["flat"]["on"].title,"Cadence-1")
 
+    def test_planner_pair_labels(self):
+        log = self.root / "gradle.log"
+        log.write_text(log.read_text().replace(" wallMs=", " plannerPair=true wallMs="))
+        trials = pairs(self.root)["flat"]
+        self.assertEqual(trials["off"].title, "Cadence-1 planner off")
+        self.assertEqual(trials["on"].title, "Cadence-1 planner on")
+
     def test_only_grounded_sprint_takeoffs_change_the_counter(self):
         self.ticks.write_text("course\tmode\tresult\ttick\telapsed_ns\tsprint\tjump\tground\tkeys\ty\n"
                               "flat\ton\t\t0\t0\tfalse\tfalse\ttrue\t\t0\n"

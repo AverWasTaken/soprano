@@ -543,6 +543,7 @@ public final class CourseLab implements AbstractGameEventListener {
         // labels. Leave the lower part of the world clear to show footwork.
         if (!CHASE && (tick % 10 == 0 || !result.isEmpty())) {
             String control = enabled ? "Cadence-1" : "Soprano";
+            if (PLANNER_PAIR) control = "Cadence-1 planner " + mode();
             mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
                     + tick + " ticks  " + result), false);
         }
