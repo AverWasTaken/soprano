@@ -29,6 +29,11 @@ public enum Material {
         return this == FENCE || this == WALL || this == PANE;
     }
 
+    /** One layer of ordinary snow has no collision in 26.4. */
+    public boolean clearFeet() {
+        return this == AIR || this == SNOW_1;
+    }
+
     public float friction() {
         return switch (this) {
             case ICE, PACKED_ICE -> 0.98f;

@@ -140,6 +140,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "downhills" -> Arrays.stream(Course.values()).filter(Course::downhillRun).toList();
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
+            case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
             case "risers" -> Arrays.stream(Course.values()).filter(Course::riser).toList();
             case "tracks" -> Arrays.stream(Course.values()).filter(c -> c.standard() && !c.natural && !c.modifier()).toList();
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
@@ -257,8 +258,8 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.allowSprint.value = course.allowSprint;
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
-                || course == Course.SLIMEGAPS || course.gapControl() || course.parkour();
-        settings.allowNeos.value = course.neo() || course.circuit();
+                || course == Course.SLIMEGAPS || course.gapControl() || course.parkour() || course.oblique();
+        settings.allowNeos.value = course.neo() || course.circuit() || course == Course.OFFSETNEO;
         settings.sprintJumping.value = JUMPS || course == Course.SPRINT || course == Course.SPRINTLOCK;
         settings.cadenceMovement.value = enabled;
         layout = null;

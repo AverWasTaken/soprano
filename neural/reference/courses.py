@@ -8,6 +8,7 @@ import re
 import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
+TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
 
 
 def takeoff(before, after):
@@ -17,6 +18,15 @@ def takeoff(before, after):
         return after['jump'] == 'true'
     return (before['ground'] == 'true' and after['ground'] == 'false'
             and 'Jump' in after['keys'].split() and float(after['y']) > float(before['y']))
+
+
+def trapped_on_turn(points, movement, arrival):
+    # SPRINT/CENTER oscillations move several centimetres on every tick.
+    # Watch a whole half-second of motion between departure and arrival.
+    if not movement or not arrival:
+        return False
+    return any(all(math.dist(points[i], p) < .25 for p in points[i+1:i+11])
+               for i in range(movement, arrival-10))
 
 
 def traces(lines):
@@ -111,6 +121,8 @@ def summarize(rows, trace):
         still = still + 1 if d < .01 else 0
         if still == 20:
             stalls += 1
+    if first['course'] in TURNS and not stalls and trapped_on_turn(points, movement, arrival):
+        stalls = 1
     dx, dz = int(last.get('approach_x', 0)), int(last.get('approach_z', 1))
     gx, gz = float(first['goal_x']), float(first['goal_z'])
     # Count leaving the far side of the goal in the direction of the final edge.
@@ -179,6 +191,9 @@ def analyze(run):
     measure_latency(run)
     if any(pair['off']['cadence_actions'] for pair in pairs.values()):
         raise ValueError('Cadence acted during a baseline run')
+    for course in TURNS.intersection(pairs):
+        if pairs[course]['on']['stalls']:
+            raise ValueError(f'Cadence stopped or oscillated on {course}')
     if not any(pair['on']['cadence_actions'] for pair in pairs.values()):
         raise ValueError('No Cadence actions observed. Check the model and trace in gradle.log.')
     if any(row['course'] == 'nosprint' and row['sprint_ticks'] for row in results):

@@ -479,7 +479,7 @@ public final class MotionGuard {
                                 if (drop==2 && x==block(route.x(i-1)) && z==block(route.z(i-1))
                                         && world.at(x,k+1,z)==STONE) continue;
                             }
-                            if (!dry(m) || x==ix && z==iz && k>=h && m!=AIR) return false;
+                            if (!dry(m) || x==ix && z==iz && k>=h && !m.clearFeet()) return false;
                         }
                     }
                 }
