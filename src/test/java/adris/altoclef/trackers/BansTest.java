@@ -284,6 +284,21 @@ public class BansTest {
     }
 
     @Test
+    public void anAreaBanCoversPositionsDiscoveredLaterAndExpires() {
+        bans.tick(0);
+        assertTrue(bans.banArea(Dimension.OVERWORLD, 10, 64, 10, 3, "protected base", 40));
+        assertTrue(bans.blockBanned(Dimension.OVERWORLD, 10, 64, 10));
+        assertTrue(bans.blockBanned(Dimension.OVERWORLD, 12, 65, 11));
+        assertFalse(bans.blockBanned(Dimension.OVERWORLD, 14, 64, 10));
+        assertFalse(bans.blockBanned(Dimension.NETHER, 10, 64, 10));
+        assertFalse(bans.banArea(Dimension.OVERWORLD, 10, 64, 10, 3, "protected base", 40));
+        bans.tick(40);
+        assertFalse(bans.blockBanned(Dimension.OVERWORLD, 10, 64, 10));
+        assertEquals(0, bans.count());
+        assertTrue(lines.get(lines.size() - 1).contains("expired"));
+    }
+
+    @Test
     public void aBatchIsOneLineAndOnlyCountsTheNewOnes() {
         bans.ban(block(0, 0, 0), "outpost", Bans.RUN);
         lines.clear();

@@ -27,6 +27,7 @@ import adris.altoclef.ui.MessagePriority;
 import adris.altoclef.ui.MessageSender;
 import adris.altoclef.util.helpers.InputHelper;
 import adris.altoclef.util.helpers.LogProtectionWatch;
+import adris.altoclef.util.helpers.OwnPlacementGate;
 import adris.altoclef.util.helpers.SeenFilter;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WorldHelper;
@@ -199,6 +200,7 @@ public class AltoClef {
     // Client tick. Soprano calls this at the top of its own tick (ahead of baritone's behaviors and processes), the
     // same spot the old Minecraft.tick HEAD mixin ran from.
     public void onClientTick() {
+        OwnPlacementGate.reset();
         runEnqueuedPostInits();
         Safe.run("task history", TaskActivity::tick);
         Safe.run("welcome", WelcomeHud::tick);

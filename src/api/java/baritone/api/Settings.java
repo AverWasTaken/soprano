@@ -2699,7 +2699,7 @@ public final class Settings {
 
     /**
      * How many blocks around a log are checked for build blocks and natural leaves by ignoreBasesWhenMining. The
-     * default is 4.
+     * default is 4 and values are clamped at 8 so one log check stays cheap.
      */
     public final Setting<Integer> ignoreBasesWhenMiningRadius = new Setting<>(4);
 

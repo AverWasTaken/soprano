@@ -31,6 +31,27 @@ public class PlankRulesTest {
         }
     }
 
+    @Test
+    public void baseMarkersAreBroaderButLeaveThePlankGatherAlone() {
+        for (var b : new net.minecraft.world.level.block.Block[]{Blocks.WOOL.white(), Blocks.CARPET.asList().get(0),
+                Blocks.TORCH, Blocks.LANTERN, Blocks.CHEST, Blocks.OAK_DOOR, Blocks.OAK_TRAPDOOR, Blocks.GLASS,
+                Blocks.GLASS_PANE, Blocks.LADDER, Blocks.OAK_PLANKS, Blocks.OAK_STAIRS, Blocks.OAK_SLAB, Blocks.OAK_FENCE,
+                Blocks.OAK_FENCE_GATE, Blocks.SHULKER_BOX, Blocks.SMITHING_TABLE, Blocks.COMPOSTER}) {
+            assertTrue(b + " should mark a base around a log", PlankRules.baseMarker(b));
+        }
+        // the plank gather keeps its old, narrower list so turning the log filter off changes nothing there
+        assertFalse(PlankRules.buildMarker(Blocks.WOOL.white()));
+        assertFalse(PlankRules.buildMarker(Blocks.CARPET.asList().get(0)));
+        assertFalse(PlankRules.buildMarker(Blocks.OAK_PLANKS));
+        assertFalse(PlankRules.buildMarker(Blocks.OAK_STAIRS));
+        assertFalse(PlankRules.buildMarker(Blocks.OAK_SLAB));
+        assertFalse(PlankRules.buildMarker(Blocks.OAK_FENCE));
+        assertFalse(PlankRules.buildMarker(Blocks.LADDER));
+        // natural moss carpet is not a coloured wool carpet marker
+        assertFalse(PlankRules.baseMarker(Blocks.MOSS_CARPET));
+        assertFalse(PlankRules.baseMarker(Blocks.OAK_LOG));
+    }
+
     private static final double NONE = Double.MAX_VALUE;
 
     @Test

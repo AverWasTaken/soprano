@@ -19,7 +19,9 @@ package baritone.launch.mixins;
 
 import baritone.altoclef.AltoClefBridge;
 import adris.altoclef.eventbus.events.BlockPlaceEvent;
+import adris.altoclef.eventbus.events.OwnBlockPlacedEvent;
 import adris.altoclef.ui.gui.mc.ghost.SchematicGhostRenderer;
+import adris.altoclef.util.helpers.OwnPlacementGate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -53,6 +55,10 @@ public class MixinAltoClefLevel {
             return;
         }
         try {
+            if (OwnPlacementGate.active() && !newState.isAir()) {
+                // our own BlockItem.place window: carries torches, doors, beds and every other non-solid placement
+                AltoClefBridge.publish(new OwnBlockPlacedEvent(pos.immutable(), newState));
+            }
             if (!altoclef$hasBlock(level, oldState, pos) && altoclef$hasBlock(level, newState, pos)) {
                 // immutable: a section update packet hands every block of the batch the same MutableBlockPos
                 AltoClefBridge.publish(new BlockPlaceEvent(pos.immutable(), newState));

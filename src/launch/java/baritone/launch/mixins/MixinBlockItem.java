@@ -17,12 +17,19 @@
 
 package baritone.launch.mixins;
 
+import adris.altoclef.util.helpers.OwnPlacementGate;
+import baritone.altoclef.AltoClefBridge;
 import baritone.utils.accessor.IBlockItem;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(BlockItem.class)
 public abstract class MixinBlockItem implements IBlockItem {
@@ -34,5 +41,30 @@ public abstract class MixinBlockItem implements IBlockItem {
     @Override
     public BlockState baritone$placementState(BlockPlaceContext context) {
         return this.getPlacementState(context);
+    }
+
+    @Inject(
+            method = "place",
+            at = @At("HEAD")
+    )
+    private void altoclef$beforePlace(final BlockPlaceContext context, final CallbackInfoReturnable<InteractionResult> cir) {
+        if (isLocalPlacement(context)) {
+            OwnPlacementGate.begin();
+        }
+    }
+
+    @Inject(
+            method = "place",
+            at = @At("RETURN")
+    )
+    private void altoclef$afterPlace(final BlockPlaceContext context, final CallbackInfoReturnable<InteractionResult> cir) {
+        if (isLocalPlacement(context)) {
+            OwnPlacementGate.end();
+        }
+    }
+
+    // only the local client's own place call; another player's placement arrives as a packet, not through our BlockItem
+    private static boolean isLocalPlacement(BlockPlaceContext context) {
+        return context.getLevel().isClientSide() && context.getPlayer() == Minecraft.getInstance().player;
     }
 }

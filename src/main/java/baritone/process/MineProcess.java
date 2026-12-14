@@ -26,7 +26,6 @@ import baritone.KeepName;
 import baritone.altoclef.AltoClefSettings;
 import baritone.api.BaritoneAPI;
 import baritone.api.pathing.goals.*;
-import baritone.api.utils.Dimension;
 import baritone.api.process.IMineProcess;
 import baritone.api.process.PathingCommand;
 import baritone.api.process.PathingCommandType;
@@ -585,7 +584,7 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
 
                 .filter(pos -> !skipBaseLogs || dropped.contains(pos)
                         || !ctx.get(pos.getX(), pos.getY(), pos.getZ()).is(BlockTags.LOGS)
-                        || LOG_BASE_SCAN.allowed(true, baseStates, baseDim, baseNow,
+                        || LOG_BASE_SCAN.allowed(Baritone.settings().ignoreBasesWhenMining.value, baseStates, baseDim, baseNow,
                         pos.getX(), pos.getY(), pos.getZ(), baseRadius))
 
                 .sorted(Comparator.comparingDouble(ctx.getBaritone().getPlayerContext().player().blockPosition()::distSqr))

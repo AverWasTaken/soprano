@@ -17,14 +17,6 @@ public final class LogProtectionWatch {
         return messageAt;
     }
 
-    public synchronized boolean recent(long now, long window) {
-        return messageAt != NEVER && now >= messageAt && now - messageAt <= window;
-    }
-
-    public synchronized boolean recentSince(long since, long now, long window) {
-        return messageAt != NEVER && messageAt >= since && now >= messageAt && now - messageAt <= window;
-    }
-
     public synchronized void clear() {
         messageAt = NEVER;
     }

@@ -17,6 +17,7 @@ import adris.altoclef.util.MiningRequirement;
 import adris.altoclef.util.helpers.BaseLogScan;
 import adris.altoclef.util.helpers.BuriedLogs;
 import adris.altoclef.util.helpers.FloatingBlock;
+import adris.altoclef.util.helpers.LogBreakWatch;
 import adris.altoclef.util.helpers.LogProtection;
 import adris.altoclef.util.helpers.LogProtectionWatch;
 import adris.altoclef.util.helpers.GameClock;
@@ -495,10 +496,9 @@ public class MineAndCollectTask extends ResourceTask {
         private final BuriedLogs _buried = new BuriedLogs();
         // logs that look like part of a build (near our own stations are ignored), cached per position
         private final BaseLogScan _baseLogs = new BaseLogScan();
-        // swinging at one log: the current attempt, the last attempt for matching a protection line, and a log that
-        // vanished after a break and came back (server reverted it)
-        private BlockPos _logAttemptPos;
-        private long _logAttemptSince = LogProtectionWatch.NEVER;
+        // continuous swing tracker, the last attempted log for matching a protection line, and a log that vanished
+        // after a break and came back (server reverted it)
+        private final LogBreakWatch _breakWatch = new LogBreakWatch();
         private BlockPos _lastAttemptPos;
         private long _lastAttemptAt = LogProtectionWatch.NEVER;
         private BlockPos _recentlyBrokenLog;
@@ -819,31 +819,41 @@ public class MineAndCollectTask extends ResourceTask {
         // logs that look like part of a build are skipped when ignoreBasesWhenMining is on. cheap: BaseLogScan caches
         // the answer per position for a couple of seconds and the setting off short-circuits before any reads
         private boolean logAllowed(AltoClef mod, BlockPos pos) {
-            if (!Baritone.settings().ignoreBasesWhenMining.value) {
-                return true;
-            }
+            boolean ignoreBases = Baritone.settings().ignoreBasesWhenMining.value;
             if (!_logsOnly) {
                 if (!_anyLogs) {
                     return true;
                 }
                 // a mixed list (a log among other blocks): only ask about the log entries
-                if (!mod.getWorld().getBlockState(pos).is(BlockTags.LOGS)) {
+                if (ignoreBases && !mod.getWorld().getBlockState(pos).is(BlockTags.LOGS)) {
                     return true;
                 }
             }
             int radius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
-            return _baseLogs.allowed(mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
+            return _baseLogs.allowed(ignoreBases, mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
         }
 
-        // a protection line or a refused break takes this log and the logs around it out of the pick for the session
+        // every protection/revert check belongs to the base-log feature and is off with the switch
+        private boolean protectionEnabled() {
+            return _logsOnly && Baritone.settings().ignoreBasesWhenMining.value;
+        }
+
+        private void resetProtectionTracking() {
+            _breakWatch.reset();
+            _lastAttemptPos = null;
+            _lastAttemptAt = LogProtectionWatch.NEVER;
+            _recentlyBrokenLog = null;
+            _recentlyBrokenAt = LogProtectionWatch.NEVER;
+        }
+
+        // a protection line or a refused break takes the whole area around this log out of the pick for the session
         private void blacklistProtected(AltoClef mod, BlockPos at, String why) {
             if (at == null) {
                 return;
             }
             Dimension dim = WorldHelper.getCurrentDimension();
-            List<BlockPos> known = mod.getBlockTracker().getKnownLocations(_blocks);
-            int added = BanPolicy.protectedLogs(mod.getBans(), dim, at.getX(), at.getY(), at.getZ(), known);
-            if (added > 0) {
+            boolean added = BanPolicy.protectedArea(mod.getBans(), dim, at.getX(), at.getY(), at.getZ());
+            if (added) {
                 Debug.logMessage("Leaving the logs near " + at.toShortString() + " alone (" + why + ").");
             }
             if (_miningPos != null) {
@@ -859,12 +869,7 @@ public class MineAndCollectTask extends ResourceTask {
             }
             _anchor = null;
             _anchorAnnounced = false;
-            _logAttemptPos = null;
-            _logAttemptSince = LogProtectionWatch.NEVER;
-            _lastAttemptPos = null;
-            _lastAttemptAt = LogProtectionWatch.NEVER;
-            _recentlyBrokenLog = null;
-            _recentlyBrokenAt = LogProtectionWatch.NEVER;
+            resetProtectionTracking();
         }
 
         // sparing leaves out the logs we have no way up to (TreeReach.skip)
@@ -1239,17 +1244,10 @@ public class MineAndCollectTask extends ResourceTask {
             boolean banned = mod.getBlockTracker().unreachable(pos);
             boolean valid = mod.getBlockTracker().blockIsValid(pos, _blocks);
             if (banned || valid) {
-                if (_logsOnly && valid && !banned && !logAllowed(mod, pos)) {
+                if (valid && !banned && !logAllowed(mod, pos)) {
                     // the filter caught this one after all (its chunk just loaded), stop chasing it
                     _miningPos = null;
-                    _logAttemptPos = null;
-                    _logAttemptSince = LogProtectionWatch.NEVER;
-                    return;
-                }
-                if (_logsOnly && valid && !banned && _logAttemptPos != null && _logAttemptPos.equals(pos)
-                        && mod.getChunkTracker().isChunkLoaded(pos) && isOneOfOurs(mod.getWorld().getBlockState(pos))) {
-                    // we swung at this log until it vanished and the block is back: the server reverted the break
-                    blacklistProtected(mod, pos, "it came back after the break");
+                    _breakWatch.reset();
                     return;
                 }
                 // nobody broke it and nobody banned it, it just stopped being a tree. left set, the stall checker and dirtWanted
@@ -1265,13 +1263,12 @@ public class MineAndCollectTask extends ResourceTask {
             }
             // the break is booked (anchor and all) now, the wait must not look like a block we are failing to mine
             noteBreak(mod);
-            if (_logsOnly) {
-                // if the server puts this log back in a moment, checkLogProtection gives up on the spot
+            if (protectionEnabled() && _lastAttemptPos != null && _lastAttemptPos.equals(pos)) {
+                // we actually swung at this log: if the server puts it back in a moment, checkLogProtection gives up
                 _recentlyBrokenLog = pos.immutable();
                 _recentlyBrokenAt = mod.getWorld().getGameTime();
-                _logAttemptPos = null;
-                _logAttemptSince = LogProtectionWatch.NEVER;
             }
+            _breakWatch.reset();
             _miningPos = null;
             _progressChecker.reset();
             expectDrop(false, spot);
@@ -1594,12 +1591,7 @@ public class MineAndCollectTask extends ResourceTask {
             _tunnel.clear();
             _localStale = true;
             _noTunnelAt = null;
-            _logAttemptPos = null;
-            _logAttemptSince = LogProtectionWatch.NEVER;
-            _lastAttemptPos = null;
-            _lastAttemptAt = LogProtectionWatch.NEVER;
-            _recentlyBrokenLog = null;
-            _recentlyBrokenAt = LogProtectionWatch.NEVER;
+            resetProtectionTracking();
         }
 
         @Override
@@ -1656,10 +1648,11 @@ public class MineAndCollectTask extends ResourceTask {
             return super.onTick(mod);
         }
 
-        // a protection line after a swing, a break that never lands, or a log the server put back after we broke it:
-        // blacklist the spot and move on instead of swinging at the same protected wall forever
+        // a protection line after a swing, a break that never progresses, or a log the server put back after we broke
+        // it: blacklist the area and move on instead of swinging at the same protected wall forever
         private boolean checkLogProtection(AltoClef mod) {
-            if (!_logsOnly) {
+            if (!protectionEnabled()) {
+                resetProtectionTracking();
                 return false;
             }
             long now = mod.getWorld().getGameTime();
@@ -1677,27 +1670,39 @@ public class MineAndCollectTask extends ResourceTask {
             }
             if (_miningPos != null) {
                 BlockPos breaking = mod.getControllerExtras().getBreakingBlockPos();
-                if (mod.getControllerExtras().isBreakingBlock() && _miningPos.equals(breaking)) {
-                    if (_logAttemptPos == null || !_logAttemptPos.equals(_miningPos)) {
-                        _logAttemptPos = _miningPos.immutable();
-                        _logAttemptSince = now;
-                    }
-                    _lastAttemptPos = _logAttemptPos;
-                    _lastAttemptAt = now;
-                    if (LogProtection.breakStuck(_logAttemptSince, now)) {
-                        BlockPos stuck = _miningPos;
-                        blacklistProtected(mod, stuck, "it would not break");
-                        return true;
-                    }
+                boolean swinging = mod.getControllerExtras().isBreakingBlock() && _miningPos.equals(breaking);
+                double progress = swinging ? mod.getControllerExtras().getBreakingBlockProgress() : 0;
+                if (_breakWatch.tick(_miningPos.asLong(), swinging, progress, now)) {
+                    BlockPos stuck = _miningPos;
+                    blacklistProtected(mod, stuck, "it would not break");
+                    return true;
                 }
+            } else {
+                _breakWatch.reset();
             }
+            // check the line before updating this tick's swing stamp: a line that arrived since the last tick still
+            // counts as right after that swing
             long msgAt = mod.getProtectionWatch().messageAt();
             if (_lastAttemptPos != null && LogProtection.messageRightAfterBreak(_lastAttemptAt, msgAt, now)) {
-                BlockPos refused = _lastAttemptPos;
+                // only a break that did not land counts: if the log is gone the swing worked and a stray line is chat
+                boolean stillThere = mod.getChunkTracker().isChunkLoaded(_lastAttemptPos)
+                        && isOneOfOurs(mod.getWorld().getBlockState(_lastAttemptPos));
+                if (LogProtection.refusedAfterSwing(stillThere, _lastAttemptAt, msgAt, now)) {
+                    BlockPos refused = _lastAttemptPos;
+                    _lastAttemptPos = null;
+                    _lastAttemptAt = LogProtectionWatch.NEVER;
+                    blacklistProtected(mod, refused, "server refused the break");
+                    return true;
+                }
                 _lastAttemptPos = null;
                 _lastAttemptAt = LogProtectionWatch.NEVER;
-                blacklistProtected(mod, refused, "server refused the break");
-                return true;
+            }
+            if (_miningPos != null) {
+                BlockPos breaking = mod.getControllerExtras().getBreakingBlockPos();
+                if (mod.getControllerExtras().isBreakingBlock() && _miningPos.equals(breaking)) {
+                    _lastAttemptPos = _miningPos.immutable();
+                    _lastAttemptAt = now;
+                }
             }
             return false;
         }

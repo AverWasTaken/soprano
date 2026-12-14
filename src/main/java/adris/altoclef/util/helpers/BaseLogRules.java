@@ -1,6 +1,7 @@
 package adris.altoclef.util.helpers;
 
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -10,6 +11,8 @@ import net.minecraft.world.level.block.state.BlockState;
 // live in BaseLogScan
 public final class BaseLogRules {
     public static final int DEFAULT_RADIUS = 4;
+    // the build scan is (2r+1)^3 reads per candidate, so the radius is clamped instead of trusting a huge setting
+    public static final int MAX_RADIUS = 8;
     // how far around the top of the trunk we look for natural leaves
     public static final int LEAF_RADIUS = 4;
     public static final int LEAF_UP = 4;
@@ -27,21 +30,34 @@ public final class BaseLogRules {
     private BaseLogRules() {
     }
 
-    // false when the switch is off so the gather behaves exactly as it did before this filter existed
-    public static boolean allowed(boolean enabled, View view, int logX, int logY, int logZ, int radius) {
-        if (!enabled) {
+    public static int clampRadius(int radius) {
+        return Math.max(0, Math.min(radius, MAX_RADIUS));
+    }
+
+    // true when the switch is off so the gather behaves exactly as it did before this filter existed
+    public static boolean allowed(boolean ignoreBasesWhenMining, View view, int logX, int logY, int logZ, int radius) {
+        if (!ignoreBasesWhenMining) {
             return true;
         }
+        return allowed(view, logX, logY, logZ, radius);
+    }
+
+    public static boolean allowed(View view, int logX, int logY, int logZ, int radius) {
         BlockState state = view.stateAt(logX, logY, logZ);
         if (state == null) {
             return true;
         }
-        // a build block anywhere near is the strongest sign: log walls, pillars and a log beside a furnace all have one
-        if (hasBuildBlockNear(view, logX, logY, logZ, Math.max(0, radius))) {
+        // a build block anywhere near is the strongest sign: log walls, pillars, roof beams and a log beside a furnace
+        if (hasBuildBlockNear(view, logX, logY, logZ, clampRadius(radius))) {
             return false;
         }
         // fallen logs lie flat with no canopy; a horizontal log with no build blocks around it is fine to take
         if (isHorizontal(state)) {
+            return true;
+        }
+        // nether stems and hyphae are a different kind of tree: no LeavesBlock canopy, and giant fungi grow wart blocks
+        // or shroomlight instead. with the build-marker check above they are gatherable
+        if (isNetherStem(state.getBlock())) {
             return true;
         }
         // a vertical log needs a real tree's leaves somewhere around its top. player-placed leaves are persistent and
@@ -63,7 +79,7 @@ public final class BaseLogRules {
                     if (state == null) {
                         continue;
                     }
-                    if (PlankRules.buildMarker(state.getBlock()) && !view.placedByUs(bx, by, bz)) {
+                    if (PlankRules.baseMarker(state.getBlock()) && !view.placedByUs(bx, by, bz)) {
                         return true;
                     }
                 }
@@ -104,6 +120,13 @@ public final class BaseLogRules {
             return false;
         }
         return state.getValue(RotatedPillarBlock.AXIS) != Direction.Axis.Y;
+    }
+
+    private static boolean isNetherStem(net.minecraft.world.level.block.Block block) {
+        return block == Blocks.CRIMSON_STEM || block == Blocks.WARPED_STEM
+                || block == Blocks.STRIPPED_CRIMSON_STEM || block == Blocks.STRIPPED_WARPED_STEM
+                || block == Blocks.CRIMSON_HYPHAE || block == Blocks.WARPED_HYPHAE
+                || block == Blocks.STRIPPED_CRIMSON_HYPHAE || block == Blocks.STRIPPED_WARPED_HYPHAE;
     }
 
     private static boolean naturalLeaves(BlockState state) {

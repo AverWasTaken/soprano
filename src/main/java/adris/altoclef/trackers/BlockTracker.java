@@ -6,13 +6,13 @@ import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.BlockPlaceEvent;
 import adris.altoclef.eventbus.events.ChunkLoadEvent;
 import adris.altoclef.eventbus.events.ChunkUnloadEvent;
+import adris.altoclef.eventbus.events.OwnBlockPlacedEvent;
 import baritone.api.utils.Dimension;
 import adris.altoclef.util.helpers.BaritoneHelper;
 import adris.altoclef.util.helpers.ConfigHelper;
 import adris.altoclef.util.helpers.FluidSources;
 import adris.altoclef.util.helpers.OurBuildBlocks;
 import adris.altoclef.util.helpers.PlacedByUs;
-import adris.altoclef.util.helpers.PlankRules;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.time.TimerGame;
 import baritone.Baritone;
@@ -90,8 +90,11 @@ public class BlockTracker extends Tracker {
         // Listen for block placement
         EventBus.subscribe(BlockPlaceEvent.class, evt -> {
             addBlock(evt.blockState.getBlock(), evt.blockPos);
-            rememberOurPlacement(evt.blockPos, evt.blockState);
+            rememberOurPlacement(evt.blockPos);
         });
+        // every block our own local player places (non-solid ones included), for the whole session
+        EventBus.subscribe(OwnBlockPlacedEvent.class, evt ->
+                OurBuildBlocks.GLOBAL.record(WorldHelper.getCurrentDimension(), evt.blockPos.getX(), evt.blockPos.getY(), evt.blockPos.getZ()));
         // "until the chunk reloads" bans (the n-failures rule) end here. both halves, a load on its own is also what a furnace
         // going lit looks like (Bans.chunkLoaded)
         EventBus.subscribe(ChunkUnloadEvent.class, evt -> {
@@ -107,18 +110,14 @@ public class BlockTracker extends Tracker {
     }
 
     // the hook publishes every conducting block that shows up on the client level, so "within placing reach" is our only
-    // evidence it was us. the gather skips these (see PlacedByUs) so it stops eating the scaffold it just built, and
-    // build-type blocks also go in OurBuildBlocks for the session so our own table/furnace is never a base marker
-    private static void rememberOurPlacement(BlockPos pos, BlockState state) {
+    // evidence it was us. the gather skips these (see PlacedByUs) so it stops eating the scaffold it just built
+    private static void rememberOurPlacement(BlockPos pos) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.level == null) {
             return;
         }
         if (PlacedByUs.withinReach(client.player.getX(), client.player.getEyeY(), client.player.getZ(), pos.getX(), pos.getY(), pos.getZ())) {
             PlacedByUs.GLOBAL.record(pos.getX(), pos.getY(), pos.getZ(), client.level.getGameTime());
-            if (PlankRules.buildMarker(state.getBlock())) {
-                OurBuildBlocks.GLOBAL.record(WorldHelper.getCurrentDimension(), pos.getX(), pos.getY(), pos.getZ());
-            }
         }
     }
 

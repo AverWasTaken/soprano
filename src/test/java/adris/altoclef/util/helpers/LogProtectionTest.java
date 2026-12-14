@@ -3,7 +3,6 @@ package adris.altoclef.util.helpers;
 import adris.altoclef.trackers.BanPolicy;
 import adris.altoclef.trackers.Bans;
 import baritone.api.utils.Dimension;
-import net.minecraft.core.BlockPos;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -21,21 +20,25 @@ public class LogProtectionTest {
     public void protectionMessagesAreRecognisedRegardlessOfCase() {
         assertTrue(LogProtection.protectedMessage("You don't have permission to break this block"));
         assertTrue(LogProtection.protectedMessage("YOU CANNOT BREAK THAT"));
-        assertTrue(LogProtection.protectedMessage("You are not allowed to do that"));
-        assertTrue(LogProtection.protectedMessage("This area is PROTECTED"));
+        assertTrue(LogProtection.protectedMessage("You are not allowed to break blocks here"));
+        assertTrue(LogProtection.protectedMessage("This block is PROTECTED"));
         assertTrue(LogProtection.protectedMessage("This land is claimed"));
-        assertFalse(LogProtection.protectedMessage("You found 3 diamonds"));
-        assertFalse(LogProtection.protectedMessage(""));
+        assertTrue(LogProtection.protectedMessage("You don\u2019t have permission to build here"));
+        assertTrue(LogProtection.protectedMessage("   You   cannot   break   this   "));
     }
 
     @Test
-    public void aBreakThatNeverLandsTimesOut() {
-        assertFalse(LogProtection.breakStuck(LogProtectionWatch.NEVER, 1000));
-        assertFalse(LogProtection.breakStuck(100, 100));
-        assertFalse(LogProtection.breakStuck(100, 100 + LogProtection.BREAK_TIMEOUT_TICKS - 1));
-        assertTrue(LogProtection.breakStuck(100, 100 + LogProtection.BREAK_TIMEOUT_TICKS));
-        // a clock that went backwards is not a timeout
-        assertFalse(LogProtection.breakStuck(500, 100));
+    public void ordinaryPlayerChatDoesNotBanTheArea() {
+        assertFalse(LogProtection.protectedMessage("protected"));
+        assertFalse(LogProtection.protectedMessage("claimed"));
+        assertFalse(LogProtection.protectedMessage("not allowed"));
+        assertFalse(LogProtection.protectedMessage("I claimed that base earlier"));
+        assertFalse(LogProtection.protectedMessage("the land was proclaimed ours"));
+        assertFalse(LogProtection.protectedMessage("reclaimed my favourite spot"));
+        assertFalse(LogProtection.protectedMessage("you're not allowed to say that lol"));
+        assertFalse(LogProtection.protectedMessage("that door is protected from rain"));
+        assertFalse(LogProtection.protectedMessage("You found 3 diamonds"));
+        assertFalse(LogProtection.protectedMessage(""));
     }
 
     @Test
@@ -47,43 +50,37 @@ public class LogProtectionTest {
                 100 + LogProtection.CHAT_WINDOW_TICKS + 1, 100 + LogProtection.CHAT_WINDOW_TICKS + 1));
         assertFalse("stale line", LogProtection.messageRightAfterBreak(100, 120, 120 + LogProtection.CHAT_WINDOW_TICKS + 1));
         assertFalse(LogProtection.messageRightAfterBreak(LogProtectionWatch.NEVER, 100, 100));
+        assertTrue(LogProtection.refusedAfterSwing(true, 100, 105, 110));
+        assertFalse("the log broke, a stray line is not a refusal", LogProtection.refusedAfterSwing(false, 100, 105, 110));
     }
 
     @Test
     public void theWatchKeepsOnlyProtectionLines() {
         LogProtectionWatch watch = new LogProtectionWatch();
         watch.noteMessage("You found diamonds!", 50);
-        assertFalse(watch.recent(50, LogProtection.CHAT_WINDOW_TICKS));
+        assertEquals(LogProtectionWatch.NEVER, watch.messageAt());
         watch.noteMessage("You don't have permission to break that", 100);
         assertEquals(100, watch.messageAt());
-        assertTrue(watch.recent(110, LogProtection.CHAT_WINDOW_TICKS));
-        assertTrue(watch.recentSince(90, 110, LogProtection.CHAT_WINDOW_TICKS));
-        assertFalse(watch.recentSince(101, 110, LogProtection.CHAT_WINDOW_TICKS));
-        assertFalse(watch.recent(200, LogProtection.CHAT_WINDOW_TICKS));
+        assertTrue(LogProtection.messageRightAfterBreak(90, watch.messageAt(), 110));
+        assertFalse(LogProtection.messageRightAfterBreak(101, watch.messageAt(), 110));
         watch.clear();
-        assertFalse(watch.recent(100, LogProtection.CHAT_WINDOW_TICKS));
+        assertEquals(LogProtectionWatch.NEVER, watch.messageAt());
     }
 
     @Test
-    public void aMessageOrARevertedBreakTriggersTheBlacklist() {
-        assertTrue(LogProtection.shouldBlacklist(true, false));
-        assertTrue(LogProtection.shouldBlacklist(false, true));
-        assertFalse(LogProtection.shouldBlacklist(false, false));
-
+    public void aProtectedAreaBlacklistsLogsFoundLaterToo() {
         bans.tick(0);
         Dimension dim = Dimension.OVERWORLD;
-        BlockPos target = new BlockPos(100, 64, 100);
-        List<BlockPos> known = List.of(target, new BlockPos(110, 64, 100), new BlockPos(120, 64, 100));
-        int added = BanPolicy.protectedLogs(bans, dim, target.getX(), target.getY(), target.getZ(), known);
-        // the target and the log 10 away; the log 20 away is another tree
-        assertEquals(2, added);
+        assertTrue(BanPolicy.protectedArea(bans, dim, 100, 64, 100));
         assertTrue(bans.blockBanned(dim, 100, 64, 100));
-        assertTrue(bans.blockBanned(dim, 110, 64, 100));
-        assertFalse(bans.blockBanned(dim, 120, 64, 100));
+        assertTrue("a log the tracker has not seen yet is inside the area", bans.blockBanned(dim, 110, 64, 100));
+        assertTrue(bans.blockBanned(dim, 100, 70, 110));
+        assertFalse("outside the 16 block radius", bans.blockBanned(dim, 120, 64, 100));
         assertFalse("another dimension has its own positions", bans.blockBanned(Dimension.NETHER, 100, 64, 100));
         // longer than any normal task ban: still out late in the session
         bans.tick(1_000_000);
-        assertTrue(bans.blockBanned(dim, 100, 64, 100));
-        assertTrue(lines.get(0).contains("logs in a protected area near 100 64 100"));
+        assertTrue(bans.blockBanned(dim, 110, 64, 100));
+        assertTrue(lines.get(0).contains("area near 100 64 100"));
+        assertFalse("the same area twice is one ban", BanPolicy.protectedArea(bans, dim, 100, 64, 100));
     }
 }

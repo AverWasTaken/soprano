@@ -57,11 +57,9 @@ public class CollectStrippedLogTask extends ResourceTask {
     private final BaseLogScan _baseLogs = new BaseLogScan();
 
     private boolean logAllowed(AltoClef mod, BlockPos pos) {
-        if (!Baritone.settings().ignoreBasesWhenMining.value) {
-            return true;
-        }
+        boolean ignoreBases = Baritone.settings().ignoreBasesWhenMining.value;
         int radius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
-        return _baseLogs.allowed(mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
+        return _baseLogs.allowed(ignoreBases, mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
     }
 
     // the drops wait while the tree still has bark on it, they fall to the floor anyway and walking down for each one is
