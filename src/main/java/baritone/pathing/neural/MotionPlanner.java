@@ -26,6 +26,21 @@ public final class MotionPlanner {
 
     private boolean expired() { return System.nanoTime()-deadline>=0; }
 
+    // Reconsider from a real, grounded route node before a distant bend,
+    // elevation change or jump. A long straight needs no extra driver.
+    public static int nextReview(Guide route,int window) {
+        for (int i=2;i<=Math.min(route.last(),window+1);i++) {
+            double dx=route.x(i)-route.x(i-1),dz=route.z(i)-route.z(i-1);
+            if (dx*dx+dz*dz>2) {
+                if (i>14 && dx*dx+dz*dz==26) return i-9;
+                break;
+            }
+            if (i>LOOK && (route.y(i)!=route.y(i-1) || dx!=route.x(i-1)-route.x(i-2)
+                    || dz!=route.z(i-1)-route.z(i-2))) return i-10;
+        }
+        return Integer.MAX_VALUE;
+    }
+
     // The learned estimate already includes turns, slope, clearances, failures
     // and speed along the line. Simulate the lateral drift it can't see from
     // that projection. Only compare the first few flat strides before a rise.
@@ -68,30 +83,40 @@ public final class MotionPlanner {
         if (span<4.5) return stock;
         Guide prefix=new Guide(end+1);
         prefix.start(sx,b.y,sz);
-        int pivot=0;
+        int pivot=0,grade=0;
         double widest=.6;
         for (int i=1;i<=end;i++) {
             prefix.add(stock.x(i),stock.y(i),stock.z(i));
+            if (grade==0 && stock.y(i)!=stock.y(i-1)) grade=i;
             double deviation=Math.abs((stock.x(i)-sx)*dz-(stock.z(i)-sz)*dx)/span;
             if (i>=2 && i<=end-2 && deviation>widest) {
                 widest=deviation;
                 pivot=i;
             }
         }
-        if (pivot==0 || prefix.length()>1.8*span) return stock;
+        if (pivot==0 && (grade==0 || !jumps) || prefix.length()>1.8*span) return stock;
         RacingLine sweep=new RacingLine(world,stock,end);
         double best=cost(prefix,b,actor)-1.25;
         Guide winner=null;
-        // Preserve speed by starting or ending the bend earlier. The apex
-        // follows the actual shape of the obstacle, independent of biome.
+        // On a straight climb or descent, also probe the shoulders on either
+        // side of the first height change. On a bend, try cutting the apex.
+        search:
         for (int shift:new int[]{0,-2,2}) {
-            int at=Math.max(2,Math.min(pivot+shift,end-2));
+            int at=Math.max(2,Math.min((pivot==0 ? grade:pivot)+shift,end-2));
             double u=stock.x(at),v=stock.z(at);
             double t=((u-sx)*dx+(v-sz)*dz)/(span*span);
             if (t<=0 || t>=1) continue;
-            for (double inset:new double[]{0,.55}) {
-                if (expired()) return stock;
-                double x=u+(sx+dx*t-u)*inset,z=v+(sz+dz*t-v)*inset;
+            for (int side=0;side<2;side++) {
+                if (expired()) break search;
+                double x,z;
+                if (pivot==0) {
+                    double offset=(side==0 ? 1:-1)*Math.min(2.5,.2*span);
+                    x=u+offset*dz/span;
+                    z=v-offset*dx/span;
+                } else {
+                    x=u+(sx+dx*t-u)*.55*side;
+                    z=v+(sz+dz*t-v)*.55*side;
+                }
                 Guide trial=new Guide(2*end+4);
                 trial.start(sx,b.y,sz);
                 if (!sweep.leg(trial,x,z,jumps) || !sweep.leg(trial,stock.x(end),stock.z(end),jumps)
@@ -101,6 +126,7 @@ public final class MotionPlanner {
                     if (advice.lateralSquared(trial.x(j),trial.z(j))>14.55*14.55) { inside=false; break; }
                 }
                 if (!inside) continue;
+                if (expired()) break search;
                 double ticks=cost(trial,b,actor);
                 if (ticks<best) {
                     best=ticks;
@@ -108,7 +134,7 @@ public final class MotionPlanner {
                 }
             }
         }
-        return winner==null || expired() ? stock:sweep.join(winner);
+        return winner==null ? stock:sweep.join(winner);
     }
 
     /** One dry approach to a gap already in the route. There is no new jump
@@ -163,7 +189,7 @@ public final class MotionPlanner {
         Runway winner=null;
         double best=Double.POSITIVE_INFINITY;
         for (int back=3;back<=5;back++) {
-            if (expired()) return null;
+            if (expired()) break;
             if (back>forward+.5) break;
             double px=x-back*ux,pz=z-back*uz;
             Guide trial=new Guide(32);
@@ -188,6 +214,8 @@ public final class MotionPlanner {
                 break;
             }
         }
-        return expired() ? null:winner;
+        // A later probe exhausting the budget must not discard a completed
+        // approach. No partial simulation can produce a winner.
+        return winner;
     }
 }

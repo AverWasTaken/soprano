@@ -65,6 +65,14 @@ public final class Trajectory {
         line.start(0.5,0,0.5);
         for (int i=1;i<=12;i++) line.add(0.5,i==3?1:0,i+0.5);
         Guide selected=new RacingLine(field,line,RacingLine.window(line,field)).choose(b,timer.new Session(),true);
+        // Link the planner and simulate a turning approach off the client
+        // thread. First-use class loading can consume the whole live budget.
+        Guide approach=new Guide(7);
+        approach.start(.5,0,.5);
+        for (int i=1;i<=5;i++) approach.add(.5+i,0,.5+i);
+        approach.add(6.5,0,10.5);
+        new MotionPlanner(field,approach,Long.MAX_VALUE).runway(b);
+        new MotionPlanner(field,line,Long.MAX_VALUE).refine(line,b,timer.new Session(),true);
         Guide route=RacingLine.corners(field,selected);
         MotionGuard guard=new MotionGuard(field,true,line,3,new Passages(field,line));
         Trajectory forecast=new Trajectory(field,line,actor,launch,guard);

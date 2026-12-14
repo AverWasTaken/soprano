@@ -267,7 +267,7 @@ final class CadenceDriver {
                     lines.proposals(),selected!=advice,selected.length(),advice.length(),lines.peak(),lines.savedTicks());
         }
         if (Baritone.settings().cadencePlanner.value && !ford && start.canSprint()) {
-            // Bound extra work on the game thread. Keep stock guidance on a timeout.
+            // Bound extra work on the game thread. Keep only completed probes.
             MotionPlanner planner=new MotionPlanner(terrain,advice,System.nanoTime()+2_000_000L);
             if (runwayAllowed()) runway=planner.runway(start);
             if (runway!=null) {
@@ -277,7 +277,7 @@ final class CadenceDriver {
                 Guide refined=planner.refine(selected,start,estimator,jumpsAllowed(behavior));
                 if (TRACE && refined!=selected) System.out.println("CADENCE planner bend length="+refined.length());
                 selected=refined;
-                if (window>28) next=Math.min(next,20);
+                next=Math.min(next,MotionPlanner.nextReview(advice,window));
             }
         }
         reconsiderAt=next;

@@ -115,6 +115,12 @@ final class MotionPlannerCheck {
         grid.put(4,-1,8,STONE);
         for (int x=-8;x<=3;x++) grid.put(x,-1,8,LAVA);
         check(planner.refine(path,b,actor,false)==path,"shortcut across lava");
+        Guide longRun=new Guide(44);
+        longRun.start(.5,0,.5);
+        for (int i=1;i<=36;i++) longRun.add(.5,0,i+.5);
+        check(MotionPlanner.nextReview(longRun,36)==Integer.MAX_VALUE,"rebuilt a flat straight");
+        longRun.add(1.5,0,41.5);
+        check(MotionPlanner.nextReview(longRun,36)==28,"missed distant runway");
     }
 
     public static void main(String[] args) throws Exception {
