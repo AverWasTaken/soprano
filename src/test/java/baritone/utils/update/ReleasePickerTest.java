@@ -229,6 +229,38 @@ public class ReleasePickerTest {
         assertNull(first.switchTarget());
     }
 
+    // 26.4 and 26.3 as above, plus the same builds moved again to 26.2 and the 1.4 line. 1.4 is the highest number of the
+    // three, so only the title keeps the older lines from taking a 26.2 jar (and the 26.2 build from taking theirs)
+    private static String with262() throws IOException {
+        String both = with264().trim();
+        String moved = fixture().replace("(26.3)", "(26.2)").replace("1.1.7-nightly", "1.4.1-nightly").replace("1.1.6", "1.4.0").trim();
+        return both.substring(0, both.length() - 1) + "," + moved.substring(1);
+    }
+
+    @Test
+    public void otherLinesNeverSee262() throws IOException {
+        String[][] runs = {{"1.1.7", "26.3"}, {"1.1.8-nightly.1", "26.3"}, {"1.3.0", "26.4"}, {"1.3.1-nightly.1", "26.4"}};
+        for (String[] run : runs) {
+            ReleasePicker.Result r = ReleasePicker.check(with262(), ModVersion.parse(run[0]), run[1], API_FABRIC);
+            assertTrue(run[0], r.pick() == null || !r.pick().tag().startsWith("soprano-v1.4"));
+            assertTrue(run[0], r.switchTarget() == null || !r.switchTarget().tag().startsWith("soprano-v1.4"));
+        }
+    }
+
+    @Test
+    public void a262BuildOnlySees262() throws IOException {
+        ReleasePicker.Result nightly = ReleasePicker.check(with262(), ModVersion.parse("1.4.1-nightly.1"), "26.2", API_FABRIC);
+        assertEquals("soprano-v1.4.1-nightly.2", tagOf(nightly.pick()));
+        assertEquals("soprano-v1.4.0", tagOf(nightly.switchTarget()));
+        ReleasePicker.Result stable = ReleasePicker.check(with262(), ModVersion.parse("1.4.0"), "26.2", API_FABRIC);
+        assertNull(stable.pick());
+        assertEquals("soprano-v1.4.1-nightly.2", tagOf(stable.switchTarget()));
+        // the first 26.2 nightly, with only 26.3 and 26.4 releases out, is offered nothing
+        ReleasePicker.Result first = ReleasePicker.check(with264(), ModVersion.parse("1.4.0-nightly.1"), "26.2", API_FABRIC);
+        assertNull(first.pick());
+        assertNull(first.switchTarget());
+    }
+
     @Test
     public void noOtherTrackNoTarget() throws IOException {
         // 1.21.4 only ever had stables
