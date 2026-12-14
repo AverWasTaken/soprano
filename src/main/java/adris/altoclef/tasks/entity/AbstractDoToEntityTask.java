@@ -314,10 +314,13 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             // move. attack() checks the actual crosshair, range and blocks.
             if (tracksMovingTarget() && wasWalking && _approachEntity == entity && gatesOpen
                     && shot && inReach && !tooClose && !rimWide && !shore
-                    && entity.isSprinting() && mod.getPlayer().isSprinting() && !mod.getPlayer().isUsingItem()
-                    && !mod.getControllerExtras().critInFlight() && mod.getControllerExtras().attackReady()
-                    && mod.getControllerExtras().attack(entity)) {
-                plan = ApproachRules.Plan.KEEP_CHILD;
+                    && entity.isSprinting() && !mod.getPlayer().isUsingItem() && !mod.getControllerExtras().critInFlight()) {
+                // A hit can turn our sprint off. Keep following during the
+                // cooldown so the next tick doesn't cancel the route to wait.
+                if (!mod.getControllerExtras().attackReady()
+                        || (mod.getPlayer().isSprinting() && mod.getControllerExtras().attack(entity))) {
+                    plan = ApproachRules.Plan.KEEP_CHILD;
+                }
             }
             switch (plan) {
                 case INTERACT:
