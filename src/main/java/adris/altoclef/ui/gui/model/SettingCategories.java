@@ -48,7 +48,7 @@ public final class SettingCategories {
             "assumeStep", "assumeSafeWalk", "allowParkour", "allowParkourPlace", "allowParkourAscend", "allowNeos",
             "allowClimbJumps", "allowVines", "allowWalkOnBottomSlab", "allowWalkOnMagmaBlocks", "allowDiagonalAscend",
             "allowDiagonalDescend", "allowDownward", "allowSwimming", "allowBoats", "boatPickup", "sprintAscends",
-            "sprintThroughDescends", "sprintThroughCorners", "sprintJumping", "preferFasterPathing", "allowGroundShortcuts",
+            "sprintThroughDescends", "sprintThroughCorners", "sprintJumping", "cadenceMovement", "cadenceModel", "preferFasterPathing", "allowGroundShortcuts",
             "fastMode", "walkWhileBreaking", "useSwordToMine", "toolWearChain","freeLook", "blockFreeLook", "elytraFreeLook", "smoothLook",
             "elytraSmoothLook", "antiCheatCompatibility", "rightClickSpeed", "blockReachDistance", "blockBreakSpeed",
             "considerPotionEffects", "pauseMiningForFallingBlocks",
@@ -60,7 +60,7 @@ public final class SettingCategories {
             "schematicOrientationY", "schematicOrientationZ", "buildSchematicRotation", "buildSchematicMirror",
             "buildIgnoreExisting", "buildIgnoreDirection",
             "renderPath", "renderPathAsLine", "renderPathRibbon", "renderGoal", "renderSelection", "renderCachedChunks",
-            "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
+            "cadencePreview", "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
             "cachedChunksOpacity", "pathRenderLineWidthPixels", "goalRenderLineWidthPixels", "selectionOpacity",
             "selectionLineWidth", "renderSelectionCorners", "renderGoalXZBeacon", "renderSelectionBoxes",
             "renderPathIgnoreDepth", "renderGoalIgnoreDepth", "renderSelectionBoxesIgnoreDepth",
@@ -98,8 +98,8 @@ public final class SettingCategories {
             return ALTO;
         }
         switch (name) {
-            case "fastMode", "fastModeMinHealth" -> { return MOVEMENT; }
-            case "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
+            case "fastMode", "fastModeMinHealth", "cadenceMovement", "cadenceModel" -> { return MOVEMENT; }
+            case "cadencePreview", "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
             case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }
         }
         List<String> words = words(name);

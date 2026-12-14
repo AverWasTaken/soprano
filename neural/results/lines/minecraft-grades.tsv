@@ -1,0 +1,65 @@
+variant	run	group	course	mode	result	ticks	active	direct	flight	recovery	unowned	unknown	contacts	major_contacts	climb_contacts	clean_ascents	ascents	owned	control_p95	actor_p95	control_over50	actor_over50
+Earlier	20261213-054614-dd71fa1b0	grades	rightgrade	on	success	132	116	109	6	1	0	0	0	0	0	1	1	116	7.9955	5.4369	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	rightgrade	off	success	152	139	0	0	0	139	0	0	0	0	1	1	0				
+Earlier	20261213-054614-dd71fa1b0	grades	leftgrade	on	success	147	130	125	5	0	0	0	0	0	0	1	1	130	4.0414	3.4057	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	leftgrade	off	success	176	163	0	0	0	163	0	0	0	0	1	1	0				
+Earlier	20261213-054614-dd71fa1b0	grades	twinrise	on	success	163	141	132	9	0	0	0	0	0	0	2	2	141	3.5537	3.6519	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	twinrise	off	success	193	180	0	0	0	180	0	0	0	0	2	2	0				
+Earlier	20261213-054614-dd71fa1b0	grades	treeline	on	success	171	145	125	20	0	0	0	0	0	0	3	3	145	3.4365	2.7729	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	treeline	off	success	193	180	0	0	0	180	0	1	0	1	2	3	0				
+Earlier	20261213-054614-dd71fa1b0	grades	highpass	on	success	167	150	145	5	0	0	0	0	0	0	1	1	150	3.7281	3.2673	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	highpass	off	success	200	187	0	0	0	187	0	0	0	0	1	1	0				
+Earlier	20261213-054614-dd71fa1b0	grades	downbank	on	success	143	130	130	0	0	0	0	0	0	0	0	0	130	3.8641	3.3453	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	downbank	off	success	169	156	0	0	0	156	0	0	0	0	0	0	0				
+Earlier	20261213-054614-dd71fa1b0	grades	downcut	on	success	150	137	137	0	0	0	0	0	0	0	0	0	137	3.2397	2.8546	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	downcut	off	success	176	163	0	0	0	163	0	0	0	0	0	0	0				
+Earlier	20261213-054614-dd71fa1b0	grades	lowpass	on	success	146	133	133	0	0	0	0	0	0	0	0	0	133	3.4118	2.9582	0	0
+Earlier	20261213-054614-dd71fa1b0	grades	lowpass	off	success	178	165	0	0	0	165	0	0	0	0	0	0	0				
+Long	20261213-060029-e98d3a136	grades	rightgrade	on	success	132	116	107	9	0	0	0	0	0	0	1	1	116	8.0631	5.6009	0	0
+Long	20261213-060029-e98d3a136	grades	rightgrade	off	success	152	139	0	0	0	139	0	0	0	0	1	1	0				
+Long	20261213-060029-e98d3a136	grades	leftgrade	on	success	146	131	124	7	0	0	0	0	0	0	1	1	131	3.5624	2.7845	0	0
+Long	20261213-060029-e98d3a136	grades	leftgrade	off	success	176	163	0	0	0	163	0	0	0	0	1	1	0				
+Long	20261213-060029-e98d3a136	grades	twinrise	on	success	164	142	133	9	0	0	0	0	0	0	2	2	142	4.0632	3.398	0	0
+Long	20261213-060029-e98d3a136	grades	twinrise	off	success	193	180	0	0	0	180	0	0	0	0	2	2	0				
+Long	20261213-060029-e98d3a136	grades	treeline	on	success	177	156	131	25	0	0	0	0	0	0	3	3	156	3.8431	3.0661	0	0
+Long	20261213-060029-e98d3a136	grades	treeline	off	success	193	180	0	0	0	180	0	1	0	1	2	3	0				
+Long	20261213-060029-e98d3a136	grades	highpass	on	success	172	154	150	4	0	0	0	0	0	0	1	1	154	3.2677	2.7857	0	0
+Long	20261213-060029-e98d3a136	grades	highpass	off	success	200	187	0	0	0	187	0	0	0	0	1	1	0				
+Long	20261213-060029-e98d3a136	grades	downbank	on	success	143	130	130	0	0	0	0	0	0	0	0	0	130	3.3063	2.8404	0	0
+Long	20261213-060029-e98d3a136	grades	downbank	off	success	169	156	0	0	0	156	0	0	0	0	0	0	0				
+Long	20261213-060029-e98d3a136	grades	downcut	on	success	150	137	137	0	0	0	0	0	0	0	0	0	137	3.5137	3.0788	0	0
+Long	20261213-060029-e98d3a136	grades	downcut	off	success	176	163	0	0	0	163	0	0	0	0	0	0	0				
+Long	20261213-060029-e98d3a136	grades	lowpass	on	success	151	138	138	0	0	0	0	0	0	0	0	0	138	3.2819	2.9175	0	0
+Long	20261213-060029-e98d3a136	grades	lowpass	off	success	178	165	0	0	0	165	0	0	0	0	0	0	0				
+Both	20261213-060414-e98d3a136	grades	rightgrade	on	success	134	119	110	9	0	0	0	0	0	0	1	1	119	10.5674	4.2246	1	0
+Both	20261213-060414-e98d3a136	grades	rightgrade	off	success	152	139	0	0	0	139	0	0	0	0	1	1	0				
+Both	20261213-060414-e98d3a136	grades	leftgrade	on	success	147	130	125	5	0	0	0	0	0	0	1	1	130	4.2661	3.4237	0	0
+Both	20261213-060414-e98d3a136	grades	leftgrade	off	success	176	163	0	0	0	163	0	0	0	0	1	1	0				
+Both	20261213-060414-e98d3a136	grades	twinrise	on	success	164	142	133	9	0	0	0	0	0	0	2	2	142	3.68	3.0395	0	0
+Both	20261213-060414-e98d3a136	grades	twinrise	off	success	193	180	0	0	0	180	0	0	0	0	2	2	0				
+Both	20261213-060414-e98d3a136	grades	treeline	on	success	177	156	131	25	0	0	0	0	0	0	3	3	156	4.0501	3.5988	0	0
+Both	20261213-060414-e98d3a136	grades	treeline	off	success	193	180	0	0	0	180	0	1	0	1	2	3	0				
+Both	20261213-060414-e98d3a136	grades	highpass	on	success	167	150	145	5	0	0	0	0	0	0	1	1	150	3.4858	3.0175	0	0
+Both	20261213-060414-e98d3a136	grades	highpass	off	success	200	187	0	0	0	187	0	0	0	0	1	1	0				
+Both	20261213-060414-e98d3a136	grades	downbank	on	success	143	130	130	0	0	0	0	0	0	0	0	0	130	3.9718	3.2698	0	0
+Both	20261213-060414-e98d3a136	grades	downbank	off	success	169	156	0	0	0	156	0	0	0	0	0	0	0				
+Both	20261213-060414-e98d3a136	grades	downcut	on	success	150	137	137	0	0	0	0	0	0	0	0	0	137	3.4911	3.0021	0	0
+Both	20261213-060414-e98d3a136	grades	downcut	off	success	176	163	0	0	0	163	0	0	0	0	0	0	0				
+Both	20261213-060414-e98d3a136	grades	lowpass	on	success	147	134	134	0	0	0	0	0	0	0	0	0	134	3.6717	3.1303	0	0
+Both	20261213-060414-e98d3a136	grades	lowpass	off	success	178	165	0	0	0	165	0	0	0	0	0	0	0				
+Local	20261213-060746-e98d3a136	grades	rightgrade	on	success	133	119	110	9	0	0	0	0	0	0	1	1	119	8.7987	6.5177	0	0
+Local	20261213-060746-e98d3a136	grades	rightgrade	off	success	153	139	0	0	0	139	0	0	0	0	1	1	0				
+Local	20261213-060746-e98d3a136	grades	leftgrade	on	success	147	130	125	5	0	0	0	0	0	0	1	1	130	3.9821	3.1979	0	0
+Local	20261213-060746-e98d3a136	grades	leftgrade	off	success	176	163	0	0	0	163	0	0	0	0	1	1	0				
+Local	20261213-060746-e98d3a136	grades	twinrise	on	success	163	141	132	9	0	0	0	0	0	0	2	2	141	4.8319	3.5618	0	0
+Local	20261213-060746-e98d3a136	grades	twinrise	off	success	193	180	0	0	0	180	0	0	0	0	2	2	0				
+Local	20261213-060746-e98d3a136	grades	treeline	on	success	176	159	135	24	0	0	0	1	1	0	3	3	159	3.5419	3.0988	0	0
+Local	20261213-060746-e98d3a136	grades	treeline	off	success	193	180	0	0	0	180	0	1	0	1	2	3	0				
+Local	20261213-060746-e98d3a136	grades	highpass	on	success	171	152	149	3	0	0	0	0	0	0	1	1	152	3.5633	3.0432	0	0
+Local	20261213-060746-e98d3a136	grades	highpass	off	success	200	187	0	0	0	187	0	0	0	0	1	1	0				
+Local	20261213-060746-e98d3a136	grades	downbank	on	success	143	130	130	0	0	0	0	0	0	0	0	0	130	3.7611	3.1997	0	0
+Local	20261213-060746-e98d3a136	grades	downbank	off	success	169	156	0	0	0	156	0	0	0	0	0	0	0				
+Local	20261213-060746-e98d3a136	grades	downcut	on	success	150	137	137	0	0	0	0	0	0	0	0	0	137	3.4033	3.0061	0	0
+Local	20261213-060746-e98d3a136	grades	downcut	off	success	176	163	0	0	0	163	0	0	0	0	0	0	0				
+Local	20261213-060746-e98d3a136	grades	lowpass	on	success	146	133	133	0	0	0	0	0	0	0	0	0	133	3.7067	3.2596	0	0
+Local	20261213-060746-e98d3a136	grades	lowpass	off	success	178	165	0	0	0	165	0	0	0	0	0	0	0

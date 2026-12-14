@@ -29,6 +29,7 @@ import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.MovementState;
 import baritone.pathing.movement.MovementState.MovementTarget;
+import baritone.pathing.neural.Body;
 import baritone.utils.pathing.MutableMoveResult;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.Direction;
@@ -82,6 +83,11 @@ public class MovementMomentum extends Movement implements CurvedMovement {
         this.dy = dy;
         this.runway = runway;
         this.after = after;
+    }
+
+    /** The single-landing flight model has no intermediate pad. */
+    public boolean cadenceFlight() {
+        return pad==0 && dist<=4 && dy<=1 && Body.safeJumpDrop(-dy);
     }
 
     // the executor rewinds and replays movements it already ran, all of this is per run. runway/after are refreshed by
@@ -193,6 +199,10 @@ public class MovementMomentum extends Movement implements CurvedMovement {
             if (floorDy == NO_FLOOR) {
                 continue;
             }
+            // The momentum table prices the flight without charging damage.
+            // Test the first actual landing, including the jump above the lip.
+            // Ordinary walk-off drops have a separate explicit damage policy.
+            if (context.cadenceParkour && !Body.safeJumpDrop(-floorDy)) return null;
             // flying past a floor we could've landed on is just asking for it, so the first floor is it
             if (!plainFloor(context, cx, y + floorDy - 1, cz)) {
                 return null;

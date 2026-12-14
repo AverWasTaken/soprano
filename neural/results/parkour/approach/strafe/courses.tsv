@@ -1,0 +1,43 @@
+variant	jar_sha256	model	fast_mode	group	mode	run	course	result	ticks	active	direct	flight	recovery	unowned	unknown	contacts	major_contacts	climb_contacts	major_climb_contacts	clean_ascents	ascents	unfinished_jumps	jump_dy	owned	owned_pct	paired	paired_off_ticks	paired_on_ticks	gain_ticks	travel_gain_ticks	gain_pct	actor_n	actor_zero	control_n	actor_p50	actor_p95	actor_p99	actor_over50	actor_max	control_p50	control_p95	control_p99	control_over50	control_max
+approach-hills-a		BUNDLED	false	caves	on	20261213-022801-9c7319a2e	basin	success	186	166	115	51	0	0	0	7	6	0	0	6	6	0	6.0	166	100.0	1	165	186	-21	-20	-12.73	124	48	172	2.382	3.8459	5.9868	0	6.3565	2.6955	6.7015	10.1969	0	17.5325
+approach-hills-a		BUNDLED	false	caves	off	20261213-022801-9c7319a2e	basin	success	165	152	0	0	0	152	0	17	16	0	0	3	3	0	3.0	0	0.0	1	165	186	-21	-20	-12.73	0	0	0										
+approach-hills-a		BUNDLED	false	caves	on	20261213-022801-9c7319a2e	crawl	success	135	111	95	16	0	0	0	7	6	0	0	3	3	0	3.0	111	100.0	1	143	135	8	8	5.59	98	24	122	1.7915	4.1143	9.0979	0	9.0979	2.0768	5.0713	12.8504	0	13.1719
+approach-hills-a		BUNDLED	false	caves	off	20261213-022801-9c7319a2e	crawl	success	143	130	0	0	0	130	0	8	8	2	2	2	3	0	3.0	0	0.0	1	143	135	8	8	5.59	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	stepnear	success	47	29	25	4	0	0	0	0	0	0	0	1	1	0	1.0	29	100.0	1	50	47	3	2	6.0	27	8	35	1.8643	4.9169	10.8861	0	10.8861	2.1043	5.3844	15.4753	0	15.4753
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	stepnear	success	50	37	0	0	0	37	0	1	0	1	0	0	1	0	1.0	0	0.0	1	50	47	3	2	6.0	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	stepodd	success	56	43	34	9	0	0	0	0	0	0	0	1	1	0	1.0	43	100.0	1	58	56	2	2	3.45	35	8	43	1.994	3.5203	3.7879	0	3.7879	2.1951	3.9754	4.4286	0	4.4286
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	stepodd	success	58	45	0	0	0	45	0	0	0	0	0	1	1	0	1.0	0	0.0	1	58	56	2	2	3.45	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	stepfar	success	97	79	75	4	0	0	0	0	0	0	0	1	1	0	1.0	79	100.0	1	107	97	10	10	9.35	76	8	84	1.7932	4.0234	4.8337	0	4.8337	2.0049	4.4921	6.5228	0	6.5228
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	stepfar	success	107	94	0	0	0	94	0	0	0	0	0	1	1	0	1.0	0	0.0	1	107	97	10	10	9.35	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	eightup	success	129	77	43	34	0	0	0	0	0	0	0	8	8	0	8.0	77	100.0	1	133	129	4	5	3.01	52	64	116	1.8095	3.8505	8.0304	0	8.0304	0.9346	4.3491	5.2342	0	10.8614
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	eightup	success	133	120	0	0	0	120	0	6	0	5	0	3	8	0	8.0	0	0.0	1	133	129	4	5	3.01	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	tripledeep	success	102	74	44	30	0	0	0	0	0	0	0	5	5	0	5.0	74	100.0	1	105	102	3	3	2.86	50	40	90	1.9559	3.6814	5.3551	0	5.3551	1.9029	3.7494	5.837	0	5.837
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	tripledeep	success	105	92	0	0	0	92	0	1	0	1	0	4	5	0	5.0	0	0.0	1	105	102	3	3	2.86	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	stepspeed	success	89	66	31	35	0	0	0	0	0	0	0	5	5	0	5.0	66	100.0	1	94	89	5	3	5.32	37	40	77	1.8691	4.3499	4.6173	0	4.6173	1.9396	4.6185	5.14	0	5.14
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	stepspeed	success	94	80	0	0	0	80	0	1	0	1	0	4	5	0	5.0	0	0.0	1	94	89	5	3	5.32	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	20261213-022801-9c7319a2e	stepwalk	success	127	114	94	20	0	0	0	0	0	0	0	5	5	0	5.0	114	100.0	1	127	127	0	0	0.0	96	18	114	1.8838	3.2534	6.3158	0	6.3158	2.1074	3.7011	4.7708	0	7.0263
+approach-hills-a		BUNDLED	false	ascents	off	20261213-022801-9c7319a2e	stepwalk	success	127	114	0	0	0	114	0	0	0	0	0	5	5	0	5.0	0	0.0	1	127	127	0	0	0.0	0	0	0										
+approach-hills-a		BUNDLED	false	frost	on	20261213-022801-9c7319a2e	iceriser	success	66	50	44	6	0	0	0	0	0	0	0	1	1	0	1.0	50	100.0	1	67	66	1	1	1.49	45	8	53	1.7723	2.9581	3.0443	0	3.0443	2.0255	3.5068	4.1756	0	4.1756
+approach-hills-a		BUNDLED	false	frost	off	20261213-022801-9c7319a2e	iceriser	success	67	54	0	0	0	54	0	0	0	0	0	1	1	0	1.0	0	0.0	1	67	66	1	1	1.49	0	0	0										
+approach-hills-a		BUNDLED	false	parkour	on	20261213-022801-9c7319a2e	postmix	success	80	59	18	41	0	0	0	0	0	0	0	1	1	0	0.0	59	100.0	0						22	45	67	1.7536	3.8912	3.9726	0	3.9726	0.3864	4.7426	5.894	0	5.894
+approach-hills-a		BUNDLED	false	parkour	off	20261213-022801-9c7319a2e	postmix	no_path	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	parkour	on	20261213-022801-9c7319a2e	skyhook	success	91	58	18	40	0	0	0	0	0	0	0	0	0	0	0.0	58	100.0	1	133	91	42	42	31.58	23	55	78	2.349	4.1737	6.0416	0	6.0416	0.3675	4.6717	7.6511	0	7.6511
+approach-hills-a		BUNDLED	false	parkour	off	20261213-022801-9c7319a2e	skyhook	success	133	120	0	0	0	120	0	0	0	0	0	0	0	0	0.0	0	0.0	1	133	91	42	42	31.58	0	0	0										
+approach-hills-a		BUNDLED	false	village	on	20261213-022801-9c7319a2e	curb	success	89	75	67	8	0	0	0	0	0	0	0	1	1	0	1.0	75	100.0	1	100	89	11	11	11.0	69	7	76	2.2868	3.4588	5.2651	0	5.2651	2.4479	3.8027	5.9235	0	5.9235
+approach-hills-a		BUNDLED	false	village	off	20261213-022801-9c7319a2e	curb	success	100	87	0	0	0	87	0	0	0	0	0	1	1	0	1.0625	0	0.0	1	100	89	11	11	11.0	0	0	0										
+approach-hills-a		BUNDLED	false	neos	on	20261213-022801-9c7319a2e	needle	success	30	18	1	17	0	0	0	0	0	0	0	0	0	0	0.0	18	100.0	0						2	16	18	0.6928	1.5982	1.5982	0	1.5982	0.2299	6.8982	6.8982	0	6.8982
+approach-hills-a		BUNDLED	false	neos	off	20261213-022801-9c7319a2e	needle	no_path	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	neos	on	20261213-022801-9c7319a2e	needlepair	success	32	19	0	19	0	0	0	0	0	0	0	0	0	0	0.0	19	100.0	0						2	18	20	0.4138	1.726	1.726	0	1.726	0.2254	1.1576	2.006	0	2.006
+approach-hills-a		BUNDLED	false	neos	off	20261213-022801-9c7319a2e	needlepair	no_path	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	switches	on	20261213-022801-9c7319a2e	highrail	success	131	52	19	33	0	0	0	0	0	0	0	3	3	0	0.0	52	100.0	0						25	93	118	2.671	3.1042	4.1255	0	4.1255	0.3448	3.4803	4.597	0	4.7794
+approach-hills-a		BUNDLED	false	switches	off	20261213-022801-9c7319a2e	highrail	no_path	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	switches	on	20261213-022801-9c7319a2e	highglass	success	147	64	19	45	0	0	0	0	0	0	0	3	3	0	0.0	64	100.0	0						26	108	134	2.7239	4.1064	4.1327	0	4.1327	0.3043	4.3595	4.7861	0	4.965
+approach-hills-a		BUNDLED	false	switches	off	20261213-022801-9c7319a2e	highglass	no_path	9	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	frost	on	20261213-022801-9c7319a2e	crystal	success	80	59	28	31	0	0	0	0	0	0	0	0	0	0	0.0	59	100.0	0						31	36	67	1.741	3.4677	5.2236	0	5.2236	0.7012	3.3043	5.7442	0	5.7442
+approach-hills-a		BUNDLED	false	frost	off	20261213-022801-9c7319a2e	crystal	fall	42	27	0	0	0	27	0	0	0	0	0	0	0	0	0.0	0	0.0	0						0	0	0										
+approach-hills-a		BUNDLED	false	frost	on	20261213-022801-9c7319a2e	bluetop	success	99	81	33	48	0	0	0	0	0	0	0	0	0	0	0.0	81	100.0	1	111	99	12	12	10.81	37	49	86	1.8858	3.7735	3.8631	0	3.8631	0.3775	3.5494	6.5684	0	6.5684
+approach-hills-a		BUNDLED	false	frost	off	20261213-022801-9c7319a2e	bluetop	success	111	98	0	0	0	98	0	0	0	0	0	0	0	0	0.0	0	0.0	1	111	99	12	12	10.81	0	0	0										
+approach-hills-a		BUNDLED	false	streams	on	20261213-022801-9c7319a2e	reedbed	success	106	93	93	0	0	0	0	0	0	0	0	0	0	0	0.0	93	100.0	0						93	0	93	1.7035	2.8266	5.478	0	5.478	2.5176	4.0569	7.0959	0	7.0959
+approach-hills-a		BUNDLED	false	streams	off	20261213-022801-9c7319a2e	reedbed	no_path	34	21	0	0	0	21	0	0	0	0	0	0	0	0	0.0	0	0.0	0						0	0	0										
+approach-hills-a		BUNDLED	false	circuits	on	20261213-022801-9c7319a2e	encore	success	281	231	41	190	0	0	0	0	0	0	0	4	4	0	0.0	231	100.0	0						58	210	268	1.8697	3.4389	4.4358	0	4.4358	0.3197	3.4236	4.8814	0	7.5673
+approach-hills-a		BUNDLED	false	circuits	off	20261213-022801-9c7319a2e	encore	no_path	48	35	0	0	0	35	0	0	0	0	0	0	0	0	0.0	0	0.0	0						0	0	0										

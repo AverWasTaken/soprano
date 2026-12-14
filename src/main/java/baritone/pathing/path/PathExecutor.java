@@ -126,6 +126,10 @@ public class PathExecutor implements IPathExecutor, Helper {
     private boolean carefulLava;
     private SprintJump flight;
     private GroundShortcut groundShortcut;
+    private CadenceDriver cadence;
+    private int cadenceReturnedAt = -1;
+    private int cadenceLastRefusal = -1;
+    private int cadenceBlockedAt = -1;
     private int ticksOnShortcut;
     // a shortcut that was let go of mid way keeps the next one off until the path is at the node it was heading for
     private int shortcutCooldownEnd = -1;
@@ -152,6 +156,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         this.pathPosition = 0;
     }
 
+    public static void prepareCadence() {
+        CadenceDriver.readyModel();
+    }
+
     /**
      * Tick this executor
      *
@@ -170,6 +178,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         try {
             boolean done = tick();
+            if (cadence != null) {
+                // Recursive movement handoffs may have started a jump this very tick.
+                return cadence.safeToCancel();
+            }
             if (depth == 1) {
                 guardAscend(); // after every skip and hand off has had its say, the keys that go out are the ones to check
             }
@@ -238,6 +250,9 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     private boolean tick() {
+        if (cadence != null) {
+            return tickCadence();
+        }
         if (flight != null && fly()) {
             steerMask |= STEER_JUMP;
             return false; // mid air is not a stable state, no matter what the movement we left behind thinks
@@ -413,6 +428,23 @@ public class PathExecutor implements IPathExecutor, Helper {
             pauseKeys("best path is a backtrack");
             return true;
         }
+        // Give the policy the very first tick, including a single edge,
+        // an uphill start or a jump from rest. No ordinary movement has set
+        // keys or aim yet. Keep the normal feasibility tests above.
+        if (Baritone.settings().cadenceMovement.value && ctx.player().onGround()
+                && (canCancel || movement.status() == MovementStatus.PREPPING)
+                && cadenceReturnedAt != ctx.player().tickCount && cadenceBlockedAt != pathPosition) {
+            // Cadence checks the swept body and the full stopping path for
+            // lava. A pool beside a later node doesn't require a handoff.
+            // begin() still rejects interactions, low health and the Nether.
+            cadence = CadenceDriver.begin(behavior,path,pathPosition,bsi);
+            if (cadence != null) return tickCadence();
+            if (CadenceDriver.loading() && ticksOnCurrent==0 && !movement.isTargetingBlock()
+                    && !behavior.baritone.getLookBehavior().hasBlockTarget()) {
+                pauseKeys("loading Cadence");
+                return true;
+            }
+        }
         if (ticksOnCurrent == 0) {
             timer.begin(behavior, movement, bsi, currentMovementOriginalCostEstimate, currentCost);
         }
@@ -512,6 +544,47 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
         }
         return true;
+    }
+
+    private boolean tickCadence() {
+        CadenceDriver.Result result = cadence.tick();
+        sprintNextTick = cadence.sprinting();
+        if (result == CadenceDriver.Result.ACTIVE || result == CadenceDriver.Result.YIELD) {
+            return cadence.safeToCancel();
+        }
+        int end = cadence.end;
+        int start = cadence.from;
+        int landed = cadence.position();
+        cadence = null;
+        sprintNextTick = false;
+        List<? extends IMovement> moves = path.movements();
+        int resume = end;
+        if (result != CadenceDriver.Result.ARRIVED) {
+            resume = result == CadenceDriver.Result.REBASE ? landed
+                    : GroundShortcut.resumeIndex(i -> ((Movement)moves.get(i)).getValidPositions(),
+                    start,end,moves.size(),ctx.playerFeet(),path.positions().get(end));
+            if (resume < 0) {
+                // The route is guidance, so a safe landing can be off every A* edge.
+                // Replan from the player without marking the original edge as failed.
+                cancel();
+                return ctx.player().onGround();
+            }
+            // Don't recurse into the same refusal. A changed surface or
+            // interaction only owns the ticks for which it's actually needed.
+            if (result == CadenceDriver.Result.RESUME) {
+                cadenceReturnedAt = ctx.player().tickCount;
+                // A second refusal on the same edge must not reset the
+                // ordinary movement timeout over and over. Let this one
+                // unsupported edge complete or fail, then retry at the next.
+                if (cadenceLastRefusal == resume) cadenceBlockedAt = resume;
+                cadenceLastRefusal = resume;
+            }
+        }
+        for (int i=start; i<=resume && i<moves.size(); i++) moves.get(i).reset();
+        recalcBP = true;
+        pathPosition = resume;
+        onChangeInPathPosition();
+        return onTick();
     }
 
     private boolean startGroundShortcut(Movement movement, BlockStateInterface bsi) {
@@ -1666,6 +1739,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             releasedWhy = "path cancelled";
         }
         groundShortcut = null;
+        cadence = null;
         sprintNextTick = false;
         clearKeys();
         behavior.baritone.getInputOverrideHandler().getBlockBreakHelper().stopBreakingBlock();
@@ -1675,11 +1749,24 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     @Override
     public int getPosition() {
-        return pathPosition;
+        return cadence == null ? pathPosition : cadence.position();
+    }
+
+    public boolean settlingCadenceGoal() {
+        return cadence != null && cadence.settlingGoal();
+    }
+
+    public boolean usingCadence() {
+        return cadence != null;
+    }
+
+    /** The live movement forecast is independent of the path's planning nodes. */
+    public List<Vec3> cadencePreview() {
+        return cadence == null ? List.of() : cadence.preview();
     }
 
     public PathExecutor trySplice(PathExecutor next) {
-        if (groundShortcut != null) {
+        if (groundShortcut != null || cadence != null) {
             return this; // finish the short ground segment before replacing its executor and indices
         }
         if (next == null) {

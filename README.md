@@ -7,7 +7,7 @@
 **The Minecraft pathfinding bot [Baritone](https://github.com/cabaletta/baritone), with extra movement tech and [AltoClef](https://github.com/gaucho-matrero/altoclef) built in.**
 
 [![Release](https://img.shields.io/github/v/release/AverWasTaken/soprano?style=flat-square)](https://github.com/AverWasTaken/soprano/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/AverWasTaken/soprano/gradle_build.yml?branch=26.3&style=flat-square&label=build)](https://github.com/AverWasTaken/soprano/actions/workflows/gradle_build.yml)
+[![Build](https://img.shields.io/github/actions/workflow/status/AverWasTaken/soprano/gradle_build.yml?branch=26.4&style=flat-square&label=build)](https://github.com/AverWasTaken/soprano/actions/workflows/gradle_build.yml)
 [![License](https://img.shields.io/badge/license-LGPL--3.0-blue?style=flat-square)](LICENSE)
 
 <a href="https://github.com/AverWasTaken/soprano/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/badge/Download-latest%20release-2ea44f?style=for-the-badge&logo=github&logoColor=white"></a>
@@ -25,6 +25,21 @@
 > [!IMPORTANT]
 > Soprano is a drop-in replacement for Baritone. Don't install both.
 
+### Cadence-1 for Minecraft 26.4
+
+[Cadence-1](https://soprano.jusjcb.xyz/models/cadence-1) controls sprints,
+jumps, turns and braking. The 26.4 Fabric nightly includes Distilled and
+turns it on by default. Set a goal with `#goto`. The red path shows the
+planned route and the cyan arrow shows where Cadence expects to go next.
+
+Choose **Movement model** on the title screen to switch between installed
+models. [Optional downloads and the model guide](https://huggingface.co/SopranoMC/Cadence-1)
+cover the larger models. Use `#cadenceMovement false` to return to standard
+Soprano movement or `#cadencePreview false` to hide the arrow.
+
+The [movement lab](neural/README.md) includes the offline simulator,
+[real-game measurements](neural/results/README.md), replays and training code.
+
 ## Install
 
 | Minecraft | Latest Soprano | Loaders | Download |
@@ -38,7 +53,7 @@
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.4 | Fabric | [Soprano v1.3.0-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.4) |
+| 26.4 | 1.3.0-nightly.6 | Fabric | [Soprano v1.3.0-nightly.6](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.6) |
 | 26.3 | 1.1.8-nightly.4 | Fabric, Forge, NeoForge | [Soprano v1.1.8-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4) |
 | Any Version | 1.1.8-nightly.4 | Fabric | [Soprano v1.1.8-nightly.4 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4-anyversion) |
 
@@ -80,7 +95,7 @@ Don't want it? `#set checkForUpdates false`.
 </details>
 
 > [!NOTE]
-> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`). The newest version lives on `26.3`, the default branch. You're looking at **26.3**. To build it yourself, see [SETUP.md](SETUP.md).
+> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`, `26.4`). The newest version lives on `26.4`, and `26.3` is the default branch. You're looking at **26.4**, which is Fabric only for now. To build it yourself, see [SETUP.md](SETUP.md).
 
 ## Quick start
 

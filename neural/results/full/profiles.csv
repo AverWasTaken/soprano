@@ -1,0 +1,9 @@
+profile,result,ticks,first_arrival,jumps,sprint_ticks
+NORMAL,success,99,95,7,91
+SPEED_II,success,86,82,0,79
+SLOWNESS,success,104,100,7,95
+SLOW_FALL,success,119,115,0,110
+JUMP_II,success,105,101,5,96
+HUNGRY,success,152,148,0,0
+BLIND,success,152,148,0,0
+USE_ITEM,success,740,731,0,0

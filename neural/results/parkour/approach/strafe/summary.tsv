@@ -1,0 +1,21 @@
+variant	jar_sha256	model	fast_mode	group	mode	attempts	results	active	direct	flight	recovery	unowned	unknown	contacts	major_contacts	climb_contacts	major_climb_contacts	clean_ascents	ascents	unfinished_jumps	jump_dy	owned	owned_pct	paired	paired_off_ticks	paired_on_ticks	gain_ticks	travel_gain_ticks	gain_pct	actor_n	actor_zero	control_n	actor_p50	actor_p95	actor_p99	actor_over50	actor_max	control_p50	control_p95	control_p99	control_over50	control_max
+approach-hills-a		BUNDLED	false	all	off	21	fall=1 no_path=7 success=13	1306	0	0	0	1306	0	34	24	10	2	25	34	0	34.0625	0	0.0	13	1393	1313	80	79	5.74	0	0	0										
+approach-hills-a		BUNDLED	false	all	on	21	success=21	1618	937	681	0	0	0	14	12	0	0	48	48	0	37.0	1618	100.0	13	1393	1313	80	79	5.74	1028	903	1931	1.8973	3.791	5.3551	0	10.8861	1.8948	4.3174	6.5684	0	17.5325
+approach-hills-a		BUNDLED	false	ascents	off	7	success=7	582	0	0	0	582	0	9	0	8	0	18	26	0	26.0	0	0.0	7	674	647	27	25	4.01	0	0	0										
+approach-hills-a		BUNDLED	false	ascents	on	7	success=7	482	346	136	0	0	0	0	0	0	0	26	26	0	26.0	482	100.0	7	674	647	27	25	4.01	373	186	559	1.8757	3.8151	5.3551	0	10.8861	1.9968	4.1035	5.3844	0	15.4753
+approach-hills-a		BUNDLED	false	caves	off	2	success=2	282	0	0	0	282	0	25	24	2	2	5	6	0	6.0	0	0.0	2	308	321	-13	-12	-4.22	0	0	0										
+approach-hills-a		BUNDLED	false	caves	on	2	success=2	277	210	67	0	0	0	14	12	0	0	9	9	0	9.0	277	100.0	2	308	321	-13	-12	-4.22	222	72	294	2.1853	3.9933	6.1245	0	9.0979	2.2953	6.0396	12.8504	0	17.5325
+approach-hills-a		BUNDLED	false	circuits	off	1	no_path=1	35	0	0	0	35	0	0	0	0	0	0	0	0	0.0	0	0.0	0						0	0	0										
+approach-hills-a		BUNDLED	false	circuits	on	1	success=1	231	41	190	0	0	0	0	0	0	0	4	4	0	0.0	231	100.0	0						58	210	268	1.8697	3.4389	4.4358	0	4.4358	0.3197	3.4236	4.8814	0	7.5673
+approach-hills-a		BUNDLED	false	frost	off	3	fall=1 success=2	179	0	0	0	179	0	0	0	0	0	1	1	0	1.0	0	0.0	2	178	165	13	13	7.3	0	0	0										
+approach-hills-a		BUNDLED	false	frost	on	3	success=3	190	105	85	0	0	0	0	0	0	0	1	1	0	1.0	190	100.0	2	178	165	13	13	7.3	113	93	206	1.7936	3.1602	3.8631	0	5.2236	1.8139	3.4968	4.1869	0	6.5684
+approach-hills-a		BUNDLED	false	neos	off	2	no_path=2	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	neos	on	2	success=2	37	1	36	0	0	0	0	0	0	0	0	0	0	0.0	37	100.0	0						4	34	38	0.6928	1.726	1.726	0	1.726	0.2274	2.0282	6.8982	0	6.8982
+approach-hills-a		BUNDLED	false	parkour	off	2	no_path=1 success=1	120	0	0	0	120	0	0	0	0	0	0	0	0	0.0	0	0.0	1	133	91	42	42	31.58	0	0	0										
+approach-hills-a		BUNDLED	false	parkour	on	2	success=2	117	36	81	0	0	0	0	0	0	0	1	1	0	0.0	117	100.0	1	133	91	42	42	31.58	45	100	145	1.8521	4.1426	6.0416	0	6.0416	0.3796	4.6717	6.5554	0	7.6511
+approach-hills-a		BUNDLED	false	streams	off	1	no_path=1	21	0	0	0	21	0	0	0	0	0	0	0	0	0.0	0	0.0	0						0	0	0										
+approach-hills-a		BUNDLED	false	streams	on	1	success=1	93	93	0	0	0	0	0	0	0	0	0	0	0	0.0	93	100.0	0						93	0	93	1.7035	2.8266	5.478	0	5.478	2.5176	4.0569	7.0959	0	7.0959
+approach-hills-a		BUNDLED	false	switches	off	2	no_path=2	0	0	0	0	0	0	0	0	0	0	0	0	0	0.0	0		0						0	0	0										
+approach-hills-a		BUNDLED	false	switches	on	2	success=2	116	38	78	0	0	0	0	0	0	0	6	6	0	0.0	116	100.0	0						51	201	252	2.7188	4.1064	4.1327	0	4.1327	0.3219	3.9244	4.7794	0	4.965
+approach-hills-a		BUNDLED	false	village	off	1	success=1	87	0	0	0	87	0	0	0	0	0	1	1	0	1.0625	0	0.0	1	100	89	11	11	11.0	0	0	0										
+approach-hills-a		BUNDLED	false	village	on	1	success=1	75	67	8	0	0	0	0	0	0	0	1	1	0	1.0	75	100.0	1	100	89	11	11	11.0	69	7	76	2.2868	3.4588	5.2651	0	5.2651	2.4479	3.8027	5.9235	0	5.9235

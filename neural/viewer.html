@@ -1,0 +1,1577 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Cadence-1 · Soprano movement lab</title>
+<style>
+  :root {
+    --ink:#182f42; --muted:#516a7c; --line:#d4e0e7; --paper:#fff;
+    --fog:#ecf2f5; --teal:#05726f; --orange:#e94920; --mono:Consolas,"Liberation Mono",monospace;
+    font:15px/1.4 "Segoe UI",system-ui,sans-serif; color:var(--ink); background:var(--fog);
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none!important }
+  body,h1,h2,p,dl,dd { margin:0 }
+  header,main { margin:auto; width:min(1480px,95%) }
+  header,.row,.controls,.legend,.tools,.readout,.status { display:flex; align-items:center; gap:10px }
+  header { min-height:76px }
+  .brand,h1,h2 { font-family:"Trebuchet MS","Segoe UI",sans-serif; letter-spacing:-.035em }
+  .brand { font-weight:bold; font-size:23px }
+  .lab { color:var(--muted); border-left:1px solid #bdcdd7; padding-left:14px; margin-left:4px }
+  header { flex-wrap:wrap }
+  #follow:not([hidden]) + #open { margin-left:0 }
+  #follow[aria-pressed=true] { color:var(--teal); background:#def3ee }
+  .push { margin-left:auto }
+  button,select {
+    font:600 14px/1.2 "Segoe UI",system-ui,sans-serif;
+    color:inherit; border:1px solid var(--line); background:var(--paper); min-height:36px;
+    padding:0 11px; border-radius:7px; cursor:pointer; white-space:nowrap;
+  }
+  button { display:inline-flex; justify-content:center; align-items:center; gap:8px }
+  button:hover,select:hover { background:#e6eff4; border-color:#a5bfce }
+  button:disabled { opacity:.4; cursor:default }
+  button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible {
+    outline:3px solid #168cc2; outline-offset:2px;
+  }
+  .primary { background:var(--ink); border-color:var(--ink); color:white; min-height:40px; padding:0 16px }
+  .primary:hover { background:#2c4c62 }
+  .icon { width:36px; padding:0; flex:none }
+  .icon svg,.primary svg { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+  .plain { border-color:transparent; background:none }
+  .empty,.panel { background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden }
+  .empty {
+    min-height:min(710px,calc(100svh - 112px)); display:grid; place-content:center;
+    text-align:center; padding:32px 16px 54px;
+    background:radial-gradient(ellipse at 50% 40%,#fff 10%,#f6fafc 100%);
+  }
+  .empty svg { width:min(340px,100%); margin:0 auto 15px }
+  h1 { font-size:clamp(25px,3vw,38px); line-height:1.16 }
+  .empty p { max-width:470px; margin:14px auto 24px; color:var(--muted) }
+  .empty button { margin:auto; font-size:15px; min-height:46px; padding:0 24px }
+  #drop { position:fixed; inset:12px; z-index:3; display:grid; place-content:center; font-size:22px;
+    background:#e3f6f5f2; border:3px dashed var(--teal); border-radius:16px; pointer-events:none }
+  #notice { color:#853015; background:#fff3e8; border:1px solid #efc09a; border-radius:10px;
+    overflow-wrap:anywhere; margin-bottom:12px; padding:8px 12px; white-space:pre-line }
+  .heading { padding:14px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 14px }
+  #library { max-width:min(550px,76vw); font-size:17px; letter-spacing:-.015em }
+  #scores { max-width:min(925px,95vw); width:100%; max-height:90svh; padding:0; color:inherit;
+    background:var(--paper); border:1px solid var(--line); border-radius:14px; box-shadow:0 18px 68px #10273748 }
+  #scores::backdrop { background:#10283877 }
+  #scores[open] { display:flex; flex-direction:column }
+  #scores .heading { flex:none; gap:6px 10px }
+  #scores p { width:100%; color:var(--muted); font-size:14px }
+  #scoreTools { padding:12px 18px; flex-wrap:wrap; border-bottom:1px solid var(--line) }
+  #scoreFilter { font:inherit; border:1px solid #b4c9d4; padding:7px 10px; border-radius:6px;
+    min-width:100px; flex:1; max-width:320px; color:inherit }
+  #scoreTools label { display:flex; align-items:center; gap:5px; font-size:14px; cursor:pointer }
+  #scoreTools input[type=checkbox] { accent-color:var(--teal) }
+  #scoreArea { overflow:auto; min-height:0 }
+  #scores table { border-spacing:0; width:100%; text-align:right; white-space:nowrap }
+  #scores th,#scores td { padding:0 13px; background:white; border-bottom:1px solid #e0e9ed }
+  #scores th:first-child { position:sticky; left:0; z-index:1; text-align:left; padding-left:18px }
+  #scores thead th { padding-block:10px; position:sticky; top:0; z-index:2;
+    font-size:13px; background:var(--fog); color:var(--muted) }
+  #scores thead th:first-child { z-index:3 }
+  #scores td { font:14px var(--mono); font-variant-numeric:tabular-nums }
+  #scores tbody tr:is(:hover,:focus-within,[aria-current])>* { background:#f1f7fb }
+  #scores tbody button { min-height:39px; padding:0; border:0; color:inherit; background:none }
+  #scores tbody button:hover { color:var(--teal); text-decoration:underline }
+  #scores td.best { color:var(--teal); font-weight:bold }
+  #scores td.miss { color:#943315; font:600 13px/1.2 "Segoe UI",system-ui,sans-serif }
+  #scores tbody tr[aria-current] th { box-shadow:inset 4px 0 0 var(--orange) }
+  #scores #noMatches { text-align:center; padding:24px }
+  #pairBar { padding:8px 16px; background:#f7f9fc; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:6px 12px }
+  #pairBar button,#pairBar select { min-height:32px; font-size:13px }
+  #pairBar select { max-width:min(310px,75vw) }
+  #peer[aria-pressed=false] { opacity:.65; text-decoration:line-through }
+  #peer .swatch { border-top:3px dashed #6945bd }
+  #forecast .swatch { border-color:#00b8ce; box-shadow:0 1px #125360 }
+  #watched { display:flex; gap:7px; align-items:center; font-size:14px; font-weight:600 }
+  #driver { margin:0 0 8px; color:var(--teal); font-size:13px; font-weight:600 }
+  #driver.flagged { color:#b93513 }
+  #nextVeto, #nextEvent { min-height:28px; margin:0 0 9px; font-size:12px; padding:4px 8px }
+  #nextEvent { text-align:left; color:#2855a2; background:#ecf4ff; white-space:normal }
+  h2 { font-size:22px; line-height:1.24; overflow-wrap:anywhere }
+  .sub { font-size:13px; color:var(--muted); overflow-wrap:anywhere }
+  .tag { font-size:13px; font-weight:600; color:var(--teal); background:#def3ee; border-radius:5px; padding:3px 8px }
+  .tag.neutral { background:var(--fog); color:var(--ink) }
+  .workspace { display:grid; grid-template-columns:minmax(0,1fr) 308px }
+  .viewport { min-width:0 }
+  .stage { position:relative; height:clamp(342px,48vh,680px); background:#f3f8fa; overflow:hidden }
+  canvas { display:block; width:100%; height:100%; touch-action:none }
+  #scene { cursor:grab }
+  #scene:active { cursor:grabbing }
+  .legend,.tools { position:absolute; top:12px; gap:4px }
+  .legend { left:12px }
+  .tools { right:12px }
+  .legend button,.tools button { font-size:13px; background:#ffffffeb; min-height:34px; padding:0 9px }
+  .legend button:hover,.tools button:hover { background:#e3edf2 }
+  .tools button[aria-pressed=true] { color:white; background:var(--ink); border-color:var(--ink) }
+  .legend button[aria-pressed=false] { color:var(--muted); text-decoration:line-through; opacity:.75 }
+  .swatch { width:21px; border-top:3px solid var(--orange) }
+  .dashes { border-top:3px dashed var(--teal) }
+  #materials { position:absolute; bottom:9px; right:10px; max-width:70%; display:flex; flex-wrap:wrap; gap:4px;
+    justify-content:flex-end; max-height:52px; overflow:auto }
+  #materials span { display:flex; align-items:center; gap:6px; padding:3px 6px; background:#ffffffdc;
+    font-size:12px; color:#38566a; border-radius:4px }
+  #materials i { width:11px; height:11px; box-shadow:inset 0 0 0 1px #122e4338; border-radius:2px }
+  #bounds { position:absolute; left:12px; bottom:9px; max-width:calc(100% - 24px);
+    background:var(--ink); color:white; border-radius:6px; padding:7px 10px;
+    font:12px/1.5 var(--mono); pointer-events:none; overflow-wrap:anywhere }
+  #bounds:not([hidden]) + #materials { display:none }
+  .controls { border-top:1px solid var(--line); padding:14px; gap:5px }
+  #review { padding:0 14px 12px; gap:7px; flex-wrap:wrap }
+  #review button { min-height:32px; padding:4px 9px; font-size:13px; font-variant-numeric:tabular-nums }
+  #review button:disabled { background:#edf8f5; border-color:transparent; color:var(--teal); opacity:1 }
+  #review button.current { background:#e2f4f0; border-color:#8cbebb; color:#095b58 }
+  #review #nextContact.current { background:#fff1eb; color:#9f3010; border-color:#efa187 }
+  #moment { margin:-4px 0 10px; color:var(--teal); font-size:13px; font-weight:600 }
+  #moment.hit { color:#ad3614 }
+  #play { color:white; background:var(--teal); border-color:var(--teal); width:42px; height:42px; border-radius:50% }
+  #play:hover { background:#035a58 }
+  #speed { padding:0 4px; margin-left:4px }
+  #scrub { accent-color:var(--teal); flex:1; min-width:55px; margin:0 10px; cursor:pointer }
+  #time { font:13px var(--mono); white-space:nowrap }
+  aside { border-left:1px solid var(--line); padding:18px; font-variant-numeric:tabular-nums }
+  #tick { font:bold 23px var(--mono); letter-spacing:-.05em }
+  #action { font:bold 16px/1.5 var(--mono); background:var(--fog); display:block; padding:9px 12px;
+    margin:15px 0 9px; overflow-wrap:anywhere; border-radius:6px }
+  .status { font-size:14px; margin:0 0 14px; gap:16px }
+  .status span:before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%;
+    background:#9cb0c0; margin-right:6px }
+  .status .active:before { background:var(--teal) }
+  table { width:100%; border-collapse:collapse; text-align:right; font:14px var(--mono) }
+  td,th { padding:4px 0 }
+  th { font:600 13px "Segoe UI",system-ui,sans-serif; color:var(--muted) }
+  tbody th { text-align:left }
+  thead th { padding-bottom:8px; border-bottom:1px solid var(--line) }
+  dl { border-top:1px solid var(--line); margin-top:10px; padding-top:10px;
+    display:grid; grid-template-columns:auto 1fr; gap:6px; font-size:14px }
+  dt { color:var(--muted) }
+  dd { text-align:right; font-family:var(--mono) }
+  .hint { margin:9px 3px; font-size:12px; color:var(--muted) }
+  .graphs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,530px),1fr)); gap:14px; margin:14px 0 28px }
+  .graph { min-width:0; padding:16px 18px }
+  .graph .row { flex-wrap:wrap }
+  .graph h2 { font-size:18px }
+  .graph select { min-width:140px }
+  #logFiles { max-width:100%; min-width:0; font-size:13px; min-height:30px }
+  .readout { flex-wrap:wrap; font:13px var(--mono); gap:5px 14px; padding:10px 0 6px; color:var(--muted) }
+  .readout strong { font-size:16px; color:var(--ink) }
+  .plot { position:relative; height:clamp(152px,20vh,320px) }
+  .plot canvas { cursor:crosshair }
+  .cursor { position:absolute; width:1px; top:8px; bottom:24px; background:currentColor; pointer-events:none }
+  .cursor:after { content:""; width:8px; height:8px; border-radius:50%; position:absolute; left:0; top:var(--y);
+    background:currentColor; border:2px solid white; transform:translate(-50%,-50%) }
+  .cursor.absent:after { display:none }
+  #replay[hidden] ~ .graphs .plot { height:clamp(260px,56vh,720px) }
+  @media (max-width:990px) {
+    .workspace { grid-template-columns:minmax(0,1fr) 264px }
+    aside { padding:14px }
+    .controls { flex-wrap:wrap; padding:10px }
+    #time { font-size:12px }
+    .legend button,.tools button { padding:0 6px }
+    .tools .icon { width:31px }
+  }
+  @media (max-width:810px) {
+    .workspace { display:block }
+    aside { border-left:0; border-top:1px solid var(--line); display:grid; gap:12px; grid-template-columns:1fr 1fr }
+    aside dl { grid-column:1 / -1; margin:0; grid-template-columns:auto 1fr auto 1fr }
+    .status { margin-bottom:0; flex-wrap:wrap; gap:4px 12px }
+    .heading { padding:12px }
+    .heading .sub { order:2; width:100% }
+    header { min-height:64px; gap:7px }
+    .lab { padding-left:9px; margin-left:2px; font-size:13px }
+    .brand { font-size:20px }
+    .graph { padding:12px }
+    .hint { display:none }
+  }
+  @media (max-width:620px), (min-width:811px) and (max-width:944px) {
+    .legend { top:8px; left:8px }
+    .tools { top:auto; bottom:8px; right:8px }
+    #materials { top:48px; bottom:auto; right:8px; max-width:66%; max-height:24px }
+    #bounds { top:46px; bottom:auto; left:8px; max-width:calc(100% - 16px) }
+  }
+  @media (max-width:540px) {
+    .stage { height:clamp(328px,47vh,510px) }
+    .legend .swatch { width:15px }
+    #scrub { flex-basis:100%; order:-1; margin:0 4px 8px }
+    #time { margin-left:auto }
+    aside { grid-template-columns:1fr }
+    aside dl { grid-template-columns:auto 1fr }
+    #action { margin:8px 0 }
+    .graph select { min-width:0; max-width:48% }
+    .brand { font-size:19px }
+    .lab { display:none }
+    h2 { font-size:19px }
+  }
+</style>
+<header>
+  <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+    <path fill="#05726f" d="M2 20l10-5 10 5-10 5zM14 11l10-5 10 5-10 5z"/>
+    <path fill="#182f42" d="M2 22l9 4.5V33l-9-4.5zM13 26.5l10-5V18l11-5.5V23L13 33zM14 12.5l7 3.5v2l-7-3.5z"/>
+    <circle cx="7" cy="8" r="4" fill="#e94920"/>
+  </svg>
+  <span class="brand">Cadence-1</span><span class="lab">Soprano movement lab</span>
+  <button class="push" id="follow" aria-pressed="false" title="Refresh a local training JSONL while this page is open" hidden>Follow log</button>
+  <button class="primary push" id="open" hidden>
+    <svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11zM3 11h18"/></svg>Open files
+  </button>
+  <input type="file" id="files" multiple accept=".json,.jsonl" hidden>
+</header>
+<main>
+  <div class="row" id="notice" role="alert" hidden><span id="error"></span><button class="plain icon push" aria-label="Dismiss error" id="dismiss">✕</button></div>
+  <section class="empty" id="empty">
+    <svg viewBox="0 0 340 160" aria-hidden="true" fill="none">
+      <defs>
+        <pattern id="grid" width="60" height="30" patternUnits="userSpaceOnUse">
+          <path d="M0 0L60 30M0 30L60 0" stroke="#d4e0e7"/>
+        </pattern>
+        <g id="slab" stroke="#fff" stroke-linejoin="round" stroke-width="1.4">
+          <path fill="#9cb7ca" d="M0 0l50 25v22L0 22z"/>
+          <path fill="#6586a0" d="M100 0L50 25v22l50-25z"/>
+          <path fill="#c4d9e7" d="M0 0l50-25 50 25-50 25z"/>
+        </g>
+      </defs>
+      <path d="M0 90L164 8l176 82-140 70H140z" fill="url(#grid)"/>
+      <use href="#slab" x="50" y="98"/><use href="#slab" x="194" y="74"/><use href="#slab" x="194" y="52"/>
+      <path d="M100 98Q159 -23 244 52" stroke="#05726f" stroke-width="3" stroke-dasharray="6 5"/>
+      <path d="M232 52l12-6 12 6-12 6z" stroke="#05726f" stroke-width="3" fill="#fff"/>
+      <circle cx="100" cy="98" r="6" fill="#05726f"/>
+      <circle cx="152" cy="34" r="10" fill="#e94920" stroke="#fff" stroke-width="3"/>
+    </svg>
+    <h1>Drop a replay or training log</h1>
+    <p>Inspect a run tick by tick with a replay JSON, track training with a JSONL file, or open both together. Files stay on this device.</p>
+    <button class="primary" id="choose">Choose files</button>
+  </section>
+  <section id="replay" hidden>
+    <div class="panel">
+      <div class="row heading">
+        <h2 id="course"></h2>
+        <select id="library" hidden aria-label="Choose a course"></select>
+        <span class="tag" id="outcome"></span>
+        <span class="sub" id="meta"></span>
+        <button id="compareCourses" hidden class="push" aria-haspopup="dialog">Compare courses</button>
+        <button class="plain icon" id="closeReplay" title="Close replay" aria-label="Close replay">✕</button>
+      </div>
+      <div class="row" id="pairBar" hidden>
+        <span id="watched"><span class="swatch"></span><span id="watchLabel"></span>
+          <select id="watchPolicy" hidden aria-label="Choose the player to inspect"></select>
+        </span>
+        <button id="peer" aria-pressed="true" title="Toggle the other run at the same tick">
+          <span class="swatch"></span><span id="peerLabel"></span>
+        </button>
+        <select id="peerPolicy" hidden aria-label="Choose the comparison player"></select>
+        <button id="earlier" hidden title="Race the same course against the earlier Cadence build">Before &amp; after</button>
+        <button id="swap" class="push">Swap runs</button>
+      </div>
+      <div class="workspace">
+        <div class="viewport">
+          <div class="stage">
+            <canvas id="scene" tabindex="0" aria-label="3D course. Drag to orbit, Shift-drag to pan, scroll to zoom. Use the view buttons to reset."></canvas>
+            <div class="legend">
+              <button id="route" aria-pressed="true"><span class="swatch dashes"></span>Route</button>
+              <button id="actual" aria-pressed="true"><span class="swatch"></span>Actual</button>
+              <button id="forecast" aria-pressed="true" hidden title="The movement forecast on this tick"><span class="swatch"></span>Intent</button>
+            </div>
+            <div class="tools">
+              <button id="cut" aria-pressed="false" title="Hide the ceiling and upper walls">Cutaway</button>
+              <button id="iso" title="Reset isometric view (R)">Iso</button>
+              <button id="side" title="View from the side">Side</button>
+              <button id="top" title="View from above">Top</button>
+              <button class="icon" id="minus" title="Zoom out" aria-label="Zoom out">−</button>
+              <button class="icon" id="plus" title="Zoom in" aria-label="Zoom in">+</button>
+            </div>
+            <output id="bounds" hidden></output>
+            <div id="materials"></div>
+          </div>
+          <div class="controls">
+            <button class="icon plain" id="prev" title="Previous tick (←)" aria-label="Previous tick">
+              <svg viewBox="0 0 24 24"><path d="M5 5v14M19 5L8 12l11 7z" fill="currentColor"/></svg>
+            </button>
+            <button class="icon" id="play" aria-label="Play" title="Play (Space)">
+              <svg viewBox="0 0 24 24"><path id="playIcon" d="M7 4l13 8-13 8z" fill="currentColor"/></svg>
+            </button>
+            <button class="icon plain" id="next" title="Next tick (→)" aria-label="Next tick">
+              <svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7z" fill="currentColor"/></svg>
+            </button>
+            <select id="speed" aria-label="Playback speed">
+              <option>0.1×</option><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option>
+            </select>
+            <input id="scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Replay tick">
+            <span id="time"></span>
+          </div>
+          <div id="review" class="row" role="group" aria-label="Jump to a movement detail" hidden>
+            <button id="farthest" title="Go to the largest horizontal distance from the active A* route"></button>
+            <button id="nextDrop" title="Go to the next one-block drop and show speed."></button>
+            <button id="nextRise" title="Go to the next climb. A clean climb cleared the landing edge without touching the wall."></button>
+            <button id="nextContact" title="Go to the next tick with a horizontal collision, including glancing contacts"></button>
+          </div>
+        </div>
+        <aside>
+          <div>
+            <div class="row"><strong id="tick"></strong><span class="sub" id="last"></span></div>
+            <span id="action"></span>
+            <p id="driver" hidden></p>
+            <p id="moment" hidden></p>
+            <button id="nextEvent" hidden title="Jump to the next recorded change for this player"></button>
+            <button id="nextVeto" hidden title="Jump to the next choice the dry movement check would reject. This replay always uses the model's original inputs."></button>
+            <div class="status"><span id="ground"></span><span id="sprint"></span></div>
+          </div>
+          <table>
+            <thead><tr><th></th><th>Position</th><th>Velocity / tick</th></tr></thead>
+            <tbody>
+              <tr><th>X</th><td id="x"></td><td id="vx"></td></tr>
+              <tr><th>Y</th><td id="y"></td><td id="vy"></td></tr>
+              <tr><th>Z</th><td id="z"></td><td id="vz"></td></tr>
+            </tbody>
+          </table>
+          <dl>
+            <dt id="lookLabel">Yaw / pitch</dt><dd id="look"></dd>
+            <dt id="steerLabel" hidden>Steering yaw</dt><dd id="steer" hidden></dd>
+            <dt id="indexLabel">Target index</dt><dd id="target"></dd>
+            <dt id="distanceLabel">To target</dt><dd id="distance"></dd>
+            <dt>Ground speed</dt><dd id="pace"></dd>
+            <dt>Traveled</dt><dd id="travel"></dd>
+            <dt id="offsetLabel" hidden>From A*</dt><dd id="offset" hidden></dd>
+          </dl>
+        </aside>
+      </div>
+    </div>
+    <p class="hint">Click a block for its bounds · Drag to orbit · Shift + drag to pan · Scroll to zoom · R resets the view · Space plays or pauses · ← → step one tick</p>
+  </section>
+  <div class="graphs">
+    <section class="graph panel" id="movement" hidden>
+      <div class="row"><h2>Movement</h2><select class="push" aria-label="Movement measure"></select></div>
+      <div class="readout"><strong></strong><span></span></div>
+      <div class="plot"><canvas role="slider" tabindex="0" aria-label="Select replay tick"></canvas><div class="cursor"></div></div>
+    </section>
+    <section class="graph panel" id="training" hidden>
+      <div class="row"><h2>Training</h2><select class="push" aria-label="Training measure"></select>
+        <button class="icon plain" id="closeMetrics" title="Close training log" aria-label="Close training log">✕</button>
+      </div>
+      <div class="row"><select id="logFiles" aria-label="Choose a training run" hidden></select>
+        <span id="source" class="sub"></span></div>
+      <div class="readout"><strong></strong><span></span></div>
+      <div class="plot"><canvas role="slider" tabindex="0" aria-label="Select training step"></canvas><div class="cursor"></div></div>
+    </section>
+  </div>
+</main>
+<dialog id="scores" aria-labelledby="scoresTitle">
+  <div class="row heading">
+    <h2 id="scoresTitle">Course times</h2>
+    <button class="plain icon push" id="closeScores" aria-label="Close course times">✕</button>
+    <p id="scoreGuide">Times are in ticks. A check marks the fastest finish. Select a course to watch it.</p>
+  </div>
+  <div class="row" id="scoreTools">
+    <input id="scoreFilter" type="search" aria-label="Filter courses" placeholder="Find a course" autofocus>
+    <select id="scoreSort" aria-label="Sort courses">
+      <option value="list">Replay order</option>
+      <option value="gap">Biggest time gap</option>
+      <option value="long">Longest runs</option>
+      <option value="name">Course name</option>
+    </select>
+    <label><input type="checkbox" id="scoreMiss">Misses only</label>
+    <span id="scoreCount" class="sub push" aria-live="polite"></span>
+  </div>
+  <div id="scoreArea">
+    <table aria-labelledby="scoresTitle"><thead><tr id="scoreHead"></tr></thead><tbody id="scoreBody"></tbody></table>
+    <p id="noMatches" hidden>No courses match these filters.</p>
+  </div>
+</dialog>
+<div id="drop" hidden>Drop files to open</div>
+<script type="application/json" id="bundle">null</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const teal = "#05726f", orange = "#e94920", ink = "#182f42";
+const finite = Number.isFinite;
+const xyz = t => [t.x,t.y,t.z];
+const axes = ["x","y","z","vx","vy","vz"];
+let run, tick = 0, camera, view, playing = false;
+
+// Canvas coordinates are CSS pixels. Cache the stationary terrain separately from playback.
+function surface(canvas, width = canvas.clientWidth, height = canvas.clientHeight) {
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio,ratio);
+  ctx.lineCap = ctx.lineJoin = "round";
+  return ctx;
+}
+function path(ctx, points, color, width, fill, end = points.length) {
+  ctx.beginPath();
+  for (let i=0; i<end; i++) ctx.lineTo(points[i][0],points[i][1]);
+  if (fill) {
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+function dot(ctx, [x,y], radius, fill, stroke = "#fff") {
+  ctx.beginPath();
+  ctx.arc(x,y,radius,0,Math.PI*2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+const materials = {
+  STONE:"#a8becf", SLAB:"#9cc0c6", STAIRS:"#c3b4a2", ICE:"#86d8ee", PACKED_ICE:"#73b4e0",
+  BLUE_ICE:"#5187e7", SLIME:"#8ad684", HONEY:"#ffb23b", SOUL_SAND:"#a08070", WATER:"#459dec",
+  LAVA:"#ff793a", LADDER:"#c59456", COBWEB:"#d2cfeb", DEEPSLATE:"#8699b1",
+  TUFF:"#92b0a9", GRAVEL:"#b8b0a7", DIRT:"#bb9772", GRANITE:"#c69988",
+  SOUL_SOIL:"#997b66", SLIME_BLOCK:"#8ad684", HONEY_BLOCK:"#ffb23b",
+  STONE_SLAB:"#9cc0c6", STONE_STAIRS:"#c3b4a2",
+  FENCE:"#cf9b58", OAK_FENCE:"#cf9b58", WALL:"#8999ab", COBBLESTONE_WALL:"#8999ab",
+  PANE:"#52bdce", GLASS_PANE:"#52bdce", GREEN_CONCRETE:"#92bda2", MOSS_BLOCK:"#52936c",
+  GRASS_BLOCK:"#7ba672", OAK_LOG:"#9b785a", OAK_LEAVES:"#79a97b",
+  DIRT_PATH:"#c3a061", FARMLAND:"#905333", CARPET:"#eee8e6", WHITE_CARPET:"#eee8e6", SNOW:"#def4fd"
+};
+const colorFor = name => materials[name] ?? (name.startsWith("SNOW_") ? materials.SNOW : "#b3acbd");
+function boxGeometry([x,y,z,X,Y,Z,name,phase]) {
+  const corners = [[x,y,z],[X,y,z],[X,y,Z],[x,y,Z],[x,Y,z],[X,Y,z],[X,Y,Z],[x,Y,Z]];
+  return {corners, name, phase, center:[(x+X)/2,(y+Y)/2,(z+Z)/2]};
+}
+const scene = $("scene");
+const backdrop = document.createElement("canvas");
+function preset(mode) {
+  const route = run.route.length > 1 ? run.route : run.positions;
+  const a = route[0], b = route.at(-1);
+  const heading = Math.atan2(b[2]-a[2], b[0]-a[0]);
+  camera = {angle:heading + (mode==="iso" ? .34 : 0),
+            pitch:mode==="top" ? Math.PI/2 : mode==="side" ? 0 : .68,
+            zoom:1, dx:0, dy:0};
+  for (const key of ["iso","side","top"]) $(key).setAttribute("aria-pressed",key===mode);
+  rebuild();
+}
+function rebuild() {
+  if (!run || !scene.clientWidth) return;
+  $("bounds").hidden=true;
+  const w = scene.clientWidth, h = scene.clientHeight;
+  const ctx = surface(backdrop,w,h);
+  const c = Math.cos(camera.angle), s = Math.sin(camera.angle);
+  const up = Math.sin(camera.pitch), flat = Math.cos(camera.pitch);
+  // Orthographic camera, Y up. Nearer surfaces have larger camera-space depth.
+  const project = ([x,y,z]) => [x*c+z*s,(z*c-x*s)*up-y*flat];
+  const depth = ([x,y,z]) => (z*c-x*s)*flat+y*up;
+  let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity;
+  function include(p) {
+    const [x,y] = project(p);
+    left=Math.min(left,x); right=Math.max(right,x);
+    top=Math.min(top,y); bottom=Math.max(bottom,y);
+  }
+  const cut=$("cut").getAttribute("aria-pressed")==="true";
+  // Keep framing stable as a wall appears or the floor vanishes. The
+  // watched player's client tick determines which collision boxes to show.
+  const framed=cut ? run.terrain.filter(box=>!box.overhead) : run.terrain;
+  for (const box of framed) box.corners.forEach(include);
+  const visibleBoxes=run.changeTick>=0
+    ? framed.filter(box=>box.phase!==(tick<run.changeTick?"after":"before")) : framed;
+  run.route.forEach(include);
+  if (run.goal) include(run.goal);
+  run.positions.forEach(include);
+  run.other?.forEach(include);
+  const scale = camera.zoom * Math.min((w-68)/Math.max(1,right-left),(h-115)/Math.max(1,bottom-top));
+  const midX=(left+right)/2, midY=(top+bottom)/2;
+  function screen(p) {
+    const [x,y]=project(p);
+    return [w/2+camera.dx+(x-midX)*scale, h/2+camera.dy+8+(y-midY)*scale];
+  }
+
+  // Grid lines follow world block boundaries even on courses with a nonzero origin.
+  if (up > .05) {
+    const x0=midX*c-midY*s/up, z0=midX*s+midY*c/up;
+    const y=run.floor;
+    const radius=Math.hypot(w+Math.abs(camera.dx),h+Math.abs(camera.dy))/(scale*up);
+    const spacing=Math.max(1,Math.ceil(radius/70));
+    const x=Math.round((x0-y*flat*s/up)/spacing)*spacing;
+    const z=Math.round((z0+y*flat*c/up)/spacing)*spacing;
+    for (let i=-Math.ceil(radius/spacing); i<=Math.ceil(radius/spacing); i++) {
+      const d=i*spacing;
+      path(ctx,[screen([x+d,y,z-radius]),screen([x+d,y,z+radius])],"#dde9ef",1);
+      path(ctx,[screen([x-radius,y,z+d]),screen([x+radius,y,z+d])],"#dde9ef",1);
+    }
+  }
+  const faces = [
+    [s>0 ? [0,3,7,4] : [1,2,6,5], .16, Math.abs(s*flat)],
+    [c>0 ? [2,3,7,6] : [0,1,5,4], .31, Math.abs(c*flat)],
+    [[4,5,6,7], 0, up]
+  ];
+  const terrain = visibleBoxes.slice().sort((a,b)=>depth(a.center)-depth(b.center));
+  const surfaces=[];
+  for (const box of terrain) {
+    const projected=box.corners.map(screen);
+    const transparent=["WATER","LAVA","COBWEB","LADDER"].includes(box.name);
+    for (const [ids,shade,visible] of faces) {
+      if (visible<.001) continue;
+      const points=ids.map(i=>projected[i]);
+      surfaces.push({box,points});
+      ctx.globalAlpha=transparent ? .55 : 1;
+      path(ctx,points,"#43668180",.9,colorFor(box.name));
+      ctx.globalAlpha=transparent ? shade*.5 : shade;
+      ctx.fillStyle=ink;
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha=1;
+  const points=run.positions.map(screen), route=run.route.map(screen);
+  const planned=$("route").getAttribute("aria-pressed")==="true";
+  if (planned) {
+    path(ctx,route,"#ffffffc9",9);
+    ctx.setLineDash([7,7]);
+    path(ctx,route,teal,6);
+    ctx.setLineDash([]);
+    for (const p of route) dot(ctx,p,4,"#fff",teal);
+  }
+  const actual=$("actual").getAttribute("aria-pressed")==="true";
+  if (actual) path(ctx,points,"#f68c6c",2.5);
+  // Axis triad uses the same basis as the terrain.
+  ctx.font="bold 11px monospace";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  for (const [axis,label] of [[[1,0,0],"X"],[[0,1,0],"Y"],[[0,0,1],"Z"]]) {
+    const [dx,dy]=project(axis);
+    if (Math.hypot(dx,dy)<.15) continue;
+    path(ctx,[[43,h-42],[43+dx*26,h-42+dy*26]],"#587589",1.6);
+    ctx.fillStyle=ink;
+    ctx.fillText(label,43+dx*36,h-42+dy*36);
+  }
+  const peer=$("peer").getAttribute("aria-pressed")==="true" && run.other?.map(screen);
+  view={ctx:surface(scene),w,h,project,screen,faces,scale,points,route,actual,planned,surfaces,peer};
+  drawTick();
+}
+function drawTick() {
+  const {ctx,w,h,points,project,route,actual}=view;
+  ctx.clearRect(0,0,w,h);
+  ctx.drawImage(backdrop,0,0,w,h);
+  if (view.selected) path(ctx,view.selected,ink,2,"#ffffff38");
+  const state=run.ticks[tick];
+  if (view.peer) {
+    const i=Math.min(tick,view.peer.length-1);
+    ctx.save();
+    ctx.setLineDash([5,4]);
+    path(ctx,view.peer,"#6945bd",2.6,null,i+1);
+    ctx.restore();
+    dot(ctx,view.peer[i],7,"#6945bd");
+  }
+  if (actual) path(ctx,points,orange,3.2,null,tick+1);
+  if (state.preview?.length && $("forecast").getAttribute("aria-pressed")==="true") {
+    const line=[points[tick]], d=state.preview;
+    // This is the line predicted on the recorded tick, before later decisions.
+    for (let j=0;j<d.length;j+=3)
+      line.push(view.screen([state.x+d[j]/256,state.y+d[j+1]/256+.1,state.z+d[j+2]/256]));
+    path(ctx,line,"#073f4b",6);
+    path(ctx,line,"#02e6f3",3.3);
+    const [u,v]=line.at(-1);
+    for (let j=line.length-2;j>=0;j--) {
+      const a=u-line[j][0], b=v-line[j][1];
+      if (Math.hypot(a,b)<7) continue;
+      ctx.save();
+      ctx.translate(u,v);
+      ctx.rotate(Math.atan2(b,a));
+      path(ctx,[[3,0],[-9,-5],[-7,0],[-9,5]],"#073f4b",1.6,"#02e6f3");
+      ctx.restore();
+      break;
+    }
+  }
+  const aim=run.goal || state.aim;
+  const marker=aim ? view.screen(aim) : route[state.target];
+  if (view.planned && marker) {
+    const [x,y]=marker;
+    path(ctx,[[x,y-10],[x+10,y],[x,y+10],[x-10,y]],"#fff",2,teal);
+    dot(ctx,[x,y],3,"#fff",teal);
+  }
+  // Show the direction of the controls even when the camera uses free look.
+  const [x,y]=points[tick], yaw=(state.steeringYaw ?? state.yaw)*Math.PI/180;
+  const [dx,dy]=project([-Math.sin(yaw),0,Math.cos(yaw)]);
+  // Draw the actual collision volume and mark its travel bearing.
+  const height=finite(state.height) ? state.height : 1.8;
+  const volume=boxGeometry([state.x-.3,state.y,state.z-.3,state.x+.3,state.y+height,state.z+.3]);
+  const corners=volume.corners.map(view.screen);
+  for (const [ids,shade,visible] of view.faces) {
+    if (visible>=.001) path(ctx,ids.map(i=>corners[i]),"#9c2b12",1,shade===0?"#ffad62":"#ed5429bc");
+  }
+  const head=Math.min(y-22,view.screen([state.x,state.y+height,state.z])[1]-9);
+  if (state.contact) dot(ctx,[x,y],12,"#ff582b40","#ac2712");
+  dot(ctx,[x,y],5,orange);
+  path(ctx,[[x,y-3],[x,head]],"#fff",7);
+  path(ctx,[[x,y-3],[x,head]],orange,3);
+  dot(ctx,[x,head],10,orange);
+  if (Math.hypot(dx,dy)>.08) {
+    ctx.save();
+    ctx.translate(x,head);
+    ctx.rotate(Math.atan2(dy,dx));
+    path(ctx,[[18,0],[-5,-5],[-2,0],[-5,5]],orange,1.5,"#fff");
+    ctx.restore();
+  }
+}
+// Hit-test in reverse paint order so a click always selects a visible surface.
+function inspectBox(x,y) {
+  const ctx=view.ctx;
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  let selected;
+  for (let i=view.surfaces.length-1; i>=0; i--) {
+    path(ctx,view.surfaces[i].points);
+    if (ctx.isPointInPath(x,y)) { selected=view.surfaces[i]; break; }
+  }
+  ctx.restore();
+  view.selected=selected?.points;
+  drawTick();
+  $("bounds").hidden=!selected;
+  if (!selected) return;
+  const lo=selected.box.corners[0], hi=selected.box.corners[6];
+  const ranges=["X","Y","Z"].map((axis,i)=>axis+" "+lo[i]+" … "+hi[i]);
+  $("bounds").textContent=[selected.box.name,...ranges].join("  ·  ");
+}
+for (const key of ["iso","side","top"]) $(key).onclick=()=>preset(key);
+for (const key of ["route","actual","forecast","cut","peer"]) $(key).onclick=()=>{
+  $(key).setAttribute("aria-pressed",$(key).getAttribute("aria-pressed")!=="true");
+  rebuild();
+};
+function zoom(factor,x=0,y=0) {
+  const old=camera.zoom;
+  camera.zoom=clamp(old*factor,.25,24);
+  camera.dx=x+(camera.dx-x)*camera.zoom/old;
+  camera.dy=y+(camera.dy-y)*camera.zoom/old;
+  rebuild();
+}
+$("plus").onclick=()=>zoom(1.25);
+$("minus").onclick=()=>zoom(.8);
+scene.onwheel=e=>{
+  e.preventDefault();
+  zoom(Math.exp(-Math.sign(e.deltaY)*.14),e.offsetX-view.w/2,e.offsetY-view.h/2-8);
+};
+const pointers=new Map();
+let drag;
+scene.onpointerdown=e=>{
+  scene.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,[e.offsetX,e.offsetY]);
+  drag={pan:e.shiftKey || e.button===1,tap:pointers.size===1};
+};
+scene.onpointermove=e=>{
+  if (!pointers.has(e.pointerId)) return;
+  const [x,y]=pointers.get(e.pointerId), dx=e.offsetX-x, dy=e.offsetY-y;
+  if (drag.tap && Math.hypot(dx,dy)<4) return;
+  drag.tap=false;
+  pointers.set(e.pointerId,[e.offsetX,e.offsetY]);
+  if (pointers.size===2) {
+    const [a,b]=pointers.get([...pointers.keys()].find(id=>id!==e.pointerId));
+    const factor=Math.hypot(e.offsetX-a,e.offsetY-b)/Math.max(1,Math.hypot(x-a,y-b));
+    camera.dx+=dx/2;
+    camera.dy+=dy/2;
+    zoom(factor,(e.offsetX+a-view.w)/2,(e.offsetY+b-view.h)/2-8);
+    return;
+  } else if (drag.pan) {
+    camera.dx+=dx;
+    camera.dy+=dy;
+  } else {
+    camera.angle-=dx*.009;
+    camera.pitch=clamp(camera.pitch+dy*.009,0,Math.PI/2);
+    for (const key of ["iso","side","top"]) $(key).setAttribute("aria-pressed","false");
+  }
+  rebuild();
+};
+scene.onpointerup=e=>{ if (drag?.tap) inspectBox(e.offsetX,e.offsetY); };
+scene.onlostpointercapture=e=>{ pointers.delete(e.pointerId); };
+
+const movementMeasures = {
+  speed:["Ground speed"," blocks/s",t=>t.speed],
+  height:["Height"," blocks",t=>t.y],
+  deviation:["Distance from A*"," blocks",t=>t.deviation],
+  vertical:["Vertical speed"," blocks/s",t=>t.verticalSpeed],
+  actorMs:["Model time"," ms",t=>t.actorMs],
+  controlMs:["Controller time"," ms",t=>t.controlMs]
+};
+const trainingMeasures = {
+  firstSafe:["Safe first choice","%"], first_three:["Safe choice in top three","%"],
+  checks:["Options checked",""], top_optimal:["Fastest scored option first","%"],
+  tick_mae:["Mean timing error"," ticks"], contact_mae:["Mean contact error"," ticks"],
+  within_one:["Within one point of best","%"], regret:["Mean penalty"," points"],
+  length_mean:["Mean route time"," ticks"], success:["Success","%"],
+  challenge_success:["Challenge success","%"], base_success:["Base success","%"],
+  cave_success:["Natural cave success","%"],
+  sps:["Steps per second"," steps/s"], loss:["Loss",""], return_mean:["Mean return",""],
+  falls:["Falls",""], timeouts:["Timeouts",""], off_course:["Off course",""]
+};
+const number = n => Number(n.toPrecision(5)).toLocaleString("en-US",{maximumSignificantDigits:5});
+const integer = n => n.toLocaleString("en-US");
+
+// The training axis is the real step number. Evaluation-only measures can be sparse.
+function chart(id, measures, color) {
+  const root=$(id), select=root.querySelector("select"), canvas=root.querySelector("canvas");
+  const cursor=root.querySelector(".cursor"), label=root.querySelector(".readout strong");
+  const where=root.querySelector(".readout span"), replay=id==="movement";
+  let rows, series, coords, index, unit;
+  cursor.style.color=color;
+  function load(data) {
+    rows=data;
+    root.hidden=!rows;
+    if (!rows) {
+      series=coords=null;
+      return;
+    }
+    const selected=select.value;
+    select.replaceChildren();
+    for (const [key,[name,,read]] of Object.entries(measures)) {
+      if (rows.some(row=>finite(replay ? read(row) : row[key]))) select.add(new Option(name,key));
+    }
+    if (selected && Array.from(select.options).some(o=>o.value===selected)) select.value=selected;
+    change();
+  }
+  function change() {
+    const key=select.value;
+    const [,suffix,read]=measures[key];
+    unit=suffix;
+    series=[];
+    rows.forEach((row,i)=>{
+      const value=replay ? read(row) : row[key];
+      if (finite(value)) series.push({x:replay ? i : row.step,y:unit==="%" ? value*100 : value,phase:row.phase});
+      // Keep the cursor aligned to the player tick when Soprano took over.
+      else if (replay) series.push({x:i,y:0,absent:true});
+    });
+    index=replay ? tick : series.length-1;
+    canvas.setAttribute("aria-valuemin",series[0].x);
+    canvas.setAttribute("aria-valuemax",series.at(-1).x);
+    render();
+  }
+  function render() {
+    if (!series || !canvas.clientWidth) return;
+    const ctx=surface(canvas), w=canvas.clientWidth, h=canvas.clientHeight;
+    let low=Infinity, high=-Infinity;
+    for (const p of series) {
+      if (p.absent) continue;
+      low=Math.min(low,p.y);
+      high=Math.max(high,p.y);
+    }
+    if (unit==="%") { low=0; high=100; }
+    else if (low===high) {
+      const pad=Math.abs(low)*.05 || 1;
+      low-=pad;
+      high+=pad;
+    }
+    const first=series[0].x, last=series.at(-1).x;
+    ctx.font="12px Consolas, monospace";
+    ctx.fillStyle="#516a7c";
+    const labels=Array.from({length:5},(_,i)=>number(high-(high-low)*i/4)+(unit==="%" ? "%" : ""));
+    const left=Math.max(...labels.map(s=>ctx.measureText(s).width))+11, right=w-6;
+    const top=8, bottom=h-24;
+    const px=x=>last===first ? (left+right)/2 : left+(right-left)*(x-first)/(last-first);
+    const py=y=>top+(bottom-top)*(high-y)/(high-low);
+    ctx.textBaseline="middle";
+    labels.forEach((label,i)=>{
+      const y=top+(bottom-top)*i/4;
+      ctx.fillText(label,0,y);
+      path(ctx,[[left,y],[right,y]],"#dce6ec",1);
+    });
+    const prefix=replay ? "Tick " : "Step ";
+    ctx.fillText(prefix+integer(first),left,h-7);
+    ctx.textAlign="right";
+    if (first!==last) ctx.fillText(integer(last),right,h-7);
+    coords=series.map(p=>[px(p.x),py(p.y)]);
+    // Keep the time axis continuous through missing observations, with
+    // a gap in the line until the first measurement or the next decision.
+    for (let start=0;start<series.length;) {
+      if (series[start].absent) { start++; continue; }
+      let end=start+1;
+      while (end<series.length && !series[end].absent) end++;
+      path(ctx,coords.slice(start,end),color,2);
+      if (series.length<36 || end===start+1)
+        for (let i=start;i<end;i++) dot(ctx,coords[i],3,color);
+      start=end;
+    }
+    mark(index);
+  }
+  function mark(i) {
+    index=i;
+    if (!coords) return;
+    const {x,y,phase,absent}=series[i];
+    cursor.classList.toggle("absent",!!absent);
+    label.textContent=absent ? (select.value==="deviation" ? "No path yet" : "No model decision") : number(y)+unit;
+    where.textContent=(replay ? "Tick " : "Step ")+integer(x)+(phase ? " · "+phase : "");
+    cursor.style.left=coords[i][0]+"px";
+    cursor.style.setProperty("--y",(coords[i][1]-8)+"px");
+    canvas.setAttribute("aria-valuenow",x);
+    canvas.setAttribute("aria-valuetext",where.textContent+", "+label.textContent);
+  }
+  function pick(i) { replay ? seek(i) : mark(i); }
+  function locate(event) {
+    const x=event.clientX-canvas.getBoundingClientRect().left;
+    let lo=0,hi=coords.length-1;
+    while (lo<hi) {
+      const mid=(lo+hi)>>1;
+      if (x>(coords[mid][0]+coords[mid+1][0])/2) lo=mid+1;
+      else hi=mid;
+    }
+    pick(lo);
+  }
+  canvas.onpointerdown=e=>{ canvas.setPointerCapture(e.pointerId); locate(e); };
+  canvas.onpointermove=e=>{ if (canvas.hasPointerCapture(e.pointerId)) locate(e); };
+  canvas.onkeydown=e=>{
+    const last=series.length-1;
+    const next={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:last}[e.key];
+    if (!finite(next)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    pick(clamp(next,0,last));
+  };
+  select.onchange=change;
+  new ResizeObserver(render).observe(canvas);
+  return {load,mark,measure(key) {
+    if (measures[key] && select.value!==key) { select.value=key; change(); }
+  }};
+}
+const movement=chart("movement",movementMeasures,orange);
+const training=chart("training",trainingMeasures,teal);
+new ResizeObserver(rebuild).observe(scene);
+
+const exits = new Map([
+  ["RELEASE","Safe to release keys"],["CARRY","Keep moving to land"],
+  ["CUSHION","Crouch to land"],["BRAKE","Brake on the next tick"],
+  ["REJECT","No safe stop predicted"]
+]);
+
+function reviewPoints() {
+  const climbs=[], drops=[], contacts=[];
+  let far=-1, clean=0, leaps=0;
+  const controlled=run.ticks.some(t=>t.controlled && finite(t.deviation));
+  run.ticks.forEach((t,i)=>{
+    if (t.climb) { climbs.push(i); clean+=t.climb.contacts===0; }
+    if (t.descent) { drops.push(i); leaps+=t.descent.sprintJump; }
+    if (t.contact) contacts.push(i);
+    if ((!controlled || t.controlled) && finite(t.deviation) && (far<0 || t.deviation>run.ticks[far].deviation)) far=i;
+  });
+  const known=run.ticks[0].contactsRecorded===true;
+  run.review={climbs,drops,far};
+  $("review").hidden=far<0 && !drops.length && !climbs.length && !contacts.length && !known;
+  $("offsetLabel").hidden=$("offset").hidden=$("farthest").hidden=far<0;
+  if (far>=0) {
+    $("farthest").title="Largest horizontal distance from the active A* path"+(controlled ? " on a Cadence input" : "");
+    $("farthest").textContent="Max from A* · "+run.ticks[far].deviation.toFixed(2)+" blocks";
+    $("farthest").onclick=()=>{ seek(far); movement.measure("deviation"); };
+  }
+  function advance(points,key) {
+    seek(points.find(i=>i>tick) ?? points[0]);
+    movement.measure(key);
+  }
+  $("nextDrop").hidden=!drops.length;
+  $("nextDrop").textContent="1-block drops · "+leaps+"/"+drops.length+" sprint jumps";
+  $("nextDrop").onclick=()=>advance(drops,"speed");
+  $("nextRise").hidden=!climbs.length;
+  $("nextRise").textContent="Climbs · "+(known ? clean+"/"+climbs.length+" clean" : climbs.length);
+  $("nextRise").onclick=()=>advance(climbs,"height");
+  $("nextContact").hidden=!known && !contacts.length;
+  $("nextContact").disabled=!contacts.length;
+  $("nextContact").textContent=contacts.length ? "Wall contact · "+contacts.length+(contacts.length===1?" tick":" ticks") : "No wall contact";
+  $("nextContact").onclick=()=>advance(contacts,"speed");
+}
+function showReview(t,i) {
+  const {climbs,drops,far}=run.review;
+  const drop=run.ticks[drops.findLast(v=>v<=i)]?.descent;
+  const descending=drop && i<=drop.end;
+  $("nextDrop").classList.toggle("current",!!descending);
+  const start=climbs.findLast(v=>v<=i);
+  const climb=run.ticks[start]?.climb;
+  const rising=climb && i<=climb.end;
+  $("offset").textContent=finite(t.deviation) ? t.deviation.toFixed(2)+" blocks" : "—";
+  $("farthest").classList.toggle("current",far===i);
+  $("nextRise").classList.toggle("current",!!rising);
+  $("nextContact").classList.toggle("current",!!t.contact);
+  const notes=[];
+  if (t.contact) notes.push(t.contact==="minor" ? "Glancing contact" : "Wall contact");
+  if (descending) {
+    notes.push("Down one block by tick "+drop.end);
+    notes.push(drop.sprintJump ? "Sprint jump" : drop.jump ? "Jump" : "Stepped off");
+    if (drop.held) notes.push("Held sprint through landing");
+  }
+  if (rising) {
+    notes.push("+"+climb.rise+(climb.rise===1?" block":" blocks")+" by tick "+climb.end);
+    if (climb.contacts===0) notes.push("Clean climb");
+    else if (climb.contacts) notes.push("Edge contact on "+climb.contacts+(climb.contacts===1?" tick":" ticks"));
+  }
+  $("moment").hidden=!notes.length;
+  $("moment").classList.toggle("hit",!!t.contact);
+  $("moment").textContent=notes.join(" · ");
+}
+function showTick(i) {
+  const changed=run.changeTick>=0 && (tick<run.changeTick)!==(i<run.changeTick);
+  tick=i;
+  const t=run.ticks[i], last=run.ticks.length-1;
+  $("tick").textContent="Tick "+i;
+  $("last").textContent="/ "+last;
+  $("time").textContent=(i/run.tps).toFixed(2)+" / "+(last/run.tps).toFixed(2)+" s";
+  $("scrub").value=i;
+  $("prev").disabled=i===0;
+  $("next").disabled=i===last;
+  $("action").textContent=t.action || "No input";
+  if (run.events.length) {
+    const current=run.events.findLast(v=>v<=i);
+    const stamp=current ?? run.events[0];
+    $("nextEvent").textContent=(current==null?"Next · ":"")+"Tick "+stamp+" · "+run.ticks[stamp].event;
+  }
+  const exit=exits.get(t.guard);
+  $("driver").hidden=!(t.controller || exit);
+  $("driver").textContent=t.controller || exit || "";
+  $("driver").classList.toggle("flagged",t.guard==="REJECT" || t.controller==="Wall contact");
+  $("driver").title=exit ? "Predicted safe exit for this input. The replay keeps the model’s original choice." : "";
+  $("ground").textContent=t.ground ? "Grounded" : "Airborne";
+  $("ground").classList.toggle("active",t.ground);
+  $("sprint").textContent=t.sprint ? "Sprinting" : "Sprint off";
+  $("sprint").classList.toggle("active",t.sprint);
+  for (const key of axes) $(key).textContent=t[key].toFixed(4);
+  $("look").textContent=t.yaw.toFixed(1)+"° / "+t.pitch.toFixed(1)+"°";
+  $("steer").textContent=finite(t.steeringYaw)?t.steeringYaw.toFixed(2)+"°":"—";
+  const goal=run.goal || t.aim || run.route[t.target];
+  if (run.source==="reference") {
+    const error=x=>i===0?"—":x===0?"0":x.toExponential(2);
+    $("target").textContent=error(t.positionError);
+    $("distance").textContent=error(t.velocityError);
+  } else {
+    $("target").textContent=run.route[t.target] ? t.target : "—";
+    $("distance").textContent=goal ? Math.hypot(t.x-goal[0],t.y-goal[1],t.z-goal[2]).toFixed(3)+" blocks" : "—";
+  }
+  $("pace").textContent=t.speed.toFixed(2)+" blocks/s";
+  $("pace").title=i===0?"Starting horizontal velocity":"Horizontal displacement over this tick";
+  $("travel").textContent=t.traveled.toFixed(2)+" blocks";
+  showReview(t,i);
+  movement.mark(tick);
+  if (view && changed) rebuild();
+  else if (view) drawTick();
+}
+let frame, startTime, startTick;
+function advance(now) {
+  const delta=Math.max(0,now-startTime)*run.tps*parseFloat($("speed").value)/1000;
+  const last=run.ticks.length-1, next=clamp(startTick+Math.floor(delta),0,last);
+  if (tick!==next) showTick(next);
+  if (tick===last) play(false);
+  else frame=requestAnimationFrame(advance);
+}
+function play(on) {
+  cancelAnimationFrame(frame);
+  playing=on;
+  if (playing) {
+    if (tick===run.ticks.length-1) showTick(0);
+    startTime=performance.now();
+    startTick=tick;
+    frame=requestAnimationFrame(advance);
+  }
+  const label=playing ? "Pause" : "Play";
+  $("play").title=label+" (Space)";
+  $("play").setAttribute("aria-label",label);
+  $("playIcon").setAttribute("d",playing ? "M6 5h4v14H6zM14 5h4v14h-4z" : "M7 4l13 8-13 8z");
+}
+function seek(i) {
+  play(false);
+  showTick(clamp(i,0,run.ticks.length-1));
+}
+$("play").onclick=()=>play(!playing);
+$("prev").onclick=()=>seek(tick-1);
+$("next").onclick=()=>seek(tick+1);
+$("speed").onchange=()=>{ if (playing) play(true); };
+$("scrub").oninput=()=>seek(Number($("scrub").value));
+document.addEventListener("keydown",e=>{
+  if (!run || $("scores").open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select")) return;
+  const key=e.key;
+  if (key===" " && !e.target.matches("button") && !e.repeat) $("play").click();
+  else if (key==="ArrowLeft") seek(tick-1);
+  else if (key==="ArrowRight") seek(tick+1);
+  else if (key==="Home") seek(0);
+  else if (key==="End") seek(run.ticks.length-1);
+  else if (key.toLowerCase()==="r") preset("iso");
+  else return;
+  e.preventDefault();
+});
+document.addEventListener("visibilitychange",()=>{ if (document.hidden && playing) play(false); });
+
+function validateReplay(data) {
+  if (data?.version!==1 || !Array.isArray(data.ticks) || !data.ticks.length)
+    throw Error("Choose a version 1 replay with at least one tick.");
+  if (!finite(data.tps) || data.tps<=0) throw Error("Replay needs a positive tick rate (tps).");
+  const point=(p,n)=>Array.isArray(p) && p.length>=n && p.slice(0,n).every(finite);
+  const badBoxes=boxes=>!Array.isArray(boxes) || boxes.some(b=>!point(b,6) || typeof b[6]!=="string");
+  if (badBoxes(data.boxes) || (data.scenes && Object.values(data.scenes).some(badBoxes)))
+    throw Error("Each collision box needs six coordinates and a material.");
+  if (!Array.isArray(data.route) || data.route.some(p=>!point(p,3)))
+    throw Error("Route points must contain X, Y and Z.");
+  if (data.goal!=null && !point(data.goal,3)) throw Error("The goal needs X, Y and Z.");
+  const fields=[...axes,"yaw","pitch"];
+  const bad=data.ticks.findIndex((t,i)=>!t || fields.some(k=>!finite(t[k])) ||
+    (t.deviation!=null && (!finite(t.deviation) || t.deviation<0)) ||
+    (t.aim!=null && !point(t.aim,3)) ||
+    (t.contact!=null && !["wall","minor"].includes(t.contact)) ||
+    (t.descent!=null && (!Number.isInteger(t.descent.end) || t.descent.end<=i || t.descent.end>=data.ticks.length ||
+      ["jump","sprintJump","held"].some(k=>typeof t.descent[k]!=="boolean"))) ||
+    (t.climb!=null && (!finite(t.climb.rise) || t.climb.rise<=0 || !Number.isInteger(t.climb.end) ||
+      t.climb.end<=i || t.climb.end>=data.ticks.length || (t.climb.contacts!=null &&
+      (!Number.isInteger(t.climb.contacts) || t.climb.contacts<0 || t.climb.contacts>t.climb.end-i)))) ||
+    (t.preview!=null && (!Array.isArray(t.preview) || t.preview.length%3 || t.preview.length>288 || !t.preview.every(finite))) ||
+    typeof t.ground!=="boolean" || typeof t.sprint!=="boolean" || typeof t.action!=="string" ||
+    (t.target!=null && !Number.isInteger(t.target)) || (t.steeringYaw!=null && !finite(t.steeringYaw)));
+  if (bad>=0) throw Error("Invalid state or action at tick "+bad+". Choose a complete replay.");
+  if (data.source==="reference" && data.ticks.some(t=>!finite(t.positionError)||!finite(t.velocityError)))
+    throw Error("Incomplete reference comparison.");
+  if (data.alternatives && (!Array.isArray(data.alternatives) || !data.comparison))
+    throw Error("Extra runs need a paired replay.");
+  if (data.paired && (!data.comparison || typeof data.paired!=="object" || Array.isArray(data.paired)))
+    throw Error("Missing the initial stock replay.");
+  if (data.comparison) for (const {route,ticks} of [data.comparison,...(data.alternatives||[]),...Object.values(data.paired||{})]) {
+    validateReplay({version:1,tps:data.tps,route,ticks,boxes:[]});
+  }
+}
+function matchControl(data) {
+  if (!data?.paired) return data;
+  // A stock run can occupy either slot, including after a swap. Keep
+  // model-vs-model races independent of the selected stock recording.
+  const {paired,policy,comparison}=data;
+  const stock = p=>p==="Stock Soprano" || p==="Soprano Fast";
+  if (stock(comparison.policy) && Object.hasOwn(paired,policy))
+    return {...data,comparison:paired[policy]};
+  if (stock(policy) && Object.hasOwn(paired,comparison.policy))
+    return {...data,...paired[comparison.policy]};
+  return data;
+}
+function setReplay(data,name) {
+  play(false);
+  run=matchControl(data);
+  view=null;
+  tick=0;
+  $("replay").hidden=!run;
+  // Velocity after a tick already includes drag. Plot displacement between
+  // samples so sprinting and the takeoff/landing ticks have the right speed.
+  // The initial state has no preceding sample. Use its incoming velocity
+  // without adding that motion to the distance traveled on the course.
+  if (run) run.ticks.forEach((t,i)=>{
+    const before=run.ticks[i-1] || t;
+    const step=Math.hypot(t.x-before.x,t.z-before.z);
+    t.speed=(i ? step : Math.hypot(t.vx,t.vz))*run.tps;
+    t.verticalSpeed=(i ? t.y-before.y : t.ground ? 0 : t.vy)*run.tps;
+    t.traveled=(i ? before.traveled : 0)+step;
+  });
+  movement.load(run?.ticks);
+  if (!run) return;
+  run.positions=run.ticks.map(xyz);
+  reviewPoints();
+  run.events=run.ticks.flatMap((t,i)=>t.event ? [i] : []);
+  run.changeTick=run.ticks.findIndex(t=>t.applied);
+  $("nextEvent").hidden=!run.events.length;
+  $("nextEvent").onclick=()=>seek(run.events.find(i=>i>tick) ?? run.events[0]);
+  const vetoes=run.ticks.flatMap((t,i)=>t.guard==="REJECT" ? [i] : []);
+  $("nextVeto").hidden=!vetoes.length;
+  $("nextVeto").textContent="Next flagged tick · "+vetoes.length+" total";
+  $("nextVeto").onclick=()=>{
+    play(false);
+    seek(vetoes.find(i=>i>tick) ?? vetoes[0]);
+  };
+  const other=run.comparison;
+  run.other=other?.ticks.map(xyz);
+  $("pairBar").hidden=!other;
+  const recorded=other && run.source!=="simulator";
+  const physics=run.source==="reference";
+  const separateAim=run.ticks.some(t=>finite(t.steeringYaw));
+  $("lookLabel").textContent=separateAim?"Camera angles":"Yaw / pitch";
+  $("steer").hidden=$("steerLabel").hidden=!separateAim;
+  $("steer").title="Direction of the controls, shown by the orange arrow. Pressing back reverses the input.";
+  $("indexLabel").textContent=physics?"Position error":recorded?"Goal index":"Target index";
+  $("distanceLabel").textContent=physics?"Velocity error":recorded?"To goal":"To target";
+  $("target").title=physics?"Distance to the recorded player in blocks":"";
+  $("distance").title=physics?"Velocity difference in blocks per tick":"";
+  if (other) {
+    const title=r=>physics ? r.policy+" · "+r.outcome :
+      r.policy+" · "+(r.ticks.length-1)+" ticks"+(r.outcome==="success"?"":" · "+r.outcome);
+    const choices=players(run);
+    const multi=choices.length>2;
+    $("watchLabel").hidden=multi;
+    $("watchLabel").textContent=title(run);
+    $("peerLabel").textContent=multi ? "Ghost" : title(other);
+    function compare(a,b) {
+      const current=tick, wasPlaying=playing, oldCamera=camera;
+      const cut=$("cut").getAttribute("aria-pressed");
+      setReplay({version:1,boxes:run.boxes,tps:run.tps,course:run.course,label:run.label,source:run.source,profile:run.profile,
+        lane:run.lane,split:run.split,seed:run.seed,goal:run.goal,paired:run.paired,scenes:run.scenes,...choices[a],
+        comparison:choices[b],alternatives:choices.filter((_,i)=>i!==a&&i!==b)},name);
+      if (physics) {
+        const index=library.findIndex(({data})=>data.source==="reference" && data.course===run.course);
+        if (index>=0) $("library").selectedIndex=index;
+      }
+      camera=oldCamera;
+      if (!$("cut").hidden) $("cut").setAttribute("aria-pressed",cut);
+      rebuild();
+      seek(Math.min(current,run.ticks.length-1));
+      if (wasPlaying && tick<run.ticks.length-1) play(true);
+    }
+    for (const [slot,id] of ["watchPolicy","peerPolicy"].entries()) {
+      const picker=$(id);
+      picker.hidden=!multi;
+      picker.replaceChildren();
+      if (!multi) continue;
+      choices.forEach((x,i)=>picker.add(new Option(title(x),String(i))));
+      picker.selectedIndex=slot;
+      picker.onchange=()=>{
+        const i=picker.selectedIndex;
+        if (i===slot) return;
+        if (i<2) compare(1,0);
+        else compare(slot===0?i:0,slot===1?i:1);
+      };
+    }
+    const prior=choices.findIndex(p=>p.policy==="Earlier Cadence");
+    const current=choices.findIndex(p=>p.policy==="Cadence-1 Distilled" || p.policy==="Cadence-1 Bundled");
+    $("earlier").hidden=prior<0 || current<0 || (current===0 && prior===1);
+    $("earlier").onclick=()=>{
+      $("peer").setAttribute("aria-pressed","true");
+      compare(current,prior);
+      seek(0);
+    };
+    $("swap").onclick=()=>compare(1,0);
+  } else $("swap").onclick=null;
+  // Two fresh worlds on the same seed can place nearby trees differently.
+  // Use the watched player's scene and its own stock partner after a swap.
+  const which=p=>p==="Stock Soprano" || p==="Soprano Fast";
+  const actor=which(run.policy) ? other?.policy : run.policy;
+  const boxes=run.scenes?.[actor] ?? run.boxes;
+  const different=run.scenes && other && !which(run.policy) && !which(other.policy) &&
+    boxes!==(run.scenes[other.policy]??run.boxes);
+  run.terrain=boxes.map(boxGeometry);
+  // Follow the local floor through changes in elevation. A global cut
+  // would leave the roof over the lower end of a steep cave.
+  const guide=run.route.length ? run.route : run.positions;
+  for (const box of run.terrain) {
+    let closest=Infinity, floor=guide[0][1];
+    for (const p of guide) {
+      const d=(p[0]-box.center[0])**2+(p[2]-box.center[2])**2;
+      if (d<closest) { closest=d; floor=p[1]; }
+    }
+    box.overhead=!box.phase && box.corners[0][1]>=floor+.9;
+  }
+  $("cut").hidden=!run.terrain.some(b=>b.overhead);
+  $("cut").setAttribute("aria-pressed",!$("cut").hidden);
+  run.floor=boxes.reduce((y,b)=>Math.min(y,b[1]),run.positions[0][1]);
+  $("course").textContent=run.label || run.course || name;
+  $("outcome").hidden=!run.outcome || physics && !!other;
+  $("outcome").textContent=run.outcome;
+  $("outcome").classList.toggle("neutral",run.outcome!=="success");
+  const profile=typeof run.profile==="string" ? run.profile.replaceAll("_"," ") : "";
+  $("meta").textContent=[physics?"Simulator vs Minecraft 26.4":recorded?"Minecraft 26.4":other?"Simulator":run.policy,
+    profile,run.tps+" ticks/s",physics?"Scripted inputs":name,different?"Terrain shown for the orange player":""].filter(Boolean).join(" · ");
+  $("meta").title=run.split ? run.split+" · Lane "+run.lane+" · Seed "+run.seed : "";
+  $("materials").replaceChildren();
+  for (const name of new Set(run.terrain.map(b=>b.name))) {
+    const tag=document.createElement("span"), chip=document.createElement("i");
+    chip.style.background=colorFor(name);
+    tag.append(chip,name.toLowerCase().replaceAll("_"," "));
+    $("materials").append(tag);
+  }
+  $("scrub").max=run.ticks.length-1;
+  $("scrub").disabled=$("play").disabled=run.ticks.length===1;
+  $("route").disabled=!run.route.length;
+  $("forecast").hidden=!run.ticks.some(t=>t.preview?.length);
+  preset("iso");
+  showTick(0);
+}
+function present() {
+  const empty=!run && $("training").hidden;
+  $("open").hidden=empty;
+  $("empty").hidden=!empty;
+}
+const library=[];
+function players(data) {
+  const {policy,ticks,route,outcome,duration}=data;
+  const others=data.comparison ? [data.comparison,...(data.alternatives||[])] : [];
+  const first={policy,ticks,route,outcome,duration};
+  if (data.source==="reference") first.course=data.course;
+  return [first,...others];
+}
+const duration=p=>p.duration??p.ticks.length-1;
+function withPlayers(data,watched,ghost) {
+  if (!data?.comparison || !watched) return data;
+  const choices=players(data);
+  const stock=p=>p==="Stock Soprano" || p==="Soprano Fast";
+  const take=label=>choices.splice(Math.max(0,choices.findIndex(p=>
+    p.policy===label || (stock(label) && stock(p.policy)))),1)[0];
+  const selected=take(watched), comparison=take(ghost);
+  return {...data,...selected,comparison,alternatives:choices};
+}
+// Replay different inputs against the same measured launch. The underlying
+// library stays one row per recording, including in the physics check list.
+const riseAction={press:"Keep sprinting",back:"Hold back",turn:"Turn on takeoff",
+  left:"Turn left",right:"Turn right",speed:"Turn with Speed II"};
+function riseName(data) {
+  return data?.source==="reference" && data.course?.match(/^ice-rise-(ice|packed_ice|blue_ice)-(press|back|turn|left|right|speed)$/);
+}
+function risePair(data) {
+  const id=riseName(data);
+  if (!id || data.comparison || !["press","back","turn"].includes(id[2])) return null;
+  const start=data.ticks[0], fields=["x","y","z","vx","vy","vz","ground","sprint","height","yaw","pitch"];
+  const take=r=>{
+    const ticks=r.ticks.map((t,i)=>i && t.controller==="Wall contact" ? {...t,event:"Wall contact"} : t);
+    const n=ticks.filter(t=>t.event==="Wall contact").length;
+    return {policy:riseAction[riseName(r)[2]],course:r.course,route:r.route,ticks,
+      outcome:n===1 ? "1 wall contact tick" : n+" wall contact ticks"};
+  };
+  const peers=[];
+  for (const action of ["turn","press","back"]) {
+    if (action===id[2]) continue;
+    const key="ice-rise-"+id[1]+"-"+action;
+    const peer=library.find(({data:r})=>r.source==="reference" && r.course===key && r.profile===data.profile &&
+      r.tps===data.tps && r.ticks?.length===data.ticks.length && fields.every(f=>r.ticks[0][f]===start[f]) &&
+      JSON.stringify(r.boxes)===JSON.stringify(data.boxes));
+    if (peer) peers.push(take(peer.data));
+  }
+  if (!peers.length) return null;
+  return {...data,...take(data),comparison:peers[0],alternatives:peers.slice(1)};
+}
+let courseRequest=0;
+async function chooseCourse(index,watched=run?.policy,ghost=run?.comparison?.policy) {
+  const request=++courseRequest;
+  const picker=$("library");
+  picker.hidden=library.length<2;
+  $("compareCourses").hidden=picker.hidden;
+  $("compareCourses").textContent=library[index]?.data.source==="reference"?"Find a test":"Compare courses";
+  $("closeReplay").classList.toggle("push",picker.hidden);
+  $("course").hidden=!picker.hidden;
+  picker.selectedIndex=index;
+  const item=library[index];
+  let data=item?.data;
+  if (item?.compressed) {
+    play(false);
+    picker.setAttribute("aria-busy","true");
+    try {
+      // Only the selected race needs to hold its per-tick player states.
+      const raw=atob(item.compressed);
+      const bytes=new Uint8Array(raw.length);
+      for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      data=await new Response(stream).json();
+      if (request!==courseRequest) return;
+      validateReplay(data);
+      if (data.paired) data.paired[data.policy]=data.comparison;
+    } catch (error) {
+      if (request!==courseRequest) return;
+      setReplay(null);
+      $("notice").hidden=false;
+      $("error").textContent="Could not open "+item.name+". "+error.message;
+      present();
+      return;
+    } finally {
+      if (request===courseRequest) picker.removeAttribute("aria-busy");
+    }
+  }
+  picker.removeAttribute("aria-busy");
+  setReplay(risePair(data) || withPlayers(data,watched,ghost),item?.name);
+  present();
+}
+$("library").onchange=e=>chooseCourse(e.target.selectedIndex);
+function courseLabel(data,name) {
+  if (data.source==="reference") {
+    const pretty=s=>s.toLowerCase().replaceAll("_"," ").replaceAll("-"," ").replace(/\b(iii|ii)\b/g,x=>x.toUpperCase())
+      .replace(/^./,x=>x.toUpperCase());
+    const rise=riseName(data);
+    if (rise) return "Ice rise · "+pretty(rise[1])+" · "+riseAction[rise[2]];
+    const strafe=data.course.match(/^rise-strafe-(\w+)(-back)?-(left|right)$/);
+    if (strafe) return "Step · "+pretty(strafe[1])+" · "+(strafe[2]?"Back then ":"Strafe ")+strafe[3];
+    const ice=data.course.match(/^ice-stop-(\w+)-(\w+)$/);
+    if (ice) return "Ice stop · "+pretty(ice[1])+" · "+({brake:"Brake once",coast:"Coast",align:"Steer once",twice:"Steer twice",press:"Sprint five ticks"})[ice[2]];
+    const bubbles=data.course.match(/^bubble(-exit)?--([12])$/);
+    if (bubbles) return "Bubble column · "+(bubbles[2]==="1"?"Up":"Down")+(bubbles[1]?" · Exit":"");
+    const flow=data.course.match(/^stream-(\w+)-(-?1)$/);
+    if (flow) return pretty(flow[1])+" current · "+(flow[2]==="1"?"Forward":"Reverse");
+    return pretty(data.course)+(data.course.startsWith("mixed-")?" · "+pretty(data.profile):"");
+  }
+  const label=String(data.course||name).replaceAll("_"," ").toLowerCase();
+  const names={stairturn:"Stair turn",stairsummit:"Stair summit",icestop:"Ice stop",longgap:"Long gap",
+    nosprint:"No sprint",soulsand:"Soul sand",slowzone:"Slow zone",sprintlock:"Sprint lock",
+    pausegap:"Pause over gap",cancelgap:"Cancel over gap",slowness:"Slowness"};
+  const prefix=data.profile==="Fast Mode" ? "Fast · " : data.profile==="Sprint jumping" ? "Sprint · " : "";
+  if (data.label) return prefix+data.label;
+  if (Object.hasOwn(names,label)) return prefix+names[label];
+  return prefix+label.replace(/^(audit|test|validation|reserve)(\d+)$/,"$1 $2").replace(/\b\w/g,c=>c.toUpperCase());
+}
+function scoreTable() {
+  const physics=library.length>0 && library.every(item=>item.data.source==="reference");
+  $("scoresTitle").textContent=physics?"Physics checks":"Course times";
+  $("closeScores").setAttribute("aria-label",physics?"Close physics checks":"Close course times");
+  $("scoreGuide").textContent=physics?
+    "Each simulation starts at the recorded position and runs without corrections. Search for “ice rise” to compare three jumps from the same start.":
+    "Times are in ticks. A check marks the fastest finish. Select a course to watch it.";
+  $("scoreMiss").parentElement.hidden=physics;
+  $("scoreSort").querySelector('[value="gap"]').hidden=physics;
+  if (physics) {
+    $("scoreMiss").checked=false;
+    if ($("scoreSort").value==="gap") $("scoreSort").value="list";
+  }
+  const filter=$("scoreFilter").value.trim().toLowerCase(), misses=$("scoreMiss").checked;
+  const cols=new Set();
+  const rows=library.map(({name,data},index)=>{
+    const scores=new Map();
+    const reference=data.paired && [run?.policy,run?.comparison?.policy].find(k=>Object.hasOwn(data.paired,k));
+    const race=reference ? {...data,comparison:data.paired[reference]} : data;
+    for (const [i,p] of players(race).entries()) {
+      let label=p.policy||"Player";
+      if (scores.has(label)) label+=" "+(i+1);
+      cols.add(label);
+      scores.set(label,p);
+    }
+    const times=[...scores.values()].filter(p=>p.outcome==="success").map(duration);
+    const best=Math.min(...times);
+    return {index,name:courseLabel(data,name),scores,best,
+      gap:times.length>1 ? Math.max(...times)-best : 0,
+      length:Math.max(...[...scores.values()].map(duration)),
+      miss:[...scores.values()].some(p=>p.outcome && p.outcome!=="success")};
+  }).filter(r=>r.name.toLowerCase().includes(filter) && (!misses||r.miss));
+  const mode=$("scoreSort").value;
+  if (mode!=="list") rows.sort((a,b)=>mode==="name" ? a.name.localeCompare(b.name) :
+    mode==="long" ? b.length-a.length : b.gap-a.gap);
+  $("scoreHead").replaceChildren();
+  const heading=(parent,title,scope)=>{
+    const th=document.createElement("th");
+    th.scope=scope;
+    th.textContent=title;
+    parent.append(th);
+    return th;
+  };
+  for (const title of (physics?["Input script","Ticks","Max position error","Max velocity error"]:["Course",...cols])) {
+    const th=heading($("scoreHead"),title.replace(/^Cadence-1 /,""),"col");
+    th.title=title;
+  }
+  const body=$("scoreBody");
+  body.replaceChildren();
+  for (const {name,index,scores,best} of rows) {
+    const tr=body.insertRow();
+    if (index===$("library").selectedIndex) tr.setAttribute("aria-current","true");
+    const button=document.createElement("button");
+    button.textContent=name;
+    button.title=library[index].name;
+    button.onclick=()=>{
+      $("scores").close();
+      chooseCourse(index);
+      $("play").focus({preventScroll:true});
+    };
+    heading(tr,"","row").append(button);
+    if (physics) {
+      const ticks=library[index].data.ticks;
+      tr.insertCell().textContent=integer(ticks.length-1);
+      for (const field of ["positionError","velocityError"]) {
+        const max=ticks.reduce((n,t)=>Math.max(n,t[field]),0);
+        tr.insertCell().textContent=max?max.toExponential(2):"0";
+      }
+      continue;
+    }
+    for (const title of cols) {
+      const p=scores.get(title), td=tr.insertCell();
+      if (!p) { td.textContent="—"; continue; }
+      const t=duration(p);
+      if (p.outcome && p.outcome!=="success") {
+        td.textContent=p.outcome.replaceAll("_"," ");
+        td.title=t+" ticks";
+        td.className="miss";
+      } else {
+        td.textContent=(t===best?"✓ ":"")+integer(t);
+        if (t===best) td.className="best";
+      }
+    }
+  }
+  $("scoreCount").textContent=rows.length+" of "+library.length;
+  $("noMatches").hidden=rows.length>0;
+  $("scoreArea").scrollTop=0;
+}
+$("compareCourses").onclick=()=>{
+  play(false);
+  scoreTable();
+  $("scores").showModal();
+  $("scoreFilter").select();
+};
+$("scoreFilter").oninput=$("scoreSort").onchange=$("scoreMiss").onchange=scoreTable;
+$("closeScores").onclick=()=>$("scores").close();
+const logs=[];
+function chooseLog(i) {
+  const {name,data}=logs[i];
+  const menu=$("logFiles");
+  menu.selectedIndex=i;
+  menu.hidden=logs.length<2;
+  $("source").textContent=(menu.hidden ? name+" · " : "")+integer(data.length)+(data.length===1?" record":" records");
+  training.load(data);
+  present();
+}
+$("logFiles").onchange=e=>{stopFollowing(); chooseLog(e.target.selectedIndex);};
+function loadRecord(name,data,live=null,compressed=null) {
+  if (Array.isArray(data)) {
+    if (!data.length || data.some(row=>!finite(row?.step)) ||
+        !data.some(row=>Object.keys(trainingMeasures).some(k=>finite(row[k]))))
+      throw Error("Choose a training log with a step and a numeric measure such as loss or sps.");
+    data.sort((a,b)=>a.step-b.step);
+    // Flight, Neo and Corner validate one solvable maneuver at a time.
+    for (const row of data) if (["parkour","corner","neo"].includes(row.phase) && finite(row.success)) {
+      row.firstSafe=row.success;
+      delete row.success;
+    }
+    let i=live?.index;
+    if (i==null) {
+      i=logs.length;
+      if (live) live.index=i;
+      $("logFiles").add(new Option(name,String(i)));
+    }
+    logs[i]={name,data};
+    chooseLog(i);
+  } else {
+    if (!compressed) validateReplay(data);
+    if (data.paired) data.paired[data.policy]=data.comparison;
+    library.push({name,data,compressed});
+    const label=courseLabel(data,name);
+    const option=new Option(data.comparison ? label : label+"  ·  "+duration(data)+" ticks",
+      String(library.length-1));
+    option.title=name;
+    $("library").add(option);
+  }
+  present();
+}
+function parseFile(name,text) {
+  if (!text.trim()) throw Error("The file is empty.");
+  if (name.toLowerCase().endsWith(".jsonl")) {
+    const rows=[];
+    text.split(/\r?\n/).forEach((line,i)=>{
+      if (!line.trim()) return;
+      let row;
+      try { row=JSON.parse(line); }
+      catch { throw Error("Invalid JSON on line "+(i+1)+". Check for an incomplete record."); }
+      if (!finite(row?.step)) throw Error("Missing step on line "+(i+1)+".");
+      rows.push(row);
+    });
+    return rows;
+  }
+  try { return JSON.parse(text); }
+  catch { throw Error("Choose a replay JSON or a training log ending in .jsonl."); }
+}
+async function openFiles(files) {
+  const errors=[];
+  const firstNew=library.length;
+  for (const file of files) {
+    try {
+      const data=file.text ? parseFile(file.name,await file.text()) : file.data;
+      if (Array.isArray(data)) stopFollowing();
+      loadRecord(file.name,data,null,file.compressed);
+    } catch (e) { errors.push(file.name+" — "+e.message); }
+  }
+  $("notice").hidden=!errors.length;
+  $("error").textContent=errors.join("\n");
+  if (library.length>firstNew) await chooseCourse(firstNew);
+}
+// Use only an explicitly chosen, read-only handle. A restart can truncate
+// the log to a previous checkpoint, so refresh from the last complete file.
+let following=null;
+function stopFollowing() {
+  clearTimeout(following?.timer);
+  following=null;
+  $("follow").textContent="Follow log";
+  $("follow").setAttribute("aria-pressed","false");
+  $("source").textContent=$("source").textContent.replace(/^Live · /,"");
+}
+function reportLogError(error) {
+  if (error.name==="AbortError") return;
+  stopFollowing();
+  $("error").textContent=error.message+" You can also open a saved JSONL with Open files.";
+  $("notice").hidden=false;
+}
+async function refreshLog(state) {
+  if (following!==state) return;
+  try {
+    const file=await state.handle.getFile();
+    const key=file.lastModified+"-"+file.size;
+    if (state.key!==key && !document.hidden) {
+      const text=await file.text();
+      if (following!==state) return;
+      // A writer may have flushed only part of the final record.
+      const complete=text.slice(0,text.lastIndexOf("\n")+1);
+      if (complete.trim()) {
+        loadRecord(file.name,parseFile(file.name,complete),state);
+        $("source").textContent="Live · "+$("source").textContent;
+        state.key=key;
+      }
+    }
+    state.errors=0;
+  } catch (error) {
+    if (following!==state) return;
+    // A browser can invalidate a snapshot if it was appended to mid-read.
+    if (error.name!=="NotReadableError" || ++state.errors>3) return reportLogError(error);
+  }
+  if (following===state) state.timer=setTimeout(()=>refreshLog(state),2500);
+}
+$("follow").hidden=typeof window.showOpenFilePicker!=="function";
+$("follow").onclick=async()=>{
+  if (following) return stopFollowing();
+  try {
+    const [handle]=await window.showOpenFilePicker({
+      types:[{description:"Training log",accept:{"application/json":[".jsonl"]}}]
+    });
+    if (!handle.name.toLowerCase().endsWith(".jsonl")) throw Error("Choose a training log ending in .jsonl.");
+    $("notice").hidden=true;
+    $("follow").setAttribute("aria-pressed","true");
+    $("follow").textContent="Stop following";
+    following={handle,errors:0};
+    await refreshLog(following);
+  } catch (error) { reportLogError(error); }
+};
+$("open").onclick=$("choose").onclick=()=>$("files").click();
+$("files").onchange=e=>{
+  openFiles([...e.target.files]);
+  e.target.value="";
+};
+$("closeReplay").onclick=()=>{
+  const index=$("library").selectedIndex;
+  library.splice(index,1);
+  $("library").remove(index);
+  chooseCourse(Math.min(index,library.length-1));
+};
+$("closeMetrics").onclick=()=>{
+  stopFollowing();
+  logs.length=0;
+  $("logFiles").replaceChildren();
+  training.load(null);
+  present();
+};
+$("dismiss").onclick=()=>{ $("notice").hidden=true; };
+document.addEventListener("dragover",e=>{
+  e.preventDefault();
+  if (e.dataTransfer.types.includes("Files")) $("drop").hidden=false;
+});
+document.addEventListener("dragleave",e=>{ if (!e.relatedTarget) $("drop").hidden=true; });
+document.addEventListener("drop",e=>{
+  e.preventDefault();
+  $("drop").hidden=true;
+  openFiles([...e.dataTransfer.files]);
+});
+const embedded=JSON.parse($("bundle").textContent);
+$("bundle").textContent="";
+async function fromResults() {
+  const params=new URLSearchParams(location.hash.slice(1));
+  const course=params.get("course"), setting=params.get("preset")||"normal", player=params.get("player");
+  if (!course) return;
+  const policy=name=>!name ? undefined : name==="Direct" ? "Direct control" : "Cadence-1 "+name;
+  const label=policy(player);
+  const mode=d=>d.profile==="Fast Mode"?"fast":d.profile==="Sprint jumping"?"sprint":"normal";
+  const index=library.findIndex(({data})=>data.course===course && mode(data)===setting &&
+    (!label || players(data).some(p=>p.policy===label)));
+  if (index<0) return;
+  const request=courseRequest+1;
+  const ghost=params.get("ghost");
+  const reference=ghost==="earlier"?"Earlier Cadence":policy(ghost);
+  const available=reference && reference!==label && players(library[index].data).some(p=>p.policy===reference);
+  await chooseCourse(index,label,available?reference:(fast?"Soprano Fast":"Stock Soprano"));
+  if (!run || courseRequest!==request) return;
+  const id=new Map([["detour","farthest"],["climb","nextRise"],["descent","nextDrop"],["contact","nextContact"]]).get(params.get("focus"));
+  if (id && !$(id).hidden) $(id).click();
+}
+if (embedded) {
+  openFiles(embedded).then(fromResults);
+  window.addEventListener("hashchange",fromResults);
+}
+</script>
+</html>

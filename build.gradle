@@ -157,6 +157,7 @@ sourceSets {
 }
 
 dependencies {
+    launchCompileOnly "io.github.llamalad7:mixinextras-common:${project.mixinextras_version}"
     testImplementation 'junit:junit:4.13.2'
 }
 

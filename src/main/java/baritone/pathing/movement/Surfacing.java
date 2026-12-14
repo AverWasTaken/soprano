@@ -83,7 +83,7 @@ public final class Surfacing {
             return Cell.AIR;
         }
         // lava over our head is not the way out, whatever the air bar says
-        boolean water = fluid.getType() == Fluids.WATER || fluid.getType() == Fluids.FLOWING_WATER;
+        boolean water = fluid.getType() == Fluids.WATER;
         return water ? Cell.WATER : Cell.BLOCKED;
     }
 }

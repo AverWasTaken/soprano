@@ -537,6 +537,26 @@ public final class Settings {
     public final Setting<Boolean> sprintJumping = new Setting<>(false);
 
     /**
+     * Use Cadence-1 for movement, including full-block climbs, sprint jumps and shortcuts up to 15 blocks
+     * from the route. Soprano still plans goals and handles interactions, unsupported terrain and safety
+     * stops. Parkour needs allowParkour or fastMode.
+     */
+    public final Setting<Boolean> cadenceMovement = new Setting<>(true);
+
+    public enum CadenceModelChoice {
+        BUNDLED, FULL, DISTILLED, BASELINE, MEDIUM, TAKEOFF, TAKEOFF_FULL
+    }
+
+    /**
+     * Choose the Cadence-1 movement model. BUNDLED uses the compact student included in the mod. FULL and
+     * TAKEOFF_FULL are large teachers. MEDIUM and TAKEOFF are the larger and compact students of
+     * TAKEOFF_FULL. DISTILLED uses the bundled weights from disk. BASELINE is the earlier model. External
+     * models load from baritone/cadence in the game directory. If the file is missing or damaged,
+     * Cadence warns you and uses the bundled student.
+     */
+    public final Setting<CadenceModelChoice> cadenceModel = new Setting<>(CadenceModelChoice.BUNDLED);
+
+    /**
      * Also sprint jump along flat diagonal stretches of path when {@link #sprintJumping} is enabled.
      */
     public final Setting<Boolean> sprintJumpingDiagonals = new Setting<>(true);
@@ -1039,6 +1059,12 @@ public final class Settings {
      * Render the path
      */
     public final Setting<Boolean> renderPath = new Setting<>(true);
+
+    /**
+     * Show a cyan line ahead of you where Cadence expects to move. Only visible while Cadence
+     * is steering and {@link #renderPath} is on.
+     */
+    public final Setting<Boolean> cadencePreview = new Setting<>(true);
 
     /**
      * Render the path as a line instead of a frickin thingy

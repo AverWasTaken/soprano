@@ -24,7 +24,7 @@ public final class FluidSources {
     // should be spent on: flowing and submerged ones are most of any lake, and none of them can be bucketed from the
     // top anyway (see WorldHelper.isSourceBlock, it throws the same ones out)
     public static boolean exposedSource(FluidState self, FluidState above) {
-        return self.isSource() && !above.getType().isSame(self.getType());
+        return self.isSource() && above.getType() != self.getType();
     }
 
     // the first of a nearest-first list that passes, looking at no more than maxTests of them. the predicate is the
@@ -97,6 +97,6 @@ public final class FluidSources {
     }
 
     private static boolean sameFluid(FluidState state, Fluid kind) {
-        return !state.isEmpty() && state.getType().isSame(kind);
+        return !state.isEmpty() && state.getType() == kind;
     }
 }

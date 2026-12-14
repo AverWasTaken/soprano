@@ -990,7 +990,7 @@ mine("pale_oak_sapling", Blocks.PALE_OAK_LEAVES, Items.PALE_OAK_SAPLING);
 
     private static void colorfulTasks(String baseName, Function<ItemHelper.ColorfulItems, Item> getMatch, BiFunction<ItemHelper.ColorfulItems, Integer, ResourceTask> getTask) {
         for (DyeColor dCol : DyeColor.values()) {
-            MapColor mCol = dCol.getMapColor();
+            MapColor mCol = MapColor.DYE_TO_DEFAULT_COLOR.pick(dCol);
             ItemHelper.ColorfulItems color = ItemHelper.getColorfulItems(mCol);
             String prefix = color.colorName;
             put(prefix + "_" + baseName, new Item[]{getMatch.apply(color)}, count -> getTask.apply(color, count));

@@ -3,10 +3,10 @@ package adris.altoclef.ui.gui.mc;
 import adris.altoclef.ui.gui.kit.Safe;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.ColoredRectangleRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -95,7 +95,7 @@ final class McDraw {
             }
         }
         // the far corner goes first, same as GuiGraphicsExtractor.fill does before it builds the quad, so the winding matches
-        state.addGlyphToCurrentLayer(new ColoredRectangleRenderState(RenderPipelines.GUI, TextureSetup.noTexture(), pose,
+        state.addGlyphToCurrentLayer(new ColoredRectangleRenderState(GuiPipeline.DEFAULT, TextureSetup.noTexture(), pose,
                 x1, y1, x0, y0, argb, argb, null));
     }
 
@@ -124,7 +124,7 @@ final class McDraw {
         float u1 = (sx + (cx1 - x0) * (float) sw / w) / pageW;
         float v0 = (sy + (cy0 - y0) * (float) sh / h) / pageH;
         float v1 = (sy + (cy1 - y0) * (float) sh / h) / pageH;
-        state.addGlyphToCurrentLayer(new BlitRenderState(RenderPipelines.GUI_TEXTURED, setup, pose,
+        state.addGlyphToCurrentLayer(new BlitRenderState(GuiPipeline.TEXTURED, setup, pose,
                 cx0, cy0, cx1, cy1, u0, u1, v0, v1, argb, null));
     }
 

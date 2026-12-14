@@ -1,0 +1,2 @@
+# Empty trailing fields in telemetry are significant (e.g. stock has no inference times).
+*.tsv text eol=lf whitespace=-blank-at-eol

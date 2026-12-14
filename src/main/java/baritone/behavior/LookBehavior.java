@@ -99,6 +99,11 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
         return this.combatAim;
     }
 
+    /** A movement controller must leave the crosshair alone while a block interaction owns it. */
+    public boolean hasBlockTarget() {
+        return target != null && target.blockInteract;
+    }
+
     @Override
     public IAimProcessor getAimProcessor() {
         return this.processor;

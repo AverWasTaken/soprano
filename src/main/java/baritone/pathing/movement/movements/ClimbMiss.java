@@ -28,7 +28,7 @@ final class ClimbMiss {
             }
             // (the fluid type, not the tag: tags are not bound until a world is, and the planner asks the same way as MovementHelper)
             Fluid fluid = state.getFluidState().getType();
-            if (fluid == Fluids.LAVA || fluid == Fluids.FLOWING_LAVA || state.getBlock() == Blocks.FIRE || state.getBlock() == Blocks.SOUL_FIRE) {
+            if (fluid == Fluids.LAVA || state.getBlock() == Blocks.FIRE || state.getBlock() == Blocks.SOUL_FIRE) {
                 return false;
             }
             if (fluid != Fluids.EMPTY) {

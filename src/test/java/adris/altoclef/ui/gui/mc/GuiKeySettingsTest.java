@@ -71,10 +71,10 @@ public class GuiKeySettingsTest {
     @Test
     public void onlyAPressOpensIt() {
         // no game in a unit test: anything that is not a press never gets as far as asking for one
-        KeyEvent shift = new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0);
+        KeyEvent shift = new KeyEvent(InputConstants.KEY_RSHIFT, 0, 0, false);
         assertFalse(GuiHotkey.onKey(shift, InputConstants.RELEASE));
         assertFalse(GuiHotkey.onKey(shift, InputConstants.REPEAT));
         // a press of nothing at all
-        assertFalse(GuiHotkey.onKey(new KeyEvent(0, 0, 0), InputConstants.PRESS));
+        assertFalse(GuiHotkey.onKey(new KeyEvent(0, 0, 0, false), InputConstants.PRESS));
     }
 }

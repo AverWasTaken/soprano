@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class SettingCategoriesTest {
@@ -31,6 +32,10 @@ public class SettingCategoriesTest {
                 "walkOnWaterOnePenalty", "jumpPenalty", "fallDamageCost", "mobAvoidanceRadius", "allowOnlyExposedOres");
         // the keyword can sit anywhere in the name
         is(SettingCategories.MOVEMENT, "maxFallHeightNoWater", "strictFallCheck");
+        is(SettingCategories.MOVEMENT, "cadenceMovement");
+        assertFalse(SettingCategories.isAdvanced("cadenceMovement"));
+        is(SettingCategories.MOVEMENT, "cadenceModel");
+        assertFalse(SettingCategories.isAdvanced("cadenceModel"));
     }
 
     @Test
@@ -52,7 +57,8 @@ public class SettingCategoriesTest {
     @Test
     public void rendering() {
         is(SettingCategories.RENDERING, "renderPath", "renderGoal", "colorCurrentPath", "fadePath", "selectionOpacity",
-                "renderCachedChunks", "smoothLook", "smoothLookTicks", "smoothLookCorrection");
+                "renderCachedChunks", "smoothLook", "smoothLookTicks", "smoothLookCorrection", "cadencePreview");
+        assertFalse(SettingCategories.isAdvanced("cadencePreview"));
     }
 
     @Test

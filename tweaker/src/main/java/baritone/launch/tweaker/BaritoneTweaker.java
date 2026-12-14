@@ -17,6 +17,7 @@
 
 package baritone.launch.tweaker;
 
+import com.llamalad7.mixinextras.MixinExtrasBootstrap;
 import io.github.impactdevelopment.simpletweaker.SimpleTweaker;
 import net.minecraft.launchwrapper.Launch;
 import net.minecraft.launchwrapper.LaunchClassLoader;
@@ -38,6 +39,7 @@ public class BaritoneTweaker extends SimpleTweaker {
         super.injectIntoClassLoader(classLoader);
 
         MixinBootstrap.init();
+        MixinExtrasBootstrap.init();
 
         // noinspection unchecked
         List<String> tweakClasses = (List<String>) Launch.blackboard.get("TweakClasses");

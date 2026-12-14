@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Standalone, no Gradle, game jar, server, or network needed.
+set -eu
+cd "$(dirname "$0")/.."
+out=neural/build/classes
+main=src/main/java/baritone/pathing
+compile() {
+    mkdir -p "$out"
+    if test -d neural/terrain; then
+        mkdir -p "$out/terrain"
+        cp neural/terrain/{train,validation,test,audit,reserve}.scv.gz "$out/terrain/"
+    fi
+    javac -J-Xmx256m -J-XX:ActiveProcessorCount=2 --release 17 -encoding UTF-8 -d "$out" \
+        "$main"/sim/{BoxList,CollisionProvider,SweptCollision}.java \
+        "$main"/neural/*.java neural/headless/baritone/pathing/neural/*.java \
+        neural/reference/cases/baritone/pathing/neural/*.java
+}
+case "${1:-verify}" in
+    compile) compile; exit ;;
+    verify) class=Verify ;;
+    safety) class=SafetyCheck ;;
+    flight) class=FlightLab ;;
+    corners) class=CornerLab ;;
+    neos) class=NeoLab ;;
+    lines) class=LineLab ;;
+    guard) class=GuardRate ;;
+    locate) class=CaveSet ;;
+    latency) class=InferenceBench ;;
+    profiles) class=Profiles ;;
+    pace) class=Pace ;;
+    inference) class=InferenceCheck ;;
+    eval|replay|bench) class=Lab ;;
+    *) echo "Usage: neural/run {compile|verify|safety|flight|corners|neos|lines|guard|locate|latency|profiles|pace|inference|eval|replay|bench}" >&2; exit 2 ;;
+esac
+if [ "$class" != Lab ] && [ "$#" -gt 0 ]; then shift; fi
+compile
+exec java -XX:ActiveProcessorCount=2 -Xmx1g -cp "$out" "baritone.pathing.neural.$class" "$@"

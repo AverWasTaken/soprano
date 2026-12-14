@@ -45,7 +45,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -503,8 +502,8 @@ public class MovementFall extends Movement {
 
     // a hair into the wall, so the ray ends up past the face instead of rounding off short of it
     private static Vec3 faceSpot(BlockPos cell, Direction side, Vec3 eye, double height) {
-        double x = side.getStepX() != 0 ? cell.getX() + 0.5 + 0.51 * side.getStepX() : Mth.clamp(eye.x, cell.getX() + 0.15, cell.getX() + 0.85);
-        double z = side.getStepZ() != 0 ? cell.getZ() + 0.5 + 0.51 * side.getStepZ() : Mth.clamp(eye.z, cell.getZ() + 0.15, cell.getZ() + 0.85);
+        double x = side.getStepX() != 0 ? cell.getX() + 0.5 + 0.51 * side.getStepX() : Math.clamp(eye.x, cell.getX() + 0.15, cell.getX() + 0.85);
+        double z = side.getStepZ() != 0 ? cell.getZ() + 0.5 + 0.51 * side.getStepZ() : Math.clamp(eye.z, cell.getZ() + 0.15, cell.getZ() + 0.85);
         return new Vec3(x, cell.getY() + height, z);
     }
 
@@ -577,7 +576,8 @@ public class MovementFall extends Movement {
     }
 
     private boolean destIsSource() {
-        return ctx.world().getFluidState(dest).getType() == Fluids.WATER;
+        // WATER was only the still kind before 26.4, now it's every water cell
+        return ctx.world().getFluidState(dest).isSourceOfType(Fluids.WATER);
     }
 
     // there's water of ours at dest to take back. flowing water can't go in a bucket, and the click is eaten while paused

@@ -1,0 +1,9 @@
+preset	group	model	mode	attempts	success	paired	paired_ticks	common	common_ticks	faster	ties	slower	median_saved_pct	clocked	elapsed_ms	ticks_over_75ms	timed	before_motion_ticks	travel_ticks	settle_ticks	stalls	falls	timeouts	replans	overshoots	goal_exits	jumps	sprint_ticks	cadence_actions	cadence_resumes	cadence_yields	sprint_jumps	cadence_sprint_jumps	cadence_vetoes	cadence_exit_actions	cadence_offset_over_one	damage	no_path	miss	lava	cadence_offset_max	decisions	actor_p50	actor_p95	actor_p99	actor_over50	control_p50	control_p95	control_p99	control_over50
+fast	all	DISTILLED	on	8	6	6	1769	6	1769	6	0	0	6.402	6	88392.118	124	6	6	1695	68	0	0	0	0	0	0	100	1982	1981	5	0	80	73	6	1	26	2	0	0	0	2.012	1986	1.6132	2.6561	4.4023	0	1.8444	3.2557	5.9895	0
+fast	all	DISTILLED	off	8	6	6	1877	6	1877	0	0	6	-6.841	6	93811.598	112	6	7	1804	66	0	0	0	0	0	0	99	1877	0	0	0	63	0	0	0	0	2	0	0	0		0				0				0
+fast	expedition	DISTILLED	on	8	6	6	1769	6	1769	6	0	0	6.402	6	88392.118	124	6	6	1695	68	0	0	0	0	0	0	100	1982	1981	5	0	80	73	6	1	26	2	0	0	0	2.012	1986	1.6132	2.6561	4.4023	0	1.8444	3.2557	5.9895	0
+fast	expedition	DISTILLED	off	8	6	6	1877	6	1877	0	0	6	-6.841	6	93811.598	112	6	7	1804	66	0	0	0	0	0	0	99	1877	0	0	0	63	0	0	0	0	2	0	0	0		0				0				0
+normal	all	DISTILLED	on	8	6	6	1990	6	1990	6	0	0	4.149	6	99469.679	180	6	6	1917	67	0	0	0	2	0	0	94	1889	1844	8	0	70	68	18	20	24	0	2	0	0	2.074	1841	1.655	2.6305	2.9406	0	1.8837	3.0205	3.6459	0
+normal	all	DISTILLED	off	8	7	6	2069	6	2069	0	0	6	-4.33	6	103433.076	189	6	6	1997	66	0	0	0	1	0	0	55	2079	0	0	0	22	0	0	0	0	0	1	0	0		0				0				0
+normal	expedition	DISTILLED	on	8	6	6	1990	6	1990	6	0	0	4.149	6	99469.679	180	6	6	1917	67	0	0	0	2	0	0	94	1889	1844	8	0	70	68	18	20	24	0	2	0	0	2.074	1841	1.655	2.6305	2.9406	0	1.8837	3.0205	3.6459	0
+normal	expedition	DISTILLED	off	8	7	6	2069	6	2069	0	0	6	-4.33	6	103433.076	189	6	6	1997	66	0	0	0	1	0	0	55	2079	0	0	0	22	0	0	0	0	0	1	0	0		0				0				0

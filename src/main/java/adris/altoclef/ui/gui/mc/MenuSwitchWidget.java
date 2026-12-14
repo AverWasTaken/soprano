@@ -63,7 +63,7 @@ public final class MenuSwitchWidget extends AbstractButton {
     // wall to wall, nothing fits there, those keep the overlap vanilla already has with its copyright line
     public void fitAround(List<? extends GuiEventListener> others) {
         for (GuiEventListener other : others) {
-            if (other != this && other instanceof AbstractWidget o && o.visible
+            if (other != this && other instanceof AbstractWidget o && o.isVisible()
                     && o.getX() < getRight() && o.getRight() > getX()
                     && o.getY() < getY() + getHeight() && o.getY() + o.getHeight() > getY()) {
                 int right = getRight();
@@ -81,14 +81,15 @@ public final class MenuSwitchWidget extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+    protected void extractContents(GuiGraphicsExtractor g) {
         // reads the setting and not its own clicks, the click gui can flip it too. same as TitleMenu.syncMenuSwitch
         boolean on = SopranoMenus.enabled();
         if (on != shown) {
             shown = on;
             setMessage(message(on));
         }
-        boolean lit = isHoveredOrFocused();
+        // 26.4 dropped isHoveredOrFocused, this is what it was
+        boolean lit = isHovered() || isFocused();
         int x = getX();
         int y = getY();
         // the copyright line underlines on hover too, so this is what a vanilla player already expects

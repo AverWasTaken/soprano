@@ -461,7 +461,7 @@ public class CollectBucketLiquidTask extends ResourceTask {
     private void missedPool(AltoClef mod, BlockPos source) {
         Fluid kind = _toCollect == Blocks.LAVA ? Fluids.LAVA : Fluids.WATER;
         // fluid type, not block, so flowing cells and waterlogged blocks hold the pool together like they do in the world
-        Set<BlockPos> pool = FluidSources.flood(p -> mod.getWorld().getBlockState(p).getFluidState().getType().isSame(kind), source, FluidSources.FLOOD_CAP);
+        Set<BlockPos> pool = FluidSources.flood(p -> mod.getWorld().getBlockState(p).getFluidState().getType() == kind, source, FluidSources.FLOOD_CAP);
         Dimension dim = WorldHelper.getCurrentDimension();
         // our own liquid blocks only: a waterlogged slab or some kelp in the pool is a source too, and the ban book is everybody's
         List<BlockPos> sources = _poolMisses.miss(dim, source, pool, p -> {
