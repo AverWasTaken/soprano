@@ -53,9 +53,9 @@ The [movement lab](neural/README.md) includes the offline simulator,
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.8 | Fabric | [Soprano v1.3.0-nightly.8](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.8) |
-| 26.3 | 1.1.8-nightly.4 | Fabric, Forge, NeoForge | [Soprano v1.1.8-nightly.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4) |
-| Any Version | 1.1.8-nightly.4 | Fabric | [Soprano v1.1.8-nightly.4 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.4-anyversion) |
+| 26.4 | 1.3.0-nightly.9 | Fabric | [Soprano v1.3.0-nightly.9](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.9) |
+| 26.3 | 1.1.8-nightly.5 | Fabric | [Soprano v1.1.8-nightly.5](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.5) |
+| Any Version | 1.1.8-nightly.5 | Fabric | [Soprano v1.1.8-nightly.5 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.5-anyversion) |
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
