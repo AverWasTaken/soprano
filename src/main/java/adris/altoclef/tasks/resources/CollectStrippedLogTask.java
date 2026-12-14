@@ -9,10 +9,13 @@ import adris.altoclef.tasks.movement.TimeoutWanderTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.MiningRequirement;
+import adris.altoclef.util.helpers.BaseLogScan;
 import adris.altoclef.util.helpers.ItemHelper;
 import adris.altoclef.util.helpers.MineAnchor;
 import adris.altoclef.util.helpers.TreeChop;
 import adris.altoclef.util.helpers.TreeStrikes;
+import adris.altoclef.util.helpers.WorldHelper;
+import baritone.Baritone;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -50,6 +53,16 @@ public class CollectStrippedLogTask extends ResourceTask {
     // the log we stripped last. a strip fires no place event, so the tracker only sees the stripped log on its next rescan
     // (seconds), and the old pick spent that time stripping every other log on the tree. this one we look at ourselves
     private BlockPos _lastStripped;
+    // same base filter as the wood gather: a log in somebody's build is not a tree to strip either
+    private final BaseLogScan _baseLogs = new BaseLogScan();
+
+    private boolean logAllowed(AltoClef mod, BlockPos pos) {
+        if (!Baritone.settings().ignoreBasesWhenMining.value) {
+            return true;
+        }
+        int radius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
+        return _baseLogs.allowed(mod.getWorld(), WorldHelper.getCurrentDimension(), mod.getWorld().getGameTime(), pos, radius);
+    }
 
     // the drops wait while the tree still has bark on it, they fall to the floor anyway and walking down for each one is
     // the walk the strip-chop-strip order is here to save. once the tree is done (or the floor already covers it) they go
@@ -100,7 +113,7 @@ public class CollectStrippedLogTask extends ResourceTask {
     private Optional<BlockPos> nextInTree(AltoClef mod, BlockPos last) {
         Block[] strippable = ItemHelper.itemsToBlocks(_strippableLogs);
         return MineAnchor.nearest(last, mod.getBlockTracker().getKnownLocations(strippable), true, last.getX() + 0.5, last.getY() + 0.5, last.getZ() + 0.5,
-                check -> !mod.getBlockTracker().unreachable(check) && mod.getBlockTracker().blockIsValid(check, strippable));
+                check -> !mod.getBlockTracker().unreachable(check) && mod.getBlockTracker().blockIsValid(check, strippable) && logAllowed(mod, check));
     }
 
     @Override
@@ -135,13 +148,14 @@ public class CollectStrippedLogTask extends ResourceTask {
             _lastStripped = null;
             // stripped logs that were already standing (ours from before, or somebody's) before any new stripping
             if (mod.getItemStorage().getItemCount(_strippedLogs) < _targetCount) {
-                Optional<BlockPos> strippedLogBlockPos = mod.getBlockTracker().getNearestTracking(ItemHelper.itemsToBlocks(_strippedLogs));
+                Optional<BlockPos> strippedLogBlockPos = mod.getBlockTracker().getNearestTracking(check -> logAllowed(mod, check),
+                        ItemHelper.itemsToBlocks(_strippedLogs));
                 if (strippedLogBlockPos.isPresent()) {
                     setDebugState("Getting stripped log");
                     return new MineAndCollectTask(new ItemTarget(_strippedLogs), ItemHelper.itemsToBlocks(_strippedLogs), MiningRequirement.HAND);
                 }
             }
-            next = mod.getBlockTracker().getNearestTracking(ItemHelper.itemsToBlocks(_strippableLogs));
+            next = mod.getBlockTracker().getNearestTracking(check -> logAllowed(mod, check), ItemHelper.itemsToBlocks(_strippableLogs));
         }
         if (next.isPresent()) {
             _lastStripped = next.get();

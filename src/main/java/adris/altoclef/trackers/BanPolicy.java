@@ -2,8 +2,10 @@ package adris.altoclef.trackers;
 
 import adris.altoclef.trackers.Bans.Key;
 import adris.altoclef.trackers.Bans.Until;
+import adris.altoclef.util.helpers.LogProtection;
 import adris.altoclef.util.helpers.UnloadedTrust;
 import baritone.api.utils.Dimension;
+import net.minecraft.core.BlockPos;
 
 import java.util.function.Predicate;
 
@@ -228,6 +230,15 @@ public final class BanPolicy {
     // DeepDarkRules: wool down low or in the deep dark, one pass, one line. never lifted, the warden is not going anywhere
     public static int deepDarkWool(Bans bans, Iterable<Key> blocks, long x, long z) {
         return bans.banAll(blocks, DEEP_DARK_REASON, Bans.RUN, "wool down low or in the deep dark near " + x + " " + z);
+    }
+
+    // a protected log (a protection line in chat, or a break the server reverted): the log and every tracked log near it
+    // go for the rest of the session, so the bot picks another tree instead of swinging at the same wall
+    public static final String PROTECTED_REASON = "protected base log";
+
+    public static int protectedLogs(Bans bans, Dimension dim, int x, int y, int z, Iterable<BlockPos> knownLogs) {
+        return bans.banAll(LogProtection.areaKeys(dim, x, y, z, knownLogs, LogProtection.BLACKLIST_RADIUS),
+                PROTECTED_REASON, Bans.RUN, "logs in a protected area near " + x + " " + y + " " + z);
     }
 
     // an outpost at (x, z) went quiet. its bans go unless `stillCovered` says another live outpost reaches the block.

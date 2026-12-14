@@ -41,6 +41,9 @@ public class TrackerManager {
         _mod.getLandMemory().reset();
         // a ban is about a block or a mob in this world, the next one has its own
         _mod.getBans().clearRun("world left");
+        // and so are the blocks we placed and the protection line we last heard
+        adris.altoclef.util.helpers.OurBuildBlocks.GLOBAL.clear();
+        _mod.getProtectionWatch().clear();
         _wasInGame = false;
     }
 

@@ -18,12 +18,15 @@
 package baritone.process;
 
 import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.util.helpers.BaseLogScan;
+import adris.altoclef.util.helpers.WorldHelper;
 
 import baritone.Baritone;
 import baritone.KeepName;
 import baritone.altoclef.AltoClefSettings;
 import baritone.api.BaritoneAPI;
 import baritone.api.pathing.goals.*;
+import baritone.api.utils.Dimension;
 import baritone.api.process.IMineProcess;
 import baritone.api.process.PathingCommand;
 import baritone.api.process.PathingCommandType;
@@ -38,6 +41,7 @@ import baritone.utils.FallingColumn;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -64,6 +68,8 @@ import static baritone.api.pathing.movement.ActionCosts.COST_INF;
 // rename it on release jars or the mixin fails with "@Mixin target was not found" at startup
 @KeepName
 public final class MineProcess extends BaritoneProcessHelper implements IMineProcess {
+
+    private static final BaseLogScan LOG_BASE_SCAN = new BaseLogScan();
 
     private volatile BlockOptionalMetaLookup filter;
     private List<BlockPos> knownOreLocations;
@@ -518,6 +524,16 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         return true;
     }
 
+    // whether the lookup asks for any log at all (plain #mine oak_log, or a log/planks gathering scan through the tracker)
+    private static boolean hasLogTarget(BlockOptionalMetaLookup filter) {
+        for (BlockOptionalMeta bom : filter.blocks()) {
+            if (bom.getBlock().defaultBlockState().is(BlockTags.LOGS)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static List<BlockPos> prune(CalculationContext ctx, List<BlockPos> locs2, BlockOptionalMetaLookup filter, int max, List<BlockPos> blacklist, List<BlockPos> dropped) {
         dropped.removeIf(drop -> {
             for (BlockPos pos : locs2) {
@@ -527,6 +543,22 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
             }
             return false;
         });
+        // baritone's own #mine log path picks targets here too, so it gets the same base filtering as the wood gather
+        boolean skipBaseLogs = Baritone.settings().ignoreBasesWhenMining.value && hasLogTarget(filter);
+        Dimension baseDim = skipBaseLogs ? WorldHelper.dimensionOf(ctx.world) : null;
+        long baseNow = skipBaseLogs ? ctx.world.getGameTime() : 0;
+        int baseRadius = Baritone.settings().ignoreBasesWhenMiningRadius.value;
+        BaseLogScan.States baseStates = skipBaseLogs ? new BaseLogScan.States() {
+            @Override
+            public BlockState at(int x, int y, int z) {
+                return ctx.get(x, y, z);
+            }
+
+            @Override
+            public boolean loaded(int x, int z) {
+                return ctx.isLoaded(x, z);
+            }
+        } : null;
         List<BlockPos> locs = locs2
                 .stream()
                 .distinct()
@@ -550,6 +582,11 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
                 .filter(pos -> pos.getY() <= Baritone.settings().maxYLevelWhileMining.value)
 
                 .filter(pos -> !blacklist.contains(pos))
+
+                .filter(pos -> !skipBaseLogs || dropped.contains(pos)
+                        || !ctx.get(pos.getX(), pos.getY(), pos.getZ()).is(BlockTags.LOGS)
+                        || LOG_BASE_SCAN.allowed(true, baseStates, baseDim, baseNow,
+                        pos.getX(), pos.getY(), pos.getZ(), baseRadius))
 
                 .sorted(Comparator.comparingDouble(ctx.getBaritone().getPlayerContext().player().blockPosition()::distSqr))
                 .collect(Collectors.toList());
