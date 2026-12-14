@@ -134,7 +134,7 @@ enum Course {
     OBLIQUE(-3,1,1), MIRRORUP(1,1,3), WIDEUP(3,1,1), OFFSETCHAIN(-6,3,6), OFFSETNEO(-15,3,6),
 
     // A walkable way around the gap, and isolated landings at nearby offsets.
-    RAVINE(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
+    RAVINEGAP(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
     LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4);
 
     static final BlockPos START = origin(0, 0, 0);
@@ -251,7 +251,7 @@ enum Course {
     }
 
     boolean ravine() {
-        return ordinal()>=RAVINE.ordinal() && ordinal()<=LEDGE43.ordinal();
+        return ordinal()>=RAVINEGAP.ordinal() && ordinal()<=LEDGE43.ordinal();
     }
 
     boolean oblique() {
