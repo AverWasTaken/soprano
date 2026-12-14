@@ -2147,6 +2147,41 @@ public final class Settings {
     public final Setting<Integer> guiKey = new Setting<>(344);
 
     /**
+     * The command the "Run command 1" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand1 = new Setting<>("");
+
+    /**
+     * The command the "Run command 2" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand2 = new Setting<>("");
+
+    /**
+     * The command the "Run command 3" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand3 = new Setting<>("");
+
+    /**
+     * The command the "Run command 4" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand4 = new Setting<>("");
+
+    /**
+     * The command the "Run command 5" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand5 = new Setting<>("");
+
+    /**
      * Use the dark appearance in the click gui. The sidebar's Light and Dark buttons save this preference.
      */
     public final Setting<Boolean> guiDarkMode = new Setting<>(true);
@@ -2320,6 +2355,15 @@ public final class Settings {
     public final Setting<Boolean> altoAvoidSearchingDungeonChests = new Setting<>(true);
 
     /**
+     * When a task needs planks and there is no tree within 128 blocks (badlands, deserts), mine planks out of the world
+     * instead. Only planks on top of the ground with something solid under them count, so the bot takes the exposed bits
+     * of a mineshaft and never digs or follows one down into the corridors under it. Planks within 5 blocks of a door,
+     * bed, chest, crafting table, furnace, glass, torch, lantern, sign, bell or bookshelf are left alone, since that's
+     * somebody's house. Off by default: a bare plank shack with none of those still looks exactly like loot.
+     */
+    public final Setting<Boolean> altoMinePlanksWithoutTrees = new Setting<>(false);
+
+    /**
      * Ignore mining and interacting with blocks below an ocean (in an ocean biome and below y 64). AltoClef does not
      * know what to do with oceans.
      */
@@ -2359,6 +2403,14 @@ public final class Settings {
      * Dodge incoming projectiles. Needs {@link #altoMobDefense}.
      */
     public final Setting<Boolean> altoDodgeProjectiles = new Setting<>(true);
+
+    /**
+     * Hit ghast fireballs back instead of blocking them with the shield. When a fireball is coming with enough time to
+     * turn, the bot faces the ghast that shot it and swings at the ball as it comes into reach, which sends it back at
+     * the ghast. The shield still goes up for one that is already too close to turn for, and for arrows. Needs
+     * {@link #altoDodgeProjectiles}.
+     */
+    public final Setting<Boolean> altoDeflectFireballs = new Setting<>(true);
 
     /**
      * Skeletons and big groups of mobs are a pain. With this on the bot may fight or run from mobs that really need
