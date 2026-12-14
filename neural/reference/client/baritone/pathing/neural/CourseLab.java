@@ -376,6 +376,21 @@ public final class CourseLab implements AbstractGameEventListener {
         return false;
     }
 
+    // The normal planner can descend to the bottom of the ravine and
+    // climb back to the goal. Only count that as a planned landing while
+    // the player's footprint overlaps a low node on the original route.
+    // The Fast Mode diagonal stays above it. Missing that turn is a fall.
+    private boolean plannedRavineLanding(LocalPlayer p) {
+        if (course != Course.CLIFFTURN) return false;
+        int floor = Course.START.getY() - 5;
+        if (p.getY() < floor - 0.01) return false;
+        for (BetterBlockPos step : firstPath) {
+            if (step.getY() == floor && Math.abs(p.getX() - (step.getX() + 0.5)) < 0.8
+                    && Math.abs(p.getZ() - (step.getZ() + 0.5)) < 0.8) return true;
+        }
+        return false;
+    }
+
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
         if (layout != null) {
@@ -425,7 +440,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settled = idle && p.onGround() && p.getDeltaMovement().horizontalDistance() < 0.01 ? settled + 1 : 0;
         String result = "";
         if (p.isInLava() || p.isOnFire()) result = "lava";
-        else if (p.getY() < course.lowestFloor() - 1.1) result = "fall";
+        else if (p.getY() < course.lowestFloor() - 1.1 && !plannedRavineLanding(p)) result = "fall";
         else if (p.getHealth() < p.getMaxHealth()) result = "damage";
         else if (settled >= 8) {
             if (course.changing() && (applied==0 || course==Course.PAUSEGAP && resumed==0)) result = "change_missed";
