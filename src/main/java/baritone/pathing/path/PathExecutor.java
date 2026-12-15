@@ -88,6 +88,9 @@ public class PathExecutor implements IPathExecutor, Helper {
     private HighWater highWater = new HighWater();
     private Double currentMovementOriginalCostEstimate;
     private Integer costEstimateIndex;
+    // an overlap can replace the very next movement after we've already checked the old one
+    private boolean recheckLookahead;
+    private boolean plannedEarly;
     // planned versus real ticks per movement, handed on with the rest when a splice or a cut makes a new executor
     private MovementTimer timer = new MovementTimer();
     private boolean failed;
@@ -398,10 +401,14 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
         }
         boolean canCancel = movement.safeToCancel();
-        if (costEstimateIndex == null || costEstimateIndex != pathPosition) {
+        boolean starting = costEstimateIndex == null || costEstimateIndex != pathPosition;
+        if (starting) {
             costEstimateIndex = pathPosition;
             // do this only once, when the movement starts, and deliberately get the cost as cached when this path was calculated, not the cost as it is right now
             currentMovementOriginalCostEstimate = movement.getCost();
+        }
+        if (starting || recheckLookahead) {
+            recheckLookahead = false;
             for (int i = 1; i < Baritone.settings().costVerificationLookahead.value && pathPosition + i < path.length() - 1; i++) {
                 if (((Movement) path.movements().get(pathPosition + i)).calculateCost(behavior.secretInternalGetCalculationContext()) >= ActionCosts.COST_INF && canCancel) {
                     logDebug("Something has changed in the world and a future movement has become impossible. Cancelling.");
@@ -890,14 +897,39 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (!currentBest.isPresent()) {
             return false;
         }
-        List<BetterBlockPos> positions = currentBest.get().positions();
-        if (positions.size() < 3) {
+        // somebodyIsWaiting would end a long search on the very guess we're waiting for it to improve
+        return backtrackPause(path.positions(), pathPosition, ctx.playerFeet(), currentBest.get().positions(),
+                Baritone.settings().pauseOnPlannedBacktrack.value);
+    }
+
+    // the part of shouldPause that only looks at positions. best is the running search's best path so far
+    static boolean backtrackPause(List<BetterBlockPos> path, int pathPosition, BetterBlockPos feet, List<BetterBlockPos> best, boolean broad) {
+        if (best.size() < 3) {
             return false; // not long enough yet to justify pausing, its far from certain we'll actually take this route
         }
         // the first block of the next path will always overlap
         // no need to pause our very last movement when it would have otherwise cleanly exited with MovementStatus SUCCESS
-        positions = positions.subList(1, positions.size());
-        return positions.contains(ctx.playerFeet());
+        List<BetterBlockPos> rest = best.subList(1, best.size());
+        if (rest.contains(feet)) {
+            return true;
+        }
+        if (!broad || !best.get(0).equals(path.get(path.size() - 1))) {
+            return false; // the wider check is only about planning ahead from our own end
+        }
+        // a route can leave at a fork ahead and cross our history miles later. only stop for a reversal right here,
+        // from our destination back to our source (feet can be in a diagonal's side cell) or around it by one block
+        int dest = rest.indexOf(path.get(pathPosition + 1));
+        if (dest < 0 || dest + 1 >= rest.size()) {
+            return false;
+        }
+        BetterBlockPos src = path.get(pathPosition);
+        BetterBlockPos turn = rest.get(dest + 1);
+        if (turn.equals(src)) {
+            return true;
+        }
+        return pathPosition > 0 && dest + 2 < rest.size() && turn.y == src.y
+                && Math.abs(turn.x - src.x) <= 1 && Math.abs(turn.z - src.z) <= 1
+                && rest.get(dest + 2).equals(path.get(pathPosition - 1));
     }
 
     private boolean possiblyOffPath(Pair<Double, BlockPos> status, double leniency) {
@@ -1765,6 +1797,41 @@ public class PathExecutor implements IPathExecutor, Helper {
         return cadence == null ? List.of() : cadence.preview();
     }
 
+    // let a long search spend its time before we reach a fork. a failed early attempt gets another chance
+    // inside the normal window, never a search every tick while the end is still far away
+    public boolean shouldPlanAhead(double remaining, int lookahead, boolean early, long timeoutMS, BlockStateInterface bsi) {
+        if (remaining < lookahead) {
+            return true;
+        }
+        if (!early || plannedEarly || remaining >= lookahead + Math.min(lookahead, timeoutMS / 50.0)) {
+            return false;
+        }
+        BetterBlockPos end = path.getDest();
+        plannedEarly = bsi.worldContainsLoadedChunk(end.x, end.z);
+        return plannedEarly;
+    }
+
+    // a shortcut or ride can be safe to pause and still own the next few movements. a nested onTick can even
+    // start a flight on the tick the outer movement finishes
+    public boolean canSwitchPath() {
+        return flight == null && boat == null && groundShortcut == null && pathPosition < path.movements().size()
+                && path.movements().get(pathPosition).safeToCancel();
+    }
+
+    // before tick, while the decision to jump or start a shortcut past the fork is still ours. if our feet are
+    // already on next, leave the handoff to snipsnapifpossible with its usual position and velocity checks
+    public PathExecutor trySpliceAtOverlap(PathExecutor next, BetterBlockPos feet) {
+        if (!canSwitchPath() || !path.positions().get(pathPosition).equals(feet) || next.path.positions().contains(feet)) {
+            return this;
+        }
+        Optional<SplicedPath> joined = SplicedPath.trySpliceAtOverlap(path, next.path, pathPosition + 1);
+        if (joined.isEmpty()) {
+            return this;
+        }
+        logDebug("Cut " + (path.length() + next.path.length() - 1 - joined.get().length()) + " steps of backtracking from the planned path");
+        return withSplice(joined.get());
+    }
+
     public PathExecutor trySplice(PathExecutor next) {
         if (groundShortcut != null || cadence != null) {
             return this; // finish the short ground segment before replacing its executor and indices
@@ -1772,34 +1839,51 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (next == null) {
             return cutIfTooLong();
         }
-        return SplicedPath.trySplice(path, next.path, false).map(path -> {
-            if (!path.getDest().equals(next.getPath().getDest())) {
+        return SplicedPath.trySplice(path, next.path, false).map(joined -> {
+            if (!joined.getDest().equals(next.getPath().getDest())) {
                 throw new IllegalStateException(String.format(
                         "Path has end %s instead of %s after splicing",
-                        path.getDest(), next.getPath().getDest()));
+                        joined.getDest(), next.getPath().getDest()));
             }
-            PathExecutor ret = new PathExecutor(behavior, path);
-            ret.pathPosition = pathPosition;
-            ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
-            ret.costEstimateIndex = costEstimateIndex;
-            ret.ticksOnCurrent = ticksOnCurrent;
-            if (pathPosition < highWater.high()) {
-                // the new path keeps our index but not necessarily what came after it, the old high might be another movement now
+            return withSplice(joined);
+        }).orElseGet(this::cutIfTooLong);
+    }
+
+    private PathExecutor withSplice(SplicedPath joined) {
+        PathExecutor ret = new PathExecutor(behavior, joined);
+        ret.pathPosition = pathPosition;
+        ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
+        ret.costEstimateIndex = costEstimateIndex;
+        ret.ticksOnCurrent = ticksOnCurrent;
+        ret.timer = timer;
+        ret.highWater = highWater;
+        ret.plannedEarly = plannedEarly && path.getDest().equals(joined.getDest());
+        if (joined.joinIndex < path.length() - 1) {
+            // the movement in progress is still ours, but its neighbors (including carefulSprint's lava check) are new
+            ret.recheckLookahead = true;
+            ret.sprintNextTick = sprintNextTick;
+            ret.ticksAway = ticksAway;
+            ret.hopWaits = hopWaits;
+            ret.guardTicks = guardTicks;
+            if (highWater.high() >= joined.joinIndex) {
                 highWater.forget();
             }
-            ret.highWater = highWater;
-            ret.timer = timer;
-            ret.flight = flight; // a new path showing up doesn't make us any less airborne
-            // a splice keeps every index of the first path, so the trip carries straight over. losing it
-            // mid placement would have the new executor place a second boat
-            if (boat != null) {
-                boat.rebase(path);
-                ret.boat = boat;
-            }
-            ret.boatRefusedUntil = boatRefusedUntil;
-            ret.shortcutCooldownEnd = shortcutCooldownEnd;
+            ret.boatRefusedUntil = Math.min(boatRefusedUntil, joined.joinIndex - 1);
+            ret.shortcutCooldownEnd = Math.min(shortcutCooldownEnd, joined.joinIndex);
             return ret;
-        }).orElseGet(this::cutIfTooLong); // dont actually call cutIfTooLong every tick if we won't actually use it, use a method reference
+        }
+        if (pathPosition < highWater.high()) {
+            highWater.forget();
+        }
+        ret.flight = flight;
+        // only a plain splice can happen mid trip. losing the trip mid placement would place a second boat
+        if (boat != null) {
+            boat.rebase(joined);
+            ret.boat = boat;
+        }
+        ret.boatRefusedUntil = boatRefusedUntil;
+        ret.shortcutCooldownEnd = shortcutCooldownEnd;
+        return ret;
     }
 
     // the lane the renderer draws for each of boatRuns(), same order, cached alongside them
@@ -1856,6 +1940,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
             logDebug("Discarding earliest segment movements, length cut from " + path.length() + " to " + newPath.length());
             PathExecutor ret = new PathExecutor(behavior, newPath);
+            ret.plannedEarly = plannedEarly;
             ret.pathPosition = pathPosition - cutoffAmt;
             ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
             if (costEstimateIndex != null) {
