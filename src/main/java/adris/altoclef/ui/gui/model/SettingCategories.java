@@ -53,6 +53,7 @@ public final class SettingCategories {
             "elytraSmoothLook", "antiCheatCompatibility", "rightClickSpeed", "blockReachDistance", "blockBreakSpeed",
             "considerPotionEffects", "pauseMiningForFallingBlocks",
             "mineGoalUpdateInterval", "minYLevelWhileMining", "maxYLevelWhileMining", "legitMine", "legitMineYLevel",
+            "ignoreBasesWhenMining", "ignoreBasesWhenMiningRadius",
             "allowOnlyExposedOres", "allowOnlyExposedOresDistance", "exploreForBlocks", "replantCrops", "replantNetherWart",
             "farmWaitForGrowth", "mineScanDroppedItems", "itemSaver", "itemSaverThreshold", "preferSilkTouch",
             "buildInLayers", "layerOrder", "layerHeight", "startAtLayer", "buildRepeat", "buildRepeatCount",

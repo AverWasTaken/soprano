@@ -3,6 +3,7 @@ package adris.altoclef.util.helpers;
 import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.AbstractChestBlock;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.AnvilBlock;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BaseTorchBlock;
 import net.minecraft.world.level.block.BellBlock;
@@ -10,11 +11,24 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CraftingTableBlock;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.EnderChestBlock;
+import net.minecraft.world.level.block.EnchantingTableBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.HangingSignBlock;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.SignBlock;
+import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StainedGlassPaneBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.TransparentBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.WallHangingSignBlock;
+
+import java.util.HashSet;
+import java.util.Set;
 
 // planks out of the world when there is no tree to chop (badlands, deserts). the catch, and why this was commented out
 // for years: the planks out there are mostly mineshafts, and a bot that follows them down ends up in a cave spider
@@ -35,10 +49,42 @@ public final class PlankRules {
     // how far from a plank we look for signs of somebody living there (BUILD_RADIUS each way, a box)
     public static final int BUILD_RADIUS = 5;
 
+    // the extra markers base-log filtering takes as signs of a build. PlankRules.buildMarker stays as it always was so
+    // turning ignoreBasesWhenMining off leaves the old plank gather identical
+    private static final Set<Block> BASE_ONLY_BLOCKS = new HashSet<>();
+
+    static {
+        BASE_ONLY_BLOCKS.addAll(Blocks.WOOL.asList());
+        BASE_ONLY_BLOCKS.addAll(Blocks.CARPET.asList());
+        BASE_ONLY_BLOCKS.addAll(Blocks.DYED_SHULKER_BOX.asList());
+        BASE_ONLY_BLOCKS.add(Blocks.SHULKER_BOX);
+        BASE_ONLY_BLOCKS.add(Blocks.ENDER_CHEST);
+        BASE_ONLY_BLOCKS.add(Blocks.LADDER);
+        BASE_ONLY_BLOCKS.add(Blocks.ENCHANTING_TABLE);
+        BASE_ONLY_BLOCKS.add(Blocks.ANVIL);
+        BASE_ONLY_BLOCKS.add(Blocks.CHIPPED_ANVIL);
+        BASE_ONLY_BLOCKS.add(Blocks.DAMAGED_ANVIL);
+        BASE_ONLY_BLOCKS.add(Blocks.SMITHING_TABLE);
+        BASE_ONLY_BLOCKS.add(Blocks.CARTOGRAPHY_TABLE);
+        BASE_ONLY_BLOCKS.add(Blocks.FLETCHING_TABLE);
+        BASE_ONLY_BLOCKS.add(Blocks.LOOM);
+        BASE_ONLY_BLOCKS.add(Blocks.STONECUTTER);
+        BASE_ONLY_BLOCKS.add(Blocks.GRINDSTONE);
+        BASE_ONLY_BLOCKS.add(Blocks.COMPOSTER);
+        // planks and other wooden build pieces: a sideways log sitting among them is a roof beam or a wall, not a tree
+        for (Block plank : new Block[]{
+                Blocks.OAK_PLANKS, Blocks.SPRUCE_PLANKS, Blocks.BIRCH_PLANKS, Blocks.JUNGLE_PLANKS, Blocks.ACACIA_PLANKS,
+                Blocks.CHERRY_PLANKS, Blocks.DARK_OAK_PLANKS, Blocks.PALE_OAK_PLANKS, Blocks.MANGROVE_PLANKS,
+                Blocks.POPLAR_PLANKS, Blocks.BAMBOO_PLANKS, Blocks.BAMBOO_MOSAIC, Blocks.CRIMSON_PLANKS, Blocks.WARPED_PLANKS
+        }) {
+            BASE_ONLY_BLOCKS.add(plank);
+        }
+    }
+
     private PlankRules() {
     }
 
-    // the stuff a house has and a mineshaft doesn't: a way in, a bed, storage, a workbench, windows, light. one of these
+    // the old house markers for the plank gather: a way in, a bed, storage, a workbench, windows, light. one of these
     // near a plank and it's somebody's wall, not loot. (shipwreck planks next to their chest get skipped too, fine, the
     // badlands are full of mineshaft)
     public static boolean buildMarker(Block block) {
@@ -47,6 +93,18 @@ public final class PlankRules {
                 || block instanceof AbstractFurnaceBlock || block instanceof TransparentBlock || block instanceof StainedGlassPaneBlock
                 || block == Blocks.GLASS_PANE || block instanceof BaseTorchBlock || block instanceof LanternBlock
                 || block instanceof SignBlock || block instanceof BellBlock || block == Blocks.BOOKSHELF;
+    }
+
+    // everything that makes a log part of a player's build, not just the plank gather's markers above. wool and carpet
+    // are explicit colour families so natural moss carpet does not count; stairs, slabs and fences catch roof beams,
+    // floors and log walls built around a sideways log
+    public static boolean baseMarker(Block block) {
+        return buildMarker(block) || BASE_ONLY_BLOCKS.contains(block)
+                || block instanceof FenceGateBlock || block instanceof FenceBlock || block instanceof LadderBlock
+                || block instanceof HangingSignBlock || block instanceof WallHangingSignBlock
+                || block instanceof StairBlock || block instanceof SlabBlock
+                || block instanceof ShulkerBoxBlock || block instanceof EnderChestBlock
+                || block instanceof AnvilBlock || block instanceof EnchantingTableBlock;
     }
 
     // the setting, the old "logs only" switch some tasks still push, and no tree to go to instead. scanned: the tracker
@@ -61,7 +119,7 @@ public final class PlankRules {
         return nearestLog >= (wasPlankMode ? LOG_BACK : LOG_NEAR);
     }
 
-    // surfaceTop: the highest solid block of the column the first time we looked at it. first look on purpose: once
+    // surfaceTop: the highest solid block of the column the first time we looked. first look on purpose: once
     // we dig the top plank out, the one under it would be "the top" and we'd follow the column down into whatever
     // it was the roof of. solidBelow: something under the plank, so the hole doesn't open into a corridor and the drop
     // doesn't fall into one (and us after it)
