@@ -20,6 +20,10 @@ package baritone.launch.mixins;
 import baritone.altoclef.AltoClefBridge;
 import adris.altoclef.eventbus.events.BlockPlaceEvent;
 import adris.altoclef.ui.gui.mc.ghost.SchematicGhostRenderer;
+import adris.altoclef.util.helpers.OurBuildBlocks;
+import adris.altoclef.util.helpers.OwnPlacementGate;
+import adris.altoclef.util.helpers.PlankRules;
+import adris.altoclef.util.helpers.WorldHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -46,6 +50,20 @@ public class MixinAltoClefLevel {
         // the schematic ghost wants every change, bot or no bot. BlockChangeEvent only sees the multi block packet,
         // a single placed block (the one you just put under a ghost) only shows up here
         SchematicGhostRenderer.blockChanged(pos.getX(), pos.getY(), pos.getZ());
+        try {
+            // our own BlockItem.place window: record non-solid placements too, even while altoclef is not running.
+            // neighbor shape changes (a fence/pane/stairs or a chest joining into a double chest) are the same block
+            // changing state off our target cell and are not ours
+            if (OwnPlacementGate.active() && !newState.isAir()
+                    && (oldState.isAir() || newState.getBlock() != oldState.getBlock()
+                    || OwnPlacementGate.isTarget(pos.getX(), pos.getY(), pos.getZ()))
+                    && PlankRules.baseMarker(newState.getBlock())
+                    && AltoClefBridge.botInControl()) {
+                OurBuildBlocks.GLOBAL.record(WorldHelper.dimensionOf(level), pos.getX(), pos.getY(), pos.getZ());
+            }
+        } catch (Throwable t) {
+            AltoClefBridge.onHookError(t);
+        }
         // integrated server levels land here on the server thread, and the event bus does not like that
         // and nobody is listening unless altoclef has the bot. idle, this fed the block tracker for nothing and the
         // cache grew across worlds

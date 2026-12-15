@@ -29,6 +29,9 @@ import adris.altoclef.ui.gui.mc.ghost.SchematicGhostRenderer;
 import adris.altoclef.ui.gui.mc.move.MoveGizmo;
 import adris.altoclef.util.helpers.DeathStash;
 import baritone.Baritone;
+import baritone.api.BaritoneAPI;
+import baritone.api.IBaritone;
+import baritone.api.process.IBaritoneProcess;
 import baritone.api.Settings;
 import baritone.api.command.exception.CommandException;
 import baritone.api.command.exception.CommandInvalidStateException;
@@ -140,6 +143,23 @@ public final class AltoClefBridge implements AbstractGameEventListener {
     // true while an altoclef task (or the idle gate) has the bot. mixins that change vanilla behaviour check this
     public static boolean isRunning() {
         return altoClef != null && !gaveUp && AltoClef.isRunning();
+    }
+
+    // a user/idle task is actually driving, or a Baritone process is in control. false while the human plays alone,
+    // even with the idle gate on (its background chains always look active).
+    public static boolean botInControl() {
+        AltoClef ac = instanceOrNull();
+        if (ac != null && ac.getUserTaskChain() != null && ac.getUserTaskChain().isActive()
+                && !ac.getUserTaskChain().isRunningIdleTask()) {
+            return true;
+        }
+        try {
+            IBaritone primary = BaritoneAPI.getProvider().getPrimaryBaritone();
+            return primary != null && (primary.getPathingBehavior().isPathing()
+                    || primary.getPathingControlManager().mostRecentInControl().filter(IBaritoneProcess::isActive).isPresent());
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     // the instance if it's up and hasn't given up, never creates it

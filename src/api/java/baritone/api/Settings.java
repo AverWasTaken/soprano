@@ -1340,6 +1340,24 @@ public final class Settings {
     public final Setting<Boolean> splicePath = new Setting<>(true);
 
     /**
+     * When the next segment doubles back to a junction ahead, join the paths there before choosing a sprint jump or
+     * ground shortcut. Wait for a safe step on the ground. Requires {@link #splicePath}.
+     */
+    public final Setting<Boolean> spliceAtOverlap = new Setting<>(true);
+
+    /**
+     * Also pause when the route being planned heads straight back across the current step or cuts around it by one
+     * block. The usual pause when the route passes through your feet applies either way.
+     */
+    public final Setting<Boolean> pauseOnPlannedBacktrack = new Setting<>(true);
+
+    /**
+     * Try planning once earlier for a partial path whose end is loaded. Add up to one {@link #planAheadPrimaryTimeoutMS}
+     * to the usual {@link #planningTickLookahead}, at most doubling it. Off by default.
+     */
+    public final Setting<Boolean> planAheadEarly = new Setting<>(false);
+
+    /**
      * If we are more than 300 movements into the current path, discard the oldest segments, as they are no longer useful
      */
     public final Setting<Integer> maxPathHistoryLength = new Setting<>(300);
@@ -2689,6 +2707,19 @@ public final class Settings {
      * Off means every swing is a plain one the moment the cooldown is full.
      */
     public final Setting<Boolean> altoJumpCrits = new Setting<>(true);
+
+    /**
+     * Skip logs that look like part of somebody's base when gathering wood: a log with a build block nearby (a crafting
+     * table, furnace, chest, door, wool, glass and the like), or a vertical log with no natural leaves near its trunk
+     * top. Logs placed by us never count as a base. Off means every log is fair game as before.
+     */
+    public final Setting<Boolean> ignoreBasesWhenMining = new Setting<>(true);
+
+    /**
+     * How many blocks around a log are checked for build blocks and natural leaves by ignoreBasesWhenMining. The
+     * default is 4 and values are clamped at 8 so one log check stays cheap.
+     */
+    public final Setting<Integer> ignoreBasesWhenMiningRadius = new Setting<>(4);
 
     /**
      * A map of lowercase setting field names to their respective setting
