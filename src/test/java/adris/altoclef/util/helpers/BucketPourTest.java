@@ -175,6 +175,18 @@ public class BucketPourTest {
     }
 
     @Test
+    public void kelpIsWaterButNotScoopable() {
+        // the kelp top at the sea surface is a water source with air over it, the pond pick took it and the bucket never filled
+        assertTrue(BucketPour.isWaterSource(new OneBlock(Blocks.KELP.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.KELP.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.KELP_PLANT.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.SEAGRASS.defaultBlockState()), CELL));
+        assertTrue(BucketPour.isScoopableWater(new OneBlock(Blocks.WATER.defaultBlockState()), CELL));
+        assertTrue(BucketPour.isScoopableWater(new OneBlock(Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true)), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.WATER.defaultBlockState().setValue(BlockStateProperties.LEVEL, 3)), CELL));
+    }
+
+    @Test
     public void standingOnTheLedgePours() {
         assertEquals(BucketPour.Verdict.POUR, check(onTheLedge()));
     }

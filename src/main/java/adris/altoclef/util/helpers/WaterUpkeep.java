@@ -59,10 +59,11 @@ public final class WaterUpkeep {
     private static final int SHORE = 3;
 
     // water we can scoop from above: a source with open air over it, and a way out again. a flooded cave with a one block gap
-    // under its ceiling has both of the first two and is a trap anyway
+    // under its ceiling has both of the first two and is a trap anyway. the top of a kelp stalk at the surface passes all of
+    // that and still can't be scooped (see BucketPour.isScoopableWater)
     public static boolean pondSource(AltoClef mod, BlockPos p) {
         Level world = mod.getWorld();
-        return BucketPour.isWaterSource(world, p)
+        return BucketPour.isScoopableWater(world, p)
                 && !byEndPortal(p, q -> world.getBlockState(q).is(Blocks.END_PORTAL))
                 && FluidSources.exposedSource(world.getFluidState(p), world.getFluidState(p.above()))
                 && world.getBlockState(p.above()).getCollisionShape(world, p.above()).isEmpty()

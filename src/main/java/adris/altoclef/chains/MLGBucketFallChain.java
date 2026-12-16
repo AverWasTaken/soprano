@@ -323,9 +323,10 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
             CellEnd end = cellEnd(source, seen, settled, gained, Math.sqrt(cell.distToCenterSqr(me)));
             if (end == CellEnd.GONE && !seen) {
                 // the click went through (we have the pour on record) but the cell never held water, so it landed a block or
-                // two off. whatever source is near it is ours to fetch, the walk back handles the distance
+                // two off. whatever source is near it is ours to fetch, the walk back handles the distance. not a kelp top
+                // though, the bucket can't take that one (see BucketPour.isScoopableWater)
                 BlockPos near = sourceNear(cell, RELOCATE_RADIUS, p -> FluidSources.exposedSource(mod.getWorld().getFluidState(p),
-                        mod.getWorld().getFluidState(p.above())) && BucketPour.isWaterSource(mod.getWorld(), p));
+                        mod.getWorld().getFluidState(p.above())) && BucketPour.isScoopableWater(mod.getWorld(), p));
                 if (near != null && !_ourWater.contains(near) && !found.contains(near)) {
                     found.add(near);
                 }

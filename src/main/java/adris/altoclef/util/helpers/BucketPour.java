@@ -3,6 +3,7 @@ package adris.altoclef.util.helpers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
@@ -84,6 +85,13 @@ public final class BucketPour {
     // still water, including the water inside a waterlogged block (getBlock() == WATER misses those)
     public static boolean isWaterSource(BlockGetter world, BlockPos pos) {
         return world.getFluidState(pos).getType() == Fluids.WATER;
+    }
+
+    // still water an empty bucket can actually take. kelp and seagrass hold a water source too, but they aren't a
+    // BucketPickup, so vanilla's bucket says no and the right click falls through to the offhand. with a shield there
+    // that's the shield going up on every click while the bucket stays empty
+    public static boolean isScoopableWater(BlockGetter world, BlockPos pos) {
+        return isWaterSource(world, pos) && world.getBlockState(pos).getBlock() instanceof BucketPickup;
     }
 
     // the crosshair is on the block and the face we meant. anything else puts the liquid somewhere we didn't pick.
