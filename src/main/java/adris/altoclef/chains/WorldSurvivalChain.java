@@ -346,7 +346,12 @@ public class WorldSurvivalChain extends SingleTaskChain {
 
     // the End has no water to refill from, so there the bucket only comes back when the water is a step away
     private boolean pickupGaveUp(AltoClef mod) {
-        _pickupTicks++;
+        // only the ticks the pickup really had the wheel. a fight that takes over right after the dunk (the run away, the heal)
+        // used to spend the whole window, so the water was left running where we burned. on a lava portal's stand that's the
+        // build stuck: baritone won't walk into a source with flowing water round it
+        if (_mainTask instanceof InteractWithBlockTask && isCurrentlyRunning(mod)) {
+            _pickupTicks++;
+        }
         double distance = mod.getPlayer().position().distanceTo(WorldHelper.toVec3d(_extinguishWaterPosition));
         return BreathDodge.pickupExpired(WorldHelper.getCurrentDimension() == Dimension.END, lastBucket(mod), _pickupTicks / 20.0, distance);
     }
