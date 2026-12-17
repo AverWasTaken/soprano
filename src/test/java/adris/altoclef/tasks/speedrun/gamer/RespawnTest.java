@@ -309,7 +309,7 @@ public class RespawnTest {
         s.nightBed = pos(711, 101, -496);
         s.respawnPos = pos(711, 101, -496);
         s.respawnDim = "OVERWORLD";
-        assertTrue(Respawn.keepNightBedAsSpawn(s, pos(6, 75, 0), 128) > 0);
+        assertTrue(Respawn.keepNightBedAsSpawn(s, pos(6, 75, 0), 128, 9, 9) > 0);
         // no cleanup trip comes back for it, it is still the respawn, and the End's bed is not touched
         assertNull(s.nightBed);
         assertEquals(pos(711, 101, -496), s.respawnPos);
@@ -330,7 +330,26 @@ public class RespawnTest {
         s.nightBed = pos(40, 70, 30);
         s.respawnPos = pos(40, 70, 30);
         s.respawnDim = "OVERWORLD";
-        assertEquals(-1, Respawn.keepNightBedAsSpawn(s, pos(6, 75, 0), 128), 0);
+        assertEquals(-1, Respawn.keepNightBedAsSpawn(s, pos(6, 75, 0), 128, 9, 9), 0);
         assertEquals(pos(40, 70, 30), s.nightBed);
+    }
+
+    // issue 17: the only bed slept in during IRON, 185 blocks from the world spawn, was left up. the next night (PORTAL) was 350
+    // blocks away with nothing to put down, and the End was three wool shorter
+    @Test
+    public void aFarNightBedComesBackWhenTheBagIsShortOfTheEndBeds() {
+        RunState s = new RunState();
+        s.phase = GamerPhase.IRON;
+        s.nightBed = pos(-80, 75, 167);
+        Respawn.set(s, pos(-80, 75, 167), "OVERWORLD");
+        RunState.Pos world = pos(0, 70, 0);
+        assertEquals(-1, Respawn.keepNightBedAsSpawn(s, world, 128, 0, 9), 0);
+        // the claim stays, so the trip's pickup takes it back
+        assertEquals(pos(-80, 75, 167), s.nightBed);
+        assertEquals(-1, Respawn.keepNightBedAsSpawn(s, world, 128, 8, 9), 0);
+        assertEquals(pos(-80, 75, 167), s.nightBed);
+        // the End's beds are all in the bag without it: a closer spawn is worth more than a tenth bed
+        assertTrue(Respawn.keepNightBedAsSpawn(s, world, 128, 9, 9) > 0);
+        assertNull(s.nightBed);
     }
 }
