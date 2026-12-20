@@ -982,7 +982,9 @@ public class LPortalPlanTest {
         int steps = 0;
         while (true) {
             assertTrue("never finishes", ++steps < 300);
-            Step s = LPortalPlan.next(L, w, new Inv(lava, water, empty, 64, true));
+            List<P> sources = w.lava();
+            Scoop spot = LPortalPlan.scoopSpot(w, sources, L, 11.5, 65.62, 11.5, Set.of());
+            Step s = LPortalPlan.next(L, w, new Inv(lava, water, empty, 64, spot != null), sources, Set.of());
             switch (s.kind()) {
                 case DONE -> {
                     return steps;
@@ -998,6 +1000,8 @@ public class LPortalPlanTest {
                 }
                 case PLACE_BLOCK, PLACE_STACK -> w.over.put(s.cell(), Mat.SOLID);
                 case SCOOP -> {
+                    assertNotNull(spot);
+                    assertEquals(Mat.LAVA, w.over.put(spot.source(), Mat.AIR));
                     lava++;
                     empty--;
                 }
@@ -1042,6 +1046,63 @@ public class LPortalPlanTest {
         World w = pool();
         runToDone(w);
         assertTrue(LPortalPlan.allMade(L, w));
+    }
+
+    @Test
+    public void aPartlyCooledLakeWithJustEnoughUsableSourcesFinishes() {
+        World w = built();
+        w.over.replaceAll((cell, mat) -> mat == Mat.LAVA ? Mat.OBSIDIAN : mat);
+        for (int u = 0; u < 8; u++) w.set(L, u, 0, -3, Mat.LAVA);
+        runToDone(w);
+        assertTrue(LPortalPlan.allMade(L, w));
+        assertTrue(w.lava().isEmpty());
+    }
+
+    @Test
+    public void aFloodedPitIsNotAPortalOrAPlaceToKeepBuilding() {
+        World w = pool();
+        w.over.replaceAll((cell, mat) -> Mat.OBSIDIAN);
+        assertEquals(Kind.ABANDON, LPortalPlan.next(L, w, new Inv(0, true, 1, 64, false)).kind());
+        assertFalse(LPortalPlan.allMade(L, w));
+    }
+
+    @Test
+    public void outOfLavaMidCastTakesTheWaterBackBeforeChangingSites() {
+        World w = built();
+        Round r = LPortalPlan.ROUNDS.get(0);
+        w.set(L, r.source(), Mat.WATER);
+        w.set(L, 2, 1, 0, Mat.WATER_FLOW);
+        w.over.replaceAll((cell, mat) -> mat == Mat.LAVA ? Mat.OBSIDIAN : mat);
+        assertEquals(Kind.ABANDON, LPortalPlan.next(L, w, new Inv(0, false, 2, 64, false)).kind());
+        Step loose = LPortalPlan.cleanup(L, w, 2);
+        assertEquals(Kind.WATER_SCOOP, loose.kind());
+        assertEquals(L.cell(r.source()), loose.cell());
+        w.set(L, r.source(), Mat.AIR);
+        assertNull(LPortalPlan.cleanup(L, w, 1));
+    }
+
+    @Test
+    public void aPartlyCooledPoolOnlyNeedsToCoverTheRemainingPours() {
+        World w = built();
+        Round r = LPortalPlan.ROUNDS.get(0);
+        w.set(L, r.source(), Mat.WATER);
+        w.set(L, 2, 1, 0, Mat.WATER_FLOW);
+        for (int i = 2; i < r.casts().size(); i++) {
+            w.set(L, r.casts().get(i).t(), Mat.OBSIDIAN);
+        }
+        List<P> lava = w.lava();
+        w.over.replaceAll((cell, mat) -> mat == Mat.LAVA ? Mat.OBSIDIAN : mat);
+        P last = L.cell(1, 0, -2);
+        w.over.put(last, Mat.LAVA);
+        Inv held = new Inv(1, false, 1, 64, true);
+        assertEquals(Kind.LAVA_PLACE, LPortalPlan.next(L, w, held, lava, Set.of()).kind());
+        assertEquals(Kind.ABANDON, LPortalPlan.next(L, w, held, lava, Set.of(last)).kind());
+        Inv empty = new Inv(0, false, 2, 64, true);
+        assertEquals(Kind.ABANDON, LPortalPlan.next(L, w, empty, lava, Set.of()).kind());
+        w.set(L, r.casts().get(0).t(), Mat.OBSIDIAN);
+        assertEquals(Kind.SCOOP, LPortalPlan.next(L, w, empty, lava, Set.of()).kind());
+        w.set(L, r.casts().get(1).t(), Mat.LAVA);
+        assertEquals(Kind.LAVA_UNDO, LPortalPlan.next(L, w, empty, List.of(), Set.of()).kind());
     }
 
     @Test
@@ -1357,6 +1418,7 @@ public class LPortalPlanTest {
         assertEquals(Kind.WATER_SCOOP, s.kind());
         assertEquals(L.cell(LPortalPlan.ROUNDS.get(0).source()), s.cell());
         assertNull("no empty bucket to take it with", LPortalPlan.cleanup(L, w, 0));
+        assertEquals("the site is still wet without a bucket", s, LPortalPlan.looseLiquid(L, w));
         World pit = pool();
         pit.set(L, 2, 0, 0, Mat.WATER);
         assertEquals(L.cell(2, 0, 0), LPortalPlan.cleanup(L, pit, 1).cell());

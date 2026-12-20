@@ -11,6 +11,9 @@ public final class BreathDodge {
     public static final double END_PICKUP_REACH = 4.5;
     public static final double END_PICKUP_SECONDS = 3;
     public static final double PICKUP_SECONDS = 10;
+    // the pickup clock stops while something else has the wheel, so a long fight can leave us anywhere. a mob defense run is
+    // 24 blocks, past this the bucket isn't worth the walk back
+    public static final double PICKUP_WALK_BACK = 32;
     // the last water bucket in the End is the fall bucket for every fling, so that one is worth a short walk back
     public static final double END_LAST_PICKUP_REACH = 12;
     public static final double END_LAST_PICKUP_SECONDS = 10;
@@ -86,6 +89,6 @@ public final class BreathDodge {
         if (inEnd) {
             return distance > END_PICKUP_REACH || seconds > END_PICKUP_SECONDS;
         }
-        return seconds > PICKUP_SECONDS;
+        return seconds > PICKUP_SECONDS || distance > PICKUP_WALK_BACK;
     }
 }

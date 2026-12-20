@@ -99,9 +99,12 @@ public class ConstructNetherPortalBucketTask extends Task {
     private final MovementProgressChecker _progressChecker = new MovementProgressChecker();
     private final TimeoutWanderTask wanderTask = new TimeoutWanderTask(5);
     // Stored here to cache lava blacklist
-    // the cast's own cells are off the menu, the pour we just made is not a lake
+    // a lake further away deserves its own frame. otherwise we keep hauling buckets back to a dry site
     private final CollectBucketLiquidTask _collectLavaTask = new CollectBucketLiquidTask.CollectLavaBucketTask(1)
-            .leaveAlone(cell -> this._cast != null && (this._cast.scoopOff(cell) || this._cast.offBand(cell)));
+            .leaveAlone(cell -> this._cast != null && (this._cast.scoopOff(cell) || this._cast.offBand(cell)
+                    || !nearLake(this._lake, cell))).stayAtLake();
+    private BlockPos _lake;
+    private int _dryTicks;
     // no lake in reach (the search came back empty), for the portal phase's no lava clock
     private boolean _noLake;
     private final TimerGame _refreshTimer = new TimerGame(11);
@@ -301,6 +304,8 @@ public class ConstructNetherPortalBucketTask extends Task {
                         BlockPos foundPortalRegion = getPortalableRegion(mod, lavaPos, mod.getPlayer().blockPosition(), new Vec3i(-1, 0, 0), PORTALABLE_REGION_SIZE, 20);
                         if (foundPortalRegion != null) {
                             _portalOrigin = foundPortalRegion.offset(PORTAL_ORIGIN_RELATIVE_TO_REGION);
+                            _lake = lavaPos;
+                            _dryTicks = 0;
                             foundSpot = true;
                             break;
                         }
@@ -358,8 +363,20 @@ public class ConstructNetherPortalBucketTask extends Task {
                 setDebugState("Collecting lava");
                 _progressChecker.reset();
                 _cast.startBandClock(mod);
+                // while the surface filter can hide part of this lake, an empty search proves nothing
+                boolean filtered = _cast.offBand(_lake.above(LAKE_Y_BAND)) || _cast.offBand(_lake.below(LAKE_Y_BAND));
+                _dryTicks = dryTicks(_dryTicks, subTask() == _collectLavaTask && _collectLavaTask.noSource(), filtered);
+                if (_dryTicks >= DRY_LIMIT) {
+                    mod.getBlockTracker().requestBlockUnreachable(framePos, 0, "no usable lava left by this frame");
+                    _noLake = true;
+                    _firstSearch = true;
+                    _portalOrigin = null;
+                    _cast = null;
+                    return null;
+                }
                 return _collectLavaTask;
             }
+            _dryTicks = 0;
             return _cast;
         }
 
@@ -559,7 +576,7 @@ public class ConstructNetherPortalBucketTask extends Task {
             if (alreadyExplored.contains(pos)) continue;
             // a lake 60 blocks down is a lake we would dig to, not one we cast at
             if (!inYBand(pos.getY(), playerPos.getY())) continue;
-            int depth = getNumberOfBlocksAdjacent(alreadyExplored, pos);
+            int depth = usableLakeSize(mod, pos, alreadyExplored);
             // every lone source gets flooded now, only the real lakes are worth a log line
             if (depth >= LAKE_MIN_SOURCES) {
                 Debug.logInternal("Found with depth " + depth);
@@ -572,13 +589,28 @@ public class ConstructNetherPortalBucketTask extends Task {
     // the flood the cast wants before it calls a pool a lake (LPortalTask walks to one the pool could not build on)
     public static final int LAKE_MIN_SOURCES = 12;
 
+    // give both the tracker and the collector's direct search another pass
+    static final int DRY_LIMIT = 20 * 4;
+
+    static int dryTicks(int previous, boolean noSource, boolean filtered) {
+        return noSource && !filtered ? previous + 1 : 0;
+    }
+
+    static boolean nearLake(BlockPos lake, BlockPos source) {
+        return inYBand(source.getY(), lake.getY()) && source.distSqr(lake) <= 32 * 32;
+    }
+
     static boolean inYBand(int lakeY, int playerY) {
         return Math.abs(lakeY - playerY) <= LAKE_Y_BAND;
     }
 
-    // Used to flood-scan for blocks of lava.
-    private int getNumberOfBlocksAdjacent(HashSet<BlockPos> alreadyExplored, BlockPos origin) {
-        assert Minecraft.getInstance().level != null;
+    // a big flood of lava under an obsidian lid is still a big flood. only count it from a usable top cell
+    public static int usableLakeSize(AltoClef mod, BlockPos origin, Set<BlockPos> alreadyExplored) {
+        if (!mod.getWorld().isLoaded(origin) || !isFullLavaSource(origin) || !WorldHelper.isSourceBlock(mod, origin, true)
+                || !WorldHelper.canReach(mod, origin) || !WorldHelper.canReach(mod, origin.above())
+                || mod.getWorld().getBlockState(origin.above()).is(Blocks.BEDROCK) || WorldHelper.tooSlowToBreak(mod, origin.above())) {
+            return 0;
+        }
         return lakeSize(origin, ConstructNetherPortalBucketTask::isFullLavaSource, alreadyExplored);
     }
 

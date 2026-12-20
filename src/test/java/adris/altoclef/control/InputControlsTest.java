@@ -72,7 +72,55 @@ public class InputControlsTest {
         assertFalse(controls.isHeldDown(Input.CLICK_RIGHT));
     }
 
-    // the food chain's bite is a plain hold: a shield letting go leaves it be
+    @Test
+    public void aShieldAndAnEmergencyPourQueueOnlyOneUsePerTick() {
+        Object shield = new Object();
+        controls.hold(Input.CLICK_RIGHT, shield);
+        controls.tryPress(Input.CLICK_RIGHT);
+        controls.releaseOwnedBy(shield);
+        controls.hold(Input.CLICK_RIGHT, shield);
+        assertEquals(1, keys.clicks);
+        controls.onTickPost();
+        controls.onTickPre();
+        controls.tryPress(Input.CLICK_RIGHT);
+        assertEquals(2, keys.clicks);
+    }
+
+    @Test
+    public void aBiteCanRepressAfterAShieldButMustLeaveAnEmergencyHoldAlone() {
+        Object meal = new Object();
+        Object shield = new Object();
+        controls.hold(Input.CLICK_RIGHT, shield);
+        assertTrue(controls.isHeldByOther(Input.CLICK_RIGHT, meal));
+        controls.releaseOwnedBy(shield);
+        assertFalse(controls.isHeldByOther(Input.CLICK_RIGHT, meal));
+        controls.onTickPost();
+        controls.onTickPre();
+        for (int tick = 0; tick < 32; tick++) {
+            controls.hold(Input.CLICK_RIGHT, meal);
+            assertFalse(controls.isHeldByOther(Input.CLICK_RIGHT, meal));
+            assertTrue(controls.isHeldDown(Input.CLICK_RIGHT));
+            assertEquals(2, keys.clicks);
+        }
+        controls.hold(Input.CLICK_RIGHT, shield);
+        assertTrue(controls.isHeldByOther(Input.CLICK_RIGHT, meal));
+        controls.releaseOwnedBy(meal);
+        assertTrue(controls.isHeldBy(Input.CLICK_RIGHT, shield));
+        assertTrue(controls.isHeldDown(Input.CLICK_RIGHT));
+    }
+
+    @Test
+    public void anUnownedOrManualUseIsNotOursToRelease() {
+        Object meal = new Object();
+        controls.hold(Input.CLICK_RIGHT, meal);
+        controls.hold(Input.CLICK_RIGHT, null);
+        assertTrue(controls.isHeldByOther(Input.CLICK_RIGHT, meal));
+        controls.release(Input.CLICK_RIGHT);
+        keys.setDown(Input.CLICK_RIGHT, true);
+        assertTrue(controls.isHeldByOther(Input.CLICK_RIGHT, meal));
+    }
+
+    // a shield letting go leaves a plain hold be
     @Test
     public void anOwnerLettingGoLeavesAPlainHoldDown() {
         Object aura = new Object();

@@ -1188,8 +1188,16 @@ public class NightSleepTask extends Task {
     // the night bed stays up as the spawn bed (Respawn.leaveNightBed). true when it did, the claim is gone then
     private boolean leaveAsSpawn(AltoClef mod) {
         RunState.Pos bed = state.nightBed;
-        double blocks = Respawn.keepNightBedAsSpawn(state, worldSpawn(mod.getWorld()), cfg.get().nightBedKeepDistance);
+        RunState.Pos world = worldSpawn(mod.getWorld());
+        int bag = bedsInBag(mod);
+        double blocks = Respawn.keepNightBedAsSpawn(state, world, cfg.get().nightBedKeepDistance, bag, endBeds);
         if (blocks < 0) {
+            // (only says so when the distance alone would have kept it, so the pickup in the log has a reason)
+            if (bed != null && bag < endBeds
+                    && Respawn.leaveNightBed(bed, state.respawnPos, state.respawnDim, world, cfg.get().nightBedKeepDistance) >= 0) {
+                Debug.logInternal("night bed: far from the world spawn but taking it back, the bag has " + bag + " of the End's "
+                        + endBeds + " beds");
+            }
             return false;
         }
         save.run();

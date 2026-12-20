@@ -17,6 +17,7 @@
 
 package baritone.pathing.movement.movements;
 
+import adris.altoclef.util.helpers.BucketPour;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefSettings;
 import baritone.api.IBaritone;
@@ -116,6 +117,7 @@ public class MovementFall extends Movement {
 
     // we clicked the water bucket at dest this fall. only that water is ours to take back, a pool we landed in isn't
     private boolean poured;
+    private final BucketPour.Pickup pickup = new BucketPour.Pickup();
 
     // the clutch ran out of things to try (nothing in reach in time, nothing to hang on), so it's the bucket or nothing
     private boolean clutchGaveUp;
@@ -153,6 +155,7 @@ public class MovementFall extends Movement {
         bucketRiskyAtLedge = false;
         hurt = false;
         poured = false;
+        pickup.clear();
         plannedDamage = -1;
         ladder = null;
         ladderIn = false;
@@ -576,7 +579,10 @@ public class MovementFall extends Movement {
     }
 
     private boolean emptyBucketOnHotbar() {
-        return Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY));
+        Inventory bag = ctx.player().getInventory();
+        int slot = bag.findSlotMatchingItem(STACK_BUCKET_EMPTY);
+        // a fill from a stack needs another slot, otherwise the water lands on the floor and the next empty gets used
+        return Inventory.isHotbarSlot(slot) && (bag.getItem(slot).getCount() == 1 || bag.getFreeSlot() >= 0);
     }
 
     private boolean destIsSource() {
@@ -585,6 +591,9 @@ public class MovementFall extends Movement {
 
     // there's water of ours at dest to take back. flowing water can't go in a bucket, and the click is eaten while paused
     private boolean canFetch(boolean paused) {
+        if (poured && pickup.collected(ctx.player().getInventory().countItem(Items.WATER_BUCKET)) != null) {
+            poured = false;
+        }
         return poured && !paused && destIsSource() && emptyBucketOnHotbar();
     }
 
@@ -601,11 +610,13 @@ public class MovementFall extends Movement {
         if (!FallCover.pickupReady(destIsSource(), near, ctx.playerHead().distanceTo(water), reach, player.onGround(), player.isInWater(), player.getDeltaMovement().y, emptyBucketOnHotbar())) {
             return false;
         }
+        if (pickup.waiting(player.tickCount)) return true;
         player.getInventory().setSelectedSlot(player.getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY));
         state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(), water, ctx.playerRotations()), true));
         // click once the crosshair is really on it, asked with the empty bucket's own ray (source water counts). isLookingAt
         // can't see water with fluidHandling at NONE, and an exact rotation never comes with randomLooking113 on
         if (aimedAtDest(reach)) {
+            pickup.clicked(dest, player.getInventory().countItem(Items.WATER_BUCKET), player.tickCount, BucketPour.pingMs(player));
             state.setInput(Input.CLICK_RIGHT, true);
         }
         return true;
