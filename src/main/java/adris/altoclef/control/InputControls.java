@@ -31,6 +31,7 @@ public class InputControls {
 
     private final Queue<Input> _toUnpress = new ArrayDeque<>();
     private final Set<Input> _waitForRelease = new HashSet<>(); // a click requires a release.
+    private boolean _useQueued;
     private final KeyPort _keys;
     // who has a hand on each key. a key can have several owners, and holds with no task behind them (chains) are
     // tracked as "unowned": those are never let go of by anybody's stop, only by a plain release
@@ -85,6 +86,16 @@ public class InputControls {
         }
     }
 
+    // Minecraft drains every queued click with the item in hand at that moment. A shield hold and an
+    // emergency bucket press in one tick would pour and immediately scoop the water before it puts us out.
+    private void click(Input input) {
+        if (input == Input.CLICK_RIGHT) {
+            if (_useQueued) return;
+            _useQueued = true;
+        }
+        _keys.click(input);
+    }
+
     public void tryPress(Input input) {
         // We just pressed, so let us release.
         if (_waitForRelease.contains(input)) {
@@ -92,7 +103,7 @@ public class InputControls {
         }
         _keys.setDown(input, true);
         // Also necessary to ensure the game registers the input as "pressed"
-        _keys.click(input);
+        click(input);
         _toUnpress.add(input);
         _waitForRelease.add(input);
     }
@@ -117,7 +128,7 @@ public class InputControls {
         }
         claim(input, owner);
         if (!wasDown) {
-            _keys.click(input);
+            click(input);
         }
         _keys.setDown(input, true);
     }
@@ -203,6 +214,13 @@ public class InputControls {
         return holders != null && holders.contains(owner);
     }
 
+    // a plain hold or a key down outside our books is somebody else's too
+    public boolean isHeldByOther(Input input, Object owner) {
+        if (!_keys.isDown(input)) return false;
+        Set<Object> holders = _owners.get(input);
+        return _unowned.contains(input) || holders == null || holders.size() != 1 || !holders.contains(owner);
+    }
+
     // who has a claim on the key, for log lines. "nobody" = a plain hold from a chain or the key held with no books at all
     public String holdersOf(Input input) {
         StringBuilder out = new StringBuilder();
@@ -243,5 +261,6 @@ public class InputControls {
     // After the user calls input commands for the frame
     public void onTickPost() {
         _waitForRelease.clear();
+        _useQueued = false;
     }
 }

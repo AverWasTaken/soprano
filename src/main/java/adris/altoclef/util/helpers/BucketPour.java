@@ -1,8 +1,11 @@
 package adris.altoclef.util.helpers;
 
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
@@ -50,6 +53,42 @@ public final class BucketPour {
         return Math.min(MAX_SETTLE_TICKS, Math.max(SETTLE_TICKS, trips + 4));
     }
 
+    public static int pingMs(LocalPlayer player) {
+        PlayerInfo info = player.connection.getPlayerInfo(player.getUUID());
+        return info == null ? 0 : info.getLatency();
+    }
+
+    // an infinite source can be back before we see the inventory packet. count the gain from our own click,
+    // including when an empty stack stays in hand and the full bucket goes into a different slot
+    public static final class Pickup {
+        private BlockPos target;
+        private int before;
+        private int clickedAt;
+        private int delay;
+
+        public void clicked(BlockPos cell, int fullBuckets, int tick, int pingMs) {
+            target = cell.immutable();
+            before = fullBuckets;
+            clickedAt = tick;
+            delay = settleTicks(pingMs);
+        }
+
+        public boolean waiting(int tick) {
+            return target != null && GameClock.since(clickedAt, tick) < delay;
+        }
+
+        public BlockPos collected(int fullBuckets) {
+            if (target == null || fullBuckets <= before) return null;
+            BlockPos result = target;
+            clear();
+            return result;
+        }
+
+        public void clear() {
+            target = null;
+        }
+    }
+
     // the cell the liquid goes in for a crosshair on hitPos's hitFace
     public static BlockPos landsIn(BlockPos hitPos, Direction hitFace) {
         return hitPos.relative(hitFace);
@@ -84,6 +123,11 @@ public final class BucketPour {
     // still water, including the water inside a waterlogged block (getBlock() == WATER misses those)
     public static boolean isWaterSource(BlockGetter world, BlockPos pos) {
         return world.getFluidState(pos).isSourceOfType(Fluids.WATER);
+    }
+
+    // Kelp and seagrass contain source water but refuse a bucket. A failed use raises the offhand shield.
+    public static boolean isScoopableWater(BlockGetter world, BlockPos pos) {
+        return world.getBlockState(pos).getBlock() instanceof BucketPickup && isWaterSource(world, pos);
     }
 
     // the crosshair is on the block and the face we meant. anything else puts the liquid somewhere we didn't pick.

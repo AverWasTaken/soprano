@@ -136,6 +136,15 @@ public class BreathDodgeTest {
         assertTrue(BreathDodge.pickupExpired(false, 10.5, 1));
     }
 
+    // the clock only runs while the pickup has the wheel, so a fight can carry us far off. a run's length back is fine, past
+    // that the bucket stays
+    @Test
+    public void elsewhereTheWalkBackHasALimit() {
+        assertFalse(BreathDodge.pickupExpired(false, 0, 24));
+        assertFalse(BreathDodge.pickupExpired(false, 0, BreathDodge.PICKUP_WALK_BACK));
+        assertTrue(BreathDodge.pickupExpired(false, 0, BreathDodge.PICKUP_WALK_BACK + 1));
+    }
+
     // one water bucket is the fall bucket, a breath drop only bets a second one
     @Test
     public void theLastWaterBucketIsNeverDroppedFor() {

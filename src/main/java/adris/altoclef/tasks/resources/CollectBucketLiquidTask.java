@@ -20,16 +20,16 @@ import adris.altoclef.ui.HudText;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.helpers.BreakRules;
 import adris.altoclef.util.helpers.BucketFillRules;
+import adris.altoclef.util.helpers.BucketPour;
 import adris.altoclef.util.helpers.BucketSourceRules;
 import adris.altoclef.util.helpers.FluidSources;
 import adris.altoclef.util.helpers.LookHelper;
 import adris.altoclef.util.helpers.PoolMisses;
 import adris.altoclef.util.helpers.ScoopStall;
 import adris.altoclef.util.helpers.StorageHelper;
+import adris.altoclef.util.helpers.WaterUpkeep;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.progresscheck.MovementProgressChecker;
-import adris.altoclef.util.time.TimerGame;
-import baritone.api.utils.input.Input;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Comparator;
@@ -55,8 +55,9 @@ import net.minecraft.world.level.material.Fluids;
 
 public class CollectBucketLiquidTask extends ResourceTask {
 
-    private final TimerGame _tryImmediatePickupTimer = new TimerGame(3);
-    private final TimerGame _pickedUpTimer = new TimerGame(0.5);
+    private final BucketPour.Pickup _waterPickup = new BucketPour.Pickup();
+    private BlockPos _nearWater;
+    private int _nextWaterLook;
     private final int _count;
 
     //private IProgressChecker<Double> _checker = new LinearProgressChecker(5, 0.1);
@@ -129,6 +130,12 @@ public class CollectBucketLiquidTask extends ResourceTask {
 
     // sources the caller wants left alone (the cast's own pour), checked next to the tracker's bans
     private Predicate<BlockPos> _leaveAlone = p -> false;
+    private boolean _stayAtLake;
+
+    public CollectBucketLiquidTask stayAtLake() {
+        _stayAtLake = true;
+        return this;
+    }
 
     public CollectBucketLiquidTask leaveAlone(Predicate<BlockPos> leaveAlone) {
         _leaveAlone = leaveAlone;
@@ -163,6 +170,8 @@ public class CollectBucketLiquidTask extends ResourceTask {
         _progressChecker.reset();
         _directRejected.clear();
         _directHit = null;
+        _nearWater = null;
+        _nextWaterLook = 0;
         _iceLid = null;
         _iceLidGoneAt = -1;
         // a restart gets a fresh look at whether anything can be thrown, the bag may have changed while we were away
@@ -178,6 +187,8 @@ public class CollectBucketLiquidTask extends ResourceTask {
 
     @Override
     protected Task onTick(AltoClef mod) {
+        // a retained child can still get a tick after the fill, before the parent refreshes its inventory snapshot
+        if (isFinished(mod) || mod.getPlayer().getInventory().countItem(_target) >= _count) return null;
         Task result = super.onTick(mod);
         // Reset our "first time" timeout/wander flag.
         if (!thisOrChildAreTimedOut()) {
@@ -191,45 +202,14 @@ public class CollectBucketLiquidTask extends ResourceTask {
         if (mod.getClientBaritone().getPathingBehavior().isPathing()) {
             _progressChecker.reset();
         }
-        // before either fill below (the one we're standing in and the one at the shore), not between a click and its wait
-        if (_pickedUpTimer.elapsed()) {
-            BucketFillRules.Fill fill = fillPlan(mod);
-            if (fill == BucketFillRules.Fill.MAKE_ROOM) {
-                setDebugState("Making room for the full bucket");
-                return roomTask();
-            }
-            if (fill != BucketFillRules.Fill.HOLD) {
-                _holdSince = -1;
-            } else if (!holdOrDropSpare(mod)) {
-                // not filling is the answer. nothing tells the caller, it just sees no lava bucket arrive; the portal phase's
-                // budget is what ends a stalled cast, and a plain `get lava_bucket` idles until somebody frees a slot (or
-                // until the spare buckets below are gone and the one left fills in place)
-                return null;
-            }
+        BucketFillRules.Fill fill = fillPlan(mod);
+        if (fill == BucketFillRules.Fill.MAKE_ROOM) {
+            setDebugState("Making room for the full bucket");
+            return roomTask();
         }
-        // If we're standing inside a liquid, go pick it up.
-        if (_tryImmediatePickupTimer.elapsed() && !mod.getItemStorage().hasItem(Items.WATER_BUCKET)) {
-            Block standingInside = mod.getWorld().getBlockState(mod.getPlayer().blockPosition()).getBlock();
-            if (standingInside == _toCollect) {
-                setDebugState("Trying to collect (we are in it)");
-                mod.getInputControls().forceLook(0, 90);
-                //mod.getClientBaritone().getLookBehavior().updateTarget(new Rotation(0, 90), true);
-                //Debug.logMessage("Looking at " + _toCollect + ", picking up right away.");
-                _tryImmediatePickupTimer.reset();
-                if (mod.getSlotHandler().forceEquipItem(Items.BUCKET)) {
-                    mod.getInputControls().tryPress(Input.CLICK_RIGHT);
-                    mod.getExtraBaritoneSettings().setInteractionPaused(true);
-                    _pickedUpTimer.reset();
-                    _progressChecker.reset();
-                }
-                return null;
-            }
-        }
-
-        if (!_pickedUpTimer.elapsed()) {
-            mod.getExtraBaritoneSettings().setInteractionPaused(false);
-            _progressChecker.reset();
-            // Wait for force pickup
+        if (fill != BucketFillRules.Fill.HOLD) {
+            _holdSince = -1;
+        } else if (!holdOrDropSpare(mod)) {
             return null;
         }
 
@@ -243,8 +223,11 @@ public class CollectBucketLiquidTask extends ResourceTask {
 
         // what is a source at all, banned or not. the ranking below decides which of those are worth going to
         Predicate<BlockPos> isSource = blockPos -> {
+            if (!mod.getWorld().getBlockState(blockPos).is(_toCollect) || !WorldHelper.isSourceBlock(mod, blockPos, true)) return false;
             if (mod.getBlockTracker().unreachable(blockPos)) return false;
             if (_leaveAlone.test(blockPos)) return false;
+            if (_toCollect == Blocks.WATER && (!mod.getWorld().getFluidState(blockPos.above()).isEmpty()
+                    || WaterUpkeep.byEndPortal(blockPos, q -> mod.getWorld().getBlockState(q).is(Blocks.END_PORTAL)))) return false;
             if (!WorldHelper.canReach(mod, blockPos)) return false;
             if (!WorldHelper.canReach(mod, blockPos.above())) return false; // We may try reaching the block above.
             assert Minecraft.getInstance().level != null;
@@ -258,7 +241,7 @@ public class CollectBucketLiquidTask extends ResourceTask {
                 skipLid(mod, blockPos);
                 return false;
             }
-            return WorldHelper.isSourceBlock(mod, blockPos, false);
+            return true;
         };
         BucketSourceRules.Cells cells = new BucketSourceRules.Cells() {
             @Override
@@ -302,6 +285,23 @@ public class CollectBucketLiquidTask extends ResourceTask {
         }
         Predicate<BlockPos> isSourceLiquid = blockPos -> isSource.test(blockPos)
                 && BucketSourceRules.worthGoingTo(BucketSourceRules.classify(cells, blockPos.getX(), blockPos.getY(), blockPos.getZ()), _openOutranks);
+
+        // the tracker may still be scanning or have a closer source around a wall. this includes the cell we landed in
+        if (_toCollect == Blocks.WATER && mod.getClientBaritone().getPathingBehavior().isSafeToCancel()) {
+            Predicate<BlockPos> visible = p -> isSourceLiquid.test(p) && !lidOver(mod, p) && LookHelper.getReach(p).isPresent();
+            if (_nearWater != null && !visible.test(_nearWater)) _nearWater = null;
+            if (_nearWater == null && mod.getPlayer().tickCount >= _nextWaterLook) {
+                _nearWater = WaterUpkeep.inReach(mod.getWorld(), BlockPos.containing(mod.getPlayer().getEyePosition()), visible);
+                _nextWaterLook = mod.getPlayer().tickCount + 5;
+            }
+            if (_nearWater != null) {
+                _noSourceAt = -1000;
+                _loggedWander = false;
+                if (stalledBy(mod, _nearWater, true)) return null;
+                setDebugState("Filling the bucket from here");
+                return scoop(_nearWater).stayPut();
+            }
+        }
 
         // Find nearest water and right click it
         if (mod.getBlockTracker().isTracking(_toCollect)) {
@@ -352,7 +352,7 @@ public class CollectBucketLiquidTask extends ResourceTask {
                         return null;
                     }
                     if (scooping) {
-                        return InteractWithBlockTask.scoop(new ItemTarget(Items.BUCKET, 1), blockPos, _toCollect != Blocks.LAVA);
+                        return scoop(blockPos);
                     }
                     // Get close enough.
                     // up because if we go below we'll try to move next to the liquid (for lava, not a good move)
@@ -403,6 +403,11 @@ public class CollectBucketLiquidTask extends ResourceTask {
         List<BlockPos> tracked = mod.getBlockTracker().getKnownLocations(_toCollect);
         long passing = tracked.stream().filter(isSourceLiquid).count();
         if (passing == 0) _noSourceAt = now;
+        // the portal's frame is still here. its parent retries the scan and moves the whole build if the lake is dry
+        if (_stayAtLake) {
+            setDebugState("Checking the lake for lava");
+            return null;
+        }
         if (!_loggedWander) {
             _loggedWander = true;
             Debug.logMessage("No " + _liquidName + " to collect: tracker knows " + tracked.size() + " positions, " + passing + " passed, wandering");
@@ -413,6 +418,11 @@ public class CollectBucketLiquidTask extends ResourceTask {
         // one wander that never comes back to ask
         if (subTask() instanceof TimeoutWanderTask leg && leg.isFinished(mod)) dropChild(mod);
         return new TimeoutWanderTask(WANDER_LEG);
+    }
+
+    private InteractWithBlockTask scoop(BlockPos pos) {
+        InteractWithBlockTask task = InteractWithBlockTask.scoop(new ItemTarget(Items.BUCKET, 1), pos, _toCollect != Blocks.LAVA);
+        return _toCollect == Blocks.WATER ? task.waterPickup(_waterPickup) : task;
     }
 
     public boolean noSource() {
@@ -703,15 +713,13 @@ public class CollectBucketLiquidTask extends ResourceTask {
     protected void onResourceStop(AltoClef mod, Task interruptTask) {
         mod.getBlockTracker().stopTracking(_toCollect);
         mod.getBehaviour().pop();
-        //mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, false);
-        mod.getExtraBaritoneSettings().setInteractionPaused(false);
     }
 
     @Override
     protected boolean isEqualResource(ResourceTask other) {
         if (other instanceof CollectBucketLiquidTask task) {
             if (task._count != _count) return false;
-            return task._toCollect == _toCollect;
+            return task._toCollect == _toCollect && task._stayAtLake == _stayAtLake;
         }
         return false;
     }

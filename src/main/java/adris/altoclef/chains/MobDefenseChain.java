@@ -764,6 +764,10 @@ public class MobDefenseChain extends SingleTaskChain {
         }
     }
 
+    public boolean shielding() {
+        return _shielding || _killAura.isShielding();
+    }
+
     // the projectile shield was wanted this tick or last. the food chain reads this before mob defense has run for the tick, so last
     // tick's answer counts, and a stamp from before a world change (the clock went backwards) does not
     public boolean projectileDodging(AltoClef mod) {

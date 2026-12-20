@@ -155,8 +155,13 @@ public final class Respawn {
 
     // leaveNightBed on the run state: the claim goes, same as adoptNightBed, so no cleanup trip ever comes back for it. while it
     // holds the respawn the bed collectors skip it (keepsBed) and the next night finds it as the spawn bed. spawnBed is not
-    // written: that one is the End's, and once the spawn moves on (the portal bed clicked again) this bed is nobody's business
-    public static double keepNightBedAsSpawn(RunState state, RunState.Pos worldSpawn, double keepDistance) {
+    // written: that one is the End's, and once the spawn moves on (the portal bed clicked again) this bed is nobody's business.
+    // same bag rule as adoptNightBed: with the bag short of the End's beds the bed comes back. leaving the only bed in IRON cost
+    // the next night (PORTAL, 350 blocks off, no bed to put down) and three more wool for the End, for a spawn we walked away from
+    public static double keepNightBedAsSpawn(RunState state, RunState.Pos worldSpawn, double keepDistance, int bagBeds, int needBeds) {
+        if (bagBeds < needBeds) {
+            return -1;
+        }
         double blocks = leaveNightBed(state.nightBed, state.respawnPos, state.respawnDim, worldSpawn, keepDistance);
         if (blocks >= 0) {
             state.nightBed = null;

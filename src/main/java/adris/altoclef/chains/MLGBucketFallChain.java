@@ -36,9 +36,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -69,7 +66,6 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
     // the mlg task had the fall last tick. only this blocks defense and food, the cleanup after it doesn't
     private boolean _clutching = false;
     private boolean _cleanupLive = false;
-    private int _lastWaterBuckets;
     private boolean _doingChorusFruit = false;
     // the mlg or the ladder clutch had this fall, and both cancelled the path doing it. sticky until we're down, a ladder
     // clutch that saw water coming lets go mid air and the splash is a few ticks later
@@ -298,34 +294,31 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
         if (!MLGBucketTask.landed(mod)) {
             return Float.NEGATIVE_INFINITY; // baritone took the rest of the fall, or a bounce. the clock waits for the floor
         }
-        int buckets = mod.getItemStorage().getItemCount(Items.WATER_BUCKET);
         if (!_cleanupLive) {
             _cleanupLive = true;
             _cleanupTimer.reset();
             _landedAt = WorldHelper.getTicks();
-            _lastWaterBuckets = buckets;
         }
         if (_cleanupTimer.elapsed()) {
             endCleanup();
             return Float.NEGATIVE_INFINITY;
         }
-        boolean gained = buckets > _lastWaterBuckets;
-        _lastWaterBuckets = buckets;
-        boolean settled = WorldHelper.getTicks() - _landedAt >= BucketPour.settleTicks(pingMs(mod));
+        BlockPos collected = _pickup.click.collected(mod.getPlayer().getInventory().countItem(Items.WATER_BUCKET));
+        boolean settled = WorldHelper.getTicks() - _landedAt >= BucketPour.settleTicks(BucketPour.pingMs(mod.getPlayer()));
         Vec3 me = mod.getPlayer().position();
         List<BlockPos> found = new ArrayList<>();
         _ourWater.removeIf(cell -> {
-            boolean source = BucketPour.isWaterSource(mod.getWorld(), cell);
+            boolean source = BucketPour.isScoopableWater(mod.getWorld(), cell);
             if (source) {
                 _seenWater.add(cell);
             }
             boolean seen = _seenWater.contains(cell);
-            CellEnd end = cellEnd(source, seen, settled, gained, Math.sqrt(cell.distToCenterSqr(me)));
+            CellEnd end = cellEnd(source, seen, settled, cell.equals(collected), Math.sqrt(cell.distToCenterSqr(me)));
             if (end == CellEnd.GONE && !seen) {
                 // the click went through (we have the pour on record) but the cell never held water, so it landed a block or
                 // two off. whatever source is near it is ours to fetch, the walk back handles the distance
                 BlockPos near = sourceNear(cell, RELOCATE_RADIUS, p -> FluidSources.exposedSource(mod.getWorld().getFluidState(p),
-                        mod.getWorld().getFluidState(p.above())) && BucketPour.isWaterSource(mod.getWorld(), p));
+                        mod.getWorld().getFluidState(p.above())) && BucketPour.isScoopableWater(mod.getWorld(), p));
                 if (near != null && !_ourWater.contains(near) && !found.contains(near)) {
                     found.add(near);
                 }
@@ -341,7 +334,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
             return Float.NEGATIVE_INFINITY;
         }
         // eating holds right click with the food in hand, a bucket swap mid bite wastes the bite and maybe the water
-        if (!mod.getItemStorage().hasItem(Items.BUCKET) || mod.getFoodChain().isTryingToEat()) {
+        if (!mod.getItemStorage().hasItem(Items.BUCKET) || mod.getFoodChain().isTryingToEat() || !fillHasRoom(mod)) {
             return Float.NEGATIVE_INFINITY;
         }
         BlockPos target = null;
@@ -349,7 +342,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
         for (BlockPos cell : _ourWater) {
             double d = cell.distToCenterSqr(me);
             // a cell still dry on our side has nothing to aim at, it stays on the list without holding the wheel
-            if (d < best && BucketPour.isWaterSource(mod.getWorld(), cell) && !baritonePicksUp(mod, cell)) {
+            if (d < best && BucketPour.isScoopableWater(mod.getWorld(), cell) && !baritonePicksUp(mod, cell)) {
                 best = d;
                 target = cell;
             }
@@ -368,7 +361,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
     // off to the water collector (that one wanders forever), and the gamer phase says where it stays out of the way
     private float waterUpkeep(AltoClef mod) {
         int now = WorldHelper.getTicks();
-        boolean haveWater = mod.getItemStorage().hasItem(Items.WATER_BUCKET);
+        boolean haveWater = mod.getPlayer().getInventory().countItem(Items.WATER_BUCKET) > 0 || mod.getItemStorage().hasItem(Items.WATER_BUCKET);
         if (_upkeep != null) {
             if (haveWater) {
                 endUpkeep(false);
@@ -465,7 +458,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
 
         public WaterUpkeepTask(BlockPos source) {
             this.source = source;
-            this.scoop = InteractWithBlockTask.scoop(new ItemTarget(Items.BUCKET, 1), source, true);
+            this.scoop = InteractWithBlockTask.scoop(new ItemTarget(Items.BUCKET, 1), source, true).waterPickup(new BucketPour.Pickup());
         }
 
         @Override
@@ -476,7 +469,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
 
         @Override
         protected Task onTick(AltoClef mod) {
-            return scoop;
+            return mod.getPlayer().getInventory().countItem(Items.WATER_BUCKET) > 0 ? null : scoop;
         }
 
         @Override
@@ -505,6 +498,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
         _seenWater.clear();
         _cleanupLive = false;
         _pickup.target = null;
+        _pickup.click.clear();
         if (_mainTask == _pickup) {
             setTask(null);
         }
@@ -561,23 +555,13 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
         }
     }
 
-    // same as PlaceObsidianBucketTask.pingMs
-    private static int pingMs(AltoClef mod) {
-        ClientPacketListener connection = Minecraft.getInstance().getConnection();
-        if (connection == null) {
-            return 0;
-        }
-        PlayerInfo info = connection.getPlayerInfo(mod.getPlayer().getUUID());
-        return info == null ? 0 : info.getLatency();
-    }
-
-    // what happens to one of our cells this tick. the source going away with a bucket gained is the pickup, going away
-    // without one is somebody else (or it flowed off a ledge), either way there's nothing left to fetch. a cell that never
+    // a gain finishes just the clicked cell, even if the pond has already refilled it. a cell that never
     // held water on our side gets a round trip or so (settled) to show up, then it's a click the server turned down.
     // pure for the tests
     static CellEnd cellEnd(boolean stillSource, boolean seenSource, boolean settled, boolean gainedBucket, double distance) {
+        if (seenSource && gainedBucket) return CellEnd.PICKED_UP;
         if (!stillSource && (seenSource || settled)) {
-            return seenSource && gainedBucket ? CellEnd.PICKED_UP : CellEnd.GONE;
+            return CellEnd.GONE;
         }
         return distance > CLEANUP_WALK ? CellEnd.TOO_FAR : CellEnd.KEEP;
     }
@@ -697,7 +681,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
     // the right click that picks our water back up. the chain picks the cell, this just aims and clicks, and only on the
     // ticks the chain wins (that's the whole reason it's a task and not more getPriority)
     private static final class PickUpOurWaterTask extends Task {
-        private final TimerGame _repeat = new TimerGame(0.25);
+        private final BucketPour.Pickup click = new BucketPour.Pickup();
         private BlockPos target;
 
         @Override
@@ -706,7 +690,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
 
         @Override
         protected Task onTick(AltoClef mod) {
-            if (target == null) {
+            if (target == null || click.waiting(mod.getPlayer().tickCount)) {
                 return null;
             }
             // the ray has to see source water for isLookingAt to mean anything
@@ -720,8 +704,9 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
                 return new GetWithinRangeOfBlockTask(target, 2);
             }
             mod.getClientBaritone().getLookBehavior().updateTarget(reach.get(), true);
-            if (mod.getClientBaritone().getPlayerContext().isLookingAt(target) && mod.getSlotHandler().forceEquipItem(Items.BUCKET) && _repeat.elapsed()) {
-                _repeat.reset();
+            if (mod.getClientBaritone().getPlayerContext().isLookingAt(target) && mod.getSlotHandler().forceEquipItem(Items.BUCKET)) {
+                click.clicked(target, mod.getPlayer().getInventory().countItem(Items.WATER_BUCKET),
+                        mod.getPlayer().tickCount, BucketPour.pingMs(mod.getPlayer()));
                 mod.getInputControls().tryPress(Input.CLICK_RIGHT);
             }
             mod.getBehaviour().pop();

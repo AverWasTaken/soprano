@@ -75,7 +75,12 @@ public class MLGBucketFallChainTest {
     public void aSourceInReachStaysOnTheList() {
         // a tick we couldn't click (no aim yet, somebody else had the wheel) is not the end of it
         assertEquals(MLGBucketFallChain.CellEnd.KEEP, seen(true, false, 0.5));
-        assertEquals(MLGBucketFallChain.CellEnd.KEEP, seen(true, true, MLGBucketFallChain.CLEANUP_REACH));
+        assertEquals(MLGBucketFallChain.CellEnd.KEEP, seen(true, false, MLGBucketFallChain.CLEANUP_REACH));
+    }
+
+    @Test
+    public void aRefillingSourceIsDoneWhenItsOwnClickGainedWater() {
+        assertEquals(MLGBucketFallChain.CellEnd.PICKED_UP, seen(true, true, MLGBucketFallChain.CLEANUP_REACH));
     }
 
     @Test

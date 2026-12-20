@@ -403,6 +403,8 @@ public class StationAttemptTest {
         assertEquals(StationAttempt.Move.NONE, StationAttempt.relocateMove(false, false, false, 100, false));
         // never stood on land in this dimension
         assertEquals(StationAttempt.Move.NONE, StationAttempt.relocateMove(false, false, true, -1, false));
+        // The stored dry cell can be the very block we are now floating in after a bucket pour.
+        assertEquals(StationAttempt.Move.NONE, StationAttempt.relocateMove(false, false, true, 0, false));
         // the edge of the range counts, past it is an ocean crossing
         assertEquals(StationAttempt.Move.DRY_LAND, StationAttempt.relocateMove(false, false, true, StationAttempt.DRY_LAND_RANGE, false));
         assertEquals(StationAttempt.Move.NONE, StationAttempt.relocateMove(false, false, true, StationAttempt.DRY_LAND_RANGE + 1, false));

@@ -157,7 +157,8 @@ public class OverworldConfig {
     public int nightFarBedRadius = 200;
     // the night bed we slept in holds our respawn and stands further than this from the world spawn (blocks across, height left
     // out): it stays up as the spawn bed instead of going back in the bag. taking it back sent the next death 800 blocks off to
-    // the world spawn, away from everything we own. a bed this close to the world spawn is worth more in the bag (Respawn.leaveNightBed)
+    // the world spawn, away from everything we own. a bed this close to the world spawn is worth more in the bag (Respawn.leaveNightBed),
+    // and so is any bed while the bag is short of the End's beds (Respawn.keepNightBedAsSpawn)
     public int nightBedKeepDistance = 128;
     // a full bag picking the night bed back up with no garbage in it throws a build stack (DropRoom.shedBlocks), and only while this
     // many build blocks stay behind. no stack to spare and the bed stays where it is. the End gate's own floor is bigger, this is

@@ -233,7 +233,7 @@ final class StationAttempt {
         if (standpoint) {
             return Move.STANDPOINT;
         }
-        if (inWater && !dryLandUsed && dryLandDistance >= 0 && dryLandDistance <= DRY_LAND_RANGE) {
+        if (inWater && !dryLandUsed && dryLandDistance > 0 && dryLandDistance <= DRY_LAND_RANGE) {
             return Move.DRY_LAND;
         }
         return Move.NONE;
