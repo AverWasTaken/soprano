@@ -269,8 +269,8 @@ public class PlaceStationTask extends Task {
         if (_walk == null) {
             World world = new World(mod);
             LocalPlayer player = mod.getPlayer();
-            // afloat, no floor to walk from: swim to the nearest bank first, the pick runs again from there
-            boolean swimming = player.isInWater() && !player.onGround();
+            // A player standing on the bottom of a shallow pool still needs a bank to place the station.
+            boolean swimming = player.isInWater();
             Optional<StationSpots.Stand> shore = swimming ? StationSpots.nearestShore(world, stance(mod), StationSpots.SHORE_RADIUS) : Optional.empty();
             Optional<StationSpots.Stand> stand = shore.isPresent() ? shore
                     : StationSpots.standpoint(world, stance(mod), _bans, sneakEyeHeight(mod));

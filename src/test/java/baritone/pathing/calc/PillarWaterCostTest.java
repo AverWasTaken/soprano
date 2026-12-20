@@ -157,17 +157,27 @@ public class PillarWaterCostTest {
 
     @Test
     public void aBlockOverTheWaterIsStillAPillarThatBreaksIt() {
-        // nothing to float into at y+2, so no free swim
+        // nothing to float into at y+2, so no free swim, but dest is water so we swim up once it's broken
         double cost = pillar(hole(66, water(), water(), Blocks.DIRT.defaultBlockState()));
+        assertTrue("got " + cost, cost < ActionCosts.COST_INF);
         assertNotEquals(ActionCosts.LADDER_UP_ONE_COST, cost, 1e-9);
     }
 
     @Test
-    public void oneDeepStillWaterInAHoleCanStillPillarOut() {
-        // the only way out of a 1x1 hole with tall walls, keep it
-        double cost = pillar(hole(66, water()));
-        assertTrue("got " + cost, cost < ActionCosts.COST_INF);
-        assertNotEquals(ActionCosts.LADDER_UP_ONE_COST, cost, 1e-9);
+    public void oneDeepStillWaterCantPillar() {
+        // floating up tops out a hair over the place height and the crouch comes too late, we just bob at the waterline
+        assertEquals(ActionCosts.COST_INF, pillar(hole(66, water())), 0);
+    }
+
+    @Test
+    public void oneDeepStillWaterInOpenWaterCantPillarEither() {
+        MapWorld w = hole(63, water());
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                w.set(x, 64, z, water());
+            }
+        }
+        assertEquals(ActionCosts.COST_INF, pillar(w), 0);
     }
 
     @Test
@@ -189,9 +199,8 @@ public class PillarWaterCostTest {
     }
 
     @Test
-    public void kelpBreaksInOneHitSoItCanStillPillar() {
-        double cost = pillar(hole(66, Blocks.KELP.defaultBlockState()));
-        assertTrue("got " + cost, cost < ActionCosts.COST_INF);
+    public void kelpBreaksIntoTheSameWaterSoItCantPillar() {
+        assertEquals(ActionCosts.COST_INF, pillar(hole(66, Blocks.KELP.defaultBlockState())), 0);
     }
 
     @Test

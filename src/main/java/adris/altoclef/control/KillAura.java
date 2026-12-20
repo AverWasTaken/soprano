@@ -366,6 +366,10 @@ public class KillAura {
         }
     }
 
+    public boolean isShielding() {
+        return _shielding;
+    }
+
     public void startShielding(AltoClef mod) {
         CombatRules.LiquidShield liquid = CombatRules.shieldInLiquid(mod.getPlayer().isInLava(), mod.getPlayer().isInWater(), mod.getPlayer().onGround(),
                 mod.getPlayer().isPassenger());
@@ -421,7 +425,7 @@ public class KillAura {
                     mod.getSlotHandler().clickSlot(garbageSlot, 0, ContainerInput.PICKUP);
                 }
             }
-            // only our claims. a key somebody else still holds stays down, the food chain's plain hold for a bite included
+            // only our claims. a key somebody else still holds stays down, the food chain's bite included
             // jump isn't ours, the shield never holds it. letting it go anyway dropped whoever was swimming up for a tick
             mod.getInputControls().releaseOwnedBy(_owner);
             mod.getExtraBaritoneSettings().setInteractionPaused(false);

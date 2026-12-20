@@ -83,7 +83,7 @@ public class MovementPillar extends Movement {
         }
         double placeCost = 0;
         if (!ladder) {
-            if (cantPlaceInto(context, x, y, z, fromState)) {
+            if (feetInFluid(fromState, srcUp)) {
                 return COST_INF;
             }
             // we need to place a block where we started to jump on it
@@ -157,18 +157,17 @@ public class MovementPillar extends Movement {
         return toBreak.getBlock() instanceof AirBlock && MovementHelper.canWalkThrough(context, x, y + 1, z, srcUp);
     }
 
-    // a block pillar out of water that can't work. a current shoves us off center every tick, and the jump only goes once
-    // we're centered and still, so we drift until the movement times out and the planner picks the same pillar again.
-    // and a waterlogged stair or slab at our feet isn't something we place into, the runtime just punches it forever.
-    // kelp and friends break in one hit (destroy time 0) so the punch clears them and that one still works
-    private static boolean cantPlaceInto(CalculationContext context, int x, int y, int z, BlockState fromState) {
-        if (fromState.getFluidState().isEmpty()) {
-            return false;
-        }
-        if (MovementHelper.isFlowing(x, y, z, fromState, context.bsi)) {
-            return true;
-        }
-        return !(fromState.getBlock() instanceof AirBlock) && !fromState.canBeReplaced() && fromState.getBlock().defaultDestroyTime() != 0;
+    // a block pillar with water (or lava) at our feet can't work. in water a held jump is only jumpInLiquid's 0.04 a tick,
+    // LivingEntity.aiStep jumps for real only on the ground with the fluid under 0.4 deep, and a still source is 0.89 deep
+    // at the floor. so we float out at about 0.13 a tick and top out at dest + 0.14 for a tick or two, the crouch the click
+    // needs lands after that, and we bob at the waterline until the movement times out and the planner picks the same
+    // pillar again. that goes for 1 deep still water and for kelp and seagrass (they break into the same water), and it was
+    // already true for a current or a waterlogged stair. water over our head too is a different move: dest is water, so
+    // updateState swims up and prepared() breaks whatever is over the water (a lily pad, ice), that one works. a
+    // waterlogged ladder is a climb and never gets here. stepping up onto a bank still works (the bank gives
+    // jumpOutOfFluid something to push on), and in a walled hole the planner can still dig a step out
+    private static boolean feetInFluid(BlockState fromState, BlockState srcUp) {
+        return !fromState.getFluidState().isEmpty() && (srcUp == null || !MovementHelper.isWater(srcUp));
     }
 
     // set on the ticks we're crouching to place a block, see swimAllowed

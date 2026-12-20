@@ -235,11 +235,23 @@ public class FoodChain extends SingleTaskChain {
                 hasCurrent && !baritone.getPathingBehavior().isPathing(), baritone.getPathingBehavior().isSafeToCancel(), hitAge(mod));
     }
 
+    // a shield is already using the hand several ticks before isBlocking. let its owner finish first
+    private boolean shieldBusy(AltoClef mod) {
+        if (mod.getMobDefenseChain().shielding()) return true;
+        LocalPlayer player = mod.getPlayer();
+        if (!player.getUseItem().is(Items.SHIELD)) return player.isBlocking();
+        return mod.getInputControls().isHeldByOther(Input.CLICK_RIGHT, this)
+                || mod.getClientBaritone().getInputOverrideHandler().isInputForcedDown(Input.CLICK_RIGHT);
+    }
+
     private void startEat(AltoClef mod, Item food) {
-        //Debug.logInternal("EATING " + toUse.getTranslationKey() + " : " + test);
-        // a stale server side use (a shield that broke while up) would swallow the bite's press. letting go first is free
-        if (!_isTryingToEat && !mod.getPlayer().isUsingItem()) {
-            mod.getController().releaseUsingItem(mod.getPlayer());
+        LocalPlayer player = mod.getPlayer();
+        // the last shield owner let go, but vanilla can still be using it. only reset it once the bite can start
+        if (player.getUseItem().is(Items.SHIELD)) {
+            mod.getInputControls().releaseOwnedBy(this);
+            mod.getController().releaseUsingItem(player);
+        } else if (!_isTryingToEat && !player.isUsingItem()) {
+            mod.getController().releaseUsingItem(player);
         }
         _isTryingToEat = true;
         _requestFillup = true;
@@ -268,7 +280,7 @@ public class FoodChain extends SingleTaskChain {
                 if (player.getMainHandItem().getItem() == _bite) {
                     holdBite(mod);
                 } else {
-                    mod.getInputControls().release(Input.CLICK_RIGHT);
+                    mod.getInputControls().releaseOwnedBy(this);
                     mod.getExtraBaritoneSettings().setInteractionPaused(true);
                     _biting = true;
                 }
@@ -276,7 +288,7 @@ public class FoodChain extends SingleTaskChain {
             case RELEASE -> {
                 // the server never finished this use, so tell it to drop it before the next press
                 mod.getController().releaseUsingItem(player);
-                mod.getInputControls().release(Input.CLICK_RIGHT);
+                mod.getInputControls().releaseOwnedBy(this);
                 mod.getExtraBaritoneSettings().setInteractionPaused(true);
                 _biting = true;
             }
@@ -291,7 +303,7 @@ public class FoodChain extends SingleTaskChain {
                             screen == null ? "none" : screen.getClass().getSimpleName()));
                 }
                 // the muzzle stays on, a click getting through while the key is up for a tick would break or place something
-                mod.getInputControls().release(Input.CLICK_RIGHT);
+                mod.getInputControls().releaseOwnedBy(this);
                 mod.getExtraBaritoneSettings().setInteractionPaused(true);
                 _biting = true;
             }
@@ -305,7 +317,7 @@ public class FoodChain extends SingleTaskChain {
 
     private void holdBite(AltoClef mod) {
         _biting = true;
-        mod.getInputControls().hold(Input.CLICK_RIGHT);
+        mod.getInputControls().hold(Input.CLICK_RIGHT, this);
         // the click muzzle goes on with the key and not before: asking for a stop is not chewing, and the movement that
         // wants to place or break while we wait for the stop has to be able to
         mod.getExtraBaritoneSettings().setInteractionPaused(true);
@@ -337,8 +349,8 @@ public class FoodChain extends SingleTaskChain {
                 _isTryingToEat = false;
                 _requestFillup = false;
             }
-            mod.getInputControls().release(Input.CLICK_RIGHT);
-            mod.getExtraBaritoneSettings().setInteractionPaused(false);
+            mod.getInputControls().releaseOwnedBy(this);
+            if (!mod.getMobDefenseChain().shielding()) mod.getExtraBaritoneSettings().setInteractionPaused(false);
         }
     }
 
@@ -428,14 +440,16 @@ public class FoodChain extends SingleTaskChain {
         // mid fight we do not start a meal, and one already going gets spat out. you cannot swing a sword while chewing
         // and the thing hitting us does not wait for the bar. once the fight is over _requestFillup picks it back up
         CombatRules.Stance stance = stance(mod);
-        if ((stance == CombatRules.Stance.EAT_GAPPLE || burnGapple(mod, stance)) && !mod.getPlayer().isBlocking()) {
+        if (shieldBusy(mod)) {
+            stopEat(mod);
+        } else if (stance == CombatRules.Stance.EAT_GAPPLE || burnGapple(mod, stance)) {
             // not in the food list on purpose, this is the one fight where the gapple is the point
             Item gapple = mod.getItemStorage().hasItem(Items.GOLDEN_APPLE) ? Items.GOLDEN_APPLE : Items.ENCHANTED_GOLDEN_APPLE;
             // (a gapple meal tops up like an ordinary one afterwards, not to the last heal meal's line)
             _fillTo = 20;
             tryEat(mod, gapple, true);
         } else if (stance.mayEat() && _hasFood && (wantsToEat() || _requestFillup) && _cachedPerfectFood.isPresent() &&
-                !mod.getMLGBucketChain().isChorusFruiting() && !mod.getPlayer().isBlocking()) {
+                !mod.getMLGBucketChain().isChorusFruiting()) {
             Item toUse = _cachedPerfectFood.get();
             // (healing up fills the bar: saturation regen only runs at 20, and that is the fast one)
             if (!_requestFillup) _fillTo = rawNeedsToEat(false) || recoverMeal() ? RecoverHold.FILL_TO : CombatRules.REGEN_HUNGER;

@@ -78,6 +78,7 @@ public class AltoClef {
     private FoodChain _foodChain;
     private MobDefenseChain _mobDefenseChain;
     private MLGBucketFallChain _mlgBucketChain;
+    private WorldSurvivalChain _worldSurvivalChain;
     // Trackers
     private ItemStorageTracker _storageTracker;
     private ContainerSubTracker _containerSubTracker;
@@ -160,7 +161,7 @@ public class AltoClef {
         new DeathMenuChain(_taskRunner);
         new PlayerInteractionFixChain(_taskRunner);
         _mlgBucketChain = new MLGBucketFallChain(_taskRunner);
-        new WorldSurvivalChain(_taskRunner);
+        _worldSurvivalChain = new WorldSurvivalChain(_taskRunner);
         _foodChain = new FoodChain(_taskRunner);
 
         // Trackers
@@ -326,6 +327,8 @@ public class AltoClef {
         // the pop in TaskRunner#disable takes them back out of the global AltoClefSettings.
         _botBehaviour.avoidBlockBreaking(AltoSettings::isPositionExplicitlyProtected);
         _botBehaviour.avoidBlockPlacing(AltoSettings::isPositionExplicitlyProtected);
+        // A chase can otherwise bridge straight through the water we need to take back after the fight.
+        _botBehaviour.avoidBlockPlacing(_worldSurvivalChain::protectsWater);
     }
 
     // the way out. every step has its own try, because this is the thing that has to work when something else just

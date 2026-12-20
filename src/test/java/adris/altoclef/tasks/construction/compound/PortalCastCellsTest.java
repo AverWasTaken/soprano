@@ -29,6 +29,24 @@ public class PortalCastCellsTest {
             ORIGIN.offset(0, -1, 0), ORIGIN.offset(0, -1, 1));
 
     @Test
+    public void aDryCastWaitsOutTheBandAndGivesNearbyLavaAnotherScan() {
+        int dry = 0;
+        int limit = ConstructNetherPortalBucketTask.DRY_LIMIT;
+        for (int i = 0; i < 1200; i++) {
+            dry = ConstructNetherPortalBucketTask.dryTicks(dry, true, true);
+        }
+        assertEquals(0, dry);
+        for (int i = 0; i < limit - 1; i++) {
+            dry = ConstructNetherPortalBucketTask.dryTicks(dry, true, false);
+        }
+        assertEquals(0, ConstructNetherPortalBucketTask.dryTicks(dry, false, false));
+        assertEquals(limit, ConstructNetherPortalBucketTask.dryTicks(dry, true, false));
+        assertTrue(ConstructNetherPortalBucketTask.nearLake(ORIGIN, ORIGIN.east(10).below()));
+        assertFalse(ConstructNetherPortalBucketTask.nearLake(ORIGIN, ORIGIN.below(60)));
+        assertFalse(ConstructNetherPortalBucketTask.nearLake(ORIGIN, ORIGIN.east(64)));
+    }
+
+    @Test
     public void aroundIsNeverAFrameCell() {
         List<BlockPos> around = ConstructNetherPortalBucketTask.aroundCells(ORIGIN);
         for (BlockPos f : FRAME) {

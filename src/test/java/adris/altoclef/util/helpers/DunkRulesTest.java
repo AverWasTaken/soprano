@@ -65,6 +65,34 @@ public class DunkRulesTest {
     }
 
     @Test
+    public void aLatePourCanLandOneBlockOverWithoutTakingThePortalWater() {
+        World w = new World().put(FEET.west(), Blocks.WATER.defaultBlockState());
+        DunkRules.Face aim = new DunkRules.Face(FEET.below(), Direction.UP, FEET);
+        DunkRules.Pour pour = DunkRules.Pour.start(w, aim, 100, 0);
+        assertTrue(pour.waiting(105));
+        assertFalse(pour.waiting(100 + BucketPour.SETTLE_TICKS));
+        assertEquals(null, pour.locate(w));
+        w.put(FEET.east(), Blocks.WATER.defaultBlockState());
+        assertEquals(new DunkRules.Face(FEET.east().below(), Direction.UP, FEET.east()), pour.locate(w));
+        w.put(FEET.north(), Blocks.WATER.defaultBlockState());
+        assertEquals(null, pour.locate(w));
+        w.put(FEET, Blocks.WATER.defaultBlockState());
+        assertEquals(aim, pour.locate(w));
+    }
+
+    @Test
+    public void onlyAStableDryBankCanEndTheEscapeEarly() {
+        World w = new World();
+        assertFalse(DunkRules.dryBank(w, FEET));
+        w.put(FEET.below(), Blocks.LAVA.defaultBlockState());
+        assertFalse(DunkRules.dryBank(w, FEET));
+        w.put(FEET.below(), stone());
+        assertTrue(DunkRules.dryBank(w, FEET));
+        w.put(FEET, Blocks.LAVA.defaultBlockState());
+        assertFalse(DunkRules.dryBank(w, FEET));
+    }
+
+    @Test
     public void floorUnderUsIsAFace() {
         List<DunkRules.Face> faces = DunkRules.candidates(new World().put(FEET.below(), stone()), FEET);
         assertEquals(1, faces.size());
