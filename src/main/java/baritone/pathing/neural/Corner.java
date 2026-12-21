@@ -51,6 +51,43 @@ public final class Corner {
         return block(world.at(x,y-1,z)) && world.at(x,y,z).clearFeet() && world.at(x,y+1,z)==AIR;
     }
 
+    static boolean vineFloor(MotionWorld world,double x,double y,double z) {
+        int i=(int)Math.floor(x),j=(int)y,k=(int)Math.floor(z);
+        if (y!=j || world.at(i,j,k)!=VINE || world.at(i,j-1,k)!=STONE) return false;
+        Material head=world.at(i,j+1,k);
+        return head==AIR || head==VINE;
+    }
+
+    // Only the inside of a verified, level turn may cross a vine. Keep
+    // the real velocity cap in MotionSim and never use it as support.
+    public boolean crossingVine(Body b,Turn t) {
+        return t!=null && t.supported && b.ground && b.y==t.target.y() && !b.horizontal
+                && Math.abs(t.u(b)-1)<.5 && Math.abs(t.v(b))<.5 && vineFloor(world,b.x,b.y,b.z);
+    }
+
+    // A sprint hop can leave the player in the air until the opening
+    // has already passed. Keep a grounded approach to a confined bend.
+    public boolean approach(Body b,Guide route) {
+        if (!b.ground || b.water || b.climbing || b.y!=Math.floor(b.y)) return false;
+        for (int i=route.index()+1;i<=Math.min(route.index()+5,route.last()-1);i++) {
+            if (route.y(i)!=b.y || route.shallow(i)) return false;
+            double dx=route.x(i)-route.x(i-1),dz=route.z(i)-route.z(i-1);
+            if (Math.abs(dx)+Math.abs(dz)!=1) return false;
+            double x=route.x(i),z=route.z(i);
+            if (Math.hypot(x-b.x,z-b.z)>4.65) return false;
+            double vx=route.x(i+1)-x,vz=route.z(i+1)-z;
+            if (Math.abs(vx)+Math.abs(vz)!=1 || dx*vx+dz*vz!=0 || route.y(i+1)!=b.y) continue;
+            int px=(int)Math.floor(x),pz=(int)Math.floor(z),y=(int)b.y;
+            if (!blocked(px-(int)dx+(int)vx,y,pz-(int)dz+(int)vz)) continue;
+            return dry(px,y,pz) && blocked(px+(int)dx,y,pz+(int)dz) || vineFloor(world,x,b.y,z);
+        }
+        return false;
+    }
+
+    private boolean blocked(int x,int y,int z) {
+        return block(world.at(x,y,z)) || block(world.at(x,y+1,z));
+    }
+
     public Turn next(Body b,Guide route) {
         Turn gap=overDrop(b,route);
         if (gap!=null || !b.ground || b.water || b.climbing || b.vy>0 || b.crouch || b.height!=1.8f
@@ -82,8 +119,8 @@ public final class Corner {
         if (u<-.55 || u>=.8 || v<-.58 || v>.20) return null;
         int px=(int)Math.floor(x),pz=(int)Math.floor(z),h=(int)b.y;
         int sx=px-(int)ux,sz=pz-(int)uz,tx=px+(int)vx,tz=pz+(int)vz;
-        if (!block(world.at(sx+(int)vx,h,sz+(int)vz)) || !dry(sx,h,sz)
-                || !dry(px,h,pz) || !dry(tx,h,tz)) return null;
+        if (!blocked(sx+(int)vx,h,sz+(int)vz) || !dry(sx,h,sz)
+                || !(dry(px,h,pz) || vineFloor(world,x,b.y,z)) || !dry(tx,h,tz)) return null;
         return new Turn(x-ux,z-uz,(int)ux,(int)uz,(int)vx,(int)vz,false,true,
                 Flight.Target.of(route,p+1,true,world));
     }
@@ -175,10 +212,11 @@ public final class Corner {
         return new Keys(1,0,false,sprint,false,Frame.angle(x*t.ux+z*t.vx,x*t.uz+z*t.vz,t.ux,t.uz),0);
     }
 
-    private boolean clear(double x,double y,double z,Body b,double start,double landing) {
+    private boolean clear(double x,double y,double z,Body b,double start,double landing,Turn turn) {
         // A descending diagonal can pass above the lower outside shoulder.
         // Check down to the actual landing, never accept a lower touchdown.
-        return !b.horizontal && !b.water && !b.lava && !b.climbing && b.y>=landing-0.09 && b.y<=start+1e-5
+        return !b.horizontal && !b.water && !b.lava && (!b.climbing || crossingVine(b,turn))
+                && b.y>=landing-0.09 && b.y<=start+1e-5
                 && guard.clear(x,y,z,b,landing);
     }
 
@@ -194,7 +232,7 @@ public final class Corner {
             double x=b.x,y=b.y,z=b.z;
             b.sprint=false;
             sim.step(Keys.NONE,cameraYaw);
-            if (!inside(g,b,0.47) || !clear(x,y,z,b,g.y(),g.y())) return false;
+            if (!inside(g,b,0.47) || !clear(x,y,z,b,g.y(),g.y(),null)) return false;
             if (b.vx*b.vx+b.vz*b.vz<9e-6) return inside(g,b,0.355);
         }
         return false;
@@ -226,7 +264,7 @@ public final class Corner {
             if (!k.sprint()) b.sprint=false;
             double x=b.x,y=b.y,z=b.z;
             sim.step(k);
-            if (!clear(x,y,z,b,actual.y,t.target.y()) || t.u(b)>1.48 || t.v(b)>1.46
+            if (!clear(x,y,z,b,actual.y,t.target.y(),t) || t.u(b)>1.48 || t.v(b)>1.46
                     || (t.u(b)<u-0.12 && !pivot) || t.v(b)<v-0.17) return INVALID;
             if (!pivot || t.v(b)<0.61 || !inside(t.target,b,0.42)) continue;
             if (out!=null) {
@@ -269,7 +307,7 @@ public final class Corner {
         int sx=(int)Math.floor(turn.x),sz=(int)Math.floor(turn.z),h=(int)plan.y[0];
         int px=sx+turn.ux,pz=sz+turn.uz;
         if (!dry(px+turn.vx,(int)turn.target.y(),pz+turn.vz)) return false;
-        if (turn.supported ? !dry(px,h,pz) : !open(px,h,pz)) return false;
+        if (turn.supported ? !dry(px,h,pz) && !vineFloor(world,px,h,pz) : !open(px,h,pz)) return false;
         Body b=actual.copy();
         sim.reset(b);
         double floor=plan.target.y();
@@ -278,7 +316,7 @@ public final class Corner {
             if (!k.sprint()) b.sprint=false;
             double x=b.x,y=b.y,z=b.z;
             sim.step(k,cameraYaw);
-            if (!clear(x,y,z,b,h,floor)) return false;
+            if (!clear(x,y,z,b,h,floor,turn)) return false;
         }
         return stops(b,plan.target,cameraYaw);
     }

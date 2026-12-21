@@ -483,7 +483,7 @@ final class CadenceDriver {
         previousX=b.x;
         previousY=b.y;
         previousZ=b.z;
-        if (b.climbing && !guard.onLadder(b)) return done(Result.RESUME,"ladder-changed");
+        if (b.climbing && !guard.onLadder(b) && !corner.crossingVine(b,turn)) return done(Result.RESUME,"ladder-changed");
         if (b.ground || b.climbing) {
             lastFloor = b.y;
             airborne = 0;
@@ -539,7 +539,8 @@ final class CadenceDriver {
             high=route.progress();
             stalled=0;
         } else stalled++;
-        contacts = b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
+        // Sliding along a face can still make full progress down the path.
+        contacts = stalled>0 && b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
         // Expose real grounded progress for lookahead and the path renderer.
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
@@ -597,13 +598,13 @@ final class CadenceDriver {
             if (retryStep!=null && stepSetup(b)) return Result.ACTIVE;
             Action running=guard.downhill(b,frame,route,choices);
             if (running!=null && apply(b,running.keys(frame,b),running.name())) return Result.ACTIVE;
-            if (nextChoice(b)) return Result.ACTIVE;
+            if (nextChoice(b,true)) return Result.ACTIVE;
             // Feet leave the bottom on the first stroke. Continue ranking
             // the network's swimming inputs while buoyant. The dry landing
             // fallback would just release jump and sink again.
             if ((b.water || guard.onLadder(b)) && !b.ground) {
                 for (int attempt=1;attempt<ACTIONS.length;attempt++) {
-                    if (nextChoice(b)) return Result.ACTIVE;
+                    if (nextChoice(b,false)) return Result.ACTIVE;
                 }
             }
         } else if (!stopping && apply(b,Keys.NONE,"settled")) return Result.ACTIVE;
@@ -628,7 +629,7 @@ final class CadenceDriver {
             }
             if (predicted) {
                 for (int attempt=1;attempt<ACTIONS.length;attempt++) {
-                    if (nextChoice(b)) return Result.ACTIVE;
+                    if (nextChoice(b,false)) return Result.ACTIVE;
                 }
             }
             return done(Result.RESUME,"veto");
@@ -842,11 +843,16 @@ final class CadenceDriver {
         return false;
     }
 
-    private boolean nextChoice(Body b) {
+    private boolean nextChoice(Body b,boolean first) {
         Action action=Action.take(choices);
         if (action==null) return false;
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
+        if (keys.jump() && corner.approach(b,route)) return false;
+        if (first && !needsStroke) {
+            Keys steady=guard.steadyRun(b,frame,route,lastFloor,action,behavior.ctx.player().getYRot());
+            if (steady!=null && apply(b,steady,"steady-run")) return true;
+        }
         // The sprint trigger can turn a second forward tap into a sprint.
         boolean doubleTap=!b.previousForward && b.sprintTriggerTime>1 && b.canSprint();
         if (keys.jump() && b.ground && (!jumpsAllowed(behavior) || (keys.sprint() || doubleTap)

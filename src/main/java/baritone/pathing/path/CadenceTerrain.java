@@ -72,6 +72,8 @@ final class CadenceTerrain implements MotionWorld {
                 || AltoClefSettings.getInstance().shouldAvoidWalkThroughForce(x,y,z) ? UNKNOWN : WATER;
         if (block == Blocks.LADDER && s.getFluidState().isEmpty()
                 && !Baritone.settings().blocksToAvoid.value.contains(block)) return LADDER;
+        if (block == Blocks.VINE && s.getFluidState().isEmpty()
+                && MovementHelper.canWalkThrough(bsi,x,y,z,s)) return VINE;
         if (Baritone.settings().blocksToAvoid.value.contains(block) || MovementHelper.avoidWalkingInto(s)
                 || block == Blocks.MAGMA_BLOCK || block == Blocks.POWDER_SNOW || block == Blocks.WITHER_ROSE
                 || block == Blocks.NETHER_PORTAL || block == Blocks.POINTED_DRIPSTONE

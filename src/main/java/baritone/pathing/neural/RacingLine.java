@@ -68,7 +68,8 @@ public final class RacingLine {
             if (Math.abs(x-sx)==1 && Math.abs(z-sz)==1 && (y==high || down) && Math.floor(y)==y
                     && room(world,sx,high,sz)
                     && (down ? lowerShoulder(world,x,high,z) : room(world,x,y,z))) {
-                boolean across=room(world,x,high,sz),along=room(world,sx,high,z);
+                boolean across=room(world,x,high,sz) || !down && Corner.vineFloor(world,x,high,sz);
+                boolean along=room(world,sx,high,z) || !down && Corner.vineFloor(world,sx,high,z);
                 boolean lowAcross=!across && lowerShoulder(world,x,high,sz);
                 boolean lowAlong=!along && lowerShoulder(world,sx,high,z);
                 // A hillside can leave the shoulder a block below us and
