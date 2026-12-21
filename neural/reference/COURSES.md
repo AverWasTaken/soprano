@@ -221,6 +221,7 @@ runs the experimental attempt first.
 | `stairrun` | 3 | 32 cobblestone | Single at Z 318–321, double at 322–324 | — |
 | `stairmirror` | 3 | 32 cobblestone | Single at Z 331–334, double at 328–330 | — |
 | `stairbend` | 3 | 1 + 31 cobblestone | Single at Z 308–311, double at 312–314 | — |
+| `stairrest` | 3 | 32 cobblestone | Single at Z 308–311, double at 312–314 | — |
 | `stairshort` | 3 | 32 cobblestone | 312, 280–281, 310 | — |
 | `stack4` | 4 | 32 cobblestone | 312, 280–282, 317 | — |
 | `stackturn` | 4 after a turn | 32 cobblestone | 312, 280–282, 317 | — |
@@ -287,7 +288,11 @@ off when using it. The production mod contains neither camera nor HUD changes.
 In `stairbend`, the player starts at rest exactly ten blocks before the
 wall. The first hotbar slot has one cobblestone and the second has 31.
 The goal lies six blocks to the side on the very first row of the plateau.
-The sprint check ends on landing inside that row so the player can turn.
+The pathfinder chooses how far to run sideways before turning onto
+the runway. Both columns must line up with the lane used at takeoff.
+The sprint check ends on landing inside that first row so the player can
+turn. `stairrest` has the same runway with a straight goal, a single stack
+and half a block to accelerate from rest before the sprint check begins.
 A second path search fails any running course with `stair_replan`.
 
 The group ends with the short pillar fallback. `stairshort` and `stack4`

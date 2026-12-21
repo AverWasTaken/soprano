@@ -18,6 +18,13 @@ public final class StairPlan implements MotionWorld {
     public static int single(int action) { return 6 + action / 24; }
     public static int pair(int action) { return 2 + action / 8 % 3; }
 
+    /** Ground drag already carries us sideways by v + 0.546v + ... when
+     * turning onto the runway. Steer only for the remaining error. */
+    public static float turn(double side, double lateral) {
+        double remaining=side-lateral/(1-0.546);
+        return (float)Math.toDegrees(Math.atan(Math.max(-0.5,Math.min(0.5,1.8*remaining))));
+    }
+
     @Override public Material at(int x, int y, int z) {
         if (y < 0 || x >= 0 && y < 3) return Material.STONE;
         if (z == 0 && (x == -first && y == 0 && placed >= 1

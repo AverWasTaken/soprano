@@ -29,6 +29,7 @@ final class CourseInteraction {
     private final int required;
     private final RunningStairs stairs;
     private final boolean turnAtLip;
+    private final double approachCheck;
     private int height, landed, support = -1, flightFrom = -1;
     private boolean invalidStack, reachedLip, spent;
     private boolean usedStep, clearedStep, poured, emptied, recovered, swam, clearedWater;
@@ -48,6 +49,7 @@ final class CourseInteraction {
         startingBlocks = course.startingBlocks();
         base = course.start.offset(0,0,(course.firstWall()-1)*forward);
         turnAtLip = course == Course.STAIRBEND;
+        approachCheck = course == Course.STAIRREST ? -9 : -11;
         stairs = course.runningStairs() ? new RunningStairs() : null;
         for (var option : List.of(s.allowParkourAscend, s.allowParkourPlace, s.allowSwimming,
                 s.sprintInWater, s.allowWaterBucketFall, s.cadenceInteractions)) {
@@ -110,7 +112,7 @@ final class CourseInteraction {
     }
 
     private final class RunningStairs {
-        private final BlockPos wall = base.offset(0,0,forward);
+        private BlockPos wall = base.offset(0,0,forward);
         private BlockPos single, lower, upper;
         private int startTick, landTick;
         private double lastZ;
@@ -123,10 +125,13 @@ final class CourseInteraction {
             // Include the transition out of the ordinary Cadence driver. Give
             // the player the first half block to accelerate from the spawn.
             double pastFace = (p.getZ()-wall.getZ()-.5)*forward + .5;
-            if (!turnAtLip && single==null && pastFace>=-11 && pastFace<=-8 && tick>1)
+            if (!turnAtLip && single==null && pastFace>=approachCheck && pastFace<=-8 && tick>1)
                 slowedOnApproach |= !p.isSprinting() || dz<.18 || p.horizontalCollision;
             // A long approach can have earlier, unrelated runway jumps.
             if (jump && single == null && support == 0) {
+                // On a sideways goal A* chooses which lane to climb. Freeze
+                // that lane at takeoff and check both real supports in it.
+                if (turnAtLip) wall = new BlockPos(p.blockPosition().getX(),wall.getY(),wall.getZ());
                 startTick = tick;
                 lostSpeed = false;
             }
@@ -176,7 +181,7 @@ final class CourseInteraction {
                     boolean over = landed == 2 ? pastFace > -.3
                             : target != null && Math.abs(p.getZ()-target.getZ()-.5) < .8;
                     if (flightFrom == landed && over && Math.abs(rise-landed-1) < .01
-                            && Math.abs(p.getX()-base.getX()-.5) < .8) {
+                            && Math.abs(p.getX()-wall.getX()-.5) < .8) {
                         support = ++landed;
                         landTick = tick;
                         reachedLip = landed == 3;

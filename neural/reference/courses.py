@@ -9,7 +9,7 @@ import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
-STAIRS = {'stack3', 'stairrun', 'stairmirror', 'stairbend'}
+STAIRS = {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
 STACKS = STAIRS | {'stairshort', 'stack4', 'stackturn', 'choice4', 'scarce4'}
 INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop', 'bucketlip'}
 

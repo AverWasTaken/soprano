@@ -194,6 +194,27 @@ public class MovementCadenceWaterTest {
     }
 
     @Test
+    public void staircaseLinesUpFromEitherSideWithoutStopping() {
+        for (int sign : new int[]{-1,1}) {
+            double side=sign*0.4385, lateral=sign*0.118, forward=0, distance=9.5;
+            int ticks=0;
+            while ((Math.abs(side)>0.3 || Math.abs(lateral)>0.04) && ++ticks<=5) {
+                double angle=Math.toRadians(StairPlan.turn(side,lateral));
+                lateral+=Math.sin(angle)*0.1274;
+                forward+=Math.cos(angle)*0.1274;
+                assertTrue(Math.hypot(lateral,forward)>0.18);
+                side-=lateral;
+                distance-=forward;
+                lateral*=0.546;
+                forward*=0.546;
+            }
+            assertTrue(ticks<=5);
+            assertTrue(distance>=8.7);
+            assertTrue(Math.abs(side)<0.2);
+        }
+    }
+
+    @Test
     public void staircasePolicyChecksBothClicksBeforeItCommits() throws Exception {
         try (var data=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
             var actor=CadenceModel.readStair(data).new Session();

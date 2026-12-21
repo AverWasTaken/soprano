@@ -140,7 +140,7 @@ enum Course {
     RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
     // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
     STEPPLACE(0,2,22), STEPSHORT(0,2,16), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
-    STACK3(0,3,22), STAIRRUN(0,3,30), STAIRMIRROR(0,3,10,0,40), STAIRBEND(6,3,10), STAIRSHORT(0,3,15),
+    STACK3(0,3,22), STAIRRUN(0,3,30), STAIRMIRROR(0,3,10,0,40), STAIRBEND(6,3,10), STAIRREST(0,3,20), STAIRSHORT(0,3,15),
     STACK4(0,4,22), STACKTURN(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22), BUCKETLIP(0,4,12),
     STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40);
 
@@ -245,7 +245,7 @@ enum Course {
     }
 
     boolean runningStairs() {
-        return this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND;
+        return this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND || this == STAIRREST;
     }
 
     int stackSize() {
@@ -263,7 +263,7 @@ enum Course {
 
     int firstWall() {
         if (this == STAIRRUN || this == STAIRMIRROR) return 20;
-        if (this == STAIRBEND) return 10;
+        if (this == STAIRBEND || this == STAIRREST) return 10;
         if (this == STAIRSHORT) return 5;
         return this == STEPSHORT ? 6 : 12;
     }
@@ -704,7 +704,7 @@ enum Course {
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
             case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
-                    STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRSHORT, STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
+                    STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRREST, STAIRSHORT, STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);

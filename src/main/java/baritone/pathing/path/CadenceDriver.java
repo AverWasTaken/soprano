@@ -850,8 +850,9 @@ final class CadenceDriver {
                 || end>=path.movements().size() || !(path.movements().get(end) instanceof MovementCadenceStair stair)
                 || !(path.movements().get(end-1) instanceof MovementTraverse last)) return false;
         int dx=last.getDest().x-last.getSrc().x, dz=last.getDest().z-last.getSrc().z;
-        if (dx!=Integer.signum(stair.getDest().x-stair.getSrc().x)
-                || dz!=Integer.signum(stair.getDest().z-stair.getSrc().z)
+        // A perpendicular entry can carry its speed too. The runway steers
+        // out the lateral velocity before choosing the first jump.
+        if (dx*(stair.getDest().x-stair.getSrc().x)+dz*(stair.getDest().z-stair.getSrc().z)<0
                 || b.y!=stair.getSrc().y || Math.abs(b.vx*dz-b.vz*dx)>0.04
                 || Math.abs((b.x-stair.getSrc().x-0.5)*dz-(b.z-stair.getSrc().z-0.5)*dx)>0.25) return false;
         return apply(b,Action.SPRINT.keys(frame,b),"stair-runup");

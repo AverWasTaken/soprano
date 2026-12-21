@@ -146,7 +146,7 @@ public final class MovementCadenceStair extends Movement {
         double side=(src.x+0.5-player.getX())*dz-(src.z+0.5-player.getZ())*dx;
         var v=ctx.playerMotion();
         double speed=v.x*dx+v.z*dz;
-        if (Math.abs(side)>0.38 || player.getY()<src.y) return fail(state,"drift");
+        if (Math.abs(side)>(action<0 ? 0.5 : 0.38) || player.getY()<src.y) return fail(state,"drift");
         float yaw=(float)Math.toDegrees(Math.atan2(-dx,dz));
         state.setInput(Input.MOVE_FORWARD,true).setInput(Input.SPRINT,true);
         state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,0),true));
@@ -156,9 +156,17 @@ public final class MovementCadenceStair extends Movement {
             // Carry the last sprint jump onto the runway. Friction puts an
             // unusually fast landing back in the model's range in one tick.
             if (speed>0.34 && distance>9) return state;
-            if (player.getY()!=src.y || Math.abs(v.x*dz-v.z*dx)>0.04
+            if (player.getY()!=src.y
                     || Math.abs(player.getAttributeValue(Attributes.MOVEMENT_SPEED)/(player.isSprinting()?1.3:1)-0.1)>0.0001)
                 return fail(state,"approach");
+            double lateral=v.x*dz-v.z*dx;
+            if (Math.abs(side)>0.3 || Math.abs(lateral)>0.04) {
+                if (distance<8.7 || !lane(live,src.x,src.y,src.z,dx,dz,-1,0)) return fail(state,"alignment");
+                float turn=StairPlan.turn(side,lateral);
+                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw-turn,0),true));
+                if (TRACE) System.out.println("CADENCE stair aligning side="+side+" lateral="+lateral+" turn="+turn);
+                return state;
+            }
             int choice=new StairPlan().choose(Policy.MODEL.new Session(),distance,speed);
             if (choice<0) return fail(state,"forecast");
             var cell=target(choice,0);
