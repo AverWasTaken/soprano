@@ -38,9 +38,9 @@
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.12 | Fabric | [Soprano v1.3.0-nightly.12](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.12) |
-| 26.3 | 1.1.8-nightly.7 | Fabric | [Soprano v1.1.8-nightly.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.7) |
-| Any Version | 1.1.8-nightly.7 | Fabric | [Soprano v1.1.8-nightly.7 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.7-anyversion) |
+| 26.4 | 1.3.0-nightly.13 | Fabric | [Soprano v1.3.0-nightly.13](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.13) |
+| 26.3 | 1.1.8-nightly.8 | Fabric | [Soprano v1.1.8-nightly.8](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.8) |
+| Any Version | 1.1.8-nightly.8 | Fabric | [Soprano v1.1.8-nightly.8 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.8-anyversion) |
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
