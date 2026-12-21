@@ -92,6 +92,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private final Path dir = Path.of(System.getProperty("soprano.lab.run"));
     private final List<Course> courses;
     private final boolean recordInteractions;
+    private final boolean recordDrops;
     private final BufferedWriter ticks;
     private final List<PathEvent> events = new ArrayList<>();
     private final List<BetterBlockPos> travelled = new ArrayList<>();
@@ -150,6 +151,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "downhills" -> Arrays.stream(Course.values()).filter(Course::downhillRun).toList();
+            case "drops" -> Arrays.stream(Course.values()).filter(c -> c.sprintDrop() || c.vines()).toList();
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
@@ -184,12 +186,15 @@ public final class CourseLab implements AbstractGameEventListener {
             throw new IllegalArgumentException("Long caves and outside routes require the expedition seed");
         }
         recordInteractions = courses.stream().anyMatch(Course::interaction);
+        recordDrops = courses.stream().anyMatch(c -> c.sprintDrop() || c.vines());
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns"
-                + "\thorizontal\tminor\tswim_pose\thotbar_count\tinteraction_setting" + (recordInteractions ? CourseInteraction.HEADER : "") + "\n");
+                + "\thorizontal\tminor\tswim_pose\thotbar_count\tinteraction_setting"
+                + (recordDrops ? "\tdrop_depth\tvines_intact\tin_vine" : "")
+                + (recordInteractions ? CourseInteraction.HEADER : "") + "\n");
         // Keep setup commands and the lane menu out of the recorded view.
         // This filter belongs only to the disposable client's HUD. The test
         // still sends the same local commands and keeps the full chat log.
@@ -575,6 +580,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (stopSwim) result = applied > requested && Math.abs(p.getY()-course.start.getY()) < 0.01
                     ? interaction.stopped(p) : "missed_stop";
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
+            else if (course.vines() && !course.vinesIntact(mc.level)) result = "lost_vine";
             else if (course.waterfall() && !mc.level.getFluidState(course.streamSource()).isSource()) result="lost_source";
             else if (course.waterfall() && enabled && !swamUp) result="missed_climb";
             else if (course==Course.FLOWSKIP && enabled && (!clearedFlow || touchedRunoff)) result="missed_skip";
@@ -589,7 +595,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else result = "success";
         }
         else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() || course==Course.SLOWGAP ? 1200 : course.outside() || course.circuit() || course.interaction() ? 600
-                : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
+                : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() || course.sprintDrop() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
@@ -703,8 +709,16 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.isSwimming()
                 + "\t" + p.getInventory().getItem(0).getCount()
                 + "\t" + BaritoneAPI.getSettings().cadenceInteractions.value
+                + (recordDrops ? dropSample(mc, p) : "")
                 + (interaction != null ? interaction.sample : recordInteractions ? CourseInteraction.BLANK : "") + "\n");
         events.clear();
+    }
+
+    private String dropSample(Minecraft mc, LocalPlayer p) {
+        if (course.sprintDrop()) return "\t" + course.dropDepth(p.getBlockZ() - course.start.getZ()) + "\t\t";
+        if (course.vines()) return "\t\t" + course.vinesIntact(mc.level) + "\t"
+                + mc.level.getBlockState(p.blockPosition()).is(Blocks.VINE);
+        return "\t\t\t";
     }
 
     // Horizontal distance to the nearest segment of the current path. Keep the last path during coast.

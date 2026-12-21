@@ -8,9 +8,11 @@ import re
 import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
-TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
+DROPS = {'drop1', 'drop2', 'drop3', 'dropchain'}
+VINES = {'vinegraze', 'vinebrush'}
+TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'} | VINES
 CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 'edgeturn'}
-CRUISE = CONTACTS | {'splice', 'riseflow', 'flowskip', 'flowhop'}
+CRUISE = CONTACTS | DROPS | VINES | {'splice', 'riseflow', 'flowskip', 'flowhop'}
 VAULTS = {'vault5', 'vault6', 'vault7', 'vaultbend'}
 FREERUN = VAULTS | {'short8', 'short9', 'shortrock', 'rock9', 'shortbend', 'stonehop', 'capstone', 'rockskip'}
 STAIRS = FREERUN | {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
@@ -188,20 +190,56 @@ def interaction_report(rows):
     )
 
 
+def drop_report(rows, run, speeds):
+    first = rows[0]
+    enabled = 'true' if first['mode'] == 'on' else 'false'
+    if any(r['policy_enabled'] != enabled for r in rows):
+        raise ValueError(f"Wrong cadenceMovement setting for {first['course']} {first['mode']}")
+    gaps = [r['tick'] for r in run if r['sprint'] != 'true']
+    report = dict(cruise_gap_ticks=','.join(gaps), cruise_min_speed=round(min(speeds), 4) if speeds else None)
+    if first['course'] in VINES:
+        brush = [r for r in rows if r['in_vine'] == 'true']
+        entry = int(brush[0]['tick']) if brush else None
+        return dict(**report, vines_intact=all(r['vines_intact'] == 'true' for r in rows),
+                    vine_entry_tick=entry,
+                    vine_approach_gaps=sum(int(t) < entry for t in gaps) if entry is not None else None,
+                    vine_ticks=len(brush), vine_sprint_gaps=sum(r['sprint'] != 'true' for r in brush),
+                    vine_peak_height=round(max(float(r['y']) for r in brush) - float(first['y']), 3) if brush else None)
+
+    # A sprint jump may start well before the lip. Use the floor under the
+    # player's centre for the crossing and actual grounded feet for landing.
+    depth = [int(r['drop_depth']) for r in rows]
+    edges, landings, approach_gaps, flight_gaps = [], [], [], []
+    for i in range(1, len(rows)):
+        if depth[i] <= depth[i-1]:
+            continue
+        lip = math.floor(float(rows[i]['z']))
+        floor = round(float(first['y'])) - depth[i]
+        landed = next((j for j in range(i, len(rows)) if rows[j]['ground'] == 'true'
+                       and abs(float(rows[j]['y']) - floor) < .01), None)
+        edges.append(str(i))
+        landings.append(str(landed) if landed is not None else '-')
+        approach_gaps.append(str(sum(r['sprint'] != 'true' for r in rows[:i] if lip - 3 <= float(r['z']) < lip)))
+        flight_gaps.append(str(sum(r['sprint'] != 'true' for r in rows[i:landed+1])) if landed is not None else '-')
+    return dict(**report, drop_edge_ticks=','.join(edges), drop_landing_ticks=','.join(landings),
+                approach_sprint_gaps=','.join(approach_gaps), drop_sprint_gaps=','.join(flight_gaps))
+
+
 def contact_report(rows):
-    if rows[0]['course'] not in CRUISE:
+    course = rows[0]['course']
+    if course not in CRUISE:
         return {}
-    # Exclude the first block
-    # of acceleration and the final 2.5 blocks of deliberate goal braking.
+    # Exclude the first block of acceleration and the final 2.5 blocks of goal braking.
     start, end = float(rows[0]['z']) + 1, float(rows[0]['goal_z']) - 2.5
     run = [r for r in rows if start <= float(r['z']) < end]
+    speeds = [math.hypot(float(b['x']) - float(a['x']), float(b['z']) - float(a['z']))
+              for a, b in zip(run, run[1:])]
     return dict(segment_plans=sum('NEXT_SEGMENT_CALC_FINISHED' in r['events'] for r in rows),
                 cruise_samples=len(run),
                 cruise_sprint_gaps=sum(r['sprint'] != 'true' for r in run),
                 cruise_contacts=sum(r['horizontal'] == 'true' for r in run),
-                cruise_slow_ticks=sum(math.hypot(float(a['x'])-float(b['x']),
-                                                  float(a['z'])-float(b['z'])) < .1
-                                      for a, b in zip(run, run[1:])))
+                cruise_slow_ticks=sum(speed < .1 for speed in speeds),
+                **(drop_report(rows, run, speeds) if course in DROPS | VINES else {}))
 
 
 def summarize(rows, trace):
@@ -291,6 +329,16 @@ def analyze(run):
         delta = f"{on['ticks'] - off['ticks']:+d}" if course != 'bucketstop' and on['result'] == off['result'] == 'success' else '-'
         print(f"{course:10}  {off['result']:8} {off['ticks']:3}     {on['result']:8} {on['ticks']:3}"
               f"     {delta:>4}     {on['cadence_actions']:4}")
+        if course in DROPS | VINES:
+            for trial in (off, on):
+                detail = (f"edges={trial['drop_edge_ticks']} landings={trial['drop_landing_ticks']}"
+                          f" approach gaps={trial['approach_sprint_gaps']} drop gaps={trial['drop_sprint_gaps']}"
+                          if course in DROPS else
+                          f"vines intact={trial['vines_intact']} entry={trial['vine_entry_tick']}"
+                          f" approach gaps={trial['vine_approach_gaps']} vine ticks={trial['vine_ticks']}"
+                          f" vine gaps={trial['vine_sprint_gaps']} peak={trial['vine_peak_height']}")
+                print(f"  {trial['mode']} sprint gaps={trial['cruise_sprint_gaps']} contacts={trial['cruise_contacts']}"
+                      f" min speed={trial['cruise_min_speed']} {detail}")
         if course in INTERACTIONS:
             for trial in (off, on):
                 print(f"  Cadence interactions={trial['mode']} {trial['elapsed_ms']}ms"
@@ -321,6 +369,16 @@ def analyze(run):
         if (not on['cruise_samples'] or not on['cadence_actions'] or on['water_ticks']
                 or on['cruise_sprint_gaps'] or on['cruise_contacts'] or on['cruise_slow_ticks']):
             raise ValueError(f'Lost a dry sprint on {course}. Check the cruise columns in courses.tsv')
+    for course in sorted((DROPS | VINES).intersection(pairs)):
+        on = pairs[course]['on']
+        if course in VINES and not all(trial['vines_intact'] for trial in pairs[course].values()):
+            raise ValueError(f'Missing or detached vine on {course}')
+        if on['result'] != 'success' or on['min_health'] < 20:
+            raise ValueError(f'Failed to reach the goal at full health on {course}')
+        if course in DROPS:
+            landings = on['drop_landing_ticks'].split(',')
+            if len(landings) != (3 if course == 'dropchain' else 1) or not all(t.isdigit() for t in landings):
+                raise ValueError(f'Missed a landing on {course}')
     for course in TURNS.intersection(pairs):
         if pairs[course]['on']['stalls']:
             raise ValueError(f'Cadence stopped or oscillated on {course}')

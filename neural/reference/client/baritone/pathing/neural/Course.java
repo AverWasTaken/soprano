@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.VineBlock;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -152,11 +153,13 @@ enum Course {
     SPLICE(0,0,56), RISEFLOW(0,3,56),
     STREAMRISE(0,8,16), STREAMY(0,8,12), STREAMLIP(0,8,22),
     FLOWSTEP(0,8,16), FLOWHOP(0,0,26), FLOWSKIP(0,0,26),
-    WILDVAULT(282,68,315,270,70,315,66);
+    WILDVAULT(282,68,315,270,70,315,66),
+    DROP1(0,-1,48), DROP2(0,-2,48), DROP3(0,-3,48), DROPCHAIN(0,-4,52),
+    VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32);
 
     double startOffset() {
         return switch (this) {
-            case WALLRUB, WALLSLIDE, GRAZE, BANKTURN, EDGETURN -> .301;
+            case WALLRUB, WALLSLIDE, GRAZE, BANKTURN, EDGETURN, VINEGRAZE, VINEBRUSH -> .301;
             case BANKRUN -> .24;
             case LEDGERUN -> .06;
             default -> .5;
@@ -231,7 +234,7 @@ enum Course {
 
     boolean standard() {
         return !fieldTrial() && this != SPLICE && this != RISEFLOW && !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
-                && !task() && !expedition() && !runway() && !landing() && !iceTurn()
+                && !task() && !expedition() && !runway() && !landing() && !iceTurn() && !sprintDrop() && !vines()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
 
@@ -253,6 +256,38 @@ enum Course {
 
     boolean contact() {
         return ordinal()>=WALLRUB.ordinal() && ordinal()<=WALLSLIDE.ordinal();
+    }
+
+    boolean sprintDrop() {
+        return this == DROP1 || this == DROP2 || this == DROP3 || this == DROPCHAIN;
+    }
+
+    // Depth under the player's centre, independent of when their feet leave the lip.
+    int dropDepth(int z) {
+        if (this == DROPCHAIN) return z < 12 ? 0 : z < 25 ? 1 : z < 38 ? 3 : 4;
+        return z < 22 ? 0 : start.getY() - goal.getY();
+    }
+
+    boolean vines() {
+        return this == VINEGRAZE || this == VINEBRUSH;
+    }
+
+    private int vineEnd() {
+        return this == VINEGRAZE ? 10 : 18;
+    }
+
+    boolean vinesIntact(ClientLevel level) {
+        for (int y = 0; y <= 2; y++) {
+            if (this == VINEGRAZE) {
+                var front = level.getBlockState(START.offset(-1,y,6));
+                if (!front.is(Blocks.VINE) || !front.getValue(VineBlock.SOUTH)) return false;
+            }
+            for (int z = 7; z <= vineEnd(); z++) {
+                var side = level.getBlockState(START.offset(0,y,z));
+                if (!side.is(Blocks.VINE) || !side.getValue(VineBlock.WEST)) return false;
+            }
+        }
+        return true;
     }
 
     boolean landing() {
@@ -447,7 +482,7 @@ enum Course {
     }
 
     int lowestFloor() {
-        if (stream() || downhillRun() || corners() && !oblique()) return goal.getY();
+        if (stream() || downhillRun() || sprintDrop() || corners() && !oblique()) return goal.getY();
         if (grade()) return this==LOWPASS ? bottom-2 : Math.min(bottom,goal.getY());
         // The dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
@@ -654,6 +689,15 @@ enum Course {
                     }
                 }
                 default -> throw new IllegalStateException(id);
+            }
+        } else if (sprintDrop()) {
+            // Solid, nine-wide landings. Keep each edge well away from goal braking.
+            int from = -3;
+            for (int z = from; z <= 58; z++) {
+                if (z == 58 || dropDepth(z) != dropDepth(z + 1)) {
+                    l.fill(-4,-1-dropDepth(z),from,4,-1-dropDepth(z),z,Blocks.STONE);
+                    from = z + 1;
+                }
             }
         } else if (downhillRun()) {
             l.downhillMap();
@@ -884,10 +928,10 @@ enum Course {
             case SURGE -> l.fill(-3,-1,15,3,-1,23,Blocks.BLUE_ICE);
             case LONGGAP -> l.fill(-3, -1, 10, 3, -1, 12, Blocks.AIR);
             case ICESTOP -> l.fill(-3, -1, 0, 3, -1, 26, Blocks.BLUE_ICE);
-            case WALLRUB, WALLSLIDE -> l.fill(-1,0,-2,-1,2,27,Blocks.STONE);
-            case GRAZE, BANKTURN, EDGETURN -> {
+            case WALLRUB, WALLSLIDE, VINEBRUSH -> l.fill(-1,0,-2,-1,2,27,Blocks.STONE);
+            case GRAZE, VINEGRAZE, BANKTURN, EDGETURN -> {
                 l.fill(-6,-1,-3,3,-1,35,Blocks.STONE);
-                if (this == GRAZE) {
+                if (this == GRAZE || this == VINEGRAZE) {
                     l.fill(-6,0,7,-1,2,30,Blocks.STONE);
                 } else if (this == EDGETURN) {
                     l.fill(-6,-1,7,-1,-1,30,Blocks.AIR);
@@ -911,6 +955,9 @@ enum Course {
             }
             default -> {}
         }
+        // Place the vines only after the supporting stone has been built.
+        if (this == VINEGRAZE) l.fill(-1,0,6,-1,2,6,Blocks.VINE);
+        if (vines()) l.fill(0,0,7,0,2,vineEnd(),Blocks.VINE);
         // A higher chase view separates the cyan forecast from the
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
@@ -1462,6 +1509,7 @@ enum Course {
                     .append(' ').append(BuiltInRegistries.BLOCK.getKey(block));
             if (block == Blocks.STONE_STAIRS) commands.append("[facing=south]");
             if (block == Blocks.LADDER) commands.append("[facing=north]");
+            if (block == Blocks.VINE) commands.append(x == 0 ? "[west=true]" : "[south=true]");
             if (block == Blocks.OAK_LEAVES) commands.append("[persistent=true]");
             if (block == Blocks.STONE_SLAB) commands.append("[type=bottom]");
             if (block == Blocks.FARMLAND) commands.append("[moisture=7]");
@@ -1530,7 +1578,7 @@ enum Course {
                     return false;
                 }
             }
-            return true;
+            return !vines() || vinesIntact(level);
         }
     }
 }

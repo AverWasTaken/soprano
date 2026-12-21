@@ -6,6 +6,8 @@ Use the disposable 26.4 experiment worktree and HP's usual lab slot. The no-argu
 neural/reference/hp.sh
 neural/reference/hp.sh courses flat,slab,edge,lava,gap
 neural/reference/hp.sh courses contacts
+neural/reference/hp.sh courses drops
+neural/reference/hp.sh courses drop3,vinegraze,vinebrush
 neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
 neural/reference/hp.sh courses modifiers
@@ -44,6 +46,34 @@ without a collision or a tick under 0.1 blocks of horizontal travel.
 The `cruise_*` columns in `courses.tsv` exclude the first block and the
 last 2.5 blocks so acceleration and goal braking are allowed. Compare
 actual sprint in the tick log with the controller's `CADENCE tick` requests.
+
+The optional `drops` group runs six ordinary `cadenceMovement` off/on
+pairs. Each name also works alone. `drop1`, `drop2` and `drop3` run 48
+blocks straight across a single one-, two- or three-block drop at Z offset
+22. `dropchain` runs 52 blocks with drops of one, two and one at offsets
+12, 25 and 38. The stone floor is nine blocks wide with no gaps.
+
+In `courses.tsv`, `drop_edge_ticks` marks when the player's centre crosses
+each lip and `drop_landing_ticks` marks the first grounded tick on the
+lower floor. The comma-separated counts in `approach_sprint_gaps` cover
+the three blocks before each lip. `drop_sprint_gaps` covers the crossing
+through touchdown, inclusive. A dash means no touchdown was observed.
+`cruise_gap_ticks` lists all ticks without sprint in the cruise window.
+The on run must land on each lower floor. Jumping is optional.
+`cruise_min_speed` reports horizontal blocks per tick.
+
+`vinegraze` repeats `graze` with vines on the front and side of the stone
+corner. `vinebrush` runs straight beside a wall with a 12-block strip of
+vines. Both runs check every vine and its attachment face before departure
+and on every recorded tick. `vine_ticks` counts ticks with the player's
+feet in a vine block. Zero means the player avoided the vines. For a
+brush, `vine_entry_tick` marks first contact and `vine_approach_gaps`
+counts cruise ticks without sprint before that contact.
+`vine_peak_height` is the highest foot position in a vine above the floor,
+including jumps. Compare `vine_sprint_gaps`, `cruise_contacts` and
+`cruise_slow_ticks` in both modes. All six courses have a clear running
+lane. The on run must reach the goal at full health with no collisions,
+sprint gaps or strides under 0.1 blocks during cruise.
 
 Use `CADENCE_AIR_CLICK=1` only for the landing regression test. The
 recorder presses attack on the first airborne tick of each jump and
