@@ -155,7 +155,9 @@ enum Course {
     FLOWSTEP(0,8,16), FLOWHOP(0,0,26), FLOWSKIP(0,0,26),
     WILDVAULT(282,68,315,270,70,315,66),
     DROP1(0,-1,48), DROP2(0,-2,48), DROP3(0,-3,48), DROPCHAIN(0,-4,52),
-    VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32);
+    VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32),
+    TIGHTL(12,0,16), TIGHTVINE(12,0,16), TIGHTHEAD(12,0,16), TIGHTFOOT(12,0,16),
+    TIGHTSTEP(-12,1,16), TIGHTDIAG(7,0,29,-7), TIGHTPILLARS(0,0,36);
 
     double startOffset() {
         return switch (this) {
@@ -234,7 +236,7 @@ enum Course {
 
     boolean standard() {
         return !fieldTrial() && this != SPLICE && this != RISEFLOW && !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
-                && !task() && !expedition() && !runway() && !landing() && !iceTurn() && !sprintDrop() && !vines()
+                && !task() && !expedition() && !runway() && !landing() && !iceTurn() && !sprintDrop() && !vines() && !tight()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
 
@@ -269,11 +271,19 @@ enum Course {
     }
 
     boolean vines() {
-        return this == VINEGRAZE || this == VINEBRUSH;
+        return this == VINEGRAZE || this == VINEBRUSH || this == TIGHTVINE;
+    }
+
+    boolean tight() {
+        return ordinal() >= TIGHTL.ordinal() && ordinal() <= TIGHTPILLARS.ordinal();
+    }
+
+    private int vineStart() {
+        return this == TIGHTVINE ? 16 : 7;
     }
 
     private int vineEnd() {
-        return this == VINEGRAZE ? 10 : 18;
+        return this == TIGHTVINE ? 16 : this == VINEGRAZE ? 10 : 18;
     }
 
     boolean vinesIntact(ClientLevel level) {
@@ -282,7 +292,7 @@ enum Course {
                 var front = level.getBlockState(START.offset(-1,y,6));
                 if (!front.is(Blocks.VINE) || !front.getValue(VineBlock.SOUTH)) return false;
             }
-            for (int z = 7; z <= vineEnd(); z++) {
+            for (int z = vineStart(); z <= vineEnd(); z++) {
                 var side = level.getBlockState(START.offset(0,y,z));
                 if (!side.is(Blocks.VINE) || !side.getValue(VineBlock.WEST)) return false;
             }
@@ -599,6 +609,8 @@ enum Course {
             l.ravineMap();
         } else if (corners()) {
             l.cornerMap();
+        } else if (tight()) {
+            l.tightMap();
         } else if (circuit()) {
             l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
         } else if (parkour()) {
@@ -957,7 +969,7 @@ enum Course {
         }
         // Place the vines only after the supporting stone has been built.
         if (this == VINEGRAZE) l.fill(-1,0,6,-1,2,6,Blocks.VINE);
-        if (vines()) l.fill(0,0,7,0,2,vineEnd(),Blocks.VINE);
+        if (vines()) l.fill(0,0,vineStart(),0,2,vineEnd(),Blocks.VINE);
         // A higher chase view separates the cyan forecast from the
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
@@ -1068,6 +1080,46 @@ enum Course {
             if (Course.this==BRUSHGAP) {
                 fill(0,0,z-7,0,0,z-7,Blocks.SHORT_GRASS);
                 fill(x,0,z,x,0,z,Blocks.SHORT_GRASS);
+            }
+        }
+
+        private void tightMap() {
+            // Carve enclosed lanes so the planner cannot go around the outside.
+            if (Course.this == TIGHTDIAG) {
+                fill(-9,-1,-3,1,3,32,Blocks.STONE);
+                fill(-8,0,-2,-1,3,13,Blocks.AIR);
+                fill(0,0,14,0,3,31,Blocks.AIR);
+                // Stagger the two supports across the end of the wall at (0,13).
+                // The clear side is recessed one block, so there is no level L route.
+                fill(-1,-2,14,-1,-2,14,Blocks.STONE);
+                fill(-1,-1,14,-1,3,14,Blocks.AIR);
+            } else if (Course.this == TIGHTPILLARS) {
+                fill(-1,-1,-3,3,3,39,Blocks.STONE);
+                fill(0,0,-2,0,3,38,Blocks.AIR);
+                for (int z : new int[]{10,18,26}) {
+                    fill(0,0,z+1,0,3,z+1,Blocks.STONE);
+                    fill(1,0,z,2,3,z,Blocks.AIR);
+                    fill(2,0,z+1,2,3,z+1,Blocks.AIR);
+                    fill(1,0,z+2,2,3,z+2,Blocks.AIR);
+                }
+            } else if (Course.this == TIGHTSTEP) {
+                fill(-15,-1,-3,1,4,17,Blocks.STONE);
+                fill(0,0,-2,0,4,13,Blocks.AIR);
+                fill(0,1,14,0,4,16,Blocks.AIR);
+                fill(-14,1,16,-1,4,16,Blocks.AIR);
+            } else {
+                // (0,15) -> (1,16) edges around (1,15). The opposite cell
+                // (0,16) is the only way through, including on the vine trial.
+                fill(-1,-1,-3,15,3,17,Blocks.STONE);
+                boolean low = Course.this == TIGHTHEAD || Course.this == TIGHTFOOT;
+                int top = low ? 1 : 3;
+                fill(0,0,-2,0,top,16,Blocks.AIR);
+                fill(1,0,16,14,top,16,Blocks.AIR);
+                if (low) {
+                    int clear = Course.this == TIGHTHEAD ? 0 : 1;
+                    fill(1,clear,15,1,clear,15,Blocks.AIR);
+                }
+                if (Course.this == TIGHTVINE) fill(0,3,16,0,3,16,Blocks.STONE);
             }
         }
 

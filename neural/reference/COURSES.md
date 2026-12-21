@@ -7,6 +7,7 @@ neural/reference/hp.sh
 neural/reference/hp.sh courses flat,slab,edge,lava,gap
 neural/reference/hp.sh courses contacts
 neural/reference/hp.sh courses drops
+neural/reference/hp.sh courses tight
 neural/reference/hp.sh courses drop3,vinegraze,vinebrush
 neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
@@ -98,6 +99,42 @@ An ordinary jump can also need forward input until landing or a crouch
 on slime. Include `slime,slimegaps,glacier,glacierwide` to exercise
 these cases. If releasing movement was already safe, the interaction
 can proceed immediately. Keep these runs outside the timing tables.
+
+The optional `tight` group checks the purple blocks that Soprano highlights
+along the path. Run with the development client or an unobfuscated JAR
+and leave Fast Mode off. Each name also works alone. Both attempts use the
+ordinary planner with `cadenceMovement` off and on. Sprint is optional.
+
+| Course | Route |
+| --- | --- |
+| `tightl` | Run 16 blocks down a one-block-wide lane, then turn east for 12 blocks. |
+| `tightvine` | Same turn with a vine attached to the west wall in the only open corner cell, down to a flat floor. |
+| `tighthead`, `tightfoot` | Same turn under a two-block ceiling. Only the head or feet meet the inside corner. |
+| `tightstep` | Step up one block two cells before a mirrored turn to the west. |
+| `tightdiag` | Start seven blocks west of the exit lane. Pass the end of a wall diagonally beside a one-block recess. |
+| `tightpillars` | Make three detours around pillars with consecutive right-angle turns on a solid floor. |
+
+In `course-ticks.tsv`, `walk_into` records the executor's actual
+`toWalkInto()` set each tick as semicolon-separated world X,Y,Z triples.
+This includes future turns. In `courses.tsv`, `walk_into_blocks` lists the
+distinct blocks, `walk_into_ticks` counts samples with any highlight and
+`walk_into_near_ticks` counts samples within two horizontal blocks of a
+highlight's centre and less than two blocks from its Y level. Each course
+must approach a highlight in both modes. Both `tightvine`
+runs must enter the vine and keep all three west-facing blocks intact.
+
+After the first block and until 2.5 blocks from the goal, `backward_ticks`
+counts S inputs and `backward_input_ticks` lists them. The analyzer warns
+on these inputs with Cadence on because braking can still leave the player
+moving forward. `hard_contacts` counts non-minor horizontal collisions
+and `slow_ticks` counts horizontal steps under 0.1 block. `reversal_ticks`
+lists direction changes over 120 degrees between strides of at least
+0.02 block no more than three ticks apart. Two such changes within six
+ticks count as a flip-flop. The on run must use Cadence and finish at full
+health. It fails for a flip-flop, five consecutive hard contacts, ten
+consecutive slow ticks, or a stall. Staying within a quarter block
+horizontally for ten ticks during travel counts as a stall, even if the
+player bobs up and down.
 
 The `corners` group recreates two reported problems on the sky platform.
 `cliffturn` descends three diagonals beside a raised wall. `snowturn`,

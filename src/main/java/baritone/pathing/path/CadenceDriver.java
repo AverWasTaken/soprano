@@ -503,7 +503,7 @@ final class CadenceDriver {
         previousX=b.x;
         previousY=b.y;
         previousZ=b.z;
-        if (b.climbing && !guard.onLadder(b)) return done(Result.RESUME,"ladder-changed");
+        if (b.climbing && !guard.onLadder(b) && !corner.crossingVine(b,turn)) return done(Result.RESUME,"ladder-changed");
         if (b.ground || b.climbing) {
             lastFloor = b.y;
             airborne = 0;
@@ -901,6 +901,7 @@ final class CadenceDriver {
         if (action==null) return false;
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
+        if (keys.jump() && corner.approach(b,route)) return false;
         if (first && !needsStroke) {
             Keys steady=guard.steadyRun(b,frame,route,lastFloor,action,behavior.ctx.player().getYRot());
             if (steady!=null && apply(b,steady,"steady-run")) return true;

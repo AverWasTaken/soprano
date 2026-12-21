@@ -12,6 +12,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
@@ -20,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Development client only. Observe real path execution at the end of each client tick. */
@@ -93,6 +96,8 @@ public final class CourseLab implements AbstractGameEventListener {
     private final List<Course> courses;
     private final boolean recordInteractions;
     private final boolean recordDrops;
+    private final boolean recordTight;
+    private Method walkInto;
     private final BufferedWriter ticks;
     private final List<PathEvent> events = new ArrayList<>();
     private final List<BetterBlockPos> travelled = new ArrayList<>();
@@ -151,7 +156,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "downhills" -> Arrays.stream(Course.values()).filter(Course::downhillRun).toList();
-            case "drops" -> Arrays.stream(Course.values()).filter(c -> c.sprintDrop() || c.vines()).toList();
+            case "drops" -> Arrays.stream(Course.values()).filter(c -> c.sprintDrop() || c.vines() && !c.tight()).toList();
+            case "tight" -> Arrays.stream(Course.values()).filter(Course::tight).toList();
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
@@ -187,6 +193,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         recordInteractions = courses.stream().anyMatch(Course::interaction);
         recordDrops = courses.stream().anyMatch(c -> c.sprintDrop() || c.vines());
+        recordTight = courses.stream().anyMatch(Course::tight);
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
@@ -194,6 +201,7 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns"
                 + "\thorizontal\tminor\tswim_pose\thotbar_count\tinteraction_setting"
                 + (recordDrops ? "\tdrop_depth\tvines_intact\tin_vine" : "")
+                + (recordTight ? "\twalk_into" : "")
                 + (recordInteractions ? CourseInteraction.HEADER : "") + "\n");
         // Keep setup commands and the lane menu out of the recorded view.
         // This filter belongs only to the disposable client's HUD. The test
@@ -268,7 +276,7 @@ public final class CourseLab implements AbstractGameEventListener {
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
             boolean open = (!course.natural || course.outside()) && course != Course.CAVE && course != Course.TUNNEL
-                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF && !course.elbow();
+                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF && !course.elbow() && !course.tight();
             Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
         }
         enabled = trial % 2 == (FIRST ? 0 : 1);
@@ -679,7 +687,7 @@ public final class CourseLab implements AbstractGameEventListener {
         wasGrounded = p.onGround();
         previousY = p.getY();
         int dx = 0, dz = course.forward();
-        if ((course.natural || course == Course.ENDURANCE) && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
+        if ((course.natural || course == Course.ENDURANCE || course.tight()) && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
             BetterBlockPos previous = path.get(path.size()-2);
             dx = Integer.signum(goal.x-previous.x);
             dz = Integer.signum(goal.z-previous.z);
@@ -710,8 +718,26 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.getInventory().getItem(0).getCount()
                 + "\t" + BaritoneAPI.getSettings().cadenceInteractions.value
                 + (recordDrops ? dropSample(mc, p) : "")
+                + (recordTight ? "\t" + walkIntoSample() : "")
                 + (interaction != null ? interaction.sample : recordInteractions ? CourseInteraction.BLANK : "") + "\n");
         events.clear();
+    }
+
+    // PathRenderer draws this cached set for the remaining path. Only the
+    // development executor exposes it by name, not the public IPathExecutor.
+    private String walkIntoSample() throws IOException {
+        if (!course.tight()) return "";
+        var current = bot.getPathingBehavior().getCurrent();
+        if (current == null) return "";
+        try {
+            if (walkInto == null) walkInto = current.getClass().getMethod("toWalkInto");
+            Set<?> blocks = (Set<?>) walkInto.invoke(current);
+            return blocks.stream().map(BlockPos.class::cast)
+                    .map(pos -> pos.getX() + "," + pos.getY() + "," + pos.getZ())
+                    .sorted().collect(Collectors.joining(";"));
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("Tight courses need an unobfuscated PathExecutor.toWalkInto()", e);
+        }
     }
 
     private String dropSample(Minecraft mc, LocalPlayer p) {

@@ -10,6 +10,7 @@ import sys
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 DROPS = {'drop1', 'drop2', 'drop3', 'dropchain'}
 VINES = {'vinegraze', 'vinebrush'}
+TIGHT = {'tightl', 'tightvine', 'tighthead', 'tightfoot', 'tightstep', 'tightdiag', 'tightpillars'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'} | VINES
 CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 'edgeturn'}
 CRUISE = CONTACTS | DROPS | VINES | {'splice', 'riseflow', 'flowskip', 'flowhop'}
@@ -190,21 +191,30 @@ def interaction_report(rows):
     )
 
 
-def drop_report(rows, run, speeds):
+def check_movement_setting(rows):
     first = rows[0]
     enabled = 'true' if first['mode'] == 'on' else 'false'
     if any(r['policy_enabled'] != enabled for r in rows):
         raise ValueError(f"Wrong cadenceMovement setting for {first['course']} {first['mode']}")
+
+
+def vine_report(rows, gaps=None):
+    brush = [r for r in rows if r['in_vine'] == 'true']
+    entry = int(brush[0]['tick']) if brush else None
+    return dict(vines_intact=all(r['vines_intact'] == 'true' for r in rows),
+                vine_entry_tick=entry,
+                vine_approach_gaps=sum(int(t) < entry for t in gaps) if gaps is not None and entry is not None else None,
+                vine_ticks=len(brush), vine_sprint_gaps=sum(r['sprint'] != 'true' for r in brush),
+                vine_peak_height=round(max(float(r['y']) for r in brush) - float(rows[0]['y']), 3) if brush else None)
+
+
+def drop_report(rows, run, speeds):
+    first = rows[0]
+    check_movement_setting(rows)
     gaps = [r['tick'] for r in run if r['sprint'] != 'true']
     report = dict(cruise_gap_ticks=','.join(gaps), cruise_min_speed=round(min(speeds), 4) if speeds else None)
     if first['course'] in VINES:
-        brush = [r for r in rows if r['in_vine'] == 'true']
-        entry = int(brush[0]['tick']) if brush else None
-        return dict(**report, vines_intact=all(r['vines_intact'] == 'true' for r in rows),
-                    vine_entry_tick=entry,
-                    vine_approach_gaps=sum(int(t) < entry for t in gaps) if entry is not None else None,
-                    vine_ticks=len(brush), vine_sprint_gaps=sum(r['sprint'] != 'true' for r in brush),
-                    vine_peak_height=round(max(float(r['y']) for r in brush) - float(first['y']), 3) if brush else None)
+        return dict(**report, **vine_report(rows, gaps))
 
     # A sprint jump may start well before the lip. Use the floor under the
     # player's centre for the crossing and actual grounded feet for landing.
@@ -242,6 +252,57 @@ def contact_report(rows):
                 **(drop_report(rows, run, speeds) if course in DROPS | VINES else {}))
 
 
+def tight_report(rows, points, arrival):
+    if rows[0]['course'] not in TIGHT:
+        return {}
+    check_movement_setting(rows)
+    # The renderer includes future turns. Keep the full set and count nearby
+    # highlights separately. The movement window also covers unmarked turns.
+    blocks = set()
+    near = highlighted = 0
+    back, hard, slow, reversals, flips = [], [], [], [], []
+    goal = float(rows[0]['goal_x']), float(rows[0]['goal_z'])
+    prev = None
+    for i, row in enumerate(rows):
+        x, y, z = points[i]
+        if row['walk_into']:
+            targets = row['walk_into'].split(';')
+            blocks.update(targets)
+            highlighted += 1
+            near += any(math.hypot(x-bx-.5, z-bz-.5) <= 2 and abs(y-by) < 2
+                        for bx, by, bz in (map(int, target.split(',')) for target in targets))
+        if i >= (arrival or len(rows)) or math.dist((x, z), goal) <= 2.5:
+            continue
+        if math.hypot(x-points[0][0], z-points[0][2]) < 1:
+            continue
+        dx, dz = x-points[i-1][0], z-points[i-1][2]
+        speed = math.hypot(dx, dz)
+        if 'S' in row['keys'].split():
+            back.append(i)
+        if row['horizontal'] == 'true' and row['minor'] != 'true':
+            hard.append(i)
+        if speed < .1:
+            slow.append(i)
+        # A 90 degree turn is legitimate. Count a reversal only when two
+        # real strides point more than 120 degrees apart, even across a pause.
+        if speed >= .02:
+            if prev and i-prev[0] <= 3 and dx*prev[1] + dz*prev[2] < -.5 * speed:
+                if reversals and i-reversals[-1] <= 6:
+                    flips.append(i)
+                reversals.append(i)
+            prev = i, dx/speed, dz/speed
+
+    def longest(ticks):
+        return max((len(list(g)) for _, g in groupby(enumerate(ticks), lambda t: t[1]-t[0])), default=0)
+
+    return dict(walk_into_ticks=highlighted, walk_into_near_ticks=near, walk_into_blocks=';'.join(sorted(blocks)),
+                backward_ticks=len(back), backward_input_ticks=','.join(map(str, back)),
+                hard_contacts=len(hard), longest_hard=longest(hard),
+                slow_ticks=len(slow), longest_slow=longest(slow), reversals=len(reversals), flip_flops=len(flips),
+                reversal_ticks=','.join(map(str, reversals)),
+                **(vine_report(rows) if rows[0]['course'] == 'tightvine' else {}))
+
+
 def summarize(rows, trace):
     first, last = rows[0], rows[-1]
     if first['course'] in STREAMS:
@@ -261,6 +322,8 @@ def summarize(rows, trace):
         if still == 20:
             stalls += 1
     if first['course'] in TURNS and not stalls and trapped_on_turn(points, movement, arrival):
+        stalls = 1
+    if first['course'] in TIGHT and not stalls and trapped_on_turn([(x, z) for x, y, z in points], movement, arrival or len(rows)):
         stalls = 1
     dx, dz = int(last.get('approach_x', 0)), int(last.get('approach_z', 1))
     gx, gz = float(first['goal_x']), float(first['goal_z'])
@@ -298,6 +361,7 @@ def summarize(rows, trace):
         cadence_resumes=trace['RESUME'], cadence_yields=trace['YIELD'],
         **change_report(rows),
         **contact_report(rows),
+        **tight_report(rows, points, arrival),
         **interaction_report(rows),
     )
 
@@ -329,6 +393,16 @@ def analyze(run):
         delta = f"{on['ticks'] - off['ticks']:+d}" if course != 'bucketstop' and on['result'] == off['result'] == 'success' else '-'
         print(f"{course:10}  {off['result']:8} {off['ticks']:3}     {on['result']:8} {on['ticks']:3}"
               f"     {delta:>4}     {on['cadence_actions']:4}")
+        if course in TIGHT:
+            for trial in (off, on):
+                vine = (f" vines intact={trial['vines_intact']} in vine={trial['vine_ticks']}"
+                        if course == 'tightvine' else '')
+                print(f"  {trial['mode']} walk_into={trial['walk_into_ticks']} near={trial['walk_into_near_ticks']}"
+                      f" back={trial['backward_ticks']} reversals={trial['reversals']} flips={trial['flip_flops']}"
+                      f" hard={trial['hard_contacts']} slow={trial['slow_ticks']} stalls={trial['stalls']}{vine}")
+            if on['backward_ticks']:
+                print(f"  Warning: Cadence pressed S on {course} at ticks {on['backward_input_ticks']}. "
+                      "Check for braking or a reversal.")
         if course in DROPS | VINES:
             for trial in (off, on):
                 detail = (f"edges={trial['drop_edge_ticks']} landings={trial['drop_landing_ticks']}"
@@ -364,6 +438,17 @@ def analyze(run):
         raise ValueError('Cadence acted during a baseline run')
     if 'splice' in pairs and pairs['splice']['on']['segment_plans'] < 3:
         raise ValueError('Missing consecutive splices. Run the packaged JAR with the segment recorder.')
+    for course in sorted(TIGHT.intersection(pairs)):
+        for mode, trial in pairs[course].items():
+            if not trial['walk_into_near_ticks']:
+                raise ValueError(f'No nearby toWalkInto highlight on {course} {mode}. Check Fast Mode and the path.')
+        on = pairs[course]['on']
+        if course == 'tightvine' and not all(t['vines_intact'] and t['vine_ticks'] for t in pairs[course].values()):
+            raise ValueError('Missing, detached or bypassed vine on tightvine')
+        if on['result'] != 'success' or not on['cadence_actions'] or on['min_health'] < 20:
+            raise ValueError(f'Cadence did not complete {course} at full health')
+        if on['stalls'] or on['flip_flops'] or on['longest_hard'] >= 5 or on['longest_slow'] >= 10:
+            raise ValueError(f'Cadence stalled, reversed repeatedly or scraped the wall on {course}. Check courses.tsv')
     for course in sorted(CRUISE.intersection(pairs)):
         on = pairs[course]['on']
         if (not on['cruise_samples'] or not on['cadence_actions'] or on['water_ticks']
