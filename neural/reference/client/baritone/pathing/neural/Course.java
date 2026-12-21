@@ -1359,7 +1359,12 @@ enum Course {
             }
             if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
-            if (interaction()) {
+            if (Course.this == STAIRBEND) {
+                ItemStack first = p.getInventory().getItem(0);
+                ItemStack second = p.getInventory().getItem(1);
+                if (!first.is(Items.COBBLESTONE) || first.getCount()!=1
+                        || !second.is(Items.COBBLESTONE) || second.getCount()!=31) return false;
+            } else if (interaction()) {
                 ItemStack blocks = p.getInventory().getItem(0);
                 if (startingBlocks() > 0 ? !blocks.is(Items.COBBLESTONE) || blocks.getCount()!=startingBlocks() : !blocks.isEmpty()) return false;
                 ItemStack bucket = p.getInventory().getItem(1);
