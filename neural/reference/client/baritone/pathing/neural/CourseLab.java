@@ -75,9 +75,13 @@ public final class CourseLab implements AbstractGameEventListener {
     }
 
     private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start) {
+        return atStart(p, start, .5);
+    }
+
+    private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start, double xOffset) {
         return p.onGround() && !p.isSprinting() && !p.isOnFire()
                 && p.getDeltaMovement().horizontalDistance() < 0.001
-                && Math.abs(p.getX() - start.getX() - 0.5) < 0.02
+                && Math.abs(p.getX() - start.getX() - xOffset) < 0.02
                 && Math.abs(p.getZ() - start.getZ() - 0.5) < 0.02
                 && Math.abs(p.getY() - start.getY()) < 0.01;
     }
@@ -106,7 +110,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private long retryUntil;
     private long started;
     private int requested, applied, held, resumed;
-    private int menuStep;
+    private int menuStep, rubbing;
 
     private CourseLab() throws IOException {
         String expected = System.getProperty("soprano.lab.jar");
@@ -153,6 +157,8 @@ public final class CourseLab implements AbstractGameEventListener {
             case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
             case "interactions" -> List.of(Course.STEPPLACE, Course.BUCKET3, Course.BUCKET4, Course.STEPBUCKET);
             case "staircases" -> List.of(Course.STACK3, Course.STAIRRUN, Course.STAIRMIRROR, Course.STAIRBEND, Course.STAIRREST, Course.STAIRSHORT);
+            case "freerun" -> Arrays.stream(Course.values()).filter(Course::freerun).toList();
+            case "contacts" -> Arrays.stream(Course.values()).filter(Course::contact).toList();
             case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();
             case "landings" -> Arrays.stream(Course.values()).filter(Course::landing).toList();
             case "turns" -> Arrays.stream(Course.values()).filter(Course::iceTurn).toList();
@@ -443,7 +449,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
         if (layout != null) {
-            boolean staged = atStart(p, course.start) && p.getHealth() >= p.getMaxHealth();
+            if (rubbing > 0) {
+                if (--rubbing > 0) return;
+                if (!p.horizontalCollision || p.getDeltaMovement().z < .05)
+                    throw new IllegalStateException("The wall slide did not start in contact");
+                begin(mc, p);
+                return;
+            }
+            boolean staged = atStart(p, course.start, course.startOffset()) && p.getHealth() >= p.getMaxHealth();
             if (staged && System.currentTimeMillis() < retryUntil) return;
             if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode()
                     + " at " + p.position() + " health=" + p.getHealth());
@@ -465,12 +478,26 @@ public final class CourseLab implements AbstractGameEventListener {
                 ready = 0;
             } else if (++ready >= 8 && (trial > 0 || waiting >= warmup)
                     && (!course.stream() || waiting>=55)) {
+                if (course == Course.WALLSLIDE) {
+                    // Hand off a real W+D wall slide to both controllers.
+                    mc.options.keyUp.setDown(true);
+                    mc.options.keyRight.setDown(true);
+                    rubbing = 4;
+                    return;
+                }
                 begin(mc, p);
             }
             return;
         }
 
         tick++;
+        // The first tick submits the path request. Release the physical
+        // keys here so the controller sees contact on its first input.
+        if (course == Course.WALLSLIDE && tick == 1) {
+            mc.options.keyUp.setDown(false);
+            mc.options.keyRight.setDown(false);
+            if (!p.horizontalCollision) throw new IllegalStateException("Lost contact before the handoff");
+        }
         if (interaction != null) interaction.observe(mc, p, BaritoneAPI.getSettings(), tick, jumping(p));
         var behavior = bot.getPathingBehavior();
         behavior.getPath().ifPresent(current -> path = current.positions());
@@ -604,7 +631,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         String keys = (input.forward() ? "W " : "") + (input.left() ? "A " : "")
                 + (input.backward() ? "S " : "") + (input.right() ? "D " : "")
-                + (course.runningStairs() && input.sprint() ? "Sprint " : "")
+                + (input.sprint() ? "Sprint " : "")
                 + (input.jump() ? "Jump " : "") + (input.shift() ? "Sneak" : "");
         ticks.write(course.id + "\t" + mode() + "\t" + tick + "\t" + p.tickCount + "\t" + mc.level.getGameTime()
                 + "\t" + p.getX() + "\t" + p.getY() + "\t" + p.getZ()

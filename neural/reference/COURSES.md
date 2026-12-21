@@ -5,6 +5,7 @@ Use the disposable 26.4 experiment worktree and HP's usual lab slot. The no-argu
 ```bash
 neural/reference/hp.sh
 neural/reference/hp.sh courses flat,slab,edge,lava,gap
+neural/reference/hp.sh courses contacts
 neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
 neural/reference/hp.sh courses modifiers
@@ -30,6 +31,19 @@ CADENCE_CHOICE=FULL CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/referen
 ```
 
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
+
+The `contacts` group checks seven level 32-block approaches. `bankrun`
+starts with the player's shoulder over water below the feet. `ledgerun`
+starts 0.06 blocks from the side of a one-block-wide ledge. `wallrub`
+starts 0.001 blocks clear of a parallel wall with the goal around its end.
+`wallslide` holds forward and right for four ticks and through the path
+request. It requires a real collision at handoff.
+`graze`, `bankturn` and `edgeturn` use the same diagonal approach to
+a wall, a shoreline and a drop. The on run must stay dry and keep sprint
+without a collision or a tick under 0.1 blocks of horizontal travel.
+The `cruise_*` columns in `courses.tsv` exclude the first block and the
+last 2.5 blocks so acceleration and goal braking are allowed. Compare
+actual sprint in the tick log with the controller's `CADENCE tick` requests.
 
 Use `CADENCE_AIR_CLICK=1` only for the landing regression test. The
 recorder presses attack on the first airborne tick of each jump and
@@ -215,8 +229,8 @@ runs the experimental attempt first.
 
 | Course | Rise | Starting hotbar | Expected cobblestone (x, y, z) | Expected water source (x, y, z) |
 | --- | --- | --- | --- | --- |
-| `stepplace` | 2 | 32 cobblestone | 312, 280, 316 or 317 | — |
-| `stepshort` | 2 | 32 cobblestone | 312, 280, 310 or 311 | — |
+| `stepplace` | 2 | 32 cobblestone | 312, 280, 314–317 | — |
+| `stepshort` | 2 | 32 cobblestone | 312, 280, 308–311 | — |
 | `stack3` | 3 | 32 cobblestone | Single at Z 310–313, double at 314–316 | — |
 | `stairrun` | 3 | 32 cobblestone | Single at Z 318–321, double at 322–324 | — |
 | `stairmirror` | 3 | 32 cobblestone | Single at Z 331–334, double at 328–330 | — |
@@ -229,8 +243,8 @@ runs the experimental attempt first.
 | `scarce4` | 4 | 6 cobblestone and bucket | — | 312, 283, 317 |
 | `bucket3` | 3 | Water bucket | — | 312, 282, 317 |
 | `bucket4` | 4 | Water bucket | — | 312, 283, 317 |
-| `stepbucket` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 316 or 317 | 312, 284, 333 |
-| `mirrorchain` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 335 or 336 | 312, 284, 319 |
+| `stepbucket` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 314–317 | 312, 284, 333 |
+| `mirrorchain` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 335–338 | 312, 284, 319 |
 | `bucketstop` | 4, interrupted | Water bucket | — | 312, 283, 323 |
 | `bucketlip` | 4, finish at the lip | Water bucket | — | 312, 283, 317 |
 
@@ -243,8 +257,7 @@ to keep failed-move memory separate from `bucket4`.
 
 The first wall is 12 blocks ahead (six for `stepshort`, five for
 `stairshort`, 20 for `stairrun` and `stairmirror`). A single step on a two-block rise
-may sit against the wall or one block farther back. The solid runway leaves the launch
-three or four blocks before the wall open. Each plateau is 33 blocks
+may sit one to four cells before the face. Each plateau is 33 blocks
 wide with stairs 12 blocks to the side for a dry detour. The chain has
 16 blocks between walls. The final goal is 10 blocks past the last lip
 except in `bucketlip`, where arriving at the edge must still allow pickup.
@@ -280,6 +293,38 @@ progress along the course. Compare `keys` (including the Sprint input),
 `sprint` (actual sprint state), `horizontal` and
 `minor` in the tick log with `stair_min_forward`, `stair_sprint_gaps`
 and `stair_contacts` in the summary.
+
+Run the optional Survival group with `neural/reference/hp.sh courses freerun`
+or select individual names. Each starts in the center of X 312 at feet
+Y 280, Z 306.5 facing +Z, with 32 cobblestone and no bucket. The straight
+courses finish ten blocks beyond the face. Each stone listed below occupies
+one cell at Y 280.
+
+| Course | Wall Z | Rise | First landing | Second landing | Cobble used |
+| --- | --- | --- | --- | --- | --- |
+| `short8` | 314 | 3 | Single Z 307–310 | Double Z 310–312 | 3 |
+| `short9` | 315 | 3 | Single Z 308–311 | Double Z 311–313 | 3 |
+| `shortrock` | 314 | 3 | Stone Z 309 | Cap on stone Z 312 | 1 |
+| `rock9` | 315 | 3 | Stone Z 309 | Cap on stone Z 312 | 1 |
+| `vault5` | 311 | 2 | Single Z 307–309 | Plateau | 1 |
+| `vault6` | 312 | 2 | Single Z 308–310 | Plateau | 1 |
+| `vault7` | 313 | 2 | Single Z 309–311 | Plateau | 1 |
+| `stonehop` | 318 | 3 | Stone Z 311 | Double Z 314–316 | 2 |
+| `capstone` | 318 | 3 | Single Z 310–312 | Cap on stone Z 314 | 2 |
+| `rockskip` | 318 | 3 | Stone Z 311 | Cap on stone Z 314 | 1 |
+| `shortbend` | 314 | 3 | Single Z 307–309 | Double Z 310–312 | 3 |
+| `vaultbend` | 311 | 2 | Single Z 307–309 | Plateau | 1 |
+
+The two bends have a partition across the direct route. Approach the runway
+from the side and land in the second cell of the plateau. The sprint check
+ends there so the player can turn at the goal.
+
+The on run must place each new block on a distinct airborne tick of the
+jump onto that support. Leave an empty cell between supports. Jump again
+on the tick after each support landing and reach the plateau without a
+replan. The lab checks sprint from launch and horizontal collisions from
+spawn through two blocks past the face. After 0.75 blocks of acceleration
+it also checks approach sprint and the 0.18 minimum forward progress.
 
 `CADENCE_SIDE=1` mounts a side camera in the separate packaged test
 recorder for these courses. It records at 20 fps. Leave `CADENCE_CHASE`

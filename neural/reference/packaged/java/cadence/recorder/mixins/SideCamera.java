@@ -32,15 +32,13 @@ public abstract class SideCamera {
 
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void frameStairs(float partialTick, CallbackInfo callback) {
-        // Sample the top row of the stone plateau, above both placed steps.
+        // The second row of stone excludes one-high rocks and cobblestone steps.
         // The mirror covers the normal start and its northbound face is at Z=327.
         Level level = entity.level();
         boolean mirror = level.getBlockState(new BlockPos(312, 282, 306)).is(Blocks.STONE);
         int direction = mirror ? -1 : 1;
-        int face = mirror ? 327
-                : level.getBlockState(new BlockPos(312, 282, 311)).is(Blocks.STONE) ? 311
-                : level.getBlockState(new BlockPos(312, 282, 316)).is(Blocks.STONE) ? 316
-                : level.getBlockState(new BlockPos(312, 282, 318)).is(Blocks.STONE) ? 318 : 326;
+        int face = mirror ? 327 : 311;
+        while (face < 326 && !level.getBlockState(new BlockPos(312, 281, face)).is(Blocks.STONE)) face++;
 
         // Track the run-up, ease to a near standstill between the steps, then
         // follow the run-out. Never follow the player's jumps or placement aim.

@@ -20,7 +20,7 @@ final class CourseInteraction {
             + "\tstack_place\tstack_ground\tstack_lip\tstair_start\tstair_forward";
     static final String BLANK = HEADER.replaceAll("[^\\t]", "");
     private final Map<Settings.Setting<Boolean>, Boolean> previous = new HashMap<>();
-    private final BlockPos nearWall, beforeWall, source;
+    private final BlockPos nearWall, source;
     private BlockPos step;
     private final int startingBlocks;
     private final boolean conserve;
@@ -41,16 +41,15 @@ final class CourseInteraction {
     CourseInteraction(Course course, Settings s, boolean enabled, LocalPlayer p) {
         forward = course.forward();
         nearWall = course.needsStep() ? course.start.offset(0,0,(course.firstWall()-1)*forward) : null;
-        beforeWall = nearWall == null ? null : nearWall.offset(0,0,-forward);
         int beyond = course == Course.BUCKETLIP ? 0 : 10;
         source = course.hasBucket() ? course.goal.offset(0,-1,-(beyond+1)*forward) : null;
         conserve = course == Course.SCARCE4;
         required = course.stackSize();
         startingBlocks = course.startingBlocks();
         base = course.start.offset(0,0,(course.firstWall()-1)*forward);
-        turnAtLip = course == Course.STAIRBEND;
+        turnAtLip = course == Course.STAIRBEND || course == Course.SHORTBEND || course == Course.VAULTBEND;
         approachCheck = course == Course.STAIRREST ? -9 : -11;
-        stairs = course.runningStairs() ? new RunningStairs() : null;
+        stairs = course.runningStairs() ? new RunningStairs(course) : null;
         for (var option : List.of(s.allowParkourAscend, s.allowParkourPlace, s.allowSwimming,
                 s.sprintInWater, s.allowWaterBucketFall, s.cadenceInteractions)) {
             previous.put(option, option.value);
@@ -78,8 +77,13 @@ final class CourseInteraction {
             if (stack.is(Items.BUCKET)) empty += stack.getCount();
         }
         if (step == null && nearWall != null) {
-            if (mc.level.getBlockState(nearWall).is(Blocks.COBBLESTONE)) step = nearWall;
-            else if (mc.level.getBlockState(beforeWall).is(Blocks.COBBLESTONE)) step = beforeWall;
+            for (int i = 0; i < 4; i++) {
+                BlockPos candidate = nearWall.offset(0,0,-i*forward);
+                if (mc.level.getBlockState(candidate).is(Blocks.COBBLESTONE)) {
+                    step = candidate;
+                    break;
+                }
+            }
         }
         placed = step != null && mc.level.getBlockState(step).is(Blocks.COBBLESTONE);
         // Stock MovementAscend can build and use the same step while standing.
@@ -112,6 +116,9 @@ final class CourseInteraction {
     }
 
     private final class RunningStairs {
+        private final Course course;
+        private final int riseToLip, cost, minFirst, maxFirst;
+        private final BlockPos rock;
         private BlockPos wall = base.offset(0,0,forward);
         private BlockPos single, lower, upper;
         private int startTick, landTick;
@@ -119,30 +126,54 @@ final class CourseInteraction {
         private String advance = "";
         private boolean lostSpeed, cleared, slowedOnApproach;
 
+        RunningStairs(Course course) {
+            this.course = course;
+            riseToLip = course.goal.getY()-course.start.getY();
+            cost = riseToLip == 2 ? 1 : 3 - (course.stoneStep() ? 1 : 0) - (course.stoneBase() ? 1 : 0);
+            boolean shortened = course == Course.SHORT8 || course == Course.SHORT9;
+            minFirst = riseToLip == 2 ? 2 : shortened ? 4 : 5;
+            maxFirst = riseToLip == 2 ? 4 : shortened ? 7 : 8;
+            int firstStone = course == Course.SHORTROCK || course == Course.ROCK9 ? 3 : 5;
+            rock = course.stoneStep() ? course.start.offset(0,0,firstStone) : null;
+            if (course.stoneBase()) lower = course.start.offset(0,0,firstStone+3);
+        }
+
         String observe(Minecraft mc, LocalPlayer p, int tick, boolean jump) {
             double dz = (p.getZ()-lastZ)*forward;
             lastZ = p.getZ();
             // Include the transition out of the ordinary Cadence driver. Give
             // the player the first half block to accelerate from the spawn.
             double pastFace = (p.getZ()-wall.getZ()-.5)*forward + .5;
-            if (!turnAtLip && single==null && pastFace>=approachCheck && pastFace<=-8 && tick>1)
+            if (rock != null && !mc.level.getBlockState(rock).is(Blocks.STONE)
+                    || course.stoneBase() && !mc.level.getBlockState(lower).is(Blocks.STONE)) invalidStack = true;
+            // Short runs can launch almost immediately. Ignore initial acceleration
+            // until the player has travelled three quarters of a block.
+            boolean cruising = tick > 1 && p.getZ() >= course.start.getZ()+1.25;
+            if (course.freerun() && !cleared) {
+                slowedOnApproach |= p.horizontalCollision || cruising && (!p.isSprinting() || dz < .18);
+            } else if (!course.freerun() && !turnAtLip && single==null && pastFace>=approachCheck && pastFace<=-8 && tick>1)
                 slowedOnApproach |= !p.isSprinting() || dz<.18 || p.horizontalCollision;
             // A long approach can have earlier, unrelated runway jumps.
-            if (jump && single == null && support == 0) {
+            // A sprint jump along the partition runs across X before
+            // the player has turned onto this runway.
+            if (jump && single == null && support == 0 && (!turnAtLip || dz>=.18)) {
                 // On a sideways goal A* chooses which lane to climb. Freeze
                 // that lane at takeoff and check both real supports in it.
                 if (turnAtLip) wall = new BlockPos(p.blockPosition().getX(),wall.getY(),wall.getZ());
                 startTick = tick;
                 lostSpeed = false;
+                if (rock != null) single = rock;
             }
             if (jump) flightFrom = support;
-            if (landed > 0 && landed < 3 && tick == landTick+1 && !jump) invalidStack = true;
+            if (landed > 0 && landed < riseToLip && tick == landTick+1 && !jump) invalidStack = true;
             advance = "";
-            if (startTick != 0 && !cleared) {
+            if ((startTick != 0 || course.freerun() && cruising) && !cleared) {
                 advance = Double.toString(dz);
-                lostSpeed |= slowedOnApproach || dz < .18 || p.horizontalCollision || !p.isSprinting();
-                cleared = (turnAtLip ? pastFace>=0 && pastFace<1 : pastFace>=2)
-                        && (reachedLip || landed==2 && p.onGround());
+                lostSpeed |= slowedOnApproach || (!course.freerun() || cruising) && dz < .18
+                        || p.horizontalCollision || !p.isSprinting();
+                int inset = course == Course.SHORTBEND || course == Course.VAULTBEND ? 1 : 0;
+                cleared = (turnAtLip ? pastFace>=inset && pastFace<inset+1 : pastFace>=2)
+                        && (reachedLip || landed==riseToLip-1 && p.onGround());
             }
 
             String added = "";
@@ -150,6 +181,7 @@ final class CourseInteraction {
                 BlockPos pos = wall.offset(0,0,-distance*forward);
                 for (int y = 0; y <= 1; y++) {
                     BlockPos block = pos.offset(0,y,0);
+                    if (block.equals(rock) || course.stoneBase() && block.equals(lower)) continue;
                     boolean known = block.equals(single) || block.equals(lower) || block.equals(upper);
                     if (!mc.level.getBlockState(block).is(Blocks.COBBLESTONE)) {
                         if (known) invalidStack = true;
@@ -159,9 +191,10 @@ final class CourseInteraction {
                     // Each click must become visible in a distinct airborne sample.
                     if (!added.isEmpty() || p.onGround() || flightFrom != landed) invalidStack = true;
                     added = block.toShortString();
-                    if (landed == 0 && single == null && y == 0 && distance >= 5) {
+                    if (landed == 0 && single == null && y == 0 && distance >= minFirst && distance <= maxFirst
+                            && (!course.stoneBase() || lower.getZ()-block.getZ() >= 2)) {
                         single = block;
-                    } else if (landed == 1 && lower == null && y == 0 && distance <= 4
+                    } else if (riseToLip == 3 && landed == 1 && lower == null && y == 0 && distance <= 4
                             && (block.getZ()-single.getZ())*forward >= 2) {
                         lower = block;
                     } else if (landed == 1 && upper == null && y == 1 && pos.equals(lower)) {
@@ -173,18 +206,19 @@ final class CourseInteraction {
             if (p.onGround()) {
                 double rise = p.getY()-base.getY();
                 if (single == null && Math.abs(rise) < .01) {
+                    if (course.freerun() && startTick != 0) invalidStack = true;
                     support = 0;
                     startTick = 0;
                 }
-                if (single != null && landed < 3) {
+                if (single != null && landed < riseToLip) {
                     BlockPos target = landed == 0 ? single : upper;
-                    boolean over = landed == 2 ? pastFace > -.3
+                    boolean over = landed == riseToLip-1 ? pastFace > -.3
                             : target != null && Math.abs(p.getZ()-target.getZ()-.5) < .8;
                     if (flightFrom == landed && over && Math.abs(rise-landed-1) < .01
                             && Math.abs(p.getX()-wall.getX()-.5) < .8) {
                         support = ++landed;
                         landTick = tick;
-                        reachedLip = landed == 3;
+                        reachedLip = landed == riseToLip;
                     } else invalidStack = true;
                 }
                 flightFrom = -1;
@@ -240,7 +274,7 @@ final class CourseInteraction {
 
     String result() {
         if (stairs != null) {
-            if (invalidStack || landed < 2 || cobble != startingBlocks-3) return "missed_stack";
+            if (invalidStack || landed < stairs.riseToLip-1 || cobble != startingBlocks-stairs.cost) return "missed_stack";
             if (!reachedLip || !stairs.cleared) return "missed_lip";
             return stairs.lostSpeed ? "lost_sprint" : "success";
         }

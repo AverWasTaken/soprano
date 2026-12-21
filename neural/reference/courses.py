@@ -9,7 +9,10 @@ import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
-STAIRS = {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
+CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 'edgeturn'}
+VAULTS = {'vault5', 'vault6', 'vault7', 'vaultbend'}
+FREERUN = VAULTS | {'short8', 'short9', 'shortrock', 'rock9', 'shortbend', 'stonehop', 'capstone', 'rockskip'}
+STAIRS = FREERUN | {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
 STACKS = STAIRS | {'stairshort', 'stack4', 'stackturn', 'choice4', 'scarce4'}
 INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop', 'bucketlip'}
 
@@ -143,13 +146,16 @@ def interaction_report(rows):
     if first['course'] in STACKS:
         places = [i for i, r in enumerate(rows) if r['stack_place']]
         stairs = first['course'] in STAIRS and 'stair_start' in first
-        levels = 2 if stairs else len(places)
+        levels = (1 if first['course'] in VAULTS else 2) if stairs else len(places)
         lands = [observed(lambda r: r['stack_ground'] == str(level)) for level in range(1, levels+1)]
         stack = dict(stack_place_ticks=','.join(map(str, places)),
                      stack_land_ticks=','.join(str(i) if i is not None else '-' for i in lands),
                      stack_lip_tick=observed(lambda r: r['stack_lip'] == 'true'))
         if stairs:
             start = int(rows[-1]['stair_start'])
+            if first['course'] in FREERUN:
+                # Include approach samples after the initial acceleration.
+                start = next((i for i, row in enumerate(rows) if row['stair_forward']), 0)
             chain = [r for r in rows[start:] if r['stair_forward']] if start else []
             stack.update(stair_min_forward=min((float(r['stair_forward']) for r in chain), default=None),
                          stair_sprint_gaps=sum(r['sprint'] != 'true' for r in chain),
@@ -167,6 +173,21 @@ def interaction_report(rows):
         sprint_swim_tick=observed(lambda r: r['sprint_swim'] == 'true'),
         sprint_swim_ticks=sum(r['sprint_swim'] == 'true' for r in rows),
     )
+
+
+def contact_report(rows):
+    if rows[0]['course'] not in CONTACTS:
+        return {}
+    # These all have a level 32-block approach. Exclude the first block
+    # of acceleration and the final 2.5 blocks of deliberate goal braking.
+    start, end = float(rows[0]['z']) + 1, float(rows[0]['goal_z']) - 2.5
+    run = [r for r in rows if start <= float(r['z']) < end]
+    return dict(cruise_samples=len(run),
+                cruise_sprint_gaps=sum(r['sprint'] != 'true' for r in run),
+                cruise_contacts=sum(r['horizontal'] == 'true' for r in run),
+                cruise_slow_ticks=sum(math.hypot(float(a['x'])-float(b['x']),
+                                                  float(a['z'])-float(b['z'])) < .1
+                                      for a, b in zip(run, run[1:])))
 
 
 def summarize(rows, trace):
@@ -220,6 +241,7 @@ def summarize(rows, trace):
         cadence_starts=trace['start'], cadence_actions=trace['tick'],
         cadence_resumes=trace['RESUME'], cadence_yields=trace['YIELD'],
         **change_report(rows),
+        **contact_report(rows),
         **interaction_report(rows),
     )
 
@@ -269,6 +291,11 @@ def analyze(run):
     measure_latency(run)
     if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS):
         raise ValueError('Cadence acted during a baseline run')
+    for course in sorted(CONTACTS.intersection(pairs)):
+        on = pairs[course]['on']
+        if (not on['cruise_samples'] or not on['cadence_actions'] or on['water_ticks']
+                or on['cruise_sprint_gaps'] or on['cruise_contacts'] or on['cruise_slow_ticks']):
+            raise ValueError(f'Lost a dry sprint on {course}. Check the cruise columns in courses.tsv')
     for course in TURNS.intersection(pairs):
         if pairs[course]['on']['stalls']:
             raise ValueError(f'Cadence stopped or oscillated on {course}')

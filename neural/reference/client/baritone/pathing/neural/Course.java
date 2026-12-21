@@ -142,7 +142,21 @@ enum Course {
     STEPPLACE(0,2,22), STEPSHORT(0,2,16), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
     STACK3(0,3,22), STAIRRUN(0,3,30), STAIRMIRROR(0,3,10,0,40), STAIRBEND(6,3,10), STAIRREST(0,3,20), STAIRSHORT(0,3,15),
     STACK4(0,4,22), STACKTURN(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22), BUCKETLIP(0,4,12),
-    STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40);
+    STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40),
+    SHORT8(0,3,18), SHORT9(0,3,19), VAULT6(0,2,16), VAULT7(0,2,17),
+    VAULT5(0,2,15), SHORTROCK(0,3,18), ROCK9(0,3,19), SHORTBEND(6,3,9), VAULTBEND(6,2,6),
+    STONEHOP(0,3,22), CAPSTONE(0,3,22), ROCKSKIP(0,3,22),
+    WALLRUB(-2,0,32), BANKRUN(0,0,32), LEDGERUN(0,0,32), GRAZE(4,0,32,-4),
+    BANKTURN(4,0,32,-4), EDGETURN(4,0,32,-4), WALLSLIDE(0,0,32);
+
+    double startOffset() {
+        return switch (this) {
+            case WALLRUB, WALLSLIDE, GRAZE, BANKTURN, EDGETURN -> .301;
+            case BANKRUN -> .24;
+            case LEDGERUN -> .06;
+            default -> .5;
+        };
+    }
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -211,9 +225,13 @@ enum Course {
     }
 
     boolean standard() {
-        return !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+        return !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
+    }
+
+    boolean contact() {
+        return ordinal()>=WALLRUB.ordinal() && ordinal()<=WALLSLIDE.ordinal();
     }
 
     boolean landing() {
@@ -233,7 +251,19 @@ enum Course {
     }
 
     boolean interaction() {
-        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal();
+        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal() || freerun();
+    }
+
+    boolean freerun() {
+        return ordinal() >= SHORT8.ordinal() && ordinal() <= ROCKSKIP.ordinal();
+    }
+
+    boolean stoneStep() {
+        return this == STONEHOP || this == ROCKSKIP || this == SHORTROCK || this == ROCK9;
+    }
+
+    boolean stoneBase() {
+        return this == CAPSTONE || this == ROCKSKIP || this == SHORTROCK || this == ROCK9;
     }
 
     boolean needsStep() {
@@ -245,7 +275,7 @@ enum Course {
     }
 
     boolean runningStairs() {
-        return this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND || this == STAIRREST;
+        return freerun() || this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND || this == STAIRREST;
     }
 
     int stackSize() {
@@ -262,6 +292,8 @@ enum Course {
     }
 
     int firstWall() {
+        if (this == SHORTBEND || this == VAULTBEND) return goal.getZ()-start.getZ()-1;
+        if (freerun()) return goal.getZ()-start.getZ()-10;
         if (this == STAIRRUN || this == STAIRMIRROR) return 20;
         if (this == STAIRBEND || this == STAIRREST) return 10;
         if (this == STAIRSHORT) return 5;
@@ -704,7 +736,9 @@ enum Course {
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
             case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
-                    STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRREST, STAIRSHORT, STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
+                    STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRREST, STAIRSHORT, STEPBUCKET, MIRRORCHAIN,
+                    SHORT8, SHORT9, VAULT5, VAULT6, VAULT7, SHORTROCK, ROCK9, SHORTBEND, VAULTBEND,
+                    STONEHOP, CAPSTONE, ROCKSKIP -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -803,6 +837,26 @@ enum Course {
             case SURGE -> l.fill(-3,-1,15,3,-1,23,Blocks.BLUE_ICE);
             case LONGGAP -> l.fill(-3, -1, 10, 3, -1, 12, Blocks.AIR);
             case ICESTOP -> l.fill(-3, -1, 0, 3, -1, 26, Blocks.BLUE_ICE);
+            case WALLRUB, WALLSLIDE -> l.fill(-1,0,-2,-1,2,27,Blocks.STONE);
+            case GRAZE, BANKTURN, EDGETURN -> {
+                l.fill(-6,-1,-3,3,-1,35,Blocks.STONE);
+                if (this == GRAZE) {
+                    l.fill(-6,0,7,-1,2,30,Blocks.STONE);
+                } else if (this == EDGETURN) {
+                    l.fill(-6,-1,7,-1,-1,30,Blocks.AIR);
+                } else {
+                    l.fill(-6,-2,7,-1,-2,30,Blocks.STONE);
+                    l.fill(-5,-1,7,-1,-1,30,Blocks.WATER);
+                }
+            }
+            case BANKRUN -> {
+                l.fill(-3,-2,-3,-1,-2,35,Blocks.STONE);
+                l.fill(-2,-1,-2,-1,-1,34,Blocks.WATER);
+            }
+            case LEDGERUN -> {
+                l.fill(-3,-1,-3,-1,-1,35,Blocks.AIR);
+                l.fill(1,-1,-3,3,-1,35,Blocks.AIR);
+            }
             case TUNNEL, SLOWZONE -> {
                 l.fill(-1, 0, 1, -1, 2, 29, Blocks.STONE);
                 l.fill(1, 0, 1, 1, 2, 29, Blocks.STONE);
@@ -813,7 +867,7 @@ enum Course {
         // A higher chase view separates the cyan forecast from the
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
-        l.commands.append("tp Dev 312.5 280 ").append(start.getZ()+0.5).append(' ')
+        l.commands.append("tp Dev ").append(start.getX()+startOffset()).append(" 280 ").append(start.getZ()+0.5).append(' ')
                 .append(forward() == 1 ? 0 : 180).append(' ').append(pitch).append('\n');
         // Alternating acknowledgments distinguish two otherwise identical setups.
         l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
@@ -831,6 +885,9 @@ enum Course {
             commands.append("gamemode survival Dev\n");
             fill(-16,-1,-4,16,-1,44,Blocks.STONE);
             if (needsStep()) wall(firstWall(),0,2);
+            int rock = Course.this == SHORTROCK || Course.this == ROCK9 ? 3 : 5;
+            if (stoneStep()) fill(0,0,rock,0,0,rock,Blocks.STONE);
+            if (stoneBase()) fill(0,0,rock+3,0,0,rock+3,Blocks.STONE);
             if (Course.this == STAIRBEND) {
                 commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone 1\n");
                 commands.append("item replace entity Dev hotbar.1 with minecraft:cobblestone 31\n");
@@ -839,6 +896,11 @@ enum Course {
             }
             if (!stepOnly()) {
                 wall(needsStep() ? 28 : firstWall(), needsStep() ? 2 : 0, goal.getY()-start.getY());
+            }
+            if (Course.this == SHORTBEND || Course.this == VAULTBEND) {
+                // A straight start is blocked. The player must approach the
+                // short runway from the side without crossing the wall.
+                fill(-16,0,1,3,5,1,Blocks.STONE);
             }
             if (Course.this == STACKTURN) {
                 // Enter the last three floor cells from the side. The near
