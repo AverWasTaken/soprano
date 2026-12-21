@@ -48,6 +48,24 @@ public abstract class SideCamera {
         detached = true;
         // Looking east from -X puts +Z on screen right. Reverse both for -Z.
         setRotation(-90.0F * direction, 12.0F);
+        if (!mirror && level.getBlockState(new BlockPos(312,287,318)).is(Blocks.STONE)) {
+            // Keep both the pool and the lip visible for the full ascent.
+            setPosition(296.5,287.7,312.5+Math.max(0,z-318.0));
+            return;
+        }
+        if (!mirror && level.getBlockState(new BlockPos(312, 286, 345)).is(Blocks.STONE)) {
+            // Follow the hillside, not the player's vertical velocity. Interpolate
+            // between adjacent terrain samples so the lens never steps up a block.
+            int base = (int)Math.floor(z);
+            double rise = 0;
+            for (int i=-5; i<=6; i++) {
+                int h = 8;
+                while (h>0 && !level.getBlockState(new BlockPos(310,279+h,base+i)).is(Blocks.STONE)) h--;
+                rise += h * (i==-5 ? 1-(z-base) : i==6 ? z-base : 1);
+            }
+            setPosition(301.0,284.4+rise/11,z-2.0);
+            return;
+        }
         setPosition(312.5 - direction * 10.0, 284.5, center);
     }
 

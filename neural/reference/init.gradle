@@ -14,6 +14,7 @@ gradle.projectsEvaluated {
         def forecast = root.hasProperty('cadence.forecast')
         if (forecast) root.sourceSets.launch.java.srcDir(new File(lab, 'forecast/java'))
         def extraMixins = []
+        if ((System.getenv('SOPRANO_COURSES') ?: '').split(',').contains('splice')) extraMixins.add('SegmentLimit')
         if (forecast) extraMixins.addAll(['GuardView', 'ActuatorRecorder'])
         if (root.hasProperty('cadence.side')) extraMixins.addAll(['SideCamera', 'SideHud'])
         def recorder = root.tasks.register('cadenceRecorder', Jar) {

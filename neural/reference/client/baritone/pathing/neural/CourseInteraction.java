@@ -17,7 +17,8 @@ import java.util.Map;
 final class CourseInteraction {
     static final String HEADER = "\tinteractions\tslot\tcobble\tfull_buckets\tempty_buckets"
             + "\tstep_block\ton_step\twater_source\tswimming\tsprint_swim"
-            + "\tstack_place\tstack_ground\tstack_lip\tstair_start\tstair_forward";
+            + "\tstack_place\tstack_ground\tstack_lip\tstair_start\tstair_forward"
+            + "\tlink_forward\tlink_dry\tlink_place\tlink_land\tlink_cross\tlink_fault\tsource_air";
     static final String BLANK = HEADER.replaceAll("[^\\t]", "");
     private final Map<Settings.Setting<Boolean>, Boolean> previous = new HashMap<>();
     private final BlockPos nearWall, source;
@@ -28,6 +29,7 @@ final class CourseInteraction {
     private final BlockPos base;
     private final int required;
     private final RunningStairs stairs;
+    private final Links links;
     private final boolean turnAtLip;
     private final double approachCheck;
     private int height, landed, support = -1, flightFrom = -1;
@@ -42,7 +44,8 @@ final class CourseInteraction {
         forward = course.forward();
         nearWall = course.needsStep() ? course.start.offset(0,0,(course.firstWall()-1)*forward) : null;
         int beyond = course == Course.BUCKETLIP ? 0 : 10;
-        source = course.hasBucket() ? course.goal.offset(0,-1,-(beyond+1)*forward) : null;
+        source = course == Course.LINKWATER ? course.start.offset(0,5,27)
+                : course.hasBucket() ? course.goal.offset(0,-1,-(beyond+1)*forward) : null;
         conserve = course == Course.SCARCE4;
         required = course.stackSize();
         startingBlocks = course.startingBlocks();
@@ -50,12 +53,18 @@ final class CourseInteraction {
         turnAtLip = course == Course.STAIRBEND || course == Course.SHORTBEND || course == Course.VAULTBEND;
         approachCheck = course == Course.STAIRREST ? -9 : -11;
         stairs = course.runningStairs() ? new RunningStairs(course) : null;
+        links = course.links() ? new Links(course) : null;
         for (var option : List.of(s.allowParkourAscend, s.allowParkourPlace, s.allowSwimming,
                 s.sprintInWater, s.allowWaterBucketFall, s.cadenceInteractions)) {
             previous.put(option, option.value);
             option.value = true;
         }
         s.cadenceInteractions.value = enabled;
+        if (course.links()) {
+            s.allowParkour.value = false;
+            s.allowParkourPlace.value = false;
+            s.allowSwimming.value = course.hasBucket();
+        }
         p.getInventory().setSelectedSlot(0);
     }
 
@@ -112,7 +121,129 @@ final class CourseInteraction {
                 + "\t" + (placed ? step.toShortString() : "") + "\t" + onStep
                 + "\t" + (water ? source.toShortString() : "") + "\t" + p.isSwimming() + "\t" + sprintSwim
                 + (required == 0 && stairs == null ? "\t\t\t" : "\t" + added + "\t" + support + "\t" + reachedLip)
-                + (stairs == null ? "\t\t" : "\t" + stairs.startTick + "\t" + stairs.advance);
+                + (stairs == null ? "\t\t" : "\t" + stairs.startTick + "\t" + stairs.advance)
+                + (links == null ? "\t\t\t\t\t\t\t" : links.observe(mc,p,tick,jump,empty));
+    }
+
+    // Each dry flight must end on the support built during that flight, or on
+    // the next stone lip. Observe the world independently of the chosen path.
+    private final class Links {
+        private final Course course;
+        private final int middle, last, floor, cost;
+        private final Map<BlockPos,Integer> placements = new HashMap<>();
+        private double lastZ;
+        private int jumps, from, rise, crosses;
+        private boolean flying, sourceAir;
+        private String fault = "";
+
+        Links(Course course) {
+            this.course = course;
+            last = course.goal.getZ()-10;
+            middle = last-(course.hasBucket() ? 10 : 7);
+            floor = course == Course.LINKHILL ? 283 : 282;
+            cost = course.hasBucket() ? 2 : course == Course.LINKROCK ? 3 : 5;
+            lastZ = course.start.getZ()+.5;
+        }
+
+        private void fail(String reason, int tick) {
+            if (fault.isEmpty()) fault = reason + "@" + tick;
+        }
+
+        String observe(Minecraft mc, LocalPlayer p, int tick, boolean jump, int empty) {
+            double z = p.getZ(), dz = z-lastZ;
+            lastZ = z;
+            boolean aligned = Math.abs(p.getX()-312.5)<.8;
+            boolean waterZone = source != null && z >= middle-5 && z < middle+1.5;
+            boolean dry = z >= 307.25 && z < last+2 && !waterZone;
+            if (dry && (p.horizontalCollision || !p.isSprinting() || dz < .18)) {
+                fail(p.horizontalCollision ? "contact" : !p.isSprinting() ? "sprint" : "slow",tick);
+            }
+            if (jump) {
+                flying = true;
+                jumps++;
+                from = rise;
+            }
+            String added = "";
+            for (int face : new int[]{318,middle,last}) {
+                boolean stairs = face == middle;
+                if (stairs && source != null) continue;
+                int y = stairs ? floor : face == 318 ? 280 : course.goal.getY()-2;
+                for (int d = stairs ? 8 : 4; d >= 2; d--) {
+                    for (int h = 0; h <= (stairs && d <= 4 ? 1 : 0); h++) {
+                        BlockPos pos = new BlockPos(312,y+h,face-d);
+                        var state = mc.level.getBlockState(pos);
+                        if (course == Course.LINKROCK && stairs && h == 0 && (d == 7 || d == 4)) {
+                            if (!state.is(Blocks.STONE)) fail("missing_rock",tick);
+                        } else if (!state.is(Blocks.COBBLESTONE)) {
+                            if (placements.containsKey(pos)) fail("lost_block",tick);
+                        } else if (placements.putIfAbsent(pos,jumps) == null) {
+                            if (!added.isEmpty() || !flying || p.onGround() || from != y-280+(stairs && d<=4 ? 1 : 0))
+                                fail("wrong_flight",tick);
+                            added = pos.toShortString();
+                        }
+                    }
+                }
+            }
+            String land = "", cross = "";
+            if (source != null) {
+                sourceAir = mc.level.getBlockState(source).isAir();
+                if (tick == 0 && !sourceAir) throw new IllegalStateException("Stale link water cell");
+                // Feet can touch the plateau before the center crosses Z 334.
+                // Still require the center crossing separately in result().
+                if (rise == 2 && swam && aligned && z >= middle-.3 && p.getY() >= 285.99) rise = 6;
+            }
+            if (p.onGround()) {
+                int level = (int)Math.round(p.getY())-280;
+                if (level != rise) {
+                    land = Integer.toString(level);
+                    if (!aligned || !flying || level != rise+1 || from != rise) fail("wrong_hop",tick);
+                    int face = level == 2 ? 318 : course == Course.LINKHILL && level == 3 ? 321
+                            : level == floor-280+3 && source == null ? middle
+                            : level == course.goal.getY()-280 ? last : 0;
+                    if (face != 0) {
+                        if (z < face-.3 || z > face+3) fail("missed_lip",tick);
+                    } else if (course == Course.LINKROCK && level == 3) {
+                        if (Math.abs(z-321.5)>=.8) fail("missed_rock",tick);
+                    } else {
+                        boolean supported = false;
+                        for (var entry : placements.entrySet()) {
+                            BlockPos pos = entry.getKey();
+                            if (pos.getY() != level+279 || entry.getValue() != jumps
+                                    || Math.abs(z-pos.getZ()-.5)>=.8) continue;
+                            if (level == floor-280+2 && source == null) {
+                                if (course == Course.LINKROCK ? pos.getZ()!=324
+                                        : placements.getOrDefault(pos.below(),-1)!=jumps) continue;
+                            }
+                            supported = true;
+                        }
+                        if (!supported) fail("missed_support",tick);
+                    }
+                    rise = level;
+                }
+                flying = false;
+            }
+            if (crosses < 3) {
+                int face = crosses == 0 ? 318 : crosses == 1 ? middle : last;
+                int top = crosses == 0 ? 282 : course.goal.getY()-(crosses == 1 ? 2 : 0);
+                if (z >= face) {
+                    if (!aligned || p.getY()<top-.01) fail("bypass",tick);
+                    cross = Integer.toString(face);
+                    crosses++;
+                }
+            }
+            if (cobble < startingBlocks-cost || empty+full > (source == null ? 0 : 1)) fail("kit",tick);
+            return "\t"+dz+"\t"+dry+"\t"+added+"\t"+land+"\t"+cross+"\t"+fault+"\t"+sourceAir;
+        }
+
+        String result() {
+            if (!fault.isEmpty()) return fault.split("@")[0];
+            if (source != null) {
+                if (!swam || !clearedWater) return "missed_swim";
+                if (!recovered || !sourceAir || full != 1) return "missed_pickup";
+            }
+            if (crosses != 3 || rise != course.goal.getY()-280) return "missed_link";
+            return placements.size() == cost && cobble == startingBlocks-cost ? "success" : "link_kit";
+        }
     }
 
     private final class RunningStairs {
@@ -273,6 +404,7 @@ final class CourseInteraction {
     }
 
     String result() {
+        if (links != null) return links.result();
         if (stairs != null) {
             if (invalidStack || landed < stairs.riseToLip-1 || cobble != startingBlocks-stairs.cost) return "missed_stack";
             if (!reachedLip || !stairs.cleared) return "missed_lip";

@@ -12,6 +12,7 @@ case "$mode:$#" in
         minutes=16
         export SOPRANO_COURSES="${2:-all}"
         if test "$SOPRANO_COURSES" = unseen; then seed=(--seed 2641202612); fi
+        if [[ ,$SOPRANO_COURSES, == *,wildvault,* ]]; then seed=(--seed 26040601); fi
         if [[ $SOPRANO_COURSES =~ ^(expedition|outside|outcrop|fault|squeeze|horseshoe|traverse|crosscut|undulation|narrows|hilltop|downhill|contour|meadow|ridgeline|woodline|grove|hollow|riverbank|crosshill)(,|$) ]]; then
             seed=(--seed 26040601)
             minutes=20

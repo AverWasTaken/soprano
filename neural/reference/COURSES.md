@@ -294,6 +294,67 @@ progress along the course. Compare `keys` (including the Sprint input),
 `minor` in the tick log with `stair_min_forward`, `stair_sprint_gaps`
 and `stair_contacts` in the summary.
 
+Run `neural/reference/hp.sh courses links` for four optional Survival pairs.
+Each starts at X 312.5, feet Y 280, Z 306.5 and issues one `#goto` ten
+blocks beyond the final face. Both runs use Cadence. Only
+`cadenceInteractions` changes. Stone stairs at X 324–327 give the off
+run a way around each climb.
+
+| Course | Faces along +Z (rise) | Existing terrain | Starting kit | Cobble spent on |
+| --- | --- | --- | --- | --- |
+| `linkrun` | 318 (+2), 328 (+3), 335 (+2) | Flat plateaus | 32 cobble | 5 |
+| `linkrock` | 318 (+2), 328 (+3), 335 (+2) | Land on stone at Z 321 and cap stone at Z 324, both Y 282 | 32 cobble | 3 |
+| `linkhill` | 318 (+2), 321 (+1), 331 (+3), 338 (+2) | Full-width stone step | 32 cobble | 5 |
+| `linkwater` | 318 (+2), 334 (+4), 344 (+2) | Pour at 312, 285, 333 | 6 cobble and a hotbar water bucket | 2 |
+
+The on run must cross all three walls in the center lane without a second
+search. Each new support must appear on a distinct airborne tick of the
+jump that lands on it. From Z 307.25 through two blocks past the last wall,
+the player must sprint, advance at least 0.18 blocks per tick and avoid
+horizontal collisions. Only `linkwater` exempts Z 329 to just before 335.5
+for the pour, swim and exit. It requires a sprint swim at the source,
+an empty bucket followed by a full one, air in the original cell at the
+finish and a final running vault.
+
+In `course-ticks.tsv`, `link_forward` measures actual Z displacement,
+`link_dry` marks checked ticks and `link_fault` retains the first failure
+and tick. The summary lists placements, landing heights above spawn and
+wall Z crossings with their ticks, alongside jumps, inventory use, minimum
+dry speed, sprint gaps, contacts and replans. Off runs record the same
+diagnostics but can finish using the side stairs.
+
+For current crossings, existing waterfalls and a natural hill, run the
+following with the absolute path of the packaged Fabric JAR in `CADENCE_JAR`.
+
+```bash
+CADENCE_SIDE=1 CADENCE_RECORD=1 neural/reference/hp.sh courses flowhop,flowskip,flowstep,streamrise,streamy,streamlip
+CADENCE_CHASE=1 CADENCE_RECORD=1 neural/reference/hp.sh courses wildvault
+CADENCE_CHASE=1 CADENCE_RECORD=1 neural/reference/hp.sh courses splice,riseflow
+```
+
+The first two commands compare the interactions switch with Cadence
+enabled on both runs, gap parkour and general swimming off. The client
+records the actual switch, sprint, swim pose, water contact and hotbar
+count on every tick. The on runs require the following observations.
+
+* `flowhop` crosses five cells of runoff dry. `flowstep` crosses the
+  runoff before swimming up the waterfall. Both require an airborne
+  placement, a landing on cobblestone and exactly one block spent.
+* `flowskip` has an empty inventory. Cross the thin end of the stream
+  in the air while sprinting without touching water.
+* `streamrise`, `streamy` and `streamlip` have empty inventories and
+  no place permission. Sprint-swim up eight blocks and preserve the
+  existing source. The middle run uses the command `#goto 288`.
+* `wildvault` uses the generated hill at X 276, Z 315 on seed 26040601.
+  Jump over the short grass, place one support and land on it. Setup
+  leaves the natural hill and plants intact.
+
+The last command compares ordinary Cadence off and on. The recorder
+limits each `splice` plan to 14 edges and trims path history after
+16 edges. The course needs three follow-up plans. `riseflow` has three
+one-block rises. Both check actual sprint, speed and collisions during
+the run, excluding initial acceleration and final braking.
+
 Run the optional Survival group with `neural/reference/hp.sh courses freerun`
 or select individual names. Each starts in the center of X 312 at feet
 Y 280, Z 306.5 facing +Z, with 32 cobblestone and no bucket. The straight

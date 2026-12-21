@@ -146,8 +146,13 @@ enum Course {
     SHORT8(0,3,18), SHORT9(0,3,19), VAULT6(0,2,16), VAULT7(0,2,17),
     VAULT5(0,2,15), SHORTROCK(0,3,18), ROCK9(0,3,19), SHORTBEND(6,3,9), VAULTBEND(6,2,6),
     STONEHOP(0,3,22), CAPSTONE(0,3,22), ROCKSKIP(0,3,22),
+    LINKRUN(0,7,39), LINKROCK(0,7,39), LINKHILL(0,8,42), LINKWATER(0,8,48),
     WALLRUB(-2,0,32), BANKRUN(0,0,32), LEDGERUN(0,0,32), GRAZE(4,0,32,-4),
-    BANKTURN(4,0,32,-4), EDGETURN(4,0,32,-4), WALLSLIDE(0,0,32);
+    BANKTURN(4,0,32,-4), EDGETURN(4,0,32,-4), WALLSLIDE(0,0,32),
+    SPLICE(0,0,56), RISEFLOW(0,3,56),
+    STREAMRISE(0,8,16), STREAMY(0,8,12), STREAMLIP(0,8,22),
+    FLOWSTEP(0,8,16), FLOWHOP(0,0,26), FLOWSKIP(0,0,26),
+    WILDVAULT(282,68,315,270,70,315,66);
 
     double startOffset() {
         return switch (this) {
@@ -225,9 +230,25 @@ enum Course {
     }
 
     boolean standard() {
-        return !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+        return !fieldTrial() && this != SPLICE && this != RISEFLOW && !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
+    }
+
+    boolean fieldTrial() {
+        return this==FLOWSKIP || waterfall() || stoneTrial();
+    }
+
+    boolean waterfall() {
+        return this==STREAMRISE || this==STREAMY || this==STREAMLIP || this==FLOWSTEP;
+    }
+
+    boolean stoneTrial() {
+        return this==FLOWSTEP || this==FLOWHOP || this==WILDVAULT;
+    }
+
+    BlockPos streamSource() {
+        return START.offset(0,this==STREAMRISE ? 7 : 8,this==STREAMLIP ? 12 : 11);
     }
 
     boolean contact() {
@@ -251,7 +272,11 @@ enum Course {
     }
 
     boolean interaction() {
-        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal() || freerun();
+        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal() || freerun() || links();
+    }
+
+    boolean links() {
+        return ordinal() >= LINKRUN.ordinal() && ordinal() <= LINKWATER.ordinal();
     }
 
     boolean freerun() {
@@ -283,11 +308,13 @@ enum Course {
     }
 
     int startingBlocks() {
+        if (links()) return this == LINKWATER ? 6 : 32;
         if (this == SCARCE4 || this == STEPBUCKET || this == MIRRORCHAIN) return 6;
         return needsStep() || runningStairs() || stackSize()>0 ? 32 : 0;
     }
 
     boolean hasBucket() {
+        if (links()) return this == LINKWATER;
         return !stepOnly() && !runningStairs() && this != STAIRSHORT && this != STACK4 && this != STACKTURN;
     }
 
@@ -497,6 +524,7 @@ enum Course {
             int yaw = (int)Math.round(Math.toDegrees(Math.atan2(start.getX()-goal.getX(), goal.getZ()-start.getZ())));
             l.commands.append("clear Dev\neffect give Dev minecraft:instant_health 1 5 true\n")
                     .append("effect give Dev minecraft:night_vision 120 0 true\n");
+            if (stoneTrial()) l.commands.append("gamemode survival Dev\nitem replace entity Dev hotbar.0 with minecraft:cobblestone 32\n");
             switch (kit) {
                 case "SPEED_II" -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
                 case "JUMP_II" -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
@@ -507,7 +535,7 @@ enum Course {
             l.commands.append("tp Dev ").append(start.getX()+0.5).append(' ').append(start.getY()).append(' ')
                     .append(start.getZ()+0.5).append(' ').append(yaw).append(" 10\n");
             Block marker = enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
-            boolean waitForChunk = riser() || this==REVISIT || expedition();
+            boolean waitForChunk = riser() || this==REVISIT || expedition() || this==WILDVAULT;
             if (!waitForChunk) {
                 int z = outside() ? 0 : -3;
                 l.fill(-4,-1,z,-4,-1,z,marker);
@@ -694,6 +722,24 @@ enum Course {
             l.fill(west,-1,14,east,-1,15+half,ice);
             l.fill(-half,-1,16+half,half,-1,finish,ice);
             if (this == TURNLOW) l.fill(-half,2,18,half,2,finish,Blocks.STONE);
+        } else if (this==FLOWHOP || this==FLOWSKIP) {
+            l.commands.append("gamemode survival Dev\n");
+            l.fill(-12,-1,-3,12,-1,35,Blocks.STONE);
+            int distance=this==FLOWHOP ? 5 : 7;
+            l.fill(distance,0,12,distance,0,12,Blocks.WATER);
+        } else if (waterfall()) {
+            l.commands.append("gamemode survival Dev\n");
+            l.fill(-15,-1,-3,15,-1,43,Blocks.STONE);
+            l.fill(-15,0,12,15,7,43,Blocks.STONE);
+            for (int i=0;i<7;i++) l.fill(11,0,5+i,13,i,5+i,Blocks.STONE);
+            var source=streamSource();
+            l.commands.append("setblock 312 ").append(source.getY()).append(' ').append(source.getZ())
+                    .append(" minecraft:water\n");
+        } else if (this == SPLICE || this == RISEFLOW) {
+            l.fill(-3,-1,-3,3,-1,61,Blocks.STONE);
+            if (this == RISEFLOW) {
+                for (int h=0; h<3; h++) l.fill(-3,h,12+16*h,3,h,61,Blocks.STONE);
+            }
         } else if (this == ENDURANCE) {
             // Four 3-wide lanes, linked at alternating ends. One goal requires
             // repeated route-window changes and three tight turns. Parkour is off.
@@ -734,11 +780,12 @@ enum Course {
         }
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
+        if (stoneTrial()) l.commands.append("gamemode survival Dev\nitem replace entity Dev hotbar.0 with minecraft:cobblestone 32\n");
         switch (this) {
             case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
                     STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRREST, STAIRSHORT, STEPBUCKET, MIRRORCHAIN,
                     SHORT8, SHORT9, VAULT5, VAULT6, VAULT7, SHORTROCK, ROCK9, SHORTBEND, VAULTBEND,
-                    STONEHOP, CAPSTONE, ROCKSKIP -> l.interactionMap();
+                    STONEHOP, CAPSTONE, ROCKSKIP, LINKRUN, LINKROCK, LINKHILL, LINKWATER -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -883,7 +930,7 @@ enum Course {
 
         private void interactionMap() {
             commands.append("gamemode survival Dev\n");
-            fill(-16,-1,-4,16,-1,44,Blocks.STONE);
+            fill(-16,-1,-4,16,-1,interactionEnd(),Blocks.STONE);
             if (needsStep()) wall(firstWall(),0,2);
             int rock = Course.this == SHORTROCK || Course.this == ROCK9 ? 3 : 5;
             if (stoneStep()) fill(0,0,rock,0,0,rock,Blocks.STONE);
@@ -894,7 +941,18 @@ enum Course {
             } else if (startingBlocks() > 0) {
                 commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone ").append(startingBlocks()).append('\n');
             }
-            if (!stepOnly()) {
+            if (links()) {
+                wall(12,0,2);
+                if (Course.this == LINKHILL) wall(15,2,3);
+                if (Course.this == LINKROCK) {
+                    fill(0,2,15,0,2,15,Blocks.STONE);
+                    fill(0,2,18,0,2,18,Blocks.STONE);
+                }
+                int top = goal.getY()-start.getY();
+                int last = goal.getZ()-start.getZ()-10;
+                wall(last-(hasBucket()?10:7), Course.this == LINKHILL ? 3 : 2, top-2);
+                wall(last,top-2,top);
+            } else if (!stepOnly()) {
                 wall(needsStep() ? 28 : firstWall(), needsStep() ? 2 : 0, goal.getY()-start.getY());
             }
             if (Course.this == SHORTBEND || Course.this == VAULTBEND) {
@@ -912,11 +970,15 @@ enum Course {
             if (hasBucket()) commands.append("item replace entity Dev hotbar.1 with minecraft:water_bucket\n");
         }
 
+        private int interactionEnd() {
+            return links() ? goal.getZ()-START.getZ()+5 : 44;
+        }
+
         // Solid right up to the face. The side stairs give either planner a dry
         // way up without entering the nine-block clear area around the pour.
         private void wall(int distance, int floor, int top) {
             int face = start.getZ()-START.getZ() + forward()*distance;
-            int end = forward() == 1 ? 44 : -4;
+            int end = forward() == 1 ? interactionEnd() : -4;
             fill(-16,floor,Math.min(face,end),16,top-1,Math.max(face,end),Blocks.STONE);
             for (int i=1; i<top-floor; i++) {
                 int z = face - forward()*i;
@@ -1456,6 +1518,11 @@ enum Course {
                 return false;
             }
             if (stream() && !currentReady(level)) return false;
+            if (stoneTrial() && p.getInventory().getItem(0).getCount()!=32) return false;
+            if (Course.this==FLOWHOP && !level.getBlockState(START.offset(0,0,10)).is(Blocks.WATER)) return false;
+            if (Course.this==FLOWSKIP && !level.getBlockState(START.offset(0,0,12)).is(Blocks.WATER)) return false;
+            if (waterfall() && (!level.getFluidState(streamSource()).isSource()
+                    || !level.getBlockState(START.offset(0,0,6)).is(Blocks.WATER))) return false;
             for (var e : expected.entrySet()) {
                 if (!level.hasChunkAt(e.getKey()) || !level.getBlockState(e.getKey()).is(e.getValue())) {
                     if (++setupWait==300) System.out.println("SOPRANO_COURSE_WAIT " + e.getKey() + " need="

@@ -10,11 +10,14 @@ import sys
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
 CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 'edgeturn'}
+CRUISE = CONTACTS | {'splice', 'riseflow', 'flowskip', 'flowhop'}
 VAULTS = {'vault5', 'vault6', 'vault7', 'vaultbend'}
 FREERUN = VAULTS | {'short8', 'short9', 'shortrock', 'rock9', 'shortbend', 'stonehop', 'capstone', 'rockskip'}
 STAIRS = FREERUN | {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
 STACKS = STAIRS | {'stairshort', 'stack4', 'stackturn', 'choice4', 'scarce4'}
-INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop', 'bucketlip'}
+LINKS = {'linkrun', 'linkrock', 'linkhill', 'linkwater'}
+STREAMS = {'flowstep', 'flowhop', 'flowskip', 'streamrise', 'streamy', 'streamlip', 'wildvault'}
+INTERACTIONS = STACKS | LINKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop', 'bucketlip'}
 
 
 def takeoff(before, after):
@@ -63,7 +66,7 @@ def measure_latency(run):
                 current = None
             elif current and 'CADENCE profile ' in line:
                 m = re.search(r'actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)', line)
-                if not m or (current[1] != 'on' and current[0] not in INTERACTIONS):
+                if not m or (current[1] != 'on' and current[0] not in INTERACTIONS | STREAMS):
                     raise ValueError(f'Invalid decision timing for {current[0]} {current[1]}')
                 timings.append((*current, int(m[3]), int(m[1]), int(m[2])))
     if not timings:
@@ -143,6 +146,16 @@ def interaction_report(rows):
         pickup = observed(lambda r: int(r['tick']) > max(pour, empty) and not r['water_source']
                           and r['full_buckets'] == '1' and r['empty_buckets'] == '0')
     stack = {}
+    if first['course'] in LINKS:
+        dry = [r for r in rows if r['link_dry'] == 'true']
+        def timeline(key):
+            return ';'.join(f"{r[key]}@{r['tick']}" for r in rows if r[key])
+        stack.update(link_places=timeline('link_place'), link_landings=timeline('link_land'),
+                     link_crossings=timeline('link_cross'), link_fault=rows[-1]['link_fault'],
+                     link_min_forward=min((float(r['link_forward']) for r in dry), default=None),
+                     link_sprint_gaps=sum(r['sprint'] != 'true' for r in dry),
+                     link_contacts=sum(r['horizontal'] == 'true' for r in dry),
+                     source_air=rows[-1]['source_air'] if first['course'] == 'linkwater' else None)
     if first['course'] in STACKS:
         places = [i for i, r in enumerate(rows) if r['stack_place']]
         stairs = first['course'] in STAIRS and 'stair_start' in first
@@ -176,13 +189,14 @@ def interaction_report(rows):
 
 
 def contact_report(rows):
-    if rows[0]['course'] not in CONTACTS:
+    if rows[0]['course'] not in CRUISE:
         return {}
-    # These all have a level 32-block approach. Exclude the first block
+    # Exclude the first block
     # of acceleration and the final 2.5 blocks of deliberate goal braking.
     start, end = float(rows[0]['z']) + 1, float(rows[0]['goal_z']) - 2.5
     run = [r for r in rows if start <= float(r['z']) < end]
-    return dict(cruise_samples=len(run),
+    return dict(segment_plans=sum('NEXT_SEGMENT_CALC_FINISHED' in r['events'] for r in rows),
+                cruise_samples=len(run),
                 cruise_sprint_gaps=sum(r['sprint'] != 'true' for r in run),
                 cruise_contacts=sum(r['horizontal'] == 'true' for r in run),
                 cruise_slow_ticks=sum(math.hypot(float(a['x'])-float(b['x']),
@@ -192,6 +206,10 @@ def contact_report(rows):
 
 def summarize(rows, trace):
     first, last = rows[0], rows[-1]
+    if first['course'] in STREAMS:
+        expected = 'true' if first['mode'] == 'on' else 'false'
+        if any(r['policy_enabled'] != 'true' or r['interaction_setting'] != expected for r in rows):
+            raise ValueError(f"Wrong interaction settings for {first['course']} {first['mode']}")
     if not last['result'] or any(int(r['tick']) != i for i, r in enumerate(rows)):
         raise ValueError(f"Incomplete samples for {first['course']} {first['mode']}")
     points = [(float(r['x']), float(r['y']), float(r['z'])) for r in rows]
@@ -281,6 +299,11 @@ def analyze(run):
                       f" airborne={trial['step_airborne']} landed={trial['step_land_tick']}"
                       f" pour={trial['pour_xyz']}@{trial['pour_tick']} pickup={trial['pickup_tick']}"
                       f" sprintSwim={trial['sprint_swim_ticks']} actions={trial['cadence_actions']}")
+                if course in LINKS:
+                    print(f"    placed={trial['link_places']} landed={trial['link_landings']}"
+                          f" crossed={trial['link_crossings']} min forward={trial['link_min_forward']}"
+                          f" sprint gaps={trial['link_sprint_gaps']} contacts={trial['link_contacts']}"
+                          f" replans={trial['replans']} air={trial['source_air']} fault={trial['link_fault'] or '-'}")
                 if course in STACKS:
                     print(f"    stack={trial['stack_place_ticks'] or '-'} landed={trial['stack_land_ticks'] or '-'}"
                           f" lip={trial['stack_lip_tick']}")
@@ -289,9 +312,11 @@ def analyze(run):
                           f" contacts={trial['stair_contacts']}")
     print(dest)
     measure_latency(run)
-    if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS):
+    if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS | STREAMS):
         raise ValueError('Cadence acted during a baseline run')
-    for course in sorted(CONTACTS.intersection(pairs)):
+    if 'splice' in pairs and pairs['splice']['on']['segment_plans'] < 3:
+        raise ValueError('Missing consecutive splices. Run the packaged JAR with the segment recorder.')
+    for course in sorted(CRUISE.intersection(pairs)):
         on = pairs[course]['on']
         if (not on['cruise_samples'] or not on['cadence_actions'] or on['water_ticks']
                 or on['cruise_sprint_gaps'] or on['cruise_contacts'] or on['cruise_slow_ticks']):

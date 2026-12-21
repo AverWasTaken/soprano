@@ -10,9 +10,9 @@ import subprocess
 import tempfile
 
 if __package__:
-    from .courses import CONTACTS, takeoff
+    from .courses import CRUISE, takeoff
 else:
-    from courses import CONTACTS, takeoff
+    from courses import CRUISE, takeoff
 
 
 @dataclass(frozen=True)
@@ -60,7 +60,7 @@ def pairs(run):
                 last = name, mode
             if jumps is not None and previous and row["sprint"] == "true" and takeoff(previous, row):
                 jumps.append(int(row["elapsed_ns"])/1e9)
-            if name in CONTACTS and (previous is None or previous["sprint"] != row["sprint"]):
+            if name in CRUISE and (previous is None or previous["sprint"] != row["sprint"]):
                 sprint_changes.append((int(row["elapsed_ns"])/1e9, row["sprint"] == "true"))
             previous = row
             if not row["result"]:
