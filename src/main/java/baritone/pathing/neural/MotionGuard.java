@@ -158,8 +158,7 @@ public final class MotionGuard {
         // After a diagonal over a recessed shoulder the centre can be
         // inside the corridor while the trailing side still overlaps a wall.
         boolean entering=b.ground && !b.horizontal && pick==Action.SPRINT
-                && Math.abs((b.x-f.x[0])*f.uz-(b.z-f.z[0])*f.ux)>.19
-                && Math.abs(b.vx*f.uz-b.vz*f.ux)>.065;
+                && Math.abs(f.side)>.19 && Math.abs(f.sideSpeed)>.065 && f.side*f.sideSpeed>0;
         if (!entering && !slower && b.ground && !b.horizontal && f.line>=3) return null;
         // Only ordinary level runouts. Leave planned turns, takeoffs and
         // precise landings to their own policies, including deliberate brakes.
@@ -171,9 +170,13 @@ public final class MotionGuard {
         float incoming=Frame.angle(b.vx,b.vz,f.ux,f.uz);
         float ahead=Frame.angle(f.x[4]-b.x,f.z[4]-b.z,f.ux,f.uz);
         if (entering && !clearRun(b,pick.keys(f,b),camera,floor,guide)) {
-            float yaw=Frame.angle(f.x[2]-b.x,f.z[2]-b.z,f.ux,f.uz);
+            // The next tick turns down the lane. Holding the correction
+            // for all four ticks would instead hit the opposite wall.
+            float yaw=Frame.angle(f.x[1]-b.x,f.z[1]-b.z,f.ux,f.uz);
             Keys exit=new Keys(1,0,false,true,false,yaw,0);
-            if (clearRun(b,exit,camera,floor,guide)) return exit;
+            Keys along=new Keys(1,0,false,true,false,Frame.angle(f.ux,f.uz,0,1),0);
+            if (project(b,exit,camera,floor,guide,Exit.RELEASE,4,true,along)
+                    && project(b,exit,camera,floor,guide,Exit.RELEASE,1,true)) return exit;
         }
         if (Math.abs(Math.IEEEremainder(incoming-ahead,360))>45) return null;
         Keys run=(slower ? Action.LINE:pick).keys(f,b);
@@ -269,6 +272,11 @@ public final class MotionGuard {
 
     private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit,
                             int pressTicks,boolean checkRun) {
+        return project(actual,proposed,cameraYaw,floor,guide,exit,pressTicks,checkRun,proposed);
+    }
+
+    private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit,
+                            int pressTicks,boolean checkRun,Keys following) {
         Body b = actual.copy();
         clippedJump=false;
         sim.reset(b);
@@ -284,7 +292,7 @@ public final class MotionGuard {
         // of a block. Keep simulating until supported rest or a refusal.
         int limit=stream ? 800 : HORIZON;
         for (int t=0; t<limit; t++) {
-            Keys k = t < pressTicks ? proposed : b.ground ? Keys.NONE : airborne;
+            Keys k = t < pressTicks ? (t==0 ? proposed : following) : b.ground ? Keys.NONE : airborne;
             if (t==1 && exit==Exit.BRAKE) {
                 if (!b.ground || b.vx*b.vx+b.vz*b.vz < 0.01) return false;
                 k = new Keys(-1,0,false,false,false,Frame.angle(b.vx,b.vz,0,1),0);

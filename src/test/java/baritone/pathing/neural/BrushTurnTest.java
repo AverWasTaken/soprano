@@ -78,10 +78,10 @@ public class BrushTurnTest {
         guide.start(.5,0,.5);
         for (int i=1;i<9;i++) guide.add(.5,0,i+.5);
         var guard=new MotionGuard(bend,true,guide);
-        Body b=running(.446);
-        b.x=.149;
-        b.vx=.133;
-        b.vz=.026;
+        Body b=running(.44907);
+        b.x=.14545;
+        b.vx=.13309;
+        b.vz=.02443;
         var f=new Frame();
         guide.update(b,bend,f,true);
         var steer=guard.steadyRun(b,f,guide,0,Action.SPRINT,0);
@@ -89,7 +89,8 @@ public class BrushTurnTest {
         var sim=new MotionSim(bend);
         sim.reset(b);
         for (int i=0;i<4;i++) {
-            sim.step(steer);
+            sim.step(i==0 ? steer : new Keys(1,0,false,true,false,0,0));
+            if (i==0) assertTrue(b.x>.31);
             assertTrue(b.sprint && b.ground && !b.horizontal);
         }
     }
