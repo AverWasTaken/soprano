@@ -38,6 +38,7 @@ public final class MovementCadenceStep extends Movement {
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
     private static final int LENGTH = 4;
     private final int dx, dz;
+    private final BetterBlockPos floorStep;
     private int action = -1, tick, wait;
     private BlockItem selected;
     private boolean clicked, second;
@@ -47,6 +48,11 @@ public final class MovementCadenceStep extends Movement {
                 src.y,dest.z-Integer.signum(dest.z-src.z)));
         dx = Integer.signum(dest.x-src.x);
         dz = Integer.signum(dest.z-src.z);
+        floorStep = new BetterBlockPos(positionToPlace.x-dx, src.y, positionToPlace.z-dz);
+    }
+
+    @Override public BetterBlockPos getPositionToPlace() {
+        return action >= 0 && StepPlan.offset(action) == 2 ? floorStep : positionToPlace;
     }
 
     private static final class Policy {
@@ -61,7 +67,7 @@ public final class MovementCadenceStep extends Movement {
         }
     }
 
-    private static boolean solid(CalculationContext c, int x, int y, int z) {
+    static boolean solid(CalculationContext c, int x, int y, int z) {
         BlockState s = c.get(x,y,z);
         return !s.isAir() && s.getFluidState().isEmpty() && !s.is(Blocks.MAGMA_BLOCK) && !s.is(Blocks.SLIME_BLOCK)
                 && !MovementHelper.avoidWalkingInto(s) && !Baritone.settings().blocksToAvoid.value.contains(s.getBlock())
@@ -70,10 +76,10 @@ public final class MovementCadenceStep extends Movement {
     }
 
     // A failed click must leave an ordinary landing under the entire approach.
-    private static boolean lane(CalculationContext c, int x, int y, int z, int dx, int dz, boolean placed) {
+    private static boolean lane(CalculationContext c, int x, int y, int z, int dx, int dz, int placedOffset) {
         for (int i=0; i<=LENGTH+2; i++) {
             int a=x+i*dx, b=z+i*dz;
-            int floor = i>=LENGTH ? y+1 : placed && i==LENGTH-1 ? y : y-1;
+            int floor = i>=LENGTH ? y+1 : i==LENGTH-placedOffset ? y : y-1;
             if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)
                     || !solid(c,a,floor,b)) return false;
             int ceiling = y + (i<LENGTH-1 ? 3 : 4);
@@ -90,14 +96,14 @@ public final class MovementCadenceStep extends Movement {
         if (c.get(a,y+1,b).isAir() || !c.get(a-dx,y,b-dz).isAir()
                 || c.failedMoves.penalty(x,y,z,a,y+2,b)>0
                 || !MovementHelper.canPlaceAgainst(c,a,y,b) || !solid(c,a,y,b)
-                || !lane(c,x,y,z,dx,dz,false) || Policy.MODEL == null) return;
+                || !lane(c,x,y,z,dx,dz,0) || Policy.MODEL == null) return;
         double place = c.costOfPlacingAt(a-dx,y,b-dz,c.get(a-dx,y,b-dz));
         if (place >= COST_INF) return;
         out.x=a;
         out.y=y+2;
         out.z=b;
         // Keep the full conservation penalty on the last few expendable blocks.
-        double scarcity = Math.min(1, 4.0/Math.max(1,c.cadenceSpareBlocks));
+        double scarcity = Math.min(1, 4.0/Math.max(1,c.cadenceSpareBlocks()));
         out.cost = c.biasJump(19 + 2*c.jumpPenalty) + place*scarcity;
     }
 
@@ -133,6 +139,20 @@ public final class MovementCadenceStep extends Movement {
         return state.setStatus(MovementStatus.UNREACHABLE);
     }
 
+    static boolean veto(Baritone bot) {
+        var ctx = bot.getPlayerContext();
+        var player = ctx.player();
+        var alto = AltoClefSettings.getInstance();
+        return !ExperimentalMovement.interactionGoal(bot) || !ExperimentalMovement.allowParkour()
+                || !ExperimentalMovement.allowParkourAscend() || !ExperimentalMovement.allowParkourPlace()
+                || !ExperimentalMovement.jumpMoveAllowed(ExperimentalMovement.inNether(ctx.world()),false,true,
+                    alto.jumpsOffUntilTick(),ctx.world().getGameTime())
+                || !Baritone.settings().allowSprint.value || player.getFoodData().getFoodLevel() <= 6 || player.getHealth()<=6
+                || player.isPassenger() || player.isInWater() || player.isInLava() || player.isOnFire()
+                || player.isUsingItem() || player.containerMenu != player.inventoryMenu || player.hasInfiniteMaterials()
+                || bot.getInputOverrideHandler().sprintLocked() || alto.isInteractionPaused() || player.hasEffect(MobEffects.LEVITATION);
+    }
+
     @Override public MovementState updateState(MovementState state) {
         super.updateState(state);
         if (state.getStatus() != MovementStatus.RUNNING) return state;
@@ -140,20 +160,14 @@ public final class MovementCadenceStep extends Movement {
         var bot = (Baritone) baritone;
         var keys = bot.getInputOverrideHandler();
         var inventory = bot.getInventoryBehavior();
-        var alto = AltoClefSettings.getInstance();
-        if (tick > 32 || !ExperimentalMovement.interactionGoal(bot) || !ExperimentalMovement.allowParkour()
-                || !ExperimentalMovement.allowParkourAscend() || !ExperimentalMovement.allowParkourPlace()
-                || !ExperimentalMovement.jumpMoveAllowed(ExperimentalMovement.inNether(ctx.world()),false,true,
-                    alto.jumpsOffUntilTick(),ctx.world().getGameTime())
-                || !Baritone.settings().allowSprint.value || player.getFoodData().getFoodLevel() <= 6 || player.getHealth()<=6
-                || player.isPassenger() || player.isInWater() || player.isInLava() || player.isOnFire()
-                || player.isUsingItem() || player.containerMenu != player.inventoryMenu || keys.sprintLocked()
-                || alto.isInteractionPaused() || player.hasEffect(MobEffects.LEVITATION)) return fail(state,"veto");
-        BlockState step = ctx.world().getBlockState(positionToPlace);
+        if (tick > 32 || veto(bot)) return fail(state,"veto");
+        CalculationContext live = bot.getPathingBehavior().secretInternalGetCalculationContext();
+        BetterBlockPos target = getPositionToPlace();
+        BlockState step = ctx.world().getBlockState(target);
         boolean placed = !step.isAir();
         if (placed && (!clicked || !step.is(selected.getBlock()))) return fail(state,"occupied");
-        if (action >= 0 && !lane(bot.getPathingBehavior().secretInternalGetCalculationContext(),
-                src.x,src.y,src.z,dx,dz,placed)) return fail(state,"terrain");
+        if (action >= 0 && !lane(live,src.x,src.y,src.z,dx,dz,placed ? StepPlan.offset(action) : 0))
+            return fail(state,"terrain");
         double distance = (dest.x+0.5-player.getX())*dx+(dest.z+0.5-player.getZ())*dz-0.5;
         double side = (dest.x+0.5-player.getX())*dz-(dest.z+0.5-player.getZ())*dx;
         Vec3 velocity = ctx.playerMotion();
@@ -165,15 +179,20 @@ public final class MovementCadenceStep extends Movement {
             if (Math.abs(speed-0.1)>0.0001 || player.hasEffect(MobEffects.JUMP_BOOST)
                     || player.hasEffect(MobEffects.SLOW_FALLING) || player.getY()!=src.y
                     || Math.abs(velocity.x*dz-velocity.z*dx)>0.06) return fail(state,"approach");
-            if (!inventory.selectThrowawayForLocation(true,positionToPlace.x,src.y,positionToPlace.z,true))
+            boolean allowFloor = live.costOfPlacingAt(floorStep.x,src.y,floorStep.z,ctx.world().getBlockState(floorStep)) < COST_INF
+                    && MovementHelper.canPlaceAgainst(ctx,floorStep.below())
+                    && !MovementHelper.opensWhenClicked(ctx.world().getBlockState(floorStep.below()),ctx.world(),floorStep.below());
+            int choice = new StepPlan().choose(Policy.MODEL.new Session(),distance,velocity.x*dx+velocity.z*dz,allowFloor);
+            if (choice < 0) return fail(state,"forecast");
+            target = StepPlan.offset(choice) == 2 ? floorStep : positionToPlace;
+            if (!inventory.selectThrowawayForLocation(true,target.x,src.y,target.z,true))
                 return fail(state,"inventory");
             if (inventory.handWaitingOnSwap()) return state;
             if (!(player.getMainHandItem().getItem() instanceof BlockItem item)
-                    || !item.getBlock().defaultBlockState().isCollisionShapeFullBlock(ctx.world(),positionToPlace))
+                    || !item.getBlock().defaultBlockState().isCollisionShapeFullBlock(ctx.world(),target))
                 return fail(state,"item");
             selected = item;
-            action = new StepPlan().choose(Policy.MODEL.new Session(),distance,velocity.x*dx+velocity.z*dz);
-            if (action < 0) return fail(state,"forecast");
+            action = choice;
             if (TRACE) System.out.println("CADENCE step action="+action+" distance="+distance+" velocity="+velocity);
         }
         if (tick > StepPlan.launch(action) && player.onGround()) {
@@ -184,21 +203,29 @@ public final class MovementCadenceStep extends Movement {
             state.setInput(Input.JUMP,true);
         }
         if (!clicked) {
-            BetterBlockPos wall = dest.below(2);
-            Vec3 face = new Vec3(wall.x+0.5-dx*0.5,src.y+0.22,wall.z+0.5-dz*0.5);
+            boolean floor = StepPlan.offset(action) == 2;
+            BetterBlockPos anchor = floor ? target.below() : dest.below(2);
+            Vec3 face = floor ? new Vec3(target.x+0.5,src.y,target.z+0.5)
+                    : new Vec3(anchor.x+0.5-dx*0.5,src.y+0.22,anchor.z+0.5-dz*0.5);
+            // The first airborne crosshair is from the next eye position.
+            // Predict that one tick only. The actual ray still decides the click.
+            Vec3 eye = ctx.playerHead();
+            if (floor && tick==StepPlan.launch(action))
+                eye = eye.add(velocity.x+dx*0.327,0.42,velocity.z+dz*0.327);
             state.setTarget(new MovementState.MovementTarget(
-                    RotationUtils.calcRotationFromVec3d(ctx.playerHead(),face,ctx.playerRotations()),true));
+                    RotationUtils.calcRotationFromVec3d(eye,face,ctx.playerRotations()),true));
             if (!player.onGround() && tick <= StepPlan.launch(action)+3 && ctx.objectMouseOver() instanceof BlockHitResult hit
-                    && hit.getType()==HitResult.Type.BLOCK && hit.getBlockPos().equals(wall)
-                    && hit.getBlockPos().relative(hit.getDirection()).equals(positionToPlace)) {
-                if (MovementHelper.opensWhenClicked(ctx.world().getBlockState(wall),ctx.world(),wall)
-                        || !MovementHelper.canPlaceAgainst(ctx,wall)
-                        || !inventory.selectThrowawayForLocation(true,positionToPlace.x,src.y,positionToPlace.z,true)
+                    && hit.getType()==HitResult.Type.BLOCK && hit.getBlockPos().equals(anchor)
+                    && hit.getBlockPos().relative(hit.getDirection()).equals(target)) {
+                if (live.costOfPlacingAt(target.x,src.y,target.z,ctx.world().getBlockState(target)) >= COST_INF
+                        || MovementHelper.opensWhenClicked(ctx.world().getBlockState(anchor),ctx.world(),anchor)
+                        || !MovementHelper.canPlaceAgainst(ctx,anchor)
+                        || !inventory.selectThrowawayForLocation(true,target.x,src.y,target.z,true)
                         || !player.getMainHandItem().is(selected) || keys.settleActive()
                         || inventory.handWaitingOnSwap() || !keys.getBlockPlaceHelper().ready()) return fail(state,"click");
                 state.setInput(Input.CLICK_RIGHT,true);
                 clicked = true;
-                if (TRACE) System.out.println("CADENCE step click tick="+tick+" target="+positionToPlace);
+                if (TRACE) System.out.println("CADENCE step click tick="+tick+" target="+target);
             }
         } else {
             MovementHelper.moveTowards(ctx,state,dest.offset(dx,0,dz));

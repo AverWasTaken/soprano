@@ -272,7 +272,7 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.cadenceMovement.value = enabled || course.interaction();
         if (course.interaction()) {
             interaction = new CourseInteraction(course, settings, enabled, player);
-            interaction.observe(mc, player, settings, 0);
+            interaction.observe(mc, player, settings, 0, false);
         }
         layout = null;
         tick = settled = 0;
@@ -459,7 +459,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
 
         tick++;
-        if (interaction != null) interaction.observe(mc, p, BaritoneAPI.getSettings(), tick);
+        if (interaction != null) interaction.observe(mc, p, BaritoneAPI.getSettings(), tick, jumping(p));
         var behavior = bot.getPathingBehavior();
         behavior.getPath().ifPresent(current -> path = current.positions());
         if (firstPath.isEmpty() && path.size() >= 2) firstPath = List.copyOf(path);
@@ -558,6 +558,10 @@ public final class CourseLab implements AbstractGameEventListener {
                 + " tick=" + tick + " playerTick=" + p.tickCount + detail + " wallMs=" + System.currentTimeMillis());
     }
 
+    private boolean jumping(LocalPlayer p) {
+        return tick > 0 && wasGrounded && !p.onGround() && p.input.keyPresses.jump() && p.getY() > previousY;
+    }
+
     private void sample(Minecraft mc, LocalPlayer p, boolean inGoal, String result) throws IOException {
         long stamp = System.nanoTime();
         if (tick == 0) started = stamp;
@@ -571,7 +575,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         // At a low ceiling the feet rise but vertical velocity has already
         // turned downward before this sample is recorded.
-        boolean jump = tick > 0 && wasGrounded && !p.onGround() && p.input.keyPresses.jump() && p.getY() > previousY;
+        boolean jump = jumping(p);
         wasGrounded = p.onGround();
         previousY = p.getY();
         int dx = 0, dz = course.forward();
@@ -601,7 +605,7 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + p.getBbHeight() + "\t" + keys.trim()
                 + "\t" + requested + "\t" + applied + "\t" + resumed + "\t" + (stamp - started)
                 + "\t" + p.horizontalCollision + "\t" + p.minorHorizontalCollision
-                + (interaction != null ? interaction.sample : recordInteractions ? "\t".repeat(10) : "") + "\n");
+                + (interaction != null ? interaction.sample : recordInteractions ? CourseInteraction.BLANK : "") + "\n");
         events.clear();
     }
 

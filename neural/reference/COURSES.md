@@ -193,13 +193,15 @@ in the connected client before accepting a successful finish.
 ```bash
 CADENCE_RECORD=1 neural/reference/hp.sh courses interactions
 CADENCE_RECORD=1 neural/reference/hp.sh courses stepplace
+CADENCE_RECORD=1 neural/reference/hp.sh courses stepshort
+CADENCE_RECORD=1 neural/reference/hp.sh courses stack3,stack4,choice4,scarce4
 CADENCE_RECORD=1 neural/reference/hp.sh courses bucket3,bucket4
 CADENCE_RECORD=1 neural/reference/hp.sh courses stepbucket
 CADENCE_RECORD=1 neural/reference/hp.sh courses mirrorchain
 CADENCE_RECORD=1 neural/reference/hp.sh courses bucketstop
 ```
 
-The first command runs the four southbound courses. Each name also works
+The first command runs `stepplace`, `bucket3`, `bucket4` and `stepbucket`. Each name also works
 alone. The optional `mirrorchain` repeats the chain facing north. These
 courses stay out of `all`. Only here, **off and on refer to
 `cadenceInteractions`**. Both attempts use Cadence-1, the same normal
@@ -210,11 +212,16 @@ runs the experimental attempt first.
 
 | Course | Rise | Starting hotbar | Expected cobblestone (x, y, z) | Expected water source (x, y, z) |
 | --- | --- | --- | --- | --- |
-| `stepplace` | 2 | 32 cobblestone | 312, 280, 317 | — |
+| `stepplace` | 2 | 32 cobblestone | 312, 280, 316 or 317 | — |
+| `stepshort` | 2 | 32 cobblestone | 312, 280, 310 or 311 | — |
+| `stack3` | 3 | 32 cobblestone | 312, 280–281, 317 | — |
+| `stack4` | 4 | 32 cobblestone | 312, 280–282, 317 | — |
+| `choice4` | 4 | 32 cobblestone and bucket | 312, 280–282, 317 | 312, 283, 317 |
+| `scarce4` | 4 | 6 cobblestone and bucket | — | 312, 283, 317 |
 | `bucket3` | 3 | Water bucket | — | 312, 282, 317 |
 | `bucket4` | 4 | Water bucket | — | 312, 283, 317 |
-| `stepbucket` | 2 then 3 | Both | 312, 280, 317 | 312, 284, 333 |
-| `mirrorchain` | 2 then 3 | Both | 312, 280, 335 | 312, 284, 319 |
+| `stepbucket` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 316 or 317 | 312, 284, 333 |
+| `mirrorchain` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 335 or 336 | 312, 284, 319 |
 | `bucketstop` | 4, interrupted | Water bucket | — | 312, 283, 323 |
 
 The optional `bucketstop` sends the real `#stop` command above 1.3 blocks
@@ -224,7 +231,8 @@ The ordinary run reaches the goal. These finish conditions differ, so
 the lab omits the time difference. This wall is six blocks farther south
 to keep failed-move memory separate from `bucket4`.
 
-The first wall is 12 blocks ahead. The solid runway leaves the launch
+The first wall is 12 blocks ahead (six for `stepshort`). A single step
+may sit against the wall or one block farther back. The solid runway leaves the launch
 three or four blocks before the wall open. Each plateau is 33 blocks
 wide with stairs 12 blocks to the side for a dry detour. The chain has
 16 blocks between walls. The final goal is 10 blocks past the last lip.
@@ -240,6 +248,23 @@ bucket back with the source gone. These checks use the client's world,
 inventory and movement independently of the controller's trace. Failure
 reasons include `missed_step`, `missed_pour`, `missed_pickup`,
 `no_sprint_swim` and `water_bypass`.
+
+The optional `stack3` and `stack4` reuse the bucket walls without a bucket.
+The on run must spend exactly two or three cobblestone respectively.
+Each jump must place one block directly under the player in the same
+wall-adjacent column, then land on it. The final jump must leave the
+top block and land on the lip. A placement, landing or block count error
+fails as `missed_stack`. Missing the final jump or landing off the lip
+fails as `missed_lip`. `choice4` accepts either the full three-block
+stack with the bucket unused or the waterfall with pickup and no blocks
+spent. Combining the two fails as `mixed_routes`. The same course with six
+blocks (`scarce4`) requires the waterfall, preserving all six blocks.
+
+For these four courses, `stack_place` logs each new block's coordinates,
+`stack_ground` gives the support level (0 for the approach, −1 for no
+matching support), and `stack_lip` marks a completed jump onto the lip.
+Compare `jump_ticks` with `stack_place_ticks`, `stack_land_ticks` and
+`stack_lip_tick` in `courses.tsv` to see the timing.
 
 The extra columns in `course-ticks.tsv` record the setting, selected slot
 (zero-based), item counts, observed block and source coordinates, support,

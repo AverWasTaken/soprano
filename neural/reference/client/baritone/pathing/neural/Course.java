@@ -139,7 +139,8 @@ enum Course {
     LIPSTOP(1,0,5), LANDSTOP(1,0,5), LIPSWITCH(1,0,5), BRUSHGAP(1,0,11), SHORTRUN(1,0,5),
     RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
     // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
-    STEPPLACE(0,2,22), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
+    STEPPLACE(0,2,22), STEPSHORT(0,2,16), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
+    STACK3(0,3,22), STACK4(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22),
     STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40);
 
     static final BlockPos START = origin(0, 0, 0);
@@ -235,7 +236,28 @@ enum Course {
     }
 
     boolean needsStep() {
-        return this == STEPPLACE || this == STEPBUCKET || this == MIRRORCHAIN;
+        return stepOnly() || this == STEPBUCKET || this == MIRRORCHAIN;
+    }
+
+    boolean stepOnly() {
+        return this == STEPPLACE || this == STEPSHORT;
+    }
+
+    int stackSize() {
+        return this == STACK3 ? 2 : this == STACK4 || this == CHOICE4 || this == SCARCE4 ? 3 : 0;
+    }
+
+    int startingBlocks() {
+        if (this == SCARCE4 || this == STEPBUCKET || this == MIRRORCHAIN) return 6;
+        return needsStep() || stackSize()>0 ? 32 : 0;
+    }
+
+    boolean hasBucket() {
+        return !stepOnly() && this != STACK3 && this != STACK4;
+    }
+
+    int firstWall() {
+        return this == STEPSHORT ? 6 : 12;
     }
 
     int forward() {
@@ -673,7 +695,8 @@ enum Course {
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
-            case STEPPLACE, BUCKET3, BUCKET4, BUCKETSTOP, STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
+            case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, STACK3, STACK4, CHOICE4, SCARCE4,
+                    STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -799,14 +822,14 @@ enum Course {
         private void interactionMap() {
             commands.append("gamemode survival Dev\n");
             fill(-16,-1,-4,16,-1,44,Blocks.STONE);
-            if (needsStep()) {
-                wall(12,0,2);
-                commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone 32\n");
+            if (needsStep()) wall(firstWall(),0,2);
+            if (startingBlocks() > 0) {
+                commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone ").append(startingBlocks()).append('\n');
             }
-            if (Course.this != STEPPLACE) {
+            if (!stepOnly()) {
                 wall(needsStep() ? 28 : 12, needsStep() ? 2 : 0, goal.getY()-start.getY());
-                commands.append("item replace entity Dev hotbar.1 with minecraft:water_bucket\n");
             }
+            if (hasBucket()) commands.append("item replace entity Dev hotbar.1 with minecraft:water_bucket\n");
         }
 
         // Solid right up to the face. The side stairs give either planner a dry
@@ -1320,9 +1343,9 @@ enum Course {
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
             if (interaction()) {
                 ItemStack blocks = p.getInventory().getItem(0);
-                if (needsStep() ? !blocks.is(Items.COBBLESTONE) || blocks.getCount()!=32 : !blocks.isEmpty()) return false;
+                if (startingBlocks() > 0 ? !blocks.is(Items.COBBLESTONE) || blocks.getCount()!=startingBlocks() : !blocks.isEmpty()) return false;
                 ItemStack bucket = p.getInventory().getItem(1);
-                if (Course.this == STEPPLACE ? !bucket.isEmpty() : !bucket.is(Items.WATER_BUCKET)) return false;
+                if (hasBucket() ? !bucket.is(Items.WATER_BUCKET) : !bucket.isEmpty()) return false;
             }
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
             if (Course.this == BOOTS || waterBoots()

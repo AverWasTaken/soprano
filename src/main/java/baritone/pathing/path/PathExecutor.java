@@ -477,7 +477,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             onTick();
             return true;
         } else {
-            if (movementStatus == RUNNING && !(movement instanceof MovementCadenceWater || movement instanceof MovementCadenceStep)) {
+            if (movementStatus == RUNNING && !interaction(movement)) {
                 if (startGroundShortcut(movement, bsi)) {
                     return tickGroundShortcut();
                 }
@@ -522,6 +522,11 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
         }
         return canCancel && flight == null; // movement is in progress, but if it reports cancellable, PathingBehavior is good to cut onto the next path
+    }
+
+    private static boolean interaction(IMovement movement) {
+        return movement instanceof MovementCadenceWater || movement instanceof MovementCadenceStep
+                || movement instanceof MovementCadenceStack;
     }
 
     private void smoothSteering(Movement movement, BlockStateInterface bsi) {
@@ -990,7 +995,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             return no("allowSprint off or food");
         }
         IMovement current = path.movements().get(pathPosition);
-        if (current instanceof MovementCadenceWater || current instanceof MovementCadenceStep) return requested;
+        if (interaction(current)) return requested;
         if (current instanceof Movement && ((Movement) current).standingUp()) {
             // the swim escape wants us upright, the ascend/stair rules below would turn sprint right back on
             return no("standing up out of water");

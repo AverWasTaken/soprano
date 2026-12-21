@@ -9,7 +9,8 @@ import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
-INTERACTIONS = {'stepplace', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop'}
+STACKS = {'stack3', 'stack4', 'choice4', 'scarce4'}
+INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop'}
 
 
 def takeoff(before, after):
@@ -137,7 +138,15 @@ def interaction_report(rows):
     if pour is not None and empty is not None:
         pickup = observed(lambda r: int(r['tick']) > max(pour, empty) and not r['water_source']
                           and r['full_buckets'] == '1' and r['empty_buckets'] == '0')
+    stack = {}
+    if first['course'] in STACKS:
+        places = [i for i, r in enumerate(rows) if r['stack_place']]
+        lands = [observed(lambda r: r['stack_ground'] == str(level)) for level in range(1, len(places)+1)]
+        stack = dict(stack_place_ticks=','.join(map(str, places)),
+                     stack_land_ticks=','.join(str(i) if i is not None else '-' for i in lands),
+                     stack_lip_tick=observed(lambda r: r['stack_lip'] == 'true'))
     return dict(
+        **stack,
         elapsed_ms=round(int(rows[-1]['elapsed_ns']) / 1e6, 3),
         jump_ticks=','.join(map(str, jumps)),
         cobble_used=int(first['cobble']) - int(rows[-1]['cobble']),
@@ -241,6 +250,9 @@ def analyze(run):
                       f" airborne={trial['step_airborne']} landed={trial['step_land_tick']}"
                       f" pour={trial['pour_xyz']}@{trial['pour_tick']} pickup={trial['pickup_tick']}"
                       f" sprintSwim={trial['sprint_swim_ticks']} actions={trial['cadence_actions']}")
+                if course in STACKS:
+                    print(f"    stack={trial['stack_place_ticks'] or '-'} landed={trial['stack_land_ticks'] or '-'}"
+                          f" lip={trial['stack_lip_tick']}")
     print(dest)
     measure_latency(run)
     if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS):

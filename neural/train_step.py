@@ -8,16 +8,17 @@ import torch
 from learn import Network, export
 
 
-def train(examples, output, water=False):
+def train(examples, output, water=False, stack=False):
     torch.set_num_threads(1)
     torch.manual_seed(264211)
     data = torch.from_numpy(np.loadtxt(examples, dtype=np.float32))
-    model = Network((0x57545231 if water else 0x53545031, 2, 24), 32)
+    schema = (0x53544B32, 3, 24) if stack else (0x57545231, 2, 24) if water else (0x53545032, 2, 48)
+    model = Network(schema, 32)
     optimizer = torch.optim.Adam(model.actor_parameters(), lr=0.008)
     for epoch in range(90):
         for batch in data[torch.randperm(len(data))].split(256):
-            logits, _ = model(batch[:, :2])
-            loss = torch.nn.functional.cross_entropy(logits, batch[:, 2].long())
+            logits, _ = model(batch[:, :-1])
+            loss = torch.nn.functional.cross_entropy(logits, batch[:, -1].long())
             optimizer.zero_grad()
             loss.backward()
             optimizer.step()
@@ -29,6 +30,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("examples", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--water", action="store_true", help="Train the waterfall exit policy")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--water", action="store_true", help="Train the waterfall exit policy")
+    kind.add_argument("--stack", action="store_true", help="Train the jump stack policy")
     args = parser.parse_args()
-    train(args.examples, args.output, args.water)
+    train(args.examples, args.output, args.water, args.stack)

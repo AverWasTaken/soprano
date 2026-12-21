@@ -16,10 +16,18 @@ import java.util.Map;
 /** Check the real player's kit, supports and route independently of the movement controller. */
 final class CourseInteraction {
     static final String HEADER = "\tinteractions\tslot\tcobble\tfull_buckets\tempty_buckets"
-            + "\tstep_block\ton_step\twater_source\tswimming\tsprint_swim";
+            + "\tstep_block\ton_step\twater_source\tswimming\tsprint_swim"
+            + "\tstack_place\tstack_ground\tstack_lip";
+    static final String BLANK = HEADER.replaceAll("[^\\t]", "");
     private final Map<Settings.Setting<Boolean>, Boolean> previous = new HashMap<>();
-    private final BlockPos step, source;
+    private final BlockPos nearWall, beforeWall, source;
+    private BlockPos step;
+    private final int startingBlocks;
     private final int forward;
+    private final BlockPos base;
+    private final int required;
+    private int height, landed, support = -1, flightFrom = -1;
+    private boolean invalidStack, reachedLip, spent;
     private boolean usedStep, clearedStep, poured, emptied, recovered, swam, clearedWater;
     private int cobble, full;
     private boolean placed, water;
@@ -28,8 +36,12 @@ final class CourseInteraction {
 
     CourseInteraction(Course course, Settings s, boolean enabled, LocalPlayer p) {
         forward = course.forward();
-        step = course.needsStep() ? course.start.offset(0,0,11*forward) : null;
-        source = course == Course.STEPPLACE ? null : course.goal.offset(0,-1,-11*forward);
+        nearWall = course.needsStep() ? course.start.offset(0,0,(course.firstWall()-1)*forward) : null;
+        beforeWall = nearWall == null ? null : nearWall.offset(0,0,-forward);
+        source = course.hasBucket() ? course.goal.offset(0,-1,-11*forward) : null;
+        required = course.stackSize();
+        startingBlocks = course.startingBlocks();
+        base = course.start.offset(0,0,(course.firstWall()-1)*forward);
         for (var option : List.of(s.allowParkourAscend, s.allowParkourPlace, s.allowSwimming,
                 s.sprintInWater, s.allowWaterBucketFall, s.cadenceInteractions)) {
             previous.put(option, option.value);
@@ -43,7 +55,7 @@ final class CourseInteraction {
         previous.forEach((option, value) -> option.value = value);
     }
 
-    void observe(Minecraft mc, LocalPlayer p, Settings s, int tick) {
+    void observe(Minecraft mc, LocalPlayer p, Settings s, int tick, boolean jump) {
         if (mc.gameMode.getPlayerMode() != GameType.SURVIVAL) {
             throw new IllegalStateException("Interaction course requires Survival");
         }
@@ -56,11 +68,17 @@ final class CourseInteraction {
             if (stack.is(Items.WATER_BUCKET)) full += stack.getCount();
             if (stack.is(Items.BUCKET)) empty += stack.getCount();
         }
+        if (step == null && nearWall != null) {
+            if (mc.level.getBlockState(nearWall).is(Blocks.COBBLESTONE)) step = nearWall;
+            else if (mc.level.getBlockState(beforeWall).is(Blocks.COBBLESTONE)) step = beforeWall;
+        }
         placed = step != null && mc.level.getBlockState(step).is(Blocks.COBBLESTONE);
         // Stock MovementAscend can build and use the same step while standing.
         if (placed && firstPlacementGrounded == null) firstPlacementGrounded = p.onGround();
         water = source != null && mc.level.getFluidState(source).isSourceOfType(Fluids.WATER);
-        if (tick == 0 && (placed || water || empty != 0 || cobble != (step == null ? 0 : 32)
+        String added = required == 0 ? "" : observeStack(mc, p, jump);
+        spent |= required > 0 && cobble != startingBlocks;
+        if (tick == 0 && (placed || height != 0 || invalidStack || water || empty != 0 || cobble != startingBlocks
                 || full != (source == null ? 0 : 1))) {
             throw new IllegalStateException("Stale interaction arena or kit");
         }
@@ -68,7 +86,7 @@ final class CourseInteraction {
                 && Math.abs(p.getX()-step.getX()-.5) < .8 && Math.abs(p.getZ()-step.getZ()-.5) < .8;
         boolean sprintSwim = p.isInWater() && p.isSwimming() && p.isSprinting();
         usedStep |= onStep;
-        clearedStep |= usedStep && crossed(p,step,2);
+        clearedStep |= usedStep && crossed(p,nearWall,2);
         poured |= water;
         emptied |= empty == 1 && full == 0;
         recovered |= poured && emptied && !water && full == 1 && empty == 0;
@@ -78,7 +96,40 @@ final class CourseInteraction {
         sample = "\t" + s.cadenceInteractions.value + "\t" + inventory.getSelectedSlot()
                 + "\t" + cobble + "\t" + full + "\t" + empty
                 + "\t" + (placed ? step.toShortString() : "") + "\t" + onStep
-                + "\t" + (water ? source.toShortString() : "") + "\t" + p.isSwimming() + "\t" + sprintSwim;
+                + "\t" + (water ? source.toShortString() : "") + "\t" + p.isSwimming() + "\t" + sprintSwim
+                + (required == 0 ? "\t\t\t" : "\t" + added + "\t" + support + "\t" + reachedLip);
+    }
+
+    private String observeStack(Minecraft mc, LocalPlayer p, boolean jump) {
+        if (jump) flightFrom = support;
+        boolean aligned = p.blockPosition().getX() == base.getX() && p.blockPosition().getZ() == base.getZ();
+        String added = "";
+        for (int i = 0; i < required; i++) {
+            BlockPos block = base.offset(0,i,0);
+            if (!mc.level.getBlockState(block).is(Blocks.COBBLESTONE)) {
+                if (i < height) invalidStack = true;
+            } else if (i >= height) {
+                added = block.toShortString();
+                if (i != height || i != landed || flightFrom != i || p.onGround()
+                        || !aligned || p.getY() < block.getY()+1-.01) invalidStack = true;
+                height = i+1;
+            }
+        }
+        support = -1;
+        if (p.onGround()) {
+            // Level zero allows a running jump from anywhere on the approach.
+            if ((height == 0 || aligned) && Math.abs(p.getY()-base.getY()-height) < .01) {
+                support = height;
+                if (height == landed+1 && flightFrom == landed) landed++;
+            }
+            // Feet can land on the plateau before the player's center clears the face.
+            if (landed == required && flightFrom == required
+                    && Math.abs(p.getY()-base.getY()-required-1) < .01
+                    && p.getBoundingBox().maxZ > base.getZ()+1 && p.getZ() < base.getZ()+3
+                    && Math.abs(p.getX()-base.getX()-.5) < 1.5) reachedLip = true;
+            flightFrom = -1;
+        }
+        return added;
     }
 
     // Require crossing the lip here. Pouring or placing and then taking the side stairs fails.
@@ -95,8 +146,18 @@ final class CourseInteraction {
     }
 
     String result() {
+        if (required > 0) {
+            if (source != null && (poured || emptied)) {
+                if (spent || height != 0) return "mixed_routes";
+            } else {
+                if (source != null && startingBlocks == 6) return "wasted_blocks";
+                if (invalidStack || landed != required || cobble != startingBlocks-required) return "missed_stack";
+                if (source != null && full != 1) return "missed_pickup";
+                return reachedLip ? "success" : "missed_lip";
+            }
+        }
         if (Boolean.TRUE.equals(firstPlacementGrounded)) return "ground_step";
-        if (step != null && (!placed || cobble != 31 || !clearedStep)) return "missed_step";
+        if (nearWall != null && (!placed || cobble != startingBlocks-1 || !clearedStep)) return "missed_step";
         if (source != null) {
             if (!poured || !emptied) return "missed_pour";
             if (!recovered || water || full != 1) return "missed_pickup";

@@ -103,6 +103,11 @@ public class CadenceStepTest {
             int longRun=step.choose(actor,4.3,0.0);
             assertTrue(shortRun >= 0 && longRun >= 0);
             assertNotEquals(shortRun,longRun);
+            assertEquals(1, StepPlan.offset(shortRun));
+            assertEquals(2, StepPlan.offset(longRun));
+            int restricted = step.choose(actor,3.835,0.145,false);
+            assertTrue(restricted >= 0);
+            assertEquals(1, StepPlan.offset(restricted));
             assertEquals(-1,step.choose(actor,1,0.16));
             assertEquals(-1,step.choose(actor,4.2,0.75));
         }

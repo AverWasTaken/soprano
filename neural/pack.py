@@ -15,7 +15,7 @@ ROOT = HERE.parent
 MAIN = ROOT / "src/main/java/baritone/pathing"
 SIM = ("BoxList", "CollisionProvider", "SweptCollision")
 MOTION = ("Action", "Body", "CadenceModel", "Corner", "Flight", "FluidCurrent", "Frame", "Guide", "Keys", "Material",
-          "LineTime", "MotionGuard", "MotionSim", "MotionWorld", "Neo", "RacingLine", "Passages", "RunUp", "StepPlan", "Trajectory", "WaterExit")
+          "LineTime", "MotionGuard", "MotionSim", "MotionWorld", "Neo", "RacingLine", "Passages", "RunUp", "StackPlan", "StepPlan", "Trajectory", "WaterExit")
 SERVER = ("Approach", "Batch", "Course", "CaveSet", "Challenge", "ChallengeCheck", "CornerLab", "DownhillCheck", "Episode", "FlightLab", "GridWorld", "GuardRate",
           "GapCheck", "InferenceCheck", "Lab", "LaunchSearch", "LineLab", "Loadouts", "NeoLab", "Pace", "PassageCheck", "Profiles", "SafetyCheck", "Teacher")
 

@@ -102,7 +102,11 @@ public class CalculationContext {
     public boolean cadenceRunUp = true;
     public final boolean cadenceWading;
     public final boolean cadenceStep, cadenceWaterAllowed, cadenceWater;
-    public final int cadenceSpareBlocks;
+    private final int cadenceSpareBlocks;
+
+    public int cadenceSpareBlocks() {
+        return cadenceSpareBlocks;
+    }
     public final boolean allowParkourPlace;
     // back place bridging at walk speed instead of the sneak crawl, see GodBridge
     public final boolean allowGodBridge;

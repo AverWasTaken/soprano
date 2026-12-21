@@ -8,7 +8,9 @@ import baritone.api.BaritoneAPI;
 import baritone.api.Settings;
 import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.CalculationContext;
+import baritone.pathing.movement.Moves;
 import baritone.pathing.neural.CadenceModel;
+import baritone.pathing.neural.StackPlan;
 import baritone.pathing.neural.WaterExit;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.ToolSet;
@@ -71,7 +73,7 @@ public class MovementCadenceWaterTest {
     }
 
     private static final class Cliff extends BlockStateInterface {
-        int dx = 1, dz, height = 3;
+        int dx = 1, dz, height = 3, distance = 1;
         BlockPos edit;
         Block block;
 
@@ -89,7 +91,7 @@ public class MovementCadenceWaterTest {
         protected BlockState getUncached(int x, int y, int z) {
             y -= 64;
             if (new BlockPos(x,y,z).equals(edit)) return block.defaultBlockState();
-            return (y < 64 || x*dx+z*dz >= 1 && y < 64+height ? Blocks.STONE : Blocks.AIR).defaultBlockState();
+            return (y < 64 || x*dx+z*dz >= distance && y < 64+height ? Blocks.STONE : Blocks.AIR).defaultBlockState();
         }
 
         @Override public boolean isLoaded(int x, int z) { return true; }
@@ -98,7 +100,69 @@ public class MovementCadenceWaterTest {
 
     private static class Context extends CalculationContext {
         Context(Cliff cliff, boolean full) {
-            super(null, true, null, null, cliff, new ToolSet(null), false, full, true, 0, 1f, 20, false);
+            this(cliff, full, 0);
+        }
+        private final int blocks;
+        Context(Cliff cliff, boolean full, int blocks) {
+            super(null, true, null, null, cliff, new ToolSet(null), blocks>0, full, true, 0, 1f, 20, false);
+            this.blocks = blocks;
+        }
+        @Override public int cadenceSpareBlocks() { return blocks; }
+    }
+
+    @Test
+    public void wallSearchSpendsOnlySpareBlocksAndRebuildsTheSameMove() {
+        boolean parkour = settings.allowParkour.value, place = settings.allowParkourPlace.value;
+        settings.allowParkour.value = settings.allowParkourPlace.value = true;
+        try {
+            var origin = new BetterBlockPos(0,64,0);
+            for (int height : new int[]{3,4}) {
+                Cliff cliff = new Cliff();
+                cliff.height = height;
+                for (int count : new int[]{0, height-1, 32}) {
+                    Context c = new Context(cliff,true,count);
+                    var out = new MutableMoveResult();
+                    Moves.WALL_EAST.apply(c,0,64,0,out);
+                    var move = Moves.WALL_EAST.apply0(c,origin);
+                    assertEquals(64+height, out.y);
+                    assertEquals(count==32, move instanceof MovementCadenceStack);
+                    assertEquals(out.cost,move.calculateCost(c),0);
+                }
+                Context shortKit = new Context(cliff,false,height-2);
+                assertFalse(MovementCadenceStack.offer(shortKit,0,64,0,1,0,new MutableMoveResult()));
+                Context protectedTop = new Context(cliff,false,32) {
+                    @Override public boolean isPlaceProtected(int x,int y,int z) { return y==65; }
+                };
+                assertFalse(MovementCadenceStack.offer(protectedTop,0,64,0,1,0,new MutableMoveResult()));
+                cliff.distance = 3;
+                var running = new Context(cliff,false,32);
+                var stack = Moves.WALL_EAST.apply0(running,origin);
+                assertTrue(stack instanceof MovementCadenceStack);
+                assertEquals(new BetterBlockPos(3,64+height,0),stack.getDest());
+                assertEquals(new BetterBlockPos(2,64,0),stack.getPositionToPlace());
+                var hole = new Context(cliff.with(1,63,0,Blocks.AIR),false,32);
+                assertFalse(MovementCadenceStack.offer(hole,0,64,0,1,0,new MutableMoveResult()));
+            }
+        } finally {
+            settings.allowParkour.value = parkour;
+            settings.allowParkourPlace.value = place;
+        }
+    }
+
+    @Test
+    public void stackPolicyHandlesBothHeightsAndRejectsDrift() throws Exception {
+        try (var file = getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stack.bin")) {
+            var actor = CadenceModel.readStack(file).new Session();
+            var plan = new StackPlan();
+            for (int height : new int[]{3,4}) {
+                int action = plan.choose(actor,0.7,0.15,height);
+                assertTrue(action>=0);
+                assertTrue(Double.isFinite(plan.score(0.7,0.15,height,action)));
+                int running = plan.choose(actor,2.85,0.15,height);
+                assertTrue(running>=0);
+                assertNotEquals(action,running);
+                assertEquals(-1,plan.choose(actor,3.3,0.15,height));
+            }
         }
     }
 
