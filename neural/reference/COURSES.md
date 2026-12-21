@@ -75,6 +75,19 @@ including jumps. Compare `vine_sprint_gaps`, `cruise_contacts` and
 lane. The on run must reach the goal at full health with no collisions,
 sprint gaps or strides under 0.1 blocks during cruise.
 
+The [26.4 Fabric trials](../results/edges.tsv) compare the bundled model
+before (`links`) and after (`edges`) the controller fix. Each build ran
+each course once with Cadence off and once with it on. With Cadence on,
+the old build released sprint on 35 of 803 cruise ticks. The new one
+held sprint for all 727. The vine corner took 145 ticks before and 123
+after. Both runs reached the goal at full health. The recorded JARs have
+these SHA-256 digests.
+
+| Build | SHA-256 |
+| --- | --- |
+| links | `963ed7ab33e8e09c4a37278f72af82a3e7a6f39590685e607d3b50c398090b88` |
+| edges | `89de2550c6ec2e15f9526d198b55683882daa85a79bf1b22f727d36f79f0b547` |
+
 Use `CADENCE_AIR_CLICK=1` only for the landing regression test. The
 recorder presses attack on the first airborne tick of each jump and
 releases it one tick later. Check `SOPRANO_COURSE_AIR_CLICK` and
