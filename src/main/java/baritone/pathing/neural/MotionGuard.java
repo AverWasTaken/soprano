@@ -27,6 +27,7 @@ public final class MotionGuard {
     private static final double HALF = 0.3f - 1e-6;
     private static final double MAX_DROP = 1.1251;
     private static final int HORIZON = 64;
+    private static final int[] RUN_OFFSETS = {0,-15,15,-30,30};
 
     public MotionGuard(MotionWorld world) {
         this(world,true);
@@ -128,6 +129,54 @@ public final class MotionGuard {
         return null;
     }
 
+    /**
+     * A release can stop just short of a corner even though the next stride
+     * will catch it and cancel sprint. Check four forward ticks and the full
+     * slide. If the turn is early, try carrying the incoming bearing a little
+     * longer. The driver still checks the single input with actual mouse aim.
+     */
+    public Keys steadyRun(Body b,Frame f,Guide guide,double floor,Action pick,float camera) {
+        boolean slower=pick==Action.WALK || pick==Action.COAST || b.horizontal && pick==Action.HOP;
+        if (!slower && pick!=Action.LINE && pick!=Action.SPRINT) return null;
+        if (!b.canSprint() || !b.sprint && !b.horizontal || !b.previousForward
+                || b.crouch || b.previousSneak || b.water || b.climbing || b.useSpeed!=1
+                || !b.ground && b.vy>-.1 || f.nearLava || f.count<4 || f.remaining<4
+                || f.gapIn<4 || f.dropIn<4 || f.riseIn<4 || f.speed<.07) return null;
+        if (!slower && b.ground && !b.horizontal && f.line>=3) return null;
+        // Only ordinary level runouts. Leave planned turns, takeoffs and
+        // precise landings to their own policies, including deliberate brakes.
+        for (int i=1;i<=4;i++) {
+            double dx=f.x[i]-f.x[i-1],dz=f.z[i]-f.z[i-1];
+            if (f.y[i]!=floor || guide.corner(guide.index()+i) || guide.shallow(guide.index()+i)
+                    || dx*f.ux+dz*f.uz<.5 || Flight.floorAt(world,f.x[i],floor,f.z[i])!=STONE) return null;
+        }
+        float incoming=Frame.angle(b.vx,b.vz,f.ux,f.uz);
+        float ahead=Frame.angle(f.x[4]-b.x,f.z[4]-b.z,f.ux,f.uz);
+        if (Math.abs(Math.IEEEremainder(incoming-ahead,360))>45) return null;
+        Keys run=(slower ? Action.LINE:pick).keys(f,b);
+        // A flush wall hides the longer sightline until the first stride
+        // away from it. The short bearing still has to pass the full check.
+        if (slower && (Math.abs(Math.IEEEremainder(incoming-run.yaw(),360))>15
+                || f.line<3 && !b.horizontal)) return null;
+        if (clearRun(b,run,camera,floor,guide)) return slower ? run:null;
+        for (int offset:RUN_OFFSETS) {
+            // On the ground the incoming velocity can already point into
+            // the wall. Widen the correction away from it.
+            float yaw=(b.ground && offset!=0 ? run.yaw():incoming)+offset;
+            if (Math.abs(Math.IEEEremainder(yaw-ahead,360))>55) continue;
+            Keys steer=new Keys(1,0,false,true,false,yaw,0);
+            if (clearRun(b,steer,camera,floor,guide)) return steer;
+        }
+        return null;
+    }
+
+    private boolean clearRun(Body b,Keys run,float camera,double floor,Guide guide) {
+        // A single stride may still coast off a lip even when holding
+        // forward for all four would pull the player back onto the lane.
+        return project(b,run,camera,floor,guide,Exit.RELEASE,4,true)
+                && (!b.ground || project(b,run,camera,floor,guide,Exit.RELEASE,1,true));
+    }
+
     /** True if the last accepted takeoff would lose its speed against a wall. */
     public boolean clippedJump() { return clippedJump; }
 
@@ -192,6 +241,11 @@ public final class MotionGuard {
     }
 
     private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit, int pressTicks) {
+        return project(actual,proposed,cameraYaw,floor,guide,exit,pressTicks,false);
+    }
+
+    private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit,
+                            int pressTicks,boolean levelRun) {
         Body b = actual.copy();
         clippedJump=false;
         sim.reset(b);
@@ -215,6 +269,8 @@ public final class MotionGuard {
             if (!k.sprint()) b.sprint = false;
             double x=b.x, y=b.y, z=b.z;
             sim.step(k,cameraYaw);
+            if (levelRun && (b.horizontal || b.water || b.climbing || b.ground && b.y!=floor
+                    || Flight.floorAt(world,b.x,floor,b.z)!=STONE)) return false;
             if (proposed.jump() && actual.ground && b.horizontal && !b.minor) clippedJump=true;
             apex = Math.max(apex,b.y);
             boolean ladder=onLadder(b);
@@ -283,13 +339,30 @@ public final class MotionGuard {
                     continue;
                 }
                 for (int h=bottom; h<=top; h++) {
-                    if (!allowed(i,h,j) && !(plannedFlight && h==bottom && Math.min(y,b.y)>=h+1-1e-5
-                            && overCurrent(i,h,j))) return false;
+                    if (!allowed(i,h,j)) {
+                        if (h!=bottom || world.at(i,h,j)!=WATER) return false;
+                        if (plannedFlight ? Math.min(y,b.y)<h+1-1e-5 || !overCurrent(i,h,j)
+                                : !dryBank(x,y,z,b,h)) return false;
+                    }
                     // Falling onto tilled soil can turn it into dirt on
                     // the server. Crossing it on foot keeps it intact.
                     if (h==bottom && world.at(i,h,j)==FARMLAND &&
                             (Math.max(floor,Math.max(y,b.y))>h+1.25 || b.fallDistance>0.4)) return false;
                 }
+            }
+        }
+        return true;
+    }
+
+    // The side of a grounded player's box can overhang water below the
+    // soles. Rejecting the starting footprint also vetoes steering back
+    // onto the bank. Require continuous dry support under the entire
+    // center sweep, including both side columns on a diagonal.
+    private boolean dryBank(double x,double y,double z,Body b,int h) {
+        if (!b.ground || b.water || y!=h+1 || b.y!=y) return false;
+        for (int i=block(Math.min(x,b.x));i<=block(Math.max(x,b.x));i++) {
+            for (int j=block(Math.min(z,b.z));j<=block(Math.max(z,b.z));j++) {
+                if (world.at(i,h,j)!=STONE) return false;
             }
         }
         return true;
