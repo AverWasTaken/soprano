@@ -155,7 +155,12 @@ public final class MotionGuard {
                 || b.crouch || b.previousSneak || b.water || b.climbing || b.useSpeed!=1
                 || !b.ground && b.vy>-.1 || f.nearLava || f.count<4 || f.remaining<4
                 || f.gapIn<4 || f.dropIn<4 || f.riseIn<4 || f.speed<.07) return null;
-        if (!slower && b.ground && !b.horizontal && f.line>=3) return null;
+        // After a diagonal over a recessed shoulder the centre can be
+        // inside the corridor while the trailing side still overlaps a wall.
+        boolean entering=b.ground && !b.horizontal && pick==Action.SPRINT
+                && Math.abs((b.x-f.x[0])*f.uz-(b.z-f.z[0])*f.ux)>.19
+                && Math.abs(b.vx*f.uz-b.vz*f.ux)>.065;
+        if (!entering && !slower && b.ground && !b.horizontal && f.line>=3) return null;
         // Only ordinary level runouts. Leave planned turns, takeoffs and
         // precise landings to their own policies, including deliberate brakes.
         for (int i=1;i<=4;i++) {
@@ -165,6 +170,11 @@ public final class MotionGuard {
         }
         float incoming=Frame.angle(b.vx,b.vz,f.ux,f.uz);
         float ahead=Frame.angle(f.x[4]-b.x,f.z[4]-b.z,f.ux,f.uz);
+        if (entering && !clearRun(b,pick.keys(f,b),camera,floor,guide)) {
+            float yaw=Frame.angle(f.x[2]-b.x,f.z[2]-b.z,f.ux,f.uz);
+            Keys exit=new Keys(1,0,false,true,false,yaw,0);
+            if (clearRun(b,exit,camera,floor,guide)) return exit;
+        }
         if (Math.abs(Math.IEEEremainder(incoming-ahead,360))>45) return null;
         Keys run=(slower ? Action.LINE:pick).keys(f,b);
         // A flush wall hides the longer sightline until the first stride

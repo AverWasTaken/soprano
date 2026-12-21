@@ -11,7 +11,7 @@ import static org.junit.Assert.*;
 
 /** The diagonal from (0,-1) to (1,0) highlights (1,-1) in the path renderer. */
 public class BrushTurnTest {
-    private static final class Bend implements MotionWorld {
+    private static class Bend implements MotionWorld {
         boolean vines, missing, headOnly, open;
 
         public Material at(int x,int y,int z) {
@@ -64,6 +64,34 @@ public class BrushTurnTest {
         replay(bend);
         bend.headOnly=true;
         replay(bend);
+    }
+
+    @Test public void clearTheTrailingSideAfterARecessedShoulder() {
+        Bend bend=new Bend() {
+            @Override public Material at(int x,int y,int z) {
+                if (x==-1 && z==0) return y==-2 ? STONE : AIR;
+                if (x!=0 && z>=1 && y>=0 && y<3) return STONE;
+                return y==-1 ? STONE : AIR;
+            }
+        };
+        Guide guide=new Guide(10);
+        guide.start(.5,0,.5);
+        for (int i=1;i<9;i++) guide.add(.5,0,i+.5);
+        var guard=new MotionGuard(bend,true,guide);
+        Body b=running(.446);
+        b.x=.149;
+        b.vx=.133;
+        b.vz=.026;
+        var f=new Frame();
+        guide.update(b,bend,f,true);
+        var steer=guard.steadyRun(b,f,guide,0,Action.SPRINT,0);
+        assertNotNull(steer);
+        var sim=new MotionSim(bend);
+        sim.reset(b);
+        for (int i=0;i<4;i++) {
+            sim.step(steer);
+            assertTrue(b.sprint && b.ground && !b.horizontal);
+        }
     }
 
     @Test public void crossTheGroundedVineWithoutClimbing() throws Exception {
