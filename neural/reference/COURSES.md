@@ -199,6 +199,7 @@ CADENCE_RECORD=1 neural/reference/hp.sh courses bucket3,bucket4
 CADENCE_RECORD=1 neural/reference/hp.sh courses stepbucket
 CADENCE_RECORD=1 neural/reference/hp.sh courses mirrorchain
 CADENCE_RECORD=1 neural/reference/hp.sh courses bucketstop
+CADENCE_RECORD=1 neural/reference/hp.sh courses bucketlip
 ```
 
 The first command runs `stepplace`, `bucket3`, `bucket4` and `stepbucket`. Each name also works
@@ -216,6 +217,7 @@ runs the experimental attempt first.
 | `stepshort` | 2 | 32 cobblestone | 312, 280, 310 or 311 | — |
 | `stack3` | 3 | 32 cobblestone | 312, 280–281, 317 | — |
 | `stack4` | 4 | 32 cobblestone | 312, 280–282, 317 | — |
+| `stackturn` | 4 after a turn | 32 cobblestone | 312, 280–282, 317 | — |
 | `choice4` | 4 | 32 cobblestone and bucket | 312, 280–282, 317 | 312, 283, 317 |
 | `scarce4` | 4 | 6 cobblestone and bucket | — | 312, 283, 317 |
 | `bucket3` | 3 | Water bucket | — | 312, 282, 317 |
@@ -223,6 +225,7 @@ runs the experimental attempt first.
 | `stepbucket` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 316 or 317 | 312, 284, 333 |
 | `mirrorchain` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 335 or 336 | 312, 284, 319 |
 | `bucketstop` | 4, interrupted | Water bucket | — | 312, 283, 323 |
+| `bucketlip` | 4, finish at the lip | Water bucket | — | 312, 283, 317 |
 
 The optional `bucketstop` sends the real `#stop` command above 1.3 blocks
 of rise while sprint swimming. The player must settle at the bottom,
@@ -235,7 +238,8 @@ The first wall is 12 blocks ahead (six for `stepshort`). A single step
 may sit against the wall or one block farther back. The solid runway leaves the launch
 three or four blocks before the wall open. Each plateau is 33 blocks
 wide with stairs 12 blocks to the side for a dry detour. The chain has
-16 blocks between walls. The final goal is 10 blocks past the last lip.
+16 blocks between walls. The final goal is 10 blocks past the last lip
+except in `bucketlip`, where arriving at the edge must still allow pickup.
 The lab clears the arena and inventory before each start, puts cobblestone
 in hotbar slot 1 and the bucket in slot 2 when needed, and selects slot 1.
 
@@ -260,7 +264,8 @@ stack with the bucket unused or the waterfall with pickup and no blocks
 spent. Combining the two fails as `mixed_routes`. The same course with six
 blocks (`scarce4`) requires the waterfall, preserving all six blocks.
 
-For these four courses, `stack_place` logs each new block's coordinates,
+The optional `stackturn` enters the last three approach cells from the side.
+For these five courses, `stack_place` logs each new block's coordinates,
 `stack_ground` gives the support level (0 for the approach, −1 for no
 matching support), and `stack_lip` marks a completed jump onto the lip.
 Compare `jump_ticks` with `stack_place_ticks`, `stack_land_ticks` and

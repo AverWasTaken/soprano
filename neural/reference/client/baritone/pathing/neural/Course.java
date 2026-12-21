@@ -140,7 +140,7 @@ enum Course {
     RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
     // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
     STEPPLACE(0,2,22), STEPSHORT(0,2,16), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
-    STACK3(0,3,22), STACK4(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22),
+    STACK3(0,3,22), STACK4(0,4,22), STACKTURN(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22), BUCKETLIP(0,4,12),
     STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40);
 
     static final BlockPos START = origin(0, 0, 0);
@@ -244,7 +244,7 @@ enum Course {
     }
 
     int stackSize() {
-        return this == STACK3 ? 2 : this == STACK4 || this == CHOICE4 || this == SCARCE4 ? 3 : 0;
+        return this == STACK3 ? 2 : this == STACK4 || this == STACKTURN || this == CHOICE4 || this == SCARCE4 ? 3 : 0;
     }
 
     int startingBlocks() {
@@ -253,7 +253,7 @@ enum Course {
     }
 
     boolean hasBucket() {
-        return !stepOnly() && this != STACK3 && this != STACK4;
+        return !stepOnly() && this != STACK3 && this != STACK4 && this != STACKTURN;
     }
 
     int firstWall() {
@@ -695,7 +695,7 @@ enum Course {
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
-            case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, STACK3, STACK4, CHOICE4, SCARCE4,
+            case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
                     STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
@@ -828,6 +828,13 @@ enum Course {
             }
             if (!stepOnly()) {
                 wall(needsStep() ? 28 : 12, needsStep() ? 2 : 0, goal.getY()-start.getY());
+            }
+            if (Course.this == STACKTURN) {
+                // Enter the last three floor cells from the side. The near
+                // partitions are too tall for a shortcut onto the partition.
+                fill(-16,0,6,2,5,8,Blocks.STONE);
+                fill(-16,0,9,-1,5,11,Blocks.STONE);
+                fill(1,0,10,16,5,11,Blocks.STONE);
             }
             if (hasBucket()) commands.append("item replace entity Dev hotbar.1 with minecraft:water_bucket\n");
         }

@@ -23,6 +23,7 @@ final class CourseInteraction {
     private final BlockPos nearWall, beforeWall, source;
     private BlockPos step;
     private final int startingBlocks;
+    private final boolean conserve;
     private final int forward;
     private final BlockPos base;
     private final int required;
@@ -38,7 +39,9 @@ final class CourseInteraction {
         forward = course.forward();
         nearWall = course.needsStep() ? course.start.offset(0,0,(course.firstWall()-1)*forward) : null;
         beforeWall = nearWall == null ? null : nearWall.offset(0,0,-forward);
-        source = course.hasBucket() ? course.goal.offset(0,-1,-11*forward) : null;
+        int beyond = course == Course.BUCKETLIP ? 0 : 10;
+        source = course.hasBucket() ? course.goal.offset(0,-1,-(beyond+1)*forward) : null;
+        conserve = course == Course.SCARCE4;
         required = course.stackSize();
         startingBlocks = course.startingBlocks();
         base = course.start.offset(0,0,(course.firstWall()-1)*forward);
@@ -150,7 +153,7 @@ final class CourseInteraction {
             if (source != null && (poured || emptied)) {
                 if (spent || height != 0) return "mixed_routes";
             } else {
-                if (source != null && startingBlocks == 6) return "wasted_blocks";
+                if (conserve) return "wasted_blocks";
                 if (invalidStack || landed != required || cobble != startingBlocks-required) return "missed_stack";
                 if (source != null && full != 1) return "missed_pickup";
                 return reachedLip ? "success" : "missed_lip";

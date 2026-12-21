@@ -45,7 +45,7 @@ def pairs(run):
             if mode == "on" or " cadenceInteractions=" in line:
                 title = "Cadence-1" if model == "BUNDLED" else "Cadence-1 " + model.title()
                 if " cadenceInteractions=true " in line:
-                    title += " + interactions"
+                    title = "Cadence-2 experimental"
             marks[course, mode] = int(stamp)/1000 - start, title
     result = {}
     with (run / "course-ticks.tsv").open() as file:

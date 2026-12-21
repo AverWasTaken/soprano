@@ -9,8 +9,8 @@ import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
-STACKS = {'stack3', 'stack4', 'choice4', 'scarce4'}
-INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop'}
+STACKS = {'stack3', 'stack4', 'stackturn', 'choice4', 'scarce4'}
+INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop', 'bucketlip'}
 
 
 def takeoff(before, after):
