@@ -140,7 +140,8 @@ enum Course {
     RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
     // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
     STEPPLACE(0,2,22), STEPSHORT(0,2,16), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
-    STACK3(0,3,22), STACK4(0,4,22), STACKTURN(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22), BUCKETLIP(0,4,12),
+    STACK3(0,3,22), STAIRRUN(0,3,30), STAIRMIRROR(0,3,10,0,40), STAIRBEND(6,3,10), STAIRSHORT(0,3,15),
+    STACK4(0,4,22), STACKTURN(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22), BUCKETLIP(0,4,12),
     STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40);
 
     static final BlockPos START = origin(0, 0, 0);
@@ -243,25 +244,32 @@ enum Course {
         return this == STEPPLACE || this == STEPSHORT;
     }
 
+    boolean runningStairs() {
+        return this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND;
+    }
+
     int stackSize() {
-        return this == STACK3 ? 2 : this == STACK4 || this == STACKTURN || this == CHOICE4 || this == SCARCE4 ? 3 : 0;
+        return this == STAIRSHORT ? 2 : this == STACK4 || this == STACKTURN || this == CHOICE4 || this == SCARCE4 ? 3 : 0;
     }
 
     int startingBlocks() {
         if (this == SCARCE4 || this == STEPBUCKET || this == MIRRORCHAIN) return 6;
-        return needsStep() || stackSize()>0 ? 32 : 0;
+        return needsStep() || runningStairs() || stackSize()>0 ? 32 : 0;
     }
 
     boolean hasBucket() {
-        return !stepOnly() && this != STACK3 && this != STACK4 && this != STACKTURN;
+        return !stepOnly() && !runningStairs() && this != STAIRSHORT && this != STACK4 && this != STACKTURN;
     }
 
     int firstWall() {
+        if (this == STAIRRUN || this == STAIRMIRROR) return 20;
+        if (this == STAIRBEND) return 10;
+        if (this == STAIRSHORT) return 5;
         return this == STEPSHORT ? 6 : 12;
     }
 
     int forward() {
-        return this == MIRRORCHAIN ? -1 : 1;
+        return this == MIRRORCHAIN || this == STAIRMIRROR ? -1 : 1;
     }
 
     boolean taskComplete(ClientLevel level) {
@@ -696,7 +704,7 @@ enum Course {
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
             case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
-                    STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
+                    STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRSHORT, STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -823,11 +831,14 @@ enum Course {
             commands.append("gamemode survival Dev\n");
             fill(-16,-1,-4,16,-1,44,Blocks.STONE);
             if (needsStep()) wall(firstWall(),0,2);
-            if (startingBlocks() > 0) {
+            if (Course.this == STAIRBEND) {
+                commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone 1\n");
+                commands.append("item replace entity Dev hotbar.1 with minecraft:cobblestone 31\n");
+            } else if (startingBlocks() > 0) {
                 commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone ").append(startingBlocks()).append('\n');
             }
             if (!stepOnly()) {
-                wall(needsStep() ? 28 : 12, needsStep() ? 2 : 0, goal.getY()-start.getY());
+                wall(needsStep() ? 28 : firstWall(), needsStep() ? 2 : 0, goal.getY()-start.getY());
             }
             if (Course.this == STACKTURN) {
                 // Enter the last three floor cells from the side. The near

@@ -38,6 +38,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
     private static final boolean JUMPS = Boolean.getBoolean("soprano.lab.sprintJumping");
     private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
+    private static final boolean SIDE = Boolean.getBoolean("soprano.lab.side");
     private static final boolean AIR_CLICK = Boolean.getBoolean("soprano.lab.airClick");
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
@@ -151,6 +152,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
             case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
             case "interactions" -> List.of(Course.STEPPLACE, Course.BUCKET3, Course.BUCKET4, Course.STEPBUCKET);
+            case "staircases" -> List.of(Course.STACK3, Course.STAIRRUN, Course.STAIRMIRROR, Course.STAIRBEND, Course.STAIRSHORT);
             case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();
             case "landings" -> Arrays.stream(Course.values()).filter(Course::landing).toList();
             case "turns" -> Arrays.stream(Course.values()).filter(Course::iceTurn).toList();
@@ -263,6 +265,11 @@ public final class CourseLab implements AbstractGameEventListener {
         // behind the runner so the wall jump and the next post stay in view.
         if (CHASE && PRACTICE) player.setXRot(course == Course.ENCORE ? 50 : 36);
         Settings settings = BaritoneAPI.getSettings();
+        if (SIDE) {
+            settings.renderPath.value = false;
+            settings.renderGoal.value = false;
+            settings.renderSelectionBoxes.value = false;
+        }
         settings.fastMode.value = FAST && course!=Course.RAVINEOFF && course!=Course.RUNUPONLY;
         settings.allowMomentumJumps.value = course==Course.RUNUPONLY;
         settings.allowBreak.value = course == Course.MINE;
@@ -504,6 +511,7 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
             else if (course.task() && !course.taskComplete(mc.level)) result = "work_bypass";
+            else if (course.runningStairs() && enabled && pathSearches>1) result = "stair_replan";
             else if (interaction != null && enabled) result = interaction.result();
             else if (!course.soilIntact(mc.level)) result = "trampled";
             else result = "success";
@@ -572,7 +580,7 @@ public final class CourseLab implements AbstractGameEventListener {
         if (tick == 0) started = stamp;
         // Side-by-side recordings already carry course, actor and timing
         // labels. Leave the lower part of the world clear to show footwork.
-        if (!CHASE && (tick % 10 == 0 || !result.isEmpty())) {
+        if (!CHASE && !SIDE && (tick % 10 == 0 || !result.isEmpty())) {
             String control = enabled ? "Cadence-1" : "Soprano";
             if (interaction != null) control = enabled ? "Cadence + interactions" : "Cadence-1";
             mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
@@ -596,6 +604,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         String keys = (input.forward() ? "W " : "") + (input.left() ? "A " : "")
                 + (input.backward() ? "S " : "") + (input.right() ? "D " : "")
+                + (course.runningStairs() && input.sprint() ? "Sprint " : "")
                 + (input.jump() ? "Jump " : "") + (input.shift() ? "Sneak" : "");
         ticks.write(course.id + "\t" + mode() + "\t" + tick + "\t" + p.tickCount + "\t" + mc.level.getGameTime()
                 + "\t" + p.getX() + "\t" + p.getY() + "\t" + p.getZ()

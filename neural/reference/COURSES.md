@@ -195,6 +195,8 @@ CADENCE_RECORD=1 neural/reference/hp.sh courses interactions
 CADENCE_RECORD=1 neural/reference/hp.sh courses stepplace
 CADENCE_RECORD=1 neural/reference/hp.sh courses stepshort
 CADENCE_RECORD=1 neural/reference/hp.sh courses stack3,stack4,choice4,scarce4
+CADENCE_RECORD=1 neural/reference/hp.sh courses staircases
+CADENCE_SIDE=1 CADENCE_RECORD=1 CADENCE_JAR=/absolute/path/to/soprano.jar neural/reference/hp.sh courses staircases
 CADENCE_RECORD=1 neural/reference/hp.sh courses bucket3,bucket4
 CADENCE_RECORD=1 neural/reference/hp.sh courses stepbucket
 CADENCE_RECORD=1 neural/reference/hp.sh courses mirrorchain
@@ -215,7 +217,11 @@ runs the experimental attempt first.
 | --- | --- | --- | --- | --- |
 | `stepplace` | 2 | 32 cobblestone | 312, 280, 316 or 317 | — |
 | `stepshort` | 2 | 32 cobblestone | 312, 280, 310 or 311 | — |
-| `stack3` | 3 | 32 cobblestone | 312, 280–281, 317 | — |
+| `stack3` | 3 | 32 cobblestone | Single at Z 310–313, double at 314–316 | — |
+| `stairrun` | 3 | 32 cobblestone | Single at Z 318–321, double at 322–324 | — |
+| `stairmirror` | 3 | 32 cobblestone | Single at Z 331–334, double at 328–330 | — |
+| `stairbend` | 3 | 1 + 31 cobblestone | Single at Z 308–311, double at 312–314 | — |
+| `stairshort` | 3 | 32 cobblestone | 312, 280–281, 310 | — |
 | `stack4` | 4 | 32 cobblestone | 312, 280–282, 317 | — |
 | `stackturn` | 4 after a turn | 32 cobblestone | 312, 280–282, 317 | — |
 | `choice4` | 4 | 32 cobblestone and bucket | 312, 280–282, 317 | 312, 283, 317 |
@@ -234,7 +240,8 @@ The ordinary run reaches the goal. These finish conditions differ, so
 the lab omits the time difference. This wall is six blocks farther south
 to keep failed-move memory separate from `bucket4`.
 
-The first wall is 12 blocks ahead (six for `stepshort`). A single step
+The first wall is 12 blocks ahead (six for `stepshort`, five for
+`stairshort`, 20 for `stairrun` and `stairmirror`). A single step on a two-block rise
 may sit against the wall or one block farther back. The solid runway leaves the launch
 three or four blocks before the wall open. Each plateau is 33 blocks
 wide with stairs 12 blocks to the side for a dry detour. The chain has
@@ -253,7 +260,38 @@ inventory and movement independently of the controller's trace. Failure
 reasons include `missed_step`, `missed_pour`, `missed_pickup`,
 `no_sprint_swim` and `water_bypass`.
 
-The optional `stack3` and `stack4` reuse the bucket walls without a bucket.
+The `staircases` group starts with three running climbs. In `stack3` the
+player runs from Z 306 to the wall at 318 and finishes at 328. In
+`stairrun` and `stairmirror` the player approaches the wall at 326 from
+306 and 346 respectively. All three runs stay on X 312. The on run must
+place one block at Y 280 during the first jump, land on it, then place
+both blocks of a separate column (Y 280 then 281) on distinct airborne
+ticks of the second jump. Leave at least one empty cell between columns.
+Land on the double and jump onto the existing plateau at feet Y 283.
+Both takeoffs must follow the preceding landing by one tick.
+
+The run-up from 11 to 8 blocks before the wall covers the transfer from
+Cadence to the staircase. Throughout that stretch and from the first
+building jump until two blocks past the face, every tick must show sprint, no horizontal
+collision and at least 0.18 blocks of forward movement (`lost_sprint`).
+`stair_start` identifies the launch and `stair_forward` records signed
+progress along the course. Compare `keys` (including the Sprint input),
+`sprint` (actual sprint state), `horizontal` and
+`minor` in the tick log with `stair_min_forward`, `stair_sprint_gaps`
+and `stair_contacts` in the summary.
+
+`CADENCE_SIDE=1` mounts a side camera in the separate packaged test
+recorder for these courses. It records at 20 fps. Leave `CADENCE_CHASE`
+off when using it. The production mod contains neither camera nor HUD changes.
+
+In `stairbend`, the player starts at rest exactly ten blocks before the
+wall. The first hotbar slot has one cobblestone and the second has 31.
+The goal lies six blocks to the side on the very first row of the plateau.
+The sprint check ends on landing inside that row so the player can turn.
+A second path search fails any running course with `stair_replan`.
+
+The group ends with the short pillar fallback. `stairshort` and `stack4`
+use a single column against the wall.
 The on run must spend exactly two or three cobblestone respectively.
 Each jump must place one block directly under the player in the same
 wall-adjacent column, then land on it. The final jump must leave the
@@ -265,7 +303,7 @@ spent. Combining the two fails as `mixed_routes`. The same course with six
 blocks (`scarce4`) requires the waterfall, preserving all six blocks.
 
 The optional `stackturn` enters the last three approach cells from the side.
-For these five courses, `stack_place` logs each new block's coordinates,
+For pillar and running climbs, `stack_place` logs each new block's coordinates,
 `stack_ground` gives the support level (0 for the approach, −1 for no
 matching support), and `stack_lip` marks a completed jump onto the lip.
 Compare `jump_ticks` with `stack_place_ticks`, `stack_land_ticks` and

@@ -13,6 +13,9 @@ gradle.projectsEvaluated {
         root.sourceSets.launch.java.srcDir(new File(lab, 'packaged/java'))
         def forecast = root.hasProperty('cadence.forecast')
         if (forecast) root.sourceSets.launch.java.srcDir(new File(lab, 'forecast/java'))
+        def extraMixins = []
+        if (forecast) extraMixins.addAll(['GuardView', 'ActuatorRecorder'])
+        if (root.hasProperty('cadence.side')) extraMixins.addAll(['SideCamera', 'SideHud'])
         def recorder = root.tasks.register('cadenceRecorder', Jar) {
             dependsOn root.tasks.named('classes'), root.tasks.named('launchClasses')
             archiveFileName.set('cadence-recorder.jar')
@@ -20,10 +23,11 @@ gradle.projectsEvaluated {
             from(root.sourceSets.main.output.classesDirs) { include 'baritone/pathing/neural/Course*.class' }
             from(root.sourceSets.launch.output.classesDirs) { include 'cadence/recorder/mixins/*.class' }
             from(new File(lab, 'packaged/resources'))
-            inputs.property('forecast', forecast)
-            if (forecast) {
+            inputs.property('extraMixins', extraMixins)
+            if (extraMixins) {
                 filesMatching('cadence.recorder.mixins.json') {
-                    filter { line -> line.replace('"CourseRecorder"', '"CourseRecorder", "GuardView", "ActuatorRecorder"') }
+                    def additions = extraMixins.collect { ', "' + it + '"' }.join()
+                    filter { line -> line.replace('"CourseRecorder"', '"CourseRecorder"' + additions) }
                 }
             }
         }

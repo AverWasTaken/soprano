@@ -9,7 +9,8 @@ import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
-STACKS = {'stack3', 'stack4', 'stackturn', 'choice4', 'scarce4'}
+STAIRS = {'stack3', 'stairrun', 'stairmirror', 'stairbend'}
+STACKS = STAIRS | {'stairshort', 'stack4', 'stackturn', 'choice4', 'scarce4'}
 INTERACTIONS = STACKS | {'stepplace', 'stepshort', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop', 'bucketlip'}
 
 
@@ -141,10 +142,18 @@ def interaction_report(rows):
     stack = {}
     if first['course'] in STACKS:
         places = [i for i, r in enumerate(rows) if r['stack_place']]
-        lands = [observed(lambda r: r['stack_ground'] == str(level)) for level in range(1, len(places)+1)]
+        stairs = first['course'] in STAIRS and 'stair_start' in first
+        levels = 2 if stairs else len(places)
+        lands = [observed(lambda r: r['stack_ground'] == str(level)) for level in range(1, levels+1)]
         stack = dict(stack_place_ticks=','.join(map(str, places)),
                      stack_land_ticks=','.join(str(i) if i is not None else '-' for i in lands),
                      stack_lip_tick=observed(lambda r: r['stack_lip'] == 'true'))
+        if stairs:
+            start = int(rows[-1]['stair_start'])
+            chain = [r for r in rows[start:] if r['stair_forward']] if start else []
+            stack.update(stair_min_forward=min((float(r['stair_forward']) for r in chain), default=None),
+                         stair_sprint_gaps=sum(r['sprint'] != 'true' for r in chain),
+                         stair_contacts=sum(r['horizontal'] == 'true' for r in chain))
     return dict(
         **stack,
         elapsed_ms=round(int(rows[-1]['elapsed_ns']) / 1e6, 3),
@@ -253,6 +262,9 @@ def analyze(run):
                 if course in STACKS:
                     print(f"    stack={trial['stack_place_ticks'] or '-'} landed={trial['stack_land_ticks'] or '-'}"
                           f" lip={trial['stack_lip_tick']}")
+                if 'stair_min_forward' in trial:
+                    print(f"    min forward={trial['stair_min_forward']} sprint gaps={trial['stair_sprint_gaps']}"
+                          f" contacts={trial['stair_contacts']}")
     print(dest)
     measure_latency(run)
     if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS):

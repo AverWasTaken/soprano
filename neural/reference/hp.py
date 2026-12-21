@@ -82,13 +82,19 @@ if courses:
             if any(f'baritone/pathing/{name}.class' not in jar.namelist() for name in
                    ('path/CadenceDriver', 'neural/MotionGuard', 'neural/MotionSim')):
                 raise SystemExit('Use the unoptimized Fabric jar for probes of internal movement classes')
-    for flag in ('CADENCE_FIRST', 'CADENCE_FAST', 'CADENCE_SPRINT_JUMPING', 'CADENCE_COMMANDS', 'CADENCE_SAME_TERRAIN', 'CADENCE_AIR_CLICK'):
+    for flag in ('CADENCE_FIRST', 'CADENCE_FAST', 'CADENCE_SPRINT_JUMPING', 'CADENCE_COMMANDS',
+                 'CADENCE_SAME_TERRAIN', 'CADENCE_AIR_CLICK', 'CADENCE_SIDE'):
         if os.getenv(flag, '0') not in ('0', '1'):
             raise SystemExit(f'{flag} must be 0 or 1')
     if os.getenv('CADENCE_FAST') == '1' and os.getenv('CADENCE_SPRINT_JUMPING') == '1':
         raise SystemExit('Use Fast Mode or the sprint jumping control separately')
     record = os.getenv('CADENCE_RECORD', '0') == '1'
     chase = os.getenv('CADENCE_CHASE', '0') == '1'
+    side = os.getenv('CADENCE_SIDE', '0') == '1'
+    if side and not (artifact and record):
+        raise SystemExit('CADENCE_SIDE=1 requires CADENCE_RECORD=1 and a packaged CADENCE_JAR')
+    if side and chase:
+        raise SystemExit('Use CADENCE_SIDE or CADENCE_CHASE separately')
     if chase and not record:
         raise SystemExit('CADENCE_CHASE=1 is only for video recording')
     if record and not all(shutil.which(t) for t in ('ffmpeg', 'ffprobe')):
@@ -153,8 +159,8 @@ def course_command(cmd_path, cmd):
     if record and recorder is None and cmd == 'difficulty peaceful':
         if xvfb.poll() is not None or not re.fullmatch(r':\d+', display):
             raise RuntimeError('No live harness Xvfb')
-        # Chase footage benefits from one captured frame per game tick.
-        rate = '20' if chase else '10'
+        # Capture the jumps and placements at one frame per game tick.
+        rate = '20' if chase or side else '10'
         with (run_dir / 'ffmpeg.log').open('wb') as log:
             recorder = subprocess.Popen([
                 'nice', '-n', '10', 'taskset', '-c', str(min(os.sched_getaffinity(0))),
@@ -201,6 +207,8 @@ def gradle(extra, heap):
         options.append(f'-Pcadence.jar={run_dir / "soprano-under-test.jar"}')
         if forecast:
             options.append('-Pcadence.forecast=true')
+        if side:
+            options.append('-Pcadence.side=true')
     for item in extra:
         if item.startswith('-Ppt.jvmExtra='):
             if courses:
@@ -228,6 +236,8 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.revisit=' + revisit
                 if chase:
                     item += ' -Dsoprano.lab.chase=true'
+                if side:
+                    item += ' -Dsoprano.lab.side=true'
                 if model or override:
                     # Snapshot the tested weights. pt.jvmExtra also splits paths on spaces.
                     # Research actors live outside the production model menu.
