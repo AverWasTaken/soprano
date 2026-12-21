@@ -51,3 +51,6 @@ blocks/tick gave no unsafe or slower crossings against the original controls.
 In the recorded `streamrise` run `20261221-033102-202364707`, tick 80
 replays the original landing at tick 93 within 0.001 blocks and reaches the
 next block at tick 96. The new simulation predicts ticks 90 and 94.
+In the [final Survival run](results/cadence3/README.md), the player
+used stroke 14 and reached both positions on the predicted ticks,
+keeping sprint active through the landing.
