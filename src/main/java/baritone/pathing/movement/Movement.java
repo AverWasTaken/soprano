@@ -161,7 +161,7 @@ public abstract class Movement implements IMovement, MovementHelper {
         currentState = updateState(currentState);
         if (shoreBreakTarget != null) {
             holdForShoreBreak();
-        } else if (MovementHelper.isLiquid(ctx, ctx.playerFeet()) || ctx.player().isInWater()) {
+        } else if (!controlsSwimming() && (MovementHelper.isLiquid(ctx, ctx.playerFeet()) || ctx.player().isInWater())) {
             checkLowRoof();
             boolean sinking = sinkToEscape();
             // sinkToEscape starts every tick by clearing this. it's what stops PathExecutor arming sprint, and an armed sprint
@@ -320,6 +320,11 @@ public abstract class Movement implements IMovement, MovementHelper {
     // crouch pose, and sprint is what holds the swim pose. only MovementPillar says no, see its placing
     protected boolean swimAllowed() {
         return true;
+    }
+
+    // Waterfall ascents must keep their vertical aim and bucket ray through the exit.
+    protected boolean controlsSwimming() {
+        return false;
     }
 
     /**

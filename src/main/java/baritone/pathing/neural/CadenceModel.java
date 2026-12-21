@@ -66,6 +66,14 @@ public final class CadenceModel {
         return read(in,Corner.SCHEMA,Corner.INPUTS,Corner.ACTIONS);
     }
 
+    public static CadenceModel readStep(InputStream in) throws IOException {
+        return read(in,StepPlan.SCHEMA,StepPlan.INPUTS,StepPlan.ACTIONS);
+    }
+
+    public static CadenceModel readWaterExit(InputStream in) throws IOException {
+        return read(in,WaterExit.SCHEMA,WaterExit.INPUTS,WaterExit.ACTIONS);
+    }
+
     private static CadenceModel read(InputStream in, int schema, int inputs, int outputs) throws IOException {
         if (in == null) throw new IOException("Missing " + NAME + " model");
         try {

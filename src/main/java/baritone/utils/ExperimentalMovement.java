@@ -18,6 +18,8 @@
 package baritone.utils;
 
 import baritone.Baritone;
+import baritone.altoclef.AltoClefBridge;
+import baritone.api.IBaritone;
 import net.minecraft.world.level.Level;
 
 // fastMode is a preset, not a setting rewrite: the real settings never change, so switching it off hands the
@@ -36,6 +38,17 @@ public final class ExperimentalMovement {
     public static final long JUMPS_OFF_TICKS = 2;
 
     private ExperimentalMovement() {}
+
+    // Only the custom goal process can spend items on these shortcuts. In particular, an
+    // AltoClef process can itself issue a custom goal while it owns the water for a portal.
+    public static boolean interactionGoal(IBaritone bot) {
+        return Baritone.settings().cadenceInteractions.value && Baritone.settings().cadenceMovement.value
+                && !Baritone.settings().smoothLook.value && !Baritone.settings().pathThroughCachedOnly.value
+                && !(Baritone.settings().freeLook.value && Baritone.settings().blockFreeLook.value)
+                && Baritone.settings().allowPlace.value && !AltoClefBridge.userTaskActive()
+                && (bot == null || bot.getPathingControlManager().mostRecentInControl().orElse(null)
+                    == bot.getCustomGoalProcess() && bot.getCustomGoalProcess().isActive());
+    }
 
     // the jump family (parkour, neos, climbs, momentum) gate: fastMode or the setting turns it on, and combat's stamp turns it
     // off again while it is still ahead of the clock. the nether turns it off for good, whatever anybody set: a jump that

@@ -545,6 +545,13 @@ public final class Settings {
      */
     public final Setting<Boolean> cadenceMovement = new Setting<>(true);
 
+    /**
+     * Experimental Cadence-2 moves for custom goals such as #goto. Allows a one-block running
+     * step or a temporary waterfall on a clear wall. Respects the individual placement,
+     * parkour and swimming permissions. Disabled during AltoClef tasks and in the Nether.
+     */
+    public final Setting<Boolean> cadenceInteractions = new Setting<>(false);
+
     public enum CadenceModelChoice {
         BUNDLED, FULL, DISTILLED, BASELINE, MEDIUM, TAKEOFF, TAKEOFF_FULL
     }

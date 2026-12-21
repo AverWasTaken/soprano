@@ -9,6 +9,7 @@ import sys
 
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'}
+INTERACTIONS = {'stepplace', 'bucket3', 'bucket4', 'stepbucket', 'mirrorchain', 'bucketstop'}
 
 
 def takeoff(before, after):
@@ -57,7 +58,7 @@ def measure_latency(run):
                 current = None
             elif current and 'CADENCE profile ' in line:
                 m = re.search(r'actorNs=(\d+) controlNs=(\d+) playerTick=(\d+)', line)
-                if not m or current[1] != 'on':
+                if not m or (current[1] != 'on' and current[0] not in INTERACTIONS):
                     raise ValueError(f'Invalid decision timing for {current[0]} {current[1]}')
                 timings.append((*current, int(m[3]), int(m[1]), int(m[2])))
     if not timings:
@@ -105,6 +106,49 @@ def change_report(rows):
             raise ValueError(f"Change happened too late on {course}")
     return dict(request_tick=requested or None, applied_tick=applied or None, resumed_tick=resumed or None,
                 request_distance=distance(requested), applied_distance=distance(applied))
+
+
+def interaction_report(rows):
+    """The switch in these pairs controls interactions. Both players run Cadence."""
+    first = rows[0]
+    if first['course'] not in INTERACTIONS:
+        return {}
+    enabled = 'true' if first['mode'] == 'on' else 'false'
+    if any(r['policy_enabled'] != 'true' or r['interactions'] != enabled for r in rows):
+        raise ValueError(f"Wrong Cadence settings for {first['course']} {first['mode']}")
+
+    def observed(predicate):
+        return next((i for i, r in enumerate(rows) if predicate(r)), None)
+
+    step = observed(lambda r: r['step_block'])
+    jumps = [i for i, (a, b) in enumerate(zip(rows, rows[1:]), 1) if takeoff(a, b)]
+    airborne = rows[step]['ground'] == 'false' if step is not None else None
+    launch = None
+    if airborne:
+        # Only report a jump from this flight, not an earlier runway jump.
+        start = step
+        while start > 0 and rows[start-1]['ground'] == 'false':
+            start -= 1
+        if start in jumps:
+            launch = start
+    pour = observed(lambda r: r['water_source'])
+    empty = observed(lambda r: r['empty_buckets'] == '1' and r['full_buckets'] == '0')
+    pickup = None
+    if pour is not None and empty is not None:
+        pickup = observed(lambda r: int(r['tick']) > max(pour, empty) and not r['water_source']
+                          and r['full_buckets'] == '1' and r['empty_buckets'] == '0')
+    return dict(
+        elapsed_ms=round(int(rows[-1]['elapsed_ns']) / 1e6, 3),
+        jump_ticks=','.join(map(str, jumps)),
+        cobble_used=int(first['cobble']) - int(rows[-1]['cobble']),
+        step_launch_tick=launch, step_airborne=airborne,
+        step_tick=step, step_xyz=rows[step]['step_block'] if step is not None else None,
+        step_land_tick=observed(lambda r: r['on_step'] == 'true'),
+        pour_tick=pour, pour_xyz=rows[pour]['water_source'] if pour is not None else None,
+        empty_tick=empty, pickup_tick=pickup,
+        sprint_swim_tick=observed(lambda r: r['sprint_swim'] == 'true'),
+        sprint_swim_ticks=sum(r['sprint_swim'] == 'true' for r in rows),
+    )
 
 
 def summarize(rows, trace):
@@ -158,6 +202,7 @@ def summarize(rows, trace):
         cadence_starts=trace['start'], cadence_actions=trace['tick'],
         cadence_resumes=trace['RESUME'], cadence_yields=trace['YIELD'],
         **change_report(rows),
+        **interaction_report(rows),
     )
 
 
@@ -178,18 +223,27 @@ def analyze(run):
     results = [row for pair in pairs.values() for row in pair.values()]
     dest = run / 'courses.tsv'
     with dest.open('w', newline='') as output:
-        writer = csv.DictWriter(output, fieldnames=results[0].keys(), delimiter='\t', lineterminator='\n')
+        columns = dict.fromkeys(k for row in results for k in row)
+        writer = csv.DictWriter(output, fieldnames=columns, delimiter='\t', lineterminator='\n')
         writer.writeheader()
         writer.writerows(results)
     print('Course      off / ticks     on / ticks      on-off   actions')
     for course, pair in pairs.items():
         off, on = pair['off'], pair['on']
-        delta = f"{on['ticks'] - off['ticks']:+d}" if on['result'] == off['result'] == 'success' else '-'
+        delta = f"{on['ticks'] - off['ticks']:+d}" if course != 'bucketstop' and on['result'] == off['result'] == 'success' else '-'
         print(f"{course:10}  {off['result']:8} {off['ticks']:3}     {on['result']:8} {on['ticks']:3}"
               f"     {delta:>4}     {on['cadence_actions']:4}")
+        if course in INTERACTIONS:
+            for trial in (off, on):
+                print(f"  Cadence interactions={trial['mode']} {trial['elapsed_ms']}ms"
+                      f" jumps={trial['jump_ticks'] or '-'} cobble={trial['cobble_used']}"
+                      f" launch={trial['step_launch_tick']} step={trial['step_xyz']}@{trial['step_tick']}"
+                      f" airborne={trial['step_airborne']} landed={trial['step_land_tick']}"
+                      f" pour={trial['pour_xyz']}@{trial['pour_tick']} pickup={trial['pickup_tick']}"
+                      f" sprintSwim={trial['sprint_swim_ticks']} actions={trial['cadence_actions']}")
     print(dest)
     measure_latency(run)
-    if any(pair['off']['cadence_actions'] for pair in pairs.values()):
+    if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS):
         raise ValueError('Cadence acted during a baseline run')
     for course in TURNS.intersection(pairs):
         if pairs[course]['on']['stalls']:

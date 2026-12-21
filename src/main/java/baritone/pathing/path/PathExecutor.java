@@ -308,7 +308,8 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         Movement movement = (Movement) path.movements().get(pathPosition);
         BetterBlockPos whereAmI = ctx.playerFeet();
-        if (!movement.getValidPositions().contains(whereAmI)) {
+        boolean ownsWater = movement instanceof MovementCadenceWater && !movement.safeToCancel();
+        if (!ownsWater && !movement.getValidPositions().contains(whereAmI)) {
             for (int i = 0; i < pathPosition && i < path.length(); i++) {//this happens for example when you lag out and get teleported back a couple blocks
                 if (((Movement) path.movements().get(i)).getValidPositions().contains(whereAmI)) {
                     int previousPos = pathPosition;
@@ -392,7 +393,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (end - start > 0) {
             System.out.println("Recalculating break and place took " + (end - start) + "ms");
         }*/
-        if (pathPosition < path.movements().size() - 1) {
+        if (!ownsWater && pathPosition < path.movements().size() - 1) {
             IMovement next = path.movements().get(pathPosition + 1);
             if (!behavior.baritone.bsi.worldContainsLoadedChunk(next.getDest().x, next.getDest().z)) {
                 logDebug("Pausing since destination is at edge of loaded chunks");
@@ -430,7 +431,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             cancel();
             return true;
         }
-        if (shouldPause()) {
+        if (!ownsWater && shouldPause()) {
             logDebug("Pausing since current best path is a backtrack");
             pauseKeys("best path is a backtrack");
             return true;
@@ -476,7 +477,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             onTick();
             return true;
         } else {
-            if (movementStatus == RUNNING) {
+            if (movementStatus == RUNNING && !(movement instanceof MovementCadenceWater || movement instanceof MovementCadenceStep)) {
                 if (startGroundShortcut(movement, bsi)) {
                     return tickGroundShortcut();
                 }
@@ -496,6 +497,9 @@ public class PathExecutor implements IPathExecutor, Helper {
                 ctx.player().setSprinting(false); // letting go of control doesn't make you stop sprinting actually
             }
             ticksOnCurrent++;
+            // A pour becomes non-cancellable inside update(), on the click
+            // tick itself. WaterAscent bounds every phase including cleanup.
+            if (movement instanceof MovementCadenceWater && !movement.safeToCancel()) return false;
             if (ticksOnCurrent > currentMovementOriginalCostEstimate + Baritone.settings().movementTimeoutTicks.value) {
                 // only cancel if the total time has exceeded the initial estimate
                 // as you break the blocks required, the remaining cost goes down, to the point where
@@ -986,6 +990,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             return no("allowSprint off or food");
         }
         IMovement current = path.movements().get(pathPosition);
+        if (current instanceof MovementCadenceWater || current instanceof MovementCadenceStep) return requested;
         if (current instanceof Movement && ((Movement) current).standingUp()) {
             // the swim escape wants us upright, the ascend/stair rules below would turn sprint right back on
             return no("standing up out of water");
@@ -1785,7 +1790,11 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     public boolean settlingCadenceGoal() {
-        return cadence != null && cadence.settlingGoal();
+        // Reaching the lip is only half the transaction. Keep the custom goal alive until
+        // the bucket is back, even when the requested goal is the exit block itself.
+        return cadence != null && cadence.settlingGoal()
+                || pathPosition < path.movements().size()
+                && path.movements().get(pathPosition) instanceof MovementCadenceWater water && !water.safeToCancel();
     }
 
     public boolean usingCadence() {

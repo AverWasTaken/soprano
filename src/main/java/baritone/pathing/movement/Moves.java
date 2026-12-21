@@ -581,7 +581,15 @@ public enum Moves {
     CADENCE_E2S3(2,3), CADENCE_E2N3(2,-3), CADENCE_W2S3(-2,3), CADENCE_W2N3(-2,-3),
     CADENCE_E3S2(3,2), CADENCE_E3N2(3,-2), CADENCE_W3S2(-3,2), CADENCE_W3N2(-3,-2),
 
-    FORD_EAST(1,0,true), FORD_WEST(-1,0,true), FORD_SOUTH(0,1,true), FORD_NORTH(0,-1,true);
+    FORD_EAST(1,0,true), FORD_WEST(-1,0,true), FORD_SOUTH(0,1,true), FORD_NORTH(0,-1,true),
+
+    STEP_EAST(1,0,Interaction.STEP), STEP_WEST(-1,0,Interaction.STEP),
+    STEP_SOUTH(0,1,Interaction.STEP), STEP_NORTH(0,-1,Interaction.STEP),
+    WATER_EAST(1,0,Interaction.WATER), WATER_WEST(-1,0,Interaction.WATER),
+    WATER_SOUTH(0,1,Interaction.WATER), WATER_NORTH(0,-1,Interaction.WATER);
+
+    private enum Interaction { STEP, WATER }
+    private final Interaction interaction;
 
     public final boolean cadence;
     public final boolean ford;
@@ -605,6 +613,15 @@ public enum Moves {
     }
 
     Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence, boolean ford) {
+        this(x,y,z,dynamicXZ,dynamicY,cadence,ford,null);
+    }
+
+    Moves(int dx, int dz, Interaction interaction) {
+        this(dx,0,dz,true,true,false,false,interaction);
+    }
+
+    Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence, boolean ford, Interaction interaction) {
+        this.interaction = interaction;
         this.cadence = cadence;
         this.ford = ford;
         this.xOffset = x;
@@ -619,14 +636,24 @@ public enum Moves {
     }
 
     public Movement apply0(CalculationContext context, BetterBlockPos src) {
-        if (!cadence && !ford) throw new UnsupportedOperationException(name());
+        if (!cadence && !ford && interaction == null) throw new UnsupportedOperationException(name());
         MutableMoveResult result = new MutableMoveResult();
         apply(context,src.x,src.y,src.z,result);
         BetterBlockPos dest = result.cost>=Movement.COST_INF ? src : new BetterBlockPos(result.x,result.y,result.z);
+        if (interaction == Interaction.STEP) return new MovementCadenceStep(context,src,dest);
+        if (interaction == Interaction.WATER) return new MovementCadenceWater(context,src,dest);
         return ford ? new MovementCadenceWade(context,src,dest) : new MovementCadenceJump(context,src,dest);
     }
 
     public void apply(CalculationContext context, int x, int y, int z, MutableMoveResult result) {
+        if (interaction == Interaction.STEP) {
+            MovementCadenceStep.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
+        if (interaction == Interaction.WATER) {
+            MovementCadenceWater.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
         if (ford) {
             MovementCadenceWade.price(context,x,y,z,xOffset,zOffset,result);
             return;
@@ -659,6 +686,8 @@ public enum Moves {
         for (Moves m : values()) {
             String n = m.name();
             boolean dead = m.ford && !context.cadenceWading
+                    || m.interaction == Interaction.STEP && !context.cadenceStep
+                    || m.interaction == Interaction.WATER && !context.cadenceWater
                     || m.cadence && (!context.cadenceParkour || m.xOffset*m.zOffset != 0 && !context.cadenceDiagonal)
                     || n.startsWith("PARKOUR_") && !jumps
                     || n.startsWith("NEO_") && !(sprintJumps && context.allowNeos)

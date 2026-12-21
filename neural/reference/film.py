@@ -42,8 +42,10 @@ def pairs(run):
             title = "Soprano Fast" if fast == "true" else "Soprano"
             if " sprintPreset=true " in line:
                 title = "Soprano + sprint jumps"
-            if mode == "on":
+            if mode == "on" or " cadenceInteractions=" in line:
                 title = "Cadence-1" if model == "BUNDLED" else "Cadence-1 " + model.title()
+                if " cadenceInteractions=true " in line:
+                    title += " + interactions"
             marks[course, mode] = int(stamp)/1000 - start, title
     result = {}
     with (run / "course-ticks.tsv").open() as file:

@@ -101,6 +101,8 @@ public class CalculationContext {
     // Hand-built contexts assume an ordinary unmodified player.
     public boolean cadenceRunUp = true;
     public final boolean cadenceWading;
+    public final boolean cadenceStep, cadenceWaterAllowed, cadenceWater;
+    public final int cadenceSpareBlocks;
     public final boolean allowParkourPlace;
     // back place bridging at walk speed instead of the sneak crawl, see GodBridge
     public final boolean allowGodBridge;
@@ -346,6 +348,17 @@ public class CalculationContext {
         this.maxFallHeightBucket = Baritone.settings().maxFallHeightBucket.value;
         double waterSpeed = ActionCosts.WALK_ONE_IN_WATER_COST * (1 - waterSpeedMultiplier) + ActionCosts.WALK_ONE_BLOCK_COST * waterSpeedMultiplier;
         this.allowSwimming = ExperimentalMovement.allowSwimming() && this.canSprint;
+        boolean interactions = !paused && canSprint && health > 6 && ExperimentalMovement.interactionGoal(baritone)
+                && ExperimentalMovement.jumpMoveAllowed(nether, false, true, jumpsOffUntil, now)
+                && (baritone == null || !baritone.getPlayerContext().player().isOnFire()
+                    && !baritone.getPlayerContext().player().hasInfiniteMaterials()
+                    && !baritone.getPlayerContext().player().isPassenger());
+        this.cadenceStep = interactions && cadenceParkour && allowParkourPlace && allowParkourAscend && this.hasThrowaway;
+        this.cadenceSpareBlocks = cadenceStep && baritone != null
+                ? ((Baritone) baritone).getInventoryBehavior().spareThrowawayCount() : 0;
+        this.cadenceWaterAllowed = interactions && cadenceWading && allowSwimming && Baritone.settings().sprintInWater.value
+                && Baritone.settings().allowWaterBucketFall.value;
+        this.cadenceWater = cadenceWaterAllowed && hasWaterBucket;
         // no baritone means a test building one by hand, nobody has been swimming
         this.swimStalls = baritone == null ? SwimStalls.Snapshot.NONE
                 : ((Baritone) baritone).getPathingBehavior().swimStalls().snapshot(world, System.currentTimeMillis());

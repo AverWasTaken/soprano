@@ -137,7 +137,10 @@ enum Course {
     RAVINEGAP(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
     LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4), MIRROR43(-3,0,4),
     LIPSTOP(1,0,5), LANDSTOP(1,0,5), LIPSWITCH(1,0,5), BRUSHGAP(1,0,11), SHORTRUN(1,0,5),
-    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5);
+    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
+    // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
+    STEPPLACE(0,2,22), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
+    STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40);
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -169,8 +172,12 @@ enum Course {
     }
 
     Course(int x, int y, int z, int shift) {
+        this(x,y,z,shift,0);
+    }
+
+    Course(int x, int y, int z, int shift, int startZ) {
         natural = false;
-        start = origin(shift, 0, 0);
+        start = origin(shift, 0, startZ);
         goal = origin(shift+x, y, z);
         bottom = start.getY();
         id = name().toLowerCase(Locale.ROOT);
@@ -202,7 +209,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+        return !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
@@ -221,6 +228,18 @@ enum Course {
 
     boolean task() {
         return this == MINE || this == BRIDGE || this == LADDER;
+    }
+
+    boolean interaction() {
+        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal();
+    }
+
+    boolean needsStep() {
+        return this == STEPPLACE || this == STEPBUCKET || this == MIRRORCHAIN;
+    }
+
+    int forward() {
+        return this == MIRRORCHAIN ? -1 : 1;
     }
 
     boolean taskComplete(ClientLevel level) {
@@ -449,7 +468,9 @@ enum Course {
         l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
                 .append("fill 313 274 302 330 289 369 minecraft:air\n")
                 .append("fill 294 274 302 330 274 369 minecraft:stone\n");
-        if (ravine()) {
+        if (interaction()) {
+            // Build the walls after clearing Dev's inventory, alongside the kit.
+        } else if (ravine()) {
             l.ravineMap();
         } else if (corners()) {
             l.cornerMap();
@@ -652,6 +673,7 @@ enum Course {
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
         switch (this) {
+            case STEPPLACE, BUCKET3, BUCKET4, BUCKETSTOP, STEPBUCKET, MIRRORCHAIN -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -760,7 +782,8 @@ enum Course {
         // A higher chase view separates the cyan forecast from the
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
-        l.commands.append("tp Dev 312.5 280 306.5 0 ").append(pitch).append('\n');
+        l.commands.append("tp Dev 312.5 280 ").append(start.getZ()+0.5).append(' ')
+                .append(forward() == 1 ? 0 : 180).append(' ').append(pitch).append('\n');
         // Alternating acknowledgments distinguish two otherwise identical setups.
         l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
         Files.writeString(console, l.commands, StandardOpenOption.APPEND);
@@ -772,6 +795,31 @@ enum Course {
         private final Map<BlockPos, Block> expected = new HashMap<>();
         private Path afterLoad;
         private int setupWait;
+
+        private void interactionMap() {
+            commands.append("gamemode survival Dev\n");
+            fill(-16,-1,-4,16,-1,44,Blocks.STONE);
+            if (needsStep()) {
+                wall(12,0,2);
+                commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone 32\n");
+            }
+            if (Course.this != STEPPLACE) {
+                wall(needsStep() ? 28 : 12, needsStep() ? 2 : 0, goal.getY()-start.getY());
+                commands.append("item replace entity Dev hotbar.1 with minecraft:water_bucket\n");
+            }
+        }
+
+        // Solid right up to the face. The side stairs give either planner a dry
+        // way up without entering the nine-block clear area around the pour.
+        private void wall(int distance, int floor, int top) {
+            int face = start.getZ()-START.getZ() + forward()*distance;
+            int end = forward() == 1 ? 44 : -4;
+            fill(-16,floor,Math.min(face,end),16,top-1,Math.max(face,end),Blocks.STONE);
+            for (int i=1; i<top-floor; i++) {
+                int z = face - forward()*i;
+                fill(12,floor,z,15,top-1-i,z,Blocks.STONE);
+            }
+        }
 
         // Only the goal is supplied to A*. The approach runs along Z and
         // the landing strip along X. Missing a landing falls onto the catch
@@ -1270,6 +1318,12 @@ enum Course {
             }
             if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
+            if (interaction()) {
+                ItemStack blocks = p.getInventory().getItem(0);
+                if (needsStep() ? !blocks.is(Items.COBBLESTONE) || blocks.getCount()!=32 : !blocks.isEmpty()) return false;
+                ItemStack bucket = p.getInventory().getItem(1);
+                if (Course.this == STEPPLACE ? !bucket.isEmpty() : !bucket.is(Items.WATER_BUCKET)) return false;
+            }
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
             if (Course.this == BOOTS || waterBoots()
                     ? !boots.is(Items.DIAMOND_BOOTS) || !boots.isEnchanted() : !boots.isEmpty()) {

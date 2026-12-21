@@ -188,6 +188,68 @@ have new support. On `ladder` the destination is four blocks higher.
 The original executor handles the climb. The block changes are checked
 in the connected client before accepting a successful finish.
 
+### Survival interaction courses
+
+```bash
+CADENCE_RECORD=1 neural/reference/hp.sh courses interactions
+CADENCE_RECORD=1 neural/reference/hp.sh courses stepplace
+CADENCE_RECORD=1 neural/reference/hp.sh courses bucket3,bucket4
+CADENCE_RECORD=1 neural/reference/hp.sh courses stepbucket
+CADENCE_RECORD=1 neural/reference/hp.sh courses mirrorchain
+CADENCE_RECORD=1 neural/reference/hp.sh courses bucketstop
+```
+
+The first command runs the four southbound courses. Each name also works
+alone. The optional `mirrorchain` repeats the chain facing north. These
+courses stay out of `all`. Only here, **off and on refer to
+`cadenceInteractions`**. Both attempts use Cadence-1, the same normal
+`GoalBlock`, Survival, no mining, sprint, parkour including ascents and
+placement, block placement, swimming, sprint in water and water bucket
+falls. Each has 600 ticks to reach the goal and settle. `CADENCE_FIRST=1`
+runs the experimental attempt first.
+
+| Course | Rise | Starting hotbar | Expected cobblestone (x, y, z) | Expected water source (x, y, z) |
+| --- | --- | --- | --- | --- |
+| `stepplace` | 2 | 32 cobblestone | 312, 280, 317 | — |
+| `bucket3` | 3 | Water bucket | — | 312, 282, 317 |
+| `bucket4` | 4 | Water bucket | — | 312, 283, 317 |
+| `stepbucket` | 2 then 3 | Both | 312, 280, 317 | 312, 284, 333 |
+| `mirrorchain` | 2 then 3 | Both | 312, 280, 335 | 312, 284, 319 |
+| `bucketstop` | 4, interrupted | Water bucket | — | 312, 283, 323 |
+
+The optional `bucketstop` sends the real `#stop` command above 1.3 blocks
+of rise while sprint swimming. The player must settle at the bottom,
+recover the water and restore the original hotbar slot without damage.
+The ordinary run reaches the goal. These finish conditions differ, so
+the lab omits the time difference. This wall is six blocks farther south
+to keep failed-move memory separate from `bucket4`.
+
+The first wall is 12 blocks ahead. The solid runway leaves the launch
+three or four blocks before the wall open. Each plateau is 33 blocks
+wide with stairs 12 blocks to the side for a dry detour. The chain has
+16 blocks between walls. The final goal is 10 blocks past the last lip.
+The lab clears the arena and inventory before each start, puts cobblestone
+in hotbar slot 1 and the bucket in slot 2 when needed, and selects slot 1.
+
+The baseline may finish by any route. The experimental player must place
+one cobblestone in midair, land on it and cross the lip there on step
+courses. A standing placement by the ordinary ascent fails as `ground_step`.
+Water courses require the highest source against the wall, an empty bucket,
+a sprint swim near the source, a direct climb over the lip and the filled
+bucket back with the source gone. These checks use the client's world,
+inventory and movement independently of the controller's trace. Failure
+reasons include `missed_step`, `missed_pour`, `missed_pickup`,
+`no_sprint_swim` and `water_bypass`.
+
+The extra columns in `course-ticks.tsv` record the setting, selected slot
+(zero-based), item counts, observed block and source coordinates, support,
+swimming and sprint swimming. Read `courses.tsv` for the launch tick,
+first placement tick, whether the player was airborne at placement,
+step landing, pour, empty bucket, pickup and sprint swim ticks, jump ticks,
+cobblestone used and elapsed milliseconds. Pickup is the first sample with
+the source gone and the bucket full again. All times start at the goal
+request. Use `elapsed_ns` in the tick log for individual event times.
+
 The `runways` group times high-speed approaches and accurate stops. Run
 `neural/reference/hp.sh courses runways` separately from the original courses.
 The first ten goals are 52 blocks ahead. `longstone`, `longpack`, `longblue`
@@ -647,4 +709,4 @@ grep -E 'SOPRANO_COURSE_|CADENCE ' "$run/gradle.log" | head -40
 - `course-ticks.tsv` records actual player positions, ground state, sprinting, takeoffs, water contact, speed and water efficiency attributes, goal contact and path events. Tick zero is the goal request. The `player_tick` field aligns samples with the begin, end and one-second markers in `gradle.log`. Cadence's own action counter starts over on each new segment.
 - `courses.tsv` reports the first motion and grounded arrival ticks. Travel includes the first moving tick through first contact. Settling runs from contact through eight consecutive idle, grounded ticks in the goal below 0.01 blocks per tick horizontally. A stopped player outside the goal is a miss, even if the pathfinder reported arrival. Tracks allow 260 client ticks and caves allow 460.
 - Overshoot measures movement past the far edge of the goal in the approach direction. A stall is at least 20 consecutive ticks moving under 0.01 blocks per tick between first motion and arrival. Falls cross 1.1 blocks below the track or the lowest expected cave floor. Losing health also fails an attempt. Deviations measure horizontal distance from the latest path segments. Replans count `CALC_STARTED` events after the first. The lava course records the first tick the gate opened.
-- `summary.md` records whether the harness completed. The analyzer exits 0 for all successes, 1 for a failed movement trial and 2 for invalid data, Cadence acting during the baseline, or zero Cadence actions across the entire enabled set. A single enabled course with zero actions can reflect fallback. Check the trace before attributing that run to the model.
+- `summary.md` records whether the harness completed. The analyzer exits 0 for all successes, 1 for a failed movement trial and 2 for invalid data, Cadence acting during a baseline that disables it, or zero Cadence actions across the entire enabled set. A single enabled course with zero actions can reflect fallback. Check the trace before attributing that run to the model.

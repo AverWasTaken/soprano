@@ -1,5 +1,7 @@
 # Cadence-1
 
+The 26.4 experiment branch also includes [Cadence-2 block and water interactions](INTERACTIONS.md).
+
 Cadence-1 is an experimental movement controller for Soprano on Minecraft Java
 26.4. Soprano still chooses goals, computes A* routes, runs tasks, manages
 inventory, and handles breaking and placing blocks. On ordinary terrain Cadence
