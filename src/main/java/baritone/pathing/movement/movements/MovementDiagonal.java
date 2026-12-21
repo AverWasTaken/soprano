@@ -301,6 +301,9 @@ public class MovementDiagonal extends Movement {
             }
         }
         res.cost = multiplier * SQRT_2;
+        if (context.cadenceMovement && !descend && destInto.is(Blocks.VINE)) {
+            res.cost = Math.max(res.cost, 1 / 0.15);
+        }
         res.cost += context.boatHandoff(x, y, z, destX, descend ? y - 1 : y, destZ);
         if (descend) {
             res.cost += Math.max(FALL_N_BLOCKS_COST[1], CENTER_AFTER_FALL_COST);

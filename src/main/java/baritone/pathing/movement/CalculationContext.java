@@ -94,6 +94,7 @@ public class CalculationContext {
     public final boolean allowBreak;
     public final List<Block> allowBreakAnyway;
     public final boolean allowParkour;
+    public final boolean cadenceMovement;
     public final boolean cadenceParkour;
     public final boolean cadenceDiagonal;
     public final boolean cadenceWading;
@@ -309,8 +310,9 @@ public class CalculationContext {
         long jumpsOffUntil = alto.jumpsOffUntilTick();
         long now = world == null ? 0 : world.getGameTime();
         this.allowParkour = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkour.value, jumpsOffUntil, now);
-        this.cadenceParkour = this.allowParkour && canSprint && health>6 && Baritone.settings().cadenceMovement.value
+        this.cadenceMovement = health>6 && Baritone.settings().cadenceMovement.value
                 && !Baritone.settings().pathThroughCachedOnly.value;
+        this.cadenceParkour = this.allowParkour && canSprint && cadenceMovement;
         this.cadenceDiagonal = cadenceParkour && Baritone.settings().sprintJumpingDiagonals.value;
         this.allowParkourPlace = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkourPlace.value, jumpsOffUntil, now);
         this.allowGodBridge = ExperimentalMovement.allowGodBridge();
@@ -322,8 +324,7 @@ public class CalculationContext {
         this.assumeWalkOnWater = Baritone.settings().assumeWalkOnWater.value;
         this.allowFallIntoLava = false; // Super secret internal setting for ElytraBehavior
         this.frostWalker = frostWalker;
-        this.cadenceWading = !nether && health>6 && frostWalker==0 && !assumeWalkOnWater
-                && Baritone.settings().cadenceMovement.value && !Baritone.settings().pathThroughCachedOnly.value
+        this.cadenceWading = !nether && cadenceMovement && frostWalker==0 && !assumeWalkOnWater
                 && !Baritone.settings().blocksToAvoid.value.contains(Blocks.WATER);
         // soul speed boots can make sprinting over the stuff cheaper than costHeuristic, and a move priced under the
         // heuristic stops A* being A* (same reason boats are clamped below), so it bottoms out at plain walking
