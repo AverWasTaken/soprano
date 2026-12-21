@@ -38,9 +38,9 @@
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.13 | Fabric | [Soprano v1.3.0-nightly.13](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.13) |
+| 26.4 | 1.3.0-nightly.14 | Fabric | [Soprano v1.3.0-nightly.14](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.14) |
 | 26.3 | 1.1.8-nightly.8 | Fabric | [Soprano v1.1.8-nightly.8](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.8) |
-| 26.2 | 1.4.0-nightly.1 | Fabric | [Soprano v1.4.0-nightly.1](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.1) |
+| 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
 | Any Version | 1.1.8-nightly.8 | Fabric | [Soprano v1.1.8-nightly.8 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.8-anyversion) |
 
 Minecraft 26.2 requires Fabric Loader 0.20.1 or newer and Java 25. [Cadence-1 Distilled](https://soprano.jusjcb.xyz/models/cadence-1) is included and enabled by default on 26.2 and 26.4.
