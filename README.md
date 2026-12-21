@@ -8,7 +8,8 @@
 
 [![Release](https://img.shields.io/github/v/release/AverWasTaken/soprano?style=flat-square)](https://github.com/AverWasTaken/soprano/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/AverWasTaken/soprano/gradle_build.yml?branch=26.3&style=flat-square&label=build)](https://github.com/AverWasTaken/soprano/actions/workflows/gradle_build.yml)
-[![License](https://img.shields.io/badge/license-LGPL--3.0-blue?style=flat-square)](LICENSE)
+[![Mod license](https://img.shields.io/badge/mod-LGPL--3.0-blue?style=flat-square)](LICENSE)
+[![Standalone Soprano code license](https://img.shields.io/badge/standalone%20code-MITNC--1.0-blue?style=flat-square)](#license)
 
 <a href="https://github.com/AverWasTaken/soprano/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/badge/Download-latest%20release-2ea44f?style=for-the-badge&logo=github&logoColor=white"></a>
 <a href="https://discord.gg/ccjQaGSSkT"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
@@ -131,7 +132,9 @@ The built-in AltoClef is [AltoClef](https://github.com/gaucho-matrero/altoclef) 
 
 ## License
 
-Soprano is licensed under the [LGPL-3.0](LICENSE), same as Baritone.
+All original Soprano code that AverWasTaken owns and can license independently is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE-MITNC). This includes the [GUI prototype and its tools](gui-mock/). MITNC excludes Anthropic and the other parties defined in section 2.
+
+Baritone, modifications to Baritone and the combined mod remain under the [LGPL-3.0](LICENSE). MITNC places no additional restrictions on that code or on rights already granted under the LGPL. File-specific license notices take precedence. Third-party code and assets retain their own licenses, including [AltoClef](LICENSE-AltoClef) and [Inter](LICENSE-Inter).
 
 ## Star history
 
