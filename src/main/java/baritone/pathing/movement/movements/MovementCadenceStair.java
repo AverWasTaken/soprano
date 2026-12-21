@@ -19,6 +19,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
@@ -58,23 +59,33 @@ public final class MovementCadenceStair extends Movement {
         int inset=c.get(dest.x-dx,src.y+1,dest.z-dz).isAir() ? 0 : 1;
         run=Math.abs(dest.x-src.x)+Math.abs(dest.z-src.z)-inset;
         face=new BetterBlockPos(dest.x-inset*dx,src.y,dest.z-inset*dz);
-        lane=new StairPlan.Terrain(rise,inset,scan(c,src.x,src.y,src.z,dx,dz,run,rise,inset,null,-1,0));
+        var initial=scan(c,src.x,src.y,src.z,dx,dz,run,rise,inset,null,-1,0);
+        lane=initial==null ? new StairPlan.Terrain(rise,inset,-1) : initial;
+    }
+
+    private static boolean passable(CalculationContext c,int x,int y,int z) {
+        var s=c.get(x,y,z);
+        return s.isAir() || (s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS) || s.is(Blocks.LEAF_LITTER)
+                || s.is(Blocks.FERN)) && !Baritone.settings().blocksToAvoid.value.contains(s.getBlock())
+                && MovementHelper.canWalkThrough(c,x,y,z,s);
     }
 
     // The floor between the supports must remain safe even after a missed
     // click. Recognize existing full blocks on the approach before planning.
     // Once committed, require exactly the original terrain plus our clicks.
-    private static int scan(CalculationContext c,int x,int y,int z,int dx,int dz,int run,int rise,int inset,
+    private static StairPlan.Terrain scan(CalculationContext c,int x,int y,int z,int dx,int dz,int run,int rise,int inset,
                             StairPlan.Terrain lane,int action,int stage) {
-        int rocks=0;
-        for (int i=0; i<=run+inset+2; i++) {
+        int rocks=0, plants=0;
+        // Touchdown is in [0.1,0.9] of the destination cell. Even a full
+        // sprint release stops on the next cell. A hill may rise again after it.
+        for (int i=0; i<=run+inset+1; i++) {
             int a=x+i*dx, b=z+i*dz, gap=run-i;
-            if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)) return -1;
+            if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)) return null;
             int height = gap<=0 ? rise : 0;
             if (gap>0) {
                 if (lane==null) {
-                    if (!c.get(a,y,b).isAir()) {
-                        if (rise!=3 || gap<2 || gap>7 || i<2) return -1;
+                    if (!passable(c,a,y,b)) {
+                        if (rise!=3 || gap<2 || gap>7 || i<2) return null;
                         rocks |= 1<<gap;
                         height=1;
                     }
@@ -84,16 +95,24 @@ public final class MovementCadenceStair extends Movement {
                     if (stage>1 && gap==StairPlan.pair(action)) height=stage-1;
                 }
             }
-            for (int h=gap>0 ? -1 : gap==0 ? 0 : rise-1; h<height; h++)
-                if (!solid(c,a,y+h,b)) return -1;
-            for (int h=height; h<=rise+2; h++)
-                if (!c.get(a,y+h,b).isAir() || c.altoAvoidsWalkThrough(a,y+h,b)) return -1;
+            for (int h=gap>0 ? -1 : gap==0 ? 0 : rise-1; h<height; h++) {
+                // A one-cell recess below a two-high lip cannot admit a
+                // standing player. Require a safe floor even there.
+                if (gap==0 && rise==2 && h==0 && c.get(a,y,b).isAir()
+                        && !c.altoAvoidsWalkThrough(a,y,b) && solid(c,a,y-1,b)) continue;
+                if (!solid(c,a,y+h,b)) return null;
+            }
+            for (int h=height; h<=rise+2; h++) {
+                if (!passable(c,a,y+h,b) || c.altoAvoidsWalkThrough(a,y+h,b)) return null;
+                if (gap>0 && !c.get(a,y+h,b).isAir()) plants|=1<<gap;
+            }
         }
-        return lane==null ? rocks : lane.rocks();
+        if (lane==null) return new StairPlan.Terrain(rise,inset,rocks,plants);
+        return (plants & ~lane.plants())==0 ? lane : null;
     }
 
     private boolean clear(CalculationContext c) {
-        return lane.rocks()>=0 && scan(c,src.x,src.y,src.z,dx,dz,run,lane.rise(),lane.inset(),lane,action,stage)>=0;
+        return lane.rocks()>=0 && scan(c,src.x,src.y,src.z,dx,dz,run,lane.rise(),lane.inset(),lane,action,stage)!=null;
     }
 
     public static void price(CalculationContext c,int x,int y,int z,int dx,int dz,MutableMoveResult out) {
@@ -103,14 +122,13 @@ public final class MovementCadenceStair extends Movement {
         // placed vault. A three-block rise normally needs three placements.
         for (int run=10; run>=5; run--) {
             int a=x+run*dx, b=z+run*dz, rise=run>=8 ? 3 : 2;
-            if (y+rise+2>c.maxY || c.get(a,y+rise-1,b).isAir() || !c.get(a,y+rise,b).isAir()
+            if (y+rise+2>c.maxY || c.get(a,y+rise-1,b).isAir() || !passable(c,a,y+rise,b)
                     || !c.get(a-dx,y+1,b-dz).isAir()) continue;
             int inset=run<rise*3 ? 1 : 0;
-            int rocks=scan(c,x,y,z,dx,dz,run,rise,inset,null,-1,0);
-            if (rocks<0 || c.failedMoves.penalty(x,y,z,a+inset*dx,y+rise,b+inset*dz)>0) continue;
-            var lane=new StairPlan.Terrain(rise,inset,rocks);
+            var lane=scan(c,x,y,z,dx,dz,run,rise,inset,null,-1,0);
+            if (lane==null || c.failedMoves.penalty(x,y,z,a+inset*dx,y+rise,b+inset*dz)>0) continue;
             if (c.cadenceSpareBlocks()<lane.needed() || lane.needed()<1
-                    || rise==3 && (rocks & 0x1c)==0 && Baritone.settings().rightClickSpeed.value>4) return;
+                    || rise==3 && (lane.rocks() & 0x1c)==0 && Baritone.settings().rightClickSpeed.value>4) return;
             // Every layout the policy may select must be legal. Price only
             // the cells the player will actually have to fill.
             int firsts=0, pairs=0;
@@ -218,7 +236,23 @@ public final class MovementCadenceStair extends Movement {
                 if (TRACE) System.out.println("CADENCE stair aligning side="+side+" lateral="+lateral+" turn="+turn);
                 return state;
             }
-            int choice=new StairPlan().choose(Policy.MODEL.new Session(),lane,distance,speed);
+            var executor=bot.getPathingBehavior().getCurrent();
+            int next=executor.getPosition()+1;
+            var moves=executor.getPath().movements();
+            int step=0;
+            while (step<4 && next+step<moves.size()) {
+                var move=moves.get(next+step);
+                if (!(move instanceof MovementTraverse || move instanceof MovementAscend)
+                        || !move.getDest().equals(dest.offset(dx*(step+1),move instanceof MovementAscend ? 1 : 0,dz*(step+1)))) break;
+                step++;
+                if (move instanceof MovementAscend) break;
+            }
+            if (step>0 && !(moves.get(next+step-1) instanceof MovementAscend)) step=0;
+            next+=step;
+            var following=next<moves.size() && moves.get(next) instanceof MovementCadenceStair other
+                    && other.dx==dx && other.dz==dz ? other : null;
+            int choice=new StairPlan().choose(Policy.MODEL.new Session(),lane,distance,speed,
+                    following==null ? null : following.lane,following==null ? 0 : following.run,step);
             if (choice<0) return fail(state,"forecast");
             var cell=target(choice,lane.next(choice,0));
             if (!inventory.selectRunningBlocks(cell,lane.needed(),true)) return fail(state,"inventory");
@@ -239,6 +273,9 @@ public final class MovementCadenceStair extends Movement {
                 return fail(state,"landing");
             if (jumps==lane.rise()) {
                 if (distance+lane.inset()>0 || distance+lane.inset()<=-1) return fail(state,"exit");
+                // No click remains. Release the block-aim claim before the
+                // next movement chooses its input on this same landing tick.
+                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,0),false));
                 if (TRACE) System.out.println("CADENCE stair cleared tick="+tick+" speed="+speed);
                 return state.setStatus(MovementStatus.SUCCESS);
             }

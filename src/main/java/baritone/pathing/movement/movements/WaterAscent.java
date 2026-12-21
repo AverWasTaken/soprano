@@ -27,6 +27,12 @@ final class WaterAscent {
         return phase != Phase.AIM && phase != Phase.FAILED && phase != Phase.DONE;
     }
 
+    // A veto can arrive between the click and the server's confirmation.
+    // Keep ownership then, but never resume the run on a delayed reply.
+    boolean advancing() {
+        return !recovering && (phase == Phase.AIM || phase == Phase.POUR_SENT || phase == Phase.FLOW);
+    }
+
     private Phase enter(Phase next) {
         ticks = 0;
         return phase = next;

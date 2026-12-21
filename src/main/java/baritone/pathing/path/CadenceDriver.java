@@ -202,10 +202,11 @@ final class CadenceDriver {
         return Weights.loading();
     }
 
-    final int from;
-    final int end;
+    int from;
+    int end;
     private final PathingBehavior behavior;
-    private final IPath path;
+    private IPath path;
+    private boolean extended;
     private final CadenceTerrain terrain;
     private final MotionGuard guard;
     private final Trajectory forecast;
@@ -430,6 +431,25 @@ final class CadenceDriver {
     int position() { return from + reached; }
     boolean settlingGoal() { return settlingGoal; }
 
+    // A plain splice keeps every movement under the current guide. Keep
+    // steering a committed flight through touchdown, then let the new guide
+    // see beyond the former endpoint before choosing the next input.
+    void append(SplicedPath continuation) {
+        if (end == path.movements().size() && end < continuation.movements().size()) {
+            extended = true;
+            settlingGoal = false;
+        }
+        path = continuation;
+    }
+
+    // The guide and any active jump use coordinates relative to 'from'.
+    // Only the absolute indices move when old history is discarded.
+    void trim(IPath shorter, int removed) {
+        from -= removed;
+        end -= removed;
+        path = shorter;
+    }
+
     List<Vec3> preview() {
         int age=behavior.ctx.player().tickCount-drawnAt;
         return age>=0 && age<=1 ? projection : List.of();
@@ -545,7 +565,8 @@ final class CadenceDriver {
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
         if (onRoute) reached = adviceIndex;
-        if (onRoute && !b.water && !guard.wading(b) && !behavior.wantsMovementHandoff() && (rolling && reached>=WINDOW/2
+        if (onRoute && !b.water && !guard.wading(b) && !behavior.wantsMovementHandoff()
+                && (extended && !stopping && exit==MotionGuard.Exit.RELEASE || rolling && reached>=WINDOW/2
                 || reached>=reconsiderAt && reached+5<=advice.last() && !busy(behavior) && eligible(behavior))) {
             return done(Result.REBASE,"next-window");
         }
@@ -591,7 +612,7 @@ final class CadenceDriver {
         if (!stopping && settled==0) {
             // The segment ends at the start of a runway. Treating it as a
             // stopping point makes the ordinary policy walk the last block.
-            if (carryIntoStairs(b)) return Result.ACTIVE;
+            if (carryIntoRun(b)) return Result.ACTIVE;
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
@@ -762,7 +783,14 @@ final class CadenceDriver {
             Flight.Target gap=RunUp.ahead(b,route,terrain);
             if (gap!=null && momentum(b,gap)) return true;
         }
-        return jump.targets(b,route,parkour,target -> launch(b,target));
+        return jump.targets(b,route,parkour,target -> {
+            if (target.terminal() && end<path.movements().size()
+                    && path.movements().get(end) instanceof MovementCadenceStair next
+                    && jump.runningRise(b,target.x(),target.y(),target.z(),
+                    Integer.signum(next.getDest().x-next.getSrc().x),Integer.signum(next.getDest().z-next.getSrc().z),
+                    running -> launch(b,running))) return true;
+            return launch(b,target);
+        });
     }
 
     private boolean momentum(Body b,Flight.Target gap) {
@@ -846,16 +874,25 @@ final class CadenceDriver {
         return false;
     }
 
-    private boolean carryIntoStairs(Body b) {
-        if (rolling || !b.ground || !b.canSprint() || b.water || b.climbing || !frame.finalEdge()
-                || end>=path.movements().size() || !(path.movements().get(end) instanceof MovementCadenceStair stair)
+    private boolean carryIntoRun(Body b) {
+        // The public path cursor stays at takeoff during a jump. Use the
+        // live guide here so the last airborne stride keeps its sprint.
+        if (rolling || !b.canSprint() || b.water || b.climbing || !frame.finalEdge() && advice.last()-adviceIndex!=2
+                || end>=path.movements().size() || !(path.movements().get(end) instanceof Movement stair)
+                || !(stair instanceof MovementCadenceStair || stair instanceof MovementCurrentHop || stair instanceof MovementCadenceWater
+                && Math.abs(stair.getDest().x-stair.getSrc().x)+Math.abs(stair.getDest().z-stair.getSrc().z)>1)
                 || !(path.movements().get(end-1) instanceof MovementTraverse last)) return false;
         int dx=last.getDest().x-last.getSrc().x, dz=last.getDest().z-last.getSrc().z;
         // A perpendicular entry can carry its speed too. The runway steers
         // out the lateral velocity before choosing the first jump.
-        if (dx*(stair.getDest().x-stair.getSrc().x)+dz*(stair.getDest().z-stair.getSrc().z)<0
-                || b.y!=stair.getSrc().y || Math.abs(b.vx*dz-b.vz*dx)>0.04
+        int forward=dx*(stair.getDest().x-stair.getSrc().x)+dz*(stair.getDest().z-stair.getSrc().z);
+        if (forward<0 || forward==0 && !(stair instanceof MovementCadenceStair)
+                || b.ground && b.y!=stair.getSrc().y
+                || !b.ground && (forward==0 || b.vy>=0 || b.y<stair.getSrc().y || b.y>stair.getSrc().y+1)
+                || Math.abs(b.vx*dz-b.vz*dx)>0.04
                 || Math.abs((b.x-stair.getSrc().x-0.5)*dz-(b.z-stair.getSrc().z-0.5)*dx)>0.25) return false;
+        if (!frame.finalEdge() && (end<2 || !(path.movements().get(end-2) instanceof MovementTraverse prev)
+                || prev.getDest().x-prev.getSrc().x!=dx || prev.getDest().z-prev.getSrc().z!=dz)) return false;
         return apply(b,Action.SPRINT.keys(frame,b),"stair-runup");
     }
 

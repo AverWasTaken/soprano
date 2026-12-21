@@ -10,6 +10,7 @@ import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Moves;
 import baritone.pathing.neural.CadenceModel;
+import baritone.pathing.neural.CurrentPlan;
 import baritone.pathing.neural.StackPlan;
 import baritone.pathing.neural.StairPlan;
 import baritone.pathing.neural.WaterExit;
@@ -20,6 +21,7 @@ import baritone.utils.pathing.MutableMoveResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
 import org.junit.After;
@@ -75,7 +77,7 @@ public class MovementCadenceWaterTest {
 
     private static final class Cliff extends BlockStateInterface {
         int dx = 1, dz, height = 3, distance = 1;
-        int rocks;
+        int rocks, current;
         BlockPos edit;
         Block block;
 
@@ -93,6 +95,7 @@ public class MovementCadenceWaterTest {
         protected BlockState getUncached(int x, int y, int z) {
             y -= 64;
             if (new BlockPos(x,y,z).equals(edit)) return block.defaultBlockState();
+            if (y==64 && x>=2 && x<2+current) return Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,6);
             int gap=distance-x*dx-z*dz;
             if (y==64 && gap>=2 && gap<=7 && (rocks & (1<<gap))!=0) return Blocks.STONE.defaultBlockState();
             return (y < 64 || x*dx+z*dz >= distance && y < 64+height ? Blocks.STONE : Blocks.AIR).defaultBlockState();
@@ -112,6 +115,91 @@ public class MovementCadenceWaterTest {
             this.blocks = blocks;
         }
         @Override public int cadenceSpareBlocks() { return blocks; }
+    }
+
+    @Test
+    public void vaultAcrossGrassAndARecessDoesNotRequireGapParkour() {
+        boolean parkour=settings.allowParkour.value, gapPlace=settings.allowParkourPlace.value;
+        try {
+            settings.allowParkour.value=false;
+            settings.allowParkourPlace.value=false;
+            var cliff=new Cliff();
+            cliff.distance=6;
+            cliff.height=2;
+            var start=new BetterBlockPos(0,64,0);
+            for (var lane:new Cliff[]{cliff.with(6,64,0,Blocks.AIR),new Cliff().with(2,64,0,Blocks.SHORT_GRASS)}) {
+                lane.distance=6;
+                lane.height=2;
+                var move=Moves.STEP_EAST.apply0(new Context(lane,false,32),start);
+                assertTrue(move instanceof MovementCadenceStair);
+                assertEquals(start.offset(6,2,0),move.getDest());
+            }
+            cliff.with(6,64,0,Blocks.LAVA);
+            assertEquals(start,Moves.STEP_EAST.apply0(new Context(cliff,false,32),start).getDest());
+        } finally {
+            settings.allowParkour.value=parkour;
+            settings.allowParkourPlace.value=gapPlace;
+        }
+    }
+
+    @Test
+    public void currentHopsOnlySpendOnSupportedWiderRunoff() {
+        var start=new BetterBlockPos(0,64,0);
+        Cliff stream=new Cliff();
+        stream.distance=40;
+        boolean place=settings.allowPlace.value, flow=settings.allowPlaceInFluidsFlow.value;
+        try {
+            settings.allowSwimming.value=false;
+            settings.allowPlace.value=false;
+            for (int width=1; width<=2; width++) {
+                stream.current=width;
+                var hop=Moves.RUNOFF_EAST.apply0(new Context(stream,false,0),start);
+                assertTrue(hop instanceof MovementCurrentHop);
+                assertEquals(start.offset(4,0,0),hop.getDest());
+            }
+            stream.current=5;
+            assertEquals(start,Moves.RUNOFF_EAST.apply0(new Context(stream,false,0),start).getDest());
+            settings.allowPlace.value=true;
+            settings.allowPlaceInFluidsFlow.value=true;
+            var kit=new Context(stream,false,32);
+            var hop=Moves.RUNOFF_EAST.apply0(kit,start);
+            assertTrue(hop instanceof MovementCurrentHop);
+            assertEquals(start.offset(8,0,0),hop.getDest());
+            assertTrue(hop.calculateCost(kit)<hop.calculateCost(new Context(stream,false,1)));
+            var protectedCell=new Context(stream,false,32) {
+                @Override public boolean isPlaceProtected(int x,int y,int z) { return x==3; }
+            };
+            assertEquals(start,Moves.RUNOFF_EAST.apply0(protectedCell,start).getDest());
+            settings.allowPlaceInFluidsFlow.value=false;
+            assertEquals(start,Moves.RUNOFF_EAST.apply0(kit,start).getDest());
+            settings.allowPlaceInFluidsFlow.value=true;
+            for (Block bad:new Block[]{Blocks.MAGMA_BLOCK,Blocks.LAVA,Blocks.AIR})
+                assertEquals(start,Moves.RUNOFF_EAST.apply0(new Context(stream.with(4,63,0,bad),false,32),start).getDest());
+            assertEquals(start,Moves.RUNOFF_EAST.apply0(new Context(stream.with(4,64,0,Blocks.WATER),false,32),start).getDest());
+            stream.edit=null;
+            stream.current=7;
+            assertEquals(start,Moves.RUNOFF_EAST.apply0(new Context(stream,false,32),start).getDest());
+            settings.cadenceInteractions.value=false;
+            stream.current=1;
+            assertEquals(start,Moves.RUNOFF_EAST.apply0(new Context(stream,false,32),start).getDest());
+        } finally {
+            settings.allowPlace.value=place;
+            settings.allowPlaceInFluidsFlow.value=flow;
+        }
+    }
+
+    @Test
+    public void runoffForecastTakesTheShortestDryOptionAndRejectsSources() {
+        for (int[] levels:new int[][]{{7},{7,7},{7,6,7},{7,6,5,6,7},{7,6,5,4,3,2,1}}) {
+            var plan=new CurrentPlan(levels);
+            var hop=plan.choose(.05,.11,levels.length==7);
+            assertNotNull(hop);
+            assertEquals(levels.length<=2,hop.support()==0);
+            assertTrue(hop.land()<=CurrentPlan.destination(levels.length));
+        }
+        assertNull(new CurrentPlan(new int[]{7,0,6}).choose(.05,.11,false));
+        assertNull(new CurrentPlan(new int[]{7,8,6}).choose(.05,.11,false));
+        assertNull(new CurrentPlan(new int[]{7,6,5,4,3,2,1}).choose(.05,.11,false));
     }
 
     @Test
@@ -254,6 +342,22 @@ public class MovementCadenceWaterTest {
             assertTrue(ticks<=5);
             assertTrue(distance>=8.7);
             assertTrue(Math.abs(side)<0.2);
+        }
+    }
+
+    @Test
+    public void linkedVaultSelectsALaunchThatCanUseBothRocks() throws Exception {
+        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+            var actor=CadenceModel.readStair(file).new Session();
+            var plan=new StairPlan();
+            var vault=new StairPlan.Terrain(2,0,0);
+            var rocks=new StairPlan.Terrain(3,0,(1<<7)|(1<<4));
+            // Measured entry from linkrock. Five strides before the first jump
+            // land too deep for the second rock. Four preserve both takeoffs.
+            int choice=plan.choose(actor,vault,6.85212,.16118,rocks,10);
+            assertTrue(choice>=0);
+            assertEquals(4,StairPlan.launch(choice));
+            assertTrue(Double.isFinite(plan.score(vault,6.85212,.16118,choice)));
         }
     }
 

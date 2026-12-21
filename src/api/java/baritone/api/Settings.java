@@ -546,10 +546,11 @@ public final class Settings {
     public final Setting<Boolean> cadenceMovement = new Setting<>(true);
 
     /**
-     * Let Cadence-2 place a running step, jump up a stack or climb a temporary waterfall
-     * for custom goals such as #goto. Can leave up to three blocks per wall. Respects
-     * placement, parkour and swimming permissions. Disabled during tasks such as #gamer
-     * and in the Nether. Experimental.
+     * Let Cadence-2 use stepping stones, running climbs and existing waterfalls for
+     * custom goals such as #goto. May leave one block in a current or up to three
+     * per wall. Block moves need allowPlace and allowParkourAscend. Pouring a new
+     * waterfall also needs allowSwimming and allowWaterBucketFall. Disabled during
+     * tasks such as #gamer and in the Nether. Experimental.
      */
     public final Setting<Boolean> cadenceInteractions = new Setting<>(false);
 

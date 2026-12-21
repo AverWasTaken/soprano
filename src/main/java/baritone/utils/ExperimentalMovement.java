@@ -42,10 +42,15 @@ public final class ExperimentalMovement {
     // Only the custom goal process can spend items on these shortcuts. In particular, an
     // AltoClef process can itself issue a custom goal while it owns the water for a portal.
     public static boolean interactionGoal(IBaritone bot) {
-        return Baritone.settings().cadenceInteractions.value && Baritone.settings().cadenceMovement.value
-                && !Baritone.settings().smoothLook.value && !Baritone.settings().pathThroughCachedOnly.value
+        return Baritone.settings().cadenceInteractions.value && Baritone.settings().allowPlace.value
                 && !(Baritone.settings().freeLook.value && Baritone.settings().blockFreeLook.value)
-                && Baritone.settings().allowPlace.value && !AltoClefBridge.userTaskActive()
+                && cadenceGoal(bot);
+    }
+
+    // Swimming in an existing stream never needs permission to place or click.
+    public static boolean cadenceGoal(IBaritone bot) {
+        return Baritone.settings().cadenceMovement.value && !Baritone.settings().smoothLook.value
+                && !Baritone.settings().pathThroughCachedOnly.value && !AltoClefBridge.userTaskActive()
                 && (bot == null || bot.getPathingControlManager().mostRecentInControl().orElse(null)
                     == bot.getCustomGoalProcess() && bot.getCustomGoalProcess().isActive());
     }

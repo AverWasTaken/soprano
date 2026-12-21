@@ -11,7 +11,7 @@ import java.util.Random;
 /** Compare a policy with an exhaustive search on disjoint starts per terrain family. */
 public final class StairLab {
     private static final String[] NAMES={"long","short","vault","stone","cap","both",
-            "shortStone","shortCap","shortBoth","rock9"};
+            "shortStone","shortCap","shortBoth","rock9","grassVault","grassStair","linked"};
 
     public static void main(String[] args) throws Exception {
         boolean refine=args.length==3 && args[0].equals("refine");
@@ -37,12 +37,13 @@ public final class StairLab {
                 double regret=0;
                 var placements=new HashSet<Integer>();
                 for (int row=0; row<n; row++) {
-                    int rise=kind==2 ? 2 : 3;
+                    int rise=kind==2 || kind==10 || kind==12 && row%2==0 ? 2 : 3;
                     int length=switch(kind) {
                         case 1 -> 8+random.nextInt(2);
                         case 6,7,8 -> 8;
                         case 9 -> 9;
-                        case 2 -> 5+random.nextInt(3);
+                        case 2,10 -> 5+random.nextInt(3);
+                        case 12 -> rise==2 ? 7 : 10;
                         default -> 10;
                     };
                     int inset=length<3*rise ? 1 : 0;
@@ -61,9 +62,15 @@ public final class StairLab {
                         if (row%3!=0) rocks|=1<<first;
                         if (row%3!=1) rocks|=1<<second;
                     }
-                    var terrain=new StairPlan.Terrain(rise,inset,rocks);
+                    int plants=switch(kind) {
+                        case 10 -> 1<<(2+random.nextInt(3));
+                        case 11 -> 1<<(3+random.nextInt(5));
+                        default -> 0;
+                    };
+                    var terrain=new StairPlan.Terrain(rise,inset,rocks,plants);
                     double d=length-1.1+1.2*random.nextDouble();
                     double speed=row%5==0 ? 0 : row%5==1 ? 0.15 : 0.32*random.nextDouble();
+                    if (kind==12) speed=.27+.045*random.nextDouble();
                     int best=-1;
                     double score=Double.POSITIVE_INFINITY;
                     for (int action=0; action<StairPlan.ACTIONS; action++) {

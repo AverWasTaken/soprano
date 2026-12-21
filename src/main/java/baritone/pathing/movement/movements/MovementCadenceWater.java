@@ -43,8 +43,8 @@ public final class MovementCadenceWater extends Movement {
     private static final BetterBlockPos[] EMPTY = new BetterBlockPos[0];
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
 
-    private final int dx, dz;
-    private final BetterBlockPos wall, source;
+    private final int dx, dz, run;
+    private final BetterBlockPos base, wall, source;
     private WaterAscent ascent = new WaterAscent();
     private int slot = -1;
     private int previousSlot = -1;
@@ -64,40 +64,58 @@ public final class MovementCadenceWater extends Movement {
 
     public MovementCadenceWater(CalculationContext c, BetterBlockPos src, BetterBlockPos dest) {
         super(c.getBaritone(), src, dest, EMPTY);
-        dx = dest.x - src.x;
-        dz = dest.z - src.z;
+        dx = Integer.signum(dest.x - src.x);
+        dz = Integer.signum(dest.z - src.z);
+        run = Math.max(0, Math.abs(dest.x - src.x) + Math.abs(dest.z - src.z) - 1);
         wall = dest.below();
-        source = new BetterBlockPos(src.x, wall.y, src.z);
+        source = new BetterBlockPos(wall.x - dx, wall.y, wall.z - dz);
+        base = new BetterBlockPos(source.x, src.y, source.z);
     }
 
-    // Five ticks per block for water to fall, then the climb, two turns and pickup.
-    private static double estimate(int rise) {
-        return 12 + 5 * (rise - 1) + 5 * rise;
+    // The sprint and the fall run concurrently. Allow a tick to line up
+    // the moving ray and two ticks for acceleration on a cold start.
+    private static double estimate(int rise, int run) {
+        int fall = 5 * (rise - 1);
+        double wait = run == 0 ? fall : Math.max(1 + fall, 2 + run * SPRINT_ONE_BLOCK_COST);
+        return 12 + wait + 5 * rise;
     }
 
     public static void price(CalculationContext c, int x, int y, int z, int dx, int dz, MutableMoveResult out) {
         if (!c.cadenceWater || Math.abs(dx) + Math.abs(dz) != 1 || c.blockReach < 3) return;
-        int rise = WaterAscentTerrain.rise(c,x,y,z,dx,dz);
-        if (rise == 0) return;
+        // Match the stack offer's first face. Never look past an obstruction
+        // to find a more favourable wall, even with a long interaction range.
+        int run = 0;
+        while (c.get(x+dx,y+2,z+dz).isAir()) {
+            if (++run > 3) return;
+            x += dx;
+            z += dz;
+        }
+        int rise = WaterAscentTerrain.rise(c,x,y,z,dx,dz,run);
+        if (rise == 0 || Math.hypot(run + 0.5, rise - 2) > c.blockReach) return;
         out.x = x + dx;
         out.y = y + rise;
         out.z = z + dz;
-        out.cost = estimate(rise);
+        out.cost = estimate(rise,run);
     }
 
     @Override
     public double calculateCost(CalculationContext c) {
-        // The bucket is now empty and the dry starting column is underwater.
-        if (ascent.committed()) return estimate(dest.y - src.y);
+        // The bucket is now empty and the dry column at the wall is underwater.
+        if (ascent.committed()) return estimate(dest.y - src.y,run);
         MutableMoveResult result = new MutableMoveResult();
         price(c,src.x,src.y,src.z,dx,dz,result);
-        return result.y == dest.y ? result.cost : COST_INF;
+        return result.x == dest.x && result.y == dest.y && result.z == dest.z ? result.cost : COST_INF;
     }
 
     @Override
     protected Set<BetterBlockPos> calculateValidPositions() {
         Set<BetterBlockPos> positions = new HashSet<>();
-        for (int h = 0; h <= dest.y - src.y + 1; h++) positions.add(src.above(h));
+        for (int i = 0; i < run; i++) {
+            BetterBlockPos step = new BetterBlockPos(src.x+i*dx,src.y,src.z+i*dz);
+            positions.add(step);
+            positions.add(step.above());
+        }
+        for (int h = 0; h <= dest.y - src.y + 1; h++) positions.add(base.above(h));
         positions.add(dest);
         positions.add(dest.above());
         return positions;
@@ -142,24 +160,33 @@ public final class MovementCadenceWater extends Movement {
                 && !AltoClefBridge.userTaskActive() && !AltoClefSettings.getInstance().isInteractionPaused();
         boolean canClimb = handFree && live.cadenceWaterAllowed && !player.hasEffect(MobEffects.LEVITATION)
                 && !((Baritone) baritone).getInputOverrideHandler().sprintLocked()
-                && (ascent.committed() ? WaterAscentTerrain.lane(live,src.x,src.y,src.z,dx,dz,dest.y,true)
+                && (ascent.committed() ? WaterAscentTerrain.lane(live,base.x,base.y,base.z,dx,dz,dest.y,true)
+                        && WaterAscentTerrain.approach(live,base.x,base.y,base.z,dx,dz,run,dest.y,true)
                         : calculateCost(live) < COST_INF);
         // Hunger or combat can take away sprint after the pour. Stop
         // climbing, but reclaim the water if we still control the hand.
         if (!canClimb && ascent.committed()) ascent.abortClimb();
         BetterBlockPos feet = ctx.playerFeet();
         boolean onExit = player.onGround() && (feet.equals(dest) || feet.equals(dest.offset(dx,0,dz)));
-        boolean onFloor = player.onGround() && feet.equals(src);
         ItemStack bucket = slot < 0 ? ItemStack.EMPTY : inv.getNonEquipmentItems().get(slot);
         boolean still = ctx.world().getBlockState(source).is(Blocks.WATER) && BucketPour.isWaterSource(ctx.world(),source);
         WaterAscent.Phase phase = ascent.tick(allowed && (canClimb || ascent.committed()), bucket.is(Items.WATER_BUCKET),
                 bucket.is(Items.BUCKET) && bucket.getCount() == 1, still,
                 player.isInWater() && columnFilled(), onExit);
-        if (TRACE) System.out.println("CADENCE water phase=" + phase + " allowed=" + allowed
+        if (TRACE) System.out.println("CADENCE water phase=" + phase + " allowed=" + allowed + " run=" + run
                 + " source=" + still + " slot=" + slot + " at=" + player.position());
+        // Aim from the dry approach, then keep closing the distance while
+        // waiting for both confirmations and the falling water. A late aim
+        // settles into the original stationary pour at the foot of the wall.
+        boolean advancing = ascent.advancing() && player.onGround() && onApproach(feet);
+        if (advancing) {
+            state.setInput(Input.MOVE_FORWARD,true);
+            state.setInput(Input.SPRINT,true);
+            state.setTarget(new MovementTarget(forward(0),true));
+        }
         switch (phase) {
             case AIM -> {
-                if (onFloor && !player.isInWater()) pour(state);
+                if ((advancing || player.onGround() && feet.equals(base)) && !player.isInWater()) pour(state,advancing);
             }
             case CLIMB -> swim(state);
             case PICKUP -> fetch(state);
@@ -180,14 +207,20 @@ public final class MovementCadenceWater extends Movement {
                 }
                 return state.setStatus(MovementStatus.FAILED);
             }
-            default -> { /* Wait for the click or the flow, with no keys held. */ }
+            default -> { /* Waiting for the click or flow. */ }
         }
         return state;
     }
 
+    private boolean onApproach(BetterBlockPos feet) {
+        int ahead = (feet.x-src.x)*dx + (feet.z-src.z)*dz;
+        return ahead >= 0 && ahead < run && feet.y == src.y
+                && feet.x == src.x + ahead*dx && feet.z == src.z + ahead*dz;
+    }
+
     private boolean columnFilled() {
-        for (int h = 0; h < source.y - src.y; h++) {
-            BlockState cell = ctx.world().getBlockState(src.above(h));
+        for (int h = 0; h < source.y - base.y; h++) {
+            BlockState cell = ctx.world().getBlockState(base.above(h));
             if (!cell.is(Blocks.WATER) || cell.getFluidState().isSource()) return false;
         }
         return true;
@@ -209,11 +242,11 @@ public final class MovementCadenceWater extends Movement {
         return ctx.world().clip(new ClipContext(eye, eye.add(look.scale(reach)), ClipContext.Block.OUTLINE, fluid, p));
     }
 
-    private void pour(MovementState state) {
+    private void pour(MovementState state, boolean advancing) {
         Vec3 face = VecUtils.getBlockPosCenter(wall).add(-0.5*dx, 0, -0.5*dz);
         state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(),face,ctx.playerRotations()),true));
         Vec3 motion = ctx.playerMotion();
-        if (Math.hypot(motion.x,motion.z) > 0.04 || !ready()) return;
+        if (!ready() || (!advancing && Math.hypot(motion.x,motion.z) > 0.04)) return;
         BlockHitResult hit = bucketRay(ClipContext.Fluid.NONE);
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(wall)
                 || !source.equals(BucketPour.waterGoesTo(ctx.world(),wall,hit.getDirection()))
@@ -238,7 +271,7 @@ public final class MovementCadenceWater extends Movement {
     private void swim(MovementState state) {
         LocalPlayer p = ctx.player();
         double depth = dest.y-p.getY();
-        double pastLip = (p.getX()-src.x-0.5)*dx + (p.getZ()-src.z-0.5)*dz - 0.5;
+        double pastLip = (p.getX()-base.x-0.5)*dx + (p.getZ()-base.z-0.5)*dz - 0.5;
         boolean sprint = depth > 0 && p.isInWater();
         if (exitAction < 0 && depth <= 1.6 && depth >= 0.8 && p.isSwimming()
                 && Math.abs(pastLip + 0.3) < 0.005 && p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) == 0

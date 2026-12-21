@@ -246,6 +246,16 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 safeToCancel = true;
                 return;
             }
+            // Let the driver see a continuation before it chooses this tick's
+            // inputs. Otherwise it brakes for a temporary endpoint, then snaps
+            // to the next path only once the player's feet touch that cell.
+            if (next != null && current.usingCadence() && Baritone.settings().splicePath.value) {
+                PathExecutor joined = current.trySplice(next);
+                if (joined != current) {
+                    current = joined;
+                    next = null;
+                }
+            }
             boolean cutOverlap = next != null && Baritone.settings().splicePath.value && Baritone.settings().spliceAtOverlap.value;
             if (cutOverlap && safeToCancel && ctx.player().onGround()) {
                 // let sprint jumps and ground shortcuts see the turn before either one commits to the old line

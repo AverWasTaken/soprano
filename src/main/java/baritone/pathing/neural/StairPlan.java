@@ -8,12 +8,13 @@ import baritone.pathing.sim.BoxList;
 /** Sprint over one or two temporary supports. The wall starts at x=0.
  * Actions choose the takeoff tick and the supports. Never release forward. */
 public final class StairPlan implements MotionWorld {
-    public static final int SCHEMA = 0x53545232, INPUTS = 10, ACTIONS = 96;
+    public static final int SCHEMA = 0x53545233, INPUTS = 16, ACTIONS = 96;
     private static final Keys RUN = new Keys(1,0,false,true,false,-90,0);
     private static final Keys JUMP = new Keys(1,0,true,true,false,-90,0);
     private final MotionSim sim = new MotionSim(this);
     private Terrain terrain;
     private int first, column, placed;
+    private double landing, velocity;
 
     // Eight takeoff ticks per layout. The first three layouts are two-jump
     // vaults. The others assemble a separate column during the second jump.
@@ -23,12 +24,17 @@ public final class StairPlan implements MotionWorld {
 
     /** Bit g is a natural one-block rise g cells before the face. An inset of
      * one lands in the second cell of the plateau on a short runway. */
-    public record Terrain(int rise, int inset, int rocks) {
+    public record Terrain(int rise, int inset, int rocks, int plants) {
+        public Terrain(int rise,int inset,int rocks) { this(rise,inset,rocks,0); }
         public boolean rock(int gap) { return (rocks & 1 << gap)!=0; }
-        public int stages() { return rise==2 ? 1 : 3; }
+        public int stages() { return rise==1 ? 0 : rise==2 ? 1 : 3; }
         public int needed() { return stages()-Integer.bitCount(rocks); }
 
         public boolean accepts(int action) {
+            // Non-colliding grass can be crossed, but never aim a placement
+            // through it or silently replace it with a disposable block.
+            if ((plants & ((1<<single(action))|(1<<pair(action))))!=0) return false;
+            if (rise==1) return action==0 && rocks==0;
             if (rise==2) return action<24 && rocks==0;
             int a=single(action), b=pair(action);
             // Each rising sprint flight covers about three cells. Exclude
@@ -52,6 +58,7 @@ public final class StairPlan implements MotionWorld {
             obs[2]=rise-2;
             obs[3]=inset;
             for (int g=2; g<=7; g++) if (rock(g)) obs[g+2]=1;
+            for (int g=2; g<=7; g++) if ((plants & 1<<g)!=0) obs[g+8]=1;
             return obs;
         }
     }
@@ -120,6 +127,8 @@ public final class StairPlan implements MotionWorld {
                 if (flight == terrain.rise) {
                     double end=b.x-terrain.inset;
                     if (end<0.1 || end>0.9 || placed!=terrain.stages()) break;
+                    landing=end;
+                    velocity=b.vx;
                     return t - end*2.5 + error*3;
                 }
                 double offset = Math.abs(b.x + (flight == 1 ? first : column)-0.5);
@@ -150,17 +159,37 @@ public final class StairPlan implements MotionWorld {
 
     /** Run only at the actual handoff, never per pathfinding node. */
     public int choose(CadenceModel.Session actor, Terrain lane, double distance, double speed) {
+        return choose(actor,lane,distance,speed,null,0);
+    }
+
+    // Score with the live incoming speed. Prefer a prediction whose touchdown
+    // can launch the following climb as well. Re-plan that second jump from
+    // the measured state at touchdown, never from this speculative forecast.
+    public int choose(CadenceModel.Session actor, Terrain lane, double distance, double speed, Terrain following, int run) {
+        return choose(actor,lane,distance,speed,following,run,0);
+    }
+
+    public int choose(CadenceModel.Session actor, Terrain lane, double distance, double speed, Terrain following, int run, int step) {
         double start=distance+lane.inset-3*lane.rise;
         if (start < -1.2 || start > 1.4 || speed < -0.04 || speed > 0.34) return -1;
         float[] logits = actor.logits(lane.observation(distance,speed));
-        for (int i=0; i<6; i++) {
+        if (following!=null) logits=logits.clone();
+        int fallback=-1;
+        for (int i=0; i<(following==null ? 6 : ACTIONS); i++) {
             int best = -1;
             for (int j=0; j<logits.length; j++)
                 if (Float.isFinite(logits[j]) && lane.accepts(j) && (best<0 || logits[j]>logits[best])) best=j;
             if (best<0) break;
-            if (Double.isFinite(score(lane,distance,speed,best))) return best;
+            if (Double.isFinite(score(lane,distance,speed,best))) {
+                if (following==null) return best;
+                if (fallback<0) fallback=best;
+                // A natural one-block step between runways needs no click.
+                // Check its immediate sprint jump and carry the new velocity.
+                if ((step==0 || Double.isFinite(score(new Terrain(1,0,0),step-landing,velocity,0)))
+                        && choose(actor,following,run-landing,velocity)>=0) return best;
+            }
             logits[best]=Float.NEGATIVE_INFINITY;
         }
-        return -1;
+        return fallback;
     }
 }

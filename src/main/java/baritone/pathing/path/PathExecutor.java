@@ -525,8 +525,9 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     private static boolean interaction(IMovement movement) {
-        return movement instanceof MovementCadenceWater || movement instanceof MovementCadenceStep
-                || movement instanceof MovementCadenceStack || movement instanceof MovementCadenceStair;
+        return movement instanceof MovementCadenceWater || movement instanceof MovementWaterfall || movement instanceof MovementCadenceStep
+                || movement instanceof MovementCadenceStack || movement instanceof MovementCadenceStair
+                || movement instanceof MovementCurrentHop;
     }
 
     private void smoothSteering(Movement movement, BlockStateInterface bsi) {
@@ -1795,11 +1796,13 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     public boolean settlingCadenceGoal() {
-        // Reaching the lip is only half the transaction. Keep the custom goal alive until
-        // the bucket is back, even when the requested goal is the exit block itself.
-        return cadence != null && cadence.settlingGoal()
-                || pathPosition < path.movements().size()
-                && path.movements().get(pathPosition) instanceof MovementCadenceWater water && !water.safeToCancel();
+        if (cadence != null) return cadence.settlingGoal();
+        if (pathPosition >= path.movements().size()) return false;
+        // Reaching a target Y while swimming is not a landing. With a
+        // temporary stream we also have to finish recovering the bucket.
+        IMovement current = path.movements().get(pathPosition);
+        return (current instanceof MovementCadenceWater || current instanceof MovementWaterfall)
+                && !current.safeToCancel();
     }
 
     public boolean usingCadence() {
@@ -1835,10 +1838,11 @@ public class PathExecutor implements IPathExecutor, Helper {
     // before tick, while the decision to jump or start a shortcut past the fork is still ours. if our feet are
     // already on next, leave the handoff to snipsnapifpossible with its usual position and velocity checks
     public PathExecutor trySpliceAtOverlap(PathExecutor next, BetterBlockPos feet) {
-        if (!canSwitchPath() || !path.positions().get(pathPosition).equals(feet) || next.path.positions().contains(feet)) {
+        int at = getPosition();
+        if (!canSwitchPath() || !path.positions().get(at).equals(feet) || next.path.positions().contains(feet)) {
             return this;
         }
-        Optional<SplicedPath> joined = SplicedPath.trySpliceAtOverlap(path, next.path, pathPosition + 1);
+        Optional<SplicedPath> joined = SplicedPath.trySpliceAtOverlap(path, next.path, at + 1);
         if (joined.isEmpty()) {
             return this;
         }
@@ -1847,7 +1851,7 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     public PathExecutor trySplice(PathExecutor next) {
-        if (groundShortcut != null || cadence != null) {
+        if (groundShortcut != null) {
             return this; // finish the short ground segment before replacing its executor and indices
         }
         if (next == null) {
@@ -1860,7 +1864,7 @@ public class PathExecutor implements IPathExecutor, Helper {
                         joined.getDest(), next.getPath().getDest()));
             }
             return withSplice(joined);
-        }).orElseGet(this::cutIfTooLong);
+        }).orElse(this);
     }
 
     private PathExecutor withSplice(SplicedPath joined) {
@@ -1871,11 +1875,23 @@ public class PathExecutor implements IPathExecutor, Helper {
         ret.ticksOnCurrent = ticksOnCurrent;
         ret.timer = timer;
         ret.highWater = highWater;
+        // The sprint event is read after tickPath, including on the very
+        // tick a new executor replaces the one that supplied the keys.
+        ret.sprintNextTick = sprintNextTick;
+        ret.cadenceReturnedAt = cadenceReturnedAt;
+        ret.cadenceLastRefusal = cadenceLastRefusal;
+        ret.cadenceBlockedAt = cadenceBlockedAt;
         ret.plannedEarly = plannedEarly && path.getDest().equals(joined.getDest());
         if (joined.joinIndex < path.length() - 1) {
             // the movement in progress is still ours, but its neighbors (including carefulSprint's lava check) are new
             ret.recheckLookahead = true;
-            ret.sprintNextTick = sprintNextTick;
+            if (cadence != null) {
+                // A turn removes part of the guide. This transfer occurs
+                // before tick on verified, safe ground at the live cursor.
+                ret.pathPosition = cadence.position();
+                ret.costEstimateIndex = null;
+                ret.ticksOnCurrent = 0;
+            }
             ret.ticksAway = ticksAway;
             ret.hopWaits = hopWaits;
             ret.guardTicks = guardTicks;
@@ -1890,6 +1906,10 @@ public class PathExecutor implements IPathExecutor, Helper {
             highWater.forget();
         }
         ret.flight = flight;
+        if (cadence != null) {
+            cadence.append(joined);
+            ret.cadence = cadence;
+        }
         // only a plain splice can happen mid trip. losing the trip mid placement would place a second boat
         if (boat != null) {
             boat.rebase(joined);
@@ -1946,6 +1966,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         if (pathPosition > Baritone.settings().maxPathHistoryLength.value) {
             int cutoffAmt = Baritone.settings().pathHistoryCutoffAmount.value;
+            if (cutoffAmt<=0 || cutoffAmt>pathPosition || cadence!=null && cutoffAmt>cadence.from) return this;
             CutoffPath newPath = new CutoffPath(path, cutoffAmt, path.length() - 1);
             if (!newPath.getDest().equals(path.getDest())) {
                 throw new IllegalStateException(String.format(
@@ -1964,7 +1985,15 @@ public class PathExecutor implements IPathExecutor, Helper {
             highWater.shift(cutoffAmt);
             ret.highWater = highWater;
             ret.timer = timer;
+            ret.sprintNextTick = sprintNextTick;
             ret.flight = flight;
+            ret.cadenceReturnedAt = cadenceReturnedAt;
+            ret.cadenceLastRefusal = Math.max(-1,cadenceLastRefusal-cutoffAmt);
+            ret.cadenceBlockedAt = Math.max(-1,cadenceBlockedAt-cutoffAmt);
+            if (cadence != null) {
+                cadence.trim(newPath,cutoffAmt);
+                ret.cadence = cadence;
+            }
             ret.boatRefusedUntil = boatRefusedUntil < 0 ? -1 : boatRefusedUntil - cutoffAmt;
             ret.shortcutCooldownEnd = shortcutCooldownEnd < 0 ? -1 : shortcutCooldownEnd - cutoffAmt;
             return ret;

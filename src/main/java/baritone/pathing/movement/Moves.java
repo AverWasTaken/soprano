@@ -586,9 +586,13 @@ public enum Moves {
     STEP_EAST(1,0,Interaction.STEP), STEP_WEST(-1,0,Interaction.STEP),
     STEP_SOUTH(0,1,Interaction.STEP), STEP_NORTH(0,-1,Interaction.STEP),
     WALL_EAST(1,0,Interaction.WALL), WALL_WEST(-1,0,Interaction.WALL),
-    WALL_SOUTH(0,1,Interaction.WALL), WALL_NORTH(0,-1,Interaction.WALL);
+    WALL_SOUTH(0,1,Interaction.WALL), WALL_NORTH(0,-1,Interaction.WALL),
+    WATERFALL_EAST(1,0,Interaction.WATERFALL), WATERFALL_WEST(-1,0,Interaction.WATERFALL),
+    WATERFALL_SOUTH(0,1,Interaction.WATERFALL), WATERFALL_NORTH(0,-1,Interaction.WATERFALL),
+    RUNOFF_EAST(1,0,Interaction.RUNOFF), RUNOFF_WEST(-1,0,Interaction.RUNOFF),
+    RUNOFF_SOUTH(0,1,Interaction.RUNOFF), RUNOFF_NORTH(0,-1,Interaction.RUNOFF);
 
-    private enum Interaction { STEP, WALL }
+    private enum Interaction { STEP, WALL, WATERFALL, RUNOFF }
     private final Interaction interaction;
 
     public final boolean cadence;
@@ -646,6 +650,8 @@ public enum Moves {
                 ? new MovementCadenceStair(context,src,dest) : new MovementCadenceStep(context,src,dest);
         if (stack) return new MovementCadenceStack(context,src,dest);
         if (interaction == Interaction.WALL) return new MovementCadenceWater(context,src,dest);
+        if (interaction == Interaction.WATERFALL) return new MovementWaterfall(context,src,dest);
+        if (interaction == Interaction.RUNOFF) return new MovementCurrentHop(context,src,dest);
         return ford ? new MovementCadenceWade(context,src,dest) : new MovementCadenceJump(context,src,dest);
     }
 
@@ -664,6 +670,14 @@ public enum Moves {
         }
         if (interaction == Interaction.WALL) {
             wall(context,x,y,z,result);
+            return;
+        }
+        if (interaction == Interaction.WATERFALL) {
+            MovementWaterfall.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
+        if (interaction == Interaction.RUNOFF) {
+            MovementCurrentHop.price(context,x,y,z,xOffset,zOffset,result);
             return;
         }
         if (ford) {
@@ -698,6 +712,8 @@ public enum Moves {
         for (Moves m : values()) {
             String n = m.name();
             boolean dead = m.ford && !context.cadenceWading
+                    || m.interaction == Interaction.WATERFALL && !context.cadenceWaterfall
+                    || m.interaction == Interaction.RUNOFF && !context.cadenceRunoff
                     || m.interaction == Interaction.STEP && !context.cadenceStep
                     || m.interaction == Interaction.WALL && !context.cadenceWater && !(context.cadenceStep && context.cadenceSpareBlocks()>=2)
                     || m.cadence && (!context.cadenceParkour || m.xOffset*m.zOffset != 0 && !context.cadenceDiagonal)

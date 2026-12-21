@@ -75,11 +75,26 @@ public class CadenceStepTest {
         assertEquals(COST_INF,out.cost,0);
     }
 
+    @Test public void supportedStepsDoNotEnableJumpingAcrossGaps() {
+        settings.allowParkour.value=false;
+        settings.allowParkourPlace.value=false;
+        var c=new VineLogPathTest.Ctx(wall(1,0),true);
+        var live=Arrays.asList(Moves.live(c));
+        assertTrue(live.contains(Moves.STEP_EAST));
+        assertFalse(live.stream().anyMatch(m -> m.cadence || m.name().startsWith("PARKOUR_")));
+        var out=new MutableMoveResult();
+        Moves.STEP_EAST.apply(c,0,64,0,out);
+        assertTrue(out.cost<COST_INF);
+        var gap=wall(1,0);
+        gap.set(2,63,0,Blocks.AIR.defaultBlockState());
+        reject(gap,true);
+    }
+
     @Test public void cannotSpendWithoutPermissionOrOverDanger() {
         var dry = wall(1,0);
         reject(dry,false);
         for (var option : List.of(settings.allowPlace,settings.cadenceInteractions,settings.cadenceMovement,
-                settings.allowParkour,settings.allowParkourPlace,settings.allowParkourAscend)) {
+                settings.allowParkourAscend)) {
             option.value=false;
             reject(dry,true);
             option.value=true;

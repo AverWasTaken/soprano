@@ -92,12 +92,30 @@ final class WaterAscentTerrain {
         return true;
     }
 
-    static int rise(CalculationContext c, int x, int y, int z, int dx, int dz) {
+    // x,z is the foot of the waterfall, not the start of the approach.
+    // Keep the run level and the eye-to-face ray clear. After the pour
+    // only the nearest cell can contain a second falling column.
+    static boolean approach(CalculationContext c, int x, int y, int z, int dx, int dz, int run, int top, boolean poured) {
+        for (int i = 1; i <= run; i++) {
+            int a = x-i*dx, b = z-i*dz;
+            if (!known(c,a,b) || !ground(c.get(a,y-1,b)) || protectedCell(c,a,y-1,b)) return false;
+            for (int k = y; k < top; k++) {
+                if (protectedCell(c,a,k,b)) return false;
+                BlockState cell = c.get(a,k,b);
+                if (!cell.isAir() && !(poured && (i == 1 || k == y)
+                        && cell.is(Blocks.WATER) && !cell.getFluidState().isSource())) return false;
+            }
+        }
+        return true;
+    }
+
+    static int rise(CalculationContext c, int x, int y, int z, int dx, int dz, int run) {
         int a = x+dx, b = z+dz;
         if (!ground(c.get(a,y+2,b)) || !c.get(x,y,z).isAir()) return 0;
         int height = c.get(a,y+3,b).isAir() ? 3 : 4;
         int top = y + height;
-        if (c.failedMoves.penalty(x,y,z,a,top,b) > 0 || !lane(c,x,y,z,dx,dz,top,false)
+        if (c.failedMoves.penalty(x-run*dx,y,z-run*dz,a,top,b) > 0
+                || !approach(c,x,y,z,dx,dz,run,top,false) || !lane(c,x,y,z,dx,dz,top,false)
                 || !contained(c,x,y,z)) return 0;
         return height;
     }

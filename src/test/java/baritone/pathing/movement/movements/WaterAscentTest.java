@@ -14,12 +14,16 @@ public class WaterAscentTest {
     @Test
     public void requiresBothPourConfirmationsAndFlowBeforeSwimming() {
         assertFalse(move.committed());
+        assertTrue(move.advancing());
         move.pourSent();
         assertTrue(move.committed());
         assertEquals(POUR_SENT, move.tick(true, true, false, true, false, false));
+        assertTrue(move.advancing());
         assertEquals(FLOW, move.tick(true, false, true, true, false, false));
         assertEquals(FLOW, move.tick(true, false, true, true, false, false));
+        assertTrue(move.advancing());
         assertEquals(CLIMB, move.tick(true, false, true, true, true, false));
+        assertFalse(move.advancing());
     }
 
     private void climb() {
@@ -113,8 +117,25 @@ public class WaterAscentTest {
         move.pourSent();
         move.abortClimb();
         assertEquals(POUR_SENT, move.tick(true, true, false, true, false, false));
+        assertFalse(move.advancing());
         assertEquals(RECOVER, move.tick(true, false, true, true, false, false));
+        assertFalse(move.advancing());
         assertEquals(FAILED, move.tick(true, false, false, true, false, false));
+    }
+
+    @Test
+    public void stopDuringRunInKeepsTheBucketButEndsTheClimb() {
+        move.pourSent();
+        assertEquals(FLOW, move.tick(true, false, true, true, false, false));
+        move.abortClimb();
+        assertFalse(move.advancing());
+        assertEquals(RECOVER, move.tick(true, false, true, true, true, false));
+        assertTrue(move.committed());
+        move.pickupSent();
+        assertEquals(PICKUP_SENT, move.tick(true, false, true, false, false, false));
+        assertEquals(FAILED, move.tick(true, true, false, false, false, false));
+        assertFalse(move.committed());
+        assertFalse(move.advancing());
     }
 
     @Test

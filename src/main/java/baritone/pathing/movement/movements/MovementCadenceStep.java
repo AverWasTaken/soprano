@@ -140,11 +140,14 @@ public final class MovementCadenceStep extends Movement {
     }
 
     static boolean veto(Baritone bot) {
+        return !ExperimentalMovement.interactionGoal(bot) || jumpVeto(bot);
+    }
+
+    static boolean jumpVeto(Baritone bot) {
         var ctx = bot.getPlayerContext();
         var player = ctx.player();
         var alto = AltoClefSettings.getInstance();
-        return !ExperimentalMovement.interactionGoal(bot) || !ExperimentalMovement.allowParkour()
-                || !ExperimentalMovement.allowParkourAscend() || !ExperimentalMovement.allowParkourPlace()
+        return !ExperimentalMovement.allowParkourAscend()
                 || !ExperimentalMovement.jumpMoveAllowed(ExperimentalMovement.inNether(ctx.world()),false,true,
                     alto.jumpsOffUntilTick(),ctx.world().getGameTime())
                 || !Baritone.settings().allowSprint.value || player.getFoodData().getFoodLevel() <= 6 || player.getHealth()<=6

@@ -101,7 +101,7 @@ public class CalculationContext {
     // Hand-built contexts assume an ordinary unmodified player.
     public boolean cadenceRunUp = true;
     public final boolean cadenceWading;
-    public final boolean cadenceStep, cadenceWaterAllowed, cadenceWater;
+    public final boolean cadenceStep, cadenceWaterAllowed, cadenceWater, cadenceWaterfall, cadenceRunoff;
     private final int cadenceSpareBlocks;
 
     public int cadenceSpareBlocks() {
@@ -352,12 +352,19 @@ public class CalculationContext {
         this.maxFallHeightBucket = Baritone.settings().maxFallHeightBucket.value;
         double waterSpeed = ActionCosts.WALK_ONE_IN_WATER_COST * (1 - waterSpeedMultiplier) + ActionCosts.WALK_ONE_BLOCK_COST * waterSpeedMultiplier;
         this.allowSwimming = ExperimentalMovement.allowSwimming() && this.canSprint;
-        boolean interactions = !paused && canSprint && health > 6 && ExperimentalMovement.interactionGoal(baritone)
+        boolean active = !paused && canSprint && health > 6
                 && ExperimentalMovement.jumpMoveAllowed(nether, false, true, jumpsOffUntil, now)
                 && (baritone == null || !baritone.getPlayerContext().player().isOnFire()
                     && !baritone.getPlayerContext().player().hasInfiniteMaterials()
                     && !baritone.getPlayerContext().player().isPassenger());
-        this.cadenceStep = interactions && cadenceParkour && allowParkourPlace && allowParkourAscend && this.hasThrowaway;
+        boolean interactions = active && ExperimentalMovement.interactionGoal(baritone);
+        // A missed click on a Cadence climb has a verified floor underneath.
+        // The separate gap-jump and mid-gap placement permissions stay untouched.
+        this.cadenceStep = interactions && allowParkourAscend && this.hasThrowaway;
+        this.cadenceRunoff = active && cadenceWading && allowParkourAscend
+                && Baritone.settings().cadenceInteractions.value && ExperimentalMovement.cadenceGoal(baritone);
+        this.cadenceWaterfall = active && cadenceWading && Baritone.settings().sprintInWater.value
+                && (allowSwimming || Baritone.settings().cadenceInteractions.value) && ExperimentalMovement.cadenceGoal(baritone);
         this.cadenceSpareBlocks = cadenceStep && baritone != null
                 ? ((Baritone) baritone).getInventoryBehavior().spareThrowawayCount() : 0;
         this.cadenceWaterAllowed = interactions && cadenceWading && allowSwimming && Baritone.settings().sprintInWater.value

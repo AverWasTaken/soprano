@@ -90,6 +90,14 @@ public final class Flight {
             // so the network can time takeoff before it meets the face.
             double reach=b.canSprint() ? 3.2 : covered(b,x,z) ? 2.35 : 2.05;
             if (d>reach) return false;
+            // A safe touchdown and coast can span two neighboring cells.
+            // Trying to stop inside one square makes the actor release W
+            // near the apex even on an open, straight uphill sprint.
+            if (i+2<=route.last() && route.y(i+1)==y && route.y(i+2)==y
+                    && !route.shallow(i+1) && !route.shallow(i+2)
+                    && route.x(i+2)-route.x(i+1)==route.x(i+1)-x
+                    && route.z(i+2)-route.z(i+1)==route.z(i+1)-z
+                    && runningRise(b,x,y,z,route.x(i+1)-x,route.z(i+1)-z,accept)) return true;
             // On a long landing, aim beyond the lip, so a sprint can carry
             // through the jump. A second rise needs room for the next one.
             int target=i;
@@ -127,6 +135,16 @@ public final class Flight {
             return false;
         }
         return false;
+    }
+
+    public boolean runningRise(Body b,double x,double y,double z,double dx,double dz,
+                               java.util.function.Predicate<Target> accept) {
+        if (!b.canSprint() || b.water || b.horizontal || b.climbing || b.useSpeed!=1 || b.previousSneak
+                || b.slowFall || y!=b.y+1 || y!=Math.floor(y) || Math.abs(dx)+Math.abs(dz)!=1
+                || (x-b.x)*dx+(z-b.z)*dz<1.9 || Math.abs((x-b.x)*dz-(z-b.z)*dx)>.32
+                || b.vx*dx+b.vz*dz<.05 || Math.abs(b.vx*dz-b.vz*dx)>.06) return false;
+        for (int j=0; j<=2; j++) if (floorAt(world,x+j*dx,y,z+j*dz)!=STONE) return false;
+        return accept.test(new Target(x,y,z,x+2*dx,y,z+2*dz,false,STONE,Double.NaN,Double.NaN,true,null));
     }
 
     // Use the stretch of flat ground below a step as the landing target.
@@ -656,10 +674,10 @@ public final class Flight {
     private boolean corridor(double x,double y,double z,Body b,double support,Target target) {
         if (!guard.clear(x,y,z,b,support,target.precise)) return false;
         if (target.runout) {
-            // This is a sprint down a step. Open air between isolated
+            // This is a sprint over a step. Open air between isolated
             // supports still needs permission for a parkour jump.
-            if (b.vertical && !b.ground || !guard.clear(x,y,z,b,target.y)) return false;
-            int h=(int)target.y;
+            if (b.vertical && !b.ground || target.y<support && !guard.clear(x,y,z,b,target.y)) return false;
+            int h=(int)Math.min(support,target.y);
             for (int i=(int)Math.floor(b.x-.3);i<=Math.floor(b.x+.3);i++) {
                 for (int j=(int)Math.floor(b.z-.3);j<=Math.floor(b.z+.3);j++) {
                     Material m=world.at(i,h,j);
@@ -694,7 +712,7 @@ public final class Flight {
         if (!actual.ground || d<0.05 || d>(goal.gap==null ? 5:6.2) || actual.vy>0 || id<0 || id>=ACTIONS) return INF;
         if (goal.gap!=null && (!actual.canSprint() || goal.surface!=STONE || actual.y!=goal.y
                 || id%32>=8 || goal.gap.momentum() && id>=8)) return INF;
-        // For a running descent rank only launches that preserve sprint.
+        // For a running step rank only launches that preserve sprint.
         // The other impulses and air brakes are useful on small targets.
         if (goal.runout && (id%32>=8 || id%8==1 || id/32==4 || id/32==5)) return INF;
         // Four and five run-up ticks fill the gap between the short

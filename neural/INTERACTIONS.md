@@ -1,29 +1,31 @@
 # Cadence-2 interaction experiment
 
-This branch adds four optional moves to Soprano for Fabric 26.4. Cadence-1
+This branch adds optional climbs and current crossings for Fabric 26.4. Cadence-1
 still handles ordinary running. The new networks ship inside the jar and
 run on the CPU. They need no accounts, downloads or model selection.
 
 ## Trying it
 
-In a Survival test world with default settings, put cobblestone and a
-filled water bucket in the hotbar. Enable the moves with these commands.
+In Survival with default settings, put cobblestone in the hotbar and run
+the following command.
 
 ```text
-#allowParkour true
-#allowParkourPlace true
-#allowSwimming true
 #cadenceInteractions true
 ```
 
-Use `#goto` with coordinates beyond a ledge. To disable the new moves,
-use `#cadenceInteractions false`. That switch defaults to off. It leaves
-the separate parkour and swimming permissions unchanged.
+Use `#goto` with coordinates beyond a ledge, or give a Y level such as
+`#goto 100` when a waterfall leads to that height. The setting defaults
+to off. Use `#cadenceInteractions false` to disable the block moves.
+For making a new waterfall, also enable `#allowSwimming true` and carry
+a filled water bucket. Either switch permits an existing waterfall climb
+with Cadence enabled. The mod leaves the other settings unchanged.
 
-All four need Cadence movement, sprint, placement, enough food and more
-than six health points. Leave smooth look off. With free look on, block
-free look must be off for visible aim. All block moves need parkour ascents.
-The waterfall needs sprint in water and water bucket falls enabled.
+The moves need Cadence movement, sprint, enough food and more than six
+health points. Leave smooth look off. Block moves require `allowPlace`
+and `allowParkourAscend`. With free look on, leave block free look off
+for visible aim. A solid floor below the run lets Cadence use these moves
+without enabling parkour over gaps. Climbing streams needs `sprintInWater`.
+Pouring water also needs placement and `allowWaterBucketFall`.
 The new moves stay out of the Nether and out of active AltoClef tasks
 such as `#gamer`. They only run while the custom goal process has control.
 
@@ -39,6 +41,9 @@ such as `#gamer`. They only run while the custom goal process has control.
   full blocks from a single stack. Placing both blocks of the second
   step in flight requires a right-click interval of at most four ticks.
   The mod checks each hit against the real crosshair.
+  It can carry speed from a previous climb, including a natural step
+  between walls. It considers grass and leaf litter when choosing clear
+  landing blocks and avoids placing through the plants.
   To try it, start 12–20 blocks from the wall, face it squarely and set
   a goal several blocks past the lip. Use a stack of cobblestone so the
   pathfinder has room to spend three.
@@ -57,19 +62,30 @@ such as `#gamer`. They only run while the custom goal process has control.
   as there is room. It waits for a confirmed block and a landing before
   jumping again. The last jump clears the wall. This leaves two or three
   blocks behind.
-* The other option for those walls is water. Soprano pours against the top face,
+* The other option for those walls is water. Soprano can start aiming
+  up to four blocks away and pour while running. It targets the highest block,
   waits for the source, empty bucket and stream, then sprint-swims up.
   The exit model uses depth and upward velocity to choose the angle
   and jump release of the last stroke. It keeps the full upward stroke
   when the predicted landing is uncertain. Once grounded, Soprano looks
   back, picks up the source and checks the inventory and water again.
+* For shallow, flowing water on a level solid bed, the movement simulator
+  tries a dry jump across one or two cells. A three- to six-cell crossing
+  can use a single stepping stone. Soprano places it during the first jump
+  and jumps again on landing. A seven-cell approach is only offered when
+  the second jump leads directly into a verified waterfall climb.
+  Placement requires `allowPlaceInFluidsFlow` and never replaces a source.
+* An existing stream can carry the player up a solid face two to 24
+  blocks tall, with a supported exit. It needs no bucket or blocks.
+  With an empty inventory, Soprano can approach through shallow runoff.
+  The existing source stays in place.
 
 A* compares these moves with normal routes. Its prices include a larger
 penalty for using a scarce block and time for water to flow and be
 recovered. The tradeoff between water, stacking and a detour is currently
-hand-tuned. Model inference only runs during execution. All moves require
-loaded, straight, clear terrain and a dry, solid approach. Water also
-requires a broad flat floor of ordinary terrain with no fragile blocks
+hand-tuned. The current crossing uses a short physics search. Model inference
+only runs during execution. Climbs require loaded terrain and enough
+headroom. Pouring also requires a broad flat floor with no fragile blocks
 in the spill area. Irregular hills and narrow shafts will often be rejected.
 
 After a confirmed pour, `#stop` ends the climb. Soprano tries to get
@@ -102,7 +118,7 @@ python3 neural/train_step.py --water neural/build/water.tsv "$models/Cadence-2-W
 neural/run steps test "$models/Cadence-2-Water.bin" water
 ```
 
-For the staircase, the simulator searches 96 actions across nine terrain
+For the staircase, the simulator searches 96 actions across twelve terrain
 families. It generates 3,072 starts per family, then 4,096 more with
 extra weight on misses and slower choices. The test checks 768 fresh
 starts per family and another 768 on nine-block approaches with existing
