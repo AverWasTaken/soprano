@@ -75,6 +75,7 @@ public class MovementCadenceWaterTest {
 
     private static final class Cliff extends BlockStateInterface {
         int dx = 1, dz, height = 3, distance = 1;
+        int rocks;
         BlockPos edit;
         Block block;
 
@@ -92,6 +93,8 @@ public class MovementCadenceWaterTest {
         protected BlockState getUncached(int x, int y, int z) {
             y -= 64;
             if (new BlockPos(x,y,z).equals(edit)) return block.defaultBlockState();
+            int gap=distance-x*dx-z*dz;
+            if (y==64 && gap>=2 && gap<=7 && (rocks & (1<<gap))!=0) return Blocks.STONE.defaultBlockState();
             return (y < 64 || x*dx+z*dz >= distance && y < 64+height ? Blocks.STONE : Blocks.AIR).defaultBlockState();
         }
 
@@ -194,6 +197,46 @@ public class MovementCadenceWaterTest {
     }
 
     @Test
+    public void runningClimbsUseTheExistingTerrainAndRebuildShortLandings() {
+        boolean parkour=settings.allowParkour.value, place=settings.allowParkourPlace.value;
+        settings.allowParkour.value=settings.allowParkourPlace.value=true;
+        try {
+            var start=new BetterBlockPos(0,64,0);
+            for (Moves move : new Moves[]{Moves.STEP_WEST,Moves.STEP_SOUTH}) {
+                for (int length=5;length<=10;length++) {
+                    Cliff cliff=new Cliff();
+                    cliff.dx=move.xOffset;
+                    cliff.dz=move.zOffset;
+                    cliff.distance=length;
+                    cliff.height=length>=8 ? 3 : 2;
+                    int inset=length<3*cliff.height ? 1 : 0;
+                    if (cliff.height==3) cliff.rocks=(1<<(7-inset))|(1<<(4-inset));
+                    Context c=new Context(cliff,false,1);
+                    var climb=move.apply0(c,start);
+                    assertTrue(climb instanceof MovementCadenceStair);
+                    assertEquals(start.offset((length+inset)*cliff.dx,cliff.height,(length+inset)*cliff.dz),climb.getDest());
+                    assertTrue(climb.calculateCost(c)<COST_INF);
+                    if (cliff.height==3) {
+                        int cap=length-4+inset;
+                        assertEquals(start.offset(cap*cliff.dx,1,cap*cliff.dz),climb.getPositionToPlace());
+                        Context veto=new Context(cliff,false,1) {
+                            @Override public boolean isPlaceProtected(int x,int y,int z) { return y==65; }
+                        };
+                        assertFalse(move.apply0(veto,start) instanceof MovementCadenceStair);
+                    }
+                }
+            }
+            Cliff cramped=new Cliff();
+            cramped.distance=10;
+            cramped.rocks=(1<<6)|(1<<4);
+            assertFalse(Moves.STEP_EAST.apply0(new Context(cramped,false,32),start) instanceof MovementCadenceStair);
+        } finally {
+            settings.allowParkour.value=parkour;
+            settings.allowParkourPlace.value=place;
+        }
+    }
+
+    @Test
     public void staircaseLinesUpFromEitherSideWithoutStopping() {
         for (int sign : new int[]{-1,1}) {
             double side=sign*0.4385, lateral=sign*0.118, forward=0, distance=9.5;
@@ -215,20 +258,58 @@ public class MovementCadenceWaterTest {
     }
 
     @Test
+    public void shortTurnsReachAValidTakeoffWithoutWaitingAtTheWall() throws Exception {
+        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+            var actor=CadenceModel.readStair(file).new Session();
+            var plan=new StairPlan();
+            // Sideways arrival measured in the Survival bend run.
+            for (int sign : new int[]{-1,1}) {
+                double side=.2504*sign, lateral=.153*sign;
+                double angle=Math.toRadians(StairPlan.shortTurn(side,lateral));
+                lateral+=.1274*Math.sin(angle);
+                double forward=.1274*Math.cos(angle);
+                assertTrue(Math.abs(side-lateral)<.3 && Math.abs(lateral*.546)<.04);
+                for (int run : new int[]{5,6,8,9}) {
+                    var lane=new StairPlan.Terrain(run<8 ? 2 : 3,run==5 || run==8 ? 1 : 0,0);
+                    assertTrue(plan.choose(actor,lane,run-.5-forward,forward*.546)>=0);
+                }
+                // Reproduce the end of a wall beside the five-cell runway.
+                side=.409*sign;
+                lateral=.153*sign;
+                double distance=4.5;
+                forward=0;
+                for (int tick=0;tick<2;tick++) {
+                    angle=Math.toRadians(StairPlan.shortTurn(side,lateral));
+                    lateral+=.1274*Math.sin(angle);
+                    forward+=.1274*Math.cos(angle);
+                    distance-=forward;
+                    if (distance<4.3) assertTrue(Math.abs(side)<.2);
+                    side-=lateral;
+                    lateral*=.546;
+                    forward*=.546;
+                }
+                assertTrue(Math.abs(side)<.2 && Math.abs(lateral)<.04);
+                assertTrue(plan.choose(actor,new StairPlan.Terrain(2,1,0),distance,forward)>=0);
+            }
+        }
+    }
+
+    @Test
     public void staircasePolicyChecksBothClicksBeforeItCommits() throws Exception {
         try (var data=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
             var actor=CadenceModel.readStair(data).new Session();
             var plan=new StairPlan();
+            var flat=new StairPlan.Terrain(3,0,0);
             for (double distance : new double[]{9.1,9.5,9.95}) {
                 for (double speed : new double[]{0,0.15,0.25}) {
-                    int choice=plan.choose(actor,distance,speed);
+                    int choice=plan.choose(actor,flat,distance,speed);
                     assertTrue(choice>=0);
                     assertTrue(StairPlan.single(choice)-StairPlan.pair(choice)>=2);
-                    assertTrue(Double.isFinite(plan.score(distance,speed,choice)));
+                    assertTrue(Double.isFinite(plan.score(flat,distance,speed,choice)));
                 }
             }
-            assertEquals(-1,plan.choose(actor,5,0.15));
-            assertEquals(-1,plan.choose(actor,9.5,0.45));
+            assertEquals(-1,plan.choose(actor,flat,5,0.15));
+            assertEquals(-1,plan.choose(actor,flat,9.5,0.45));
         }
     }
 

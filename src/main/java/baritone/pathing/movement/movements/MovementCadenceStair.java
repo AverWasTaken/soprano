@@ -28,13 +28,14 @@ import java.util.Set;
 
 import static baritone.pathing.movement.movements.MovementCadenceStep.solid;
 
-/** One uninterrupted sprint across a low step, a second two-block column
- * assembled in one flight, and a three-block ledge. Both endpoints already exist. */
+/** An uninterrupted two- or three-jump climb. Only actual supports are
+ * clicked, and short approaches can land one cell farther onto the plateau. */
 public final class MovementCadenceStair extends Movement {
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
-    private static final int LENGTH = 10;
-    private final int dx, dz;
-    private int action = -1, tick, jumps, placed, takeoff, wait;
+    private final int dx, dz, run;
+    private final BetterBlockPos face;
+    private final StairPlan.Terrain lane;
+    private int action = -1, tick, jumps, stage, remaining, takeoff, wait;
     private BlockItem sent;
 
     private static final class Policy {
@@ -53,66 +54,116 @@ public final class MovementCadenceStair extends Movement {
         super(c.getBaritone(),src,dest,new BetterBlockPos[0],src);
         dx = Integer.signum(dest.x-src.x);
         dz = Integer.signum(dest.z-src.z);
+        int rise=dest.y-src.y;
+        int inset=c.get(dest.x-dx,src.y+1,dest.z-dz).isAir() ? 0 : 1;
+        run=Math.abs(dest.x-src.x)+Math.abs(dest.z-src.z)-inset;
+        face=new BetterBlockPos(dest.x-inset*dx,src.y,dest.z-inset*dz);
+        lane=new StairPlan.Terrain(rise,inset,scan(c,src.x,src.y,src.z,dx,dz,run,rise,inset,null,-1,0));
     }
 
-    // Check even the ground between the steps. A missed click must leave an
-    // ordinary landing. Only blocks we actually placed may occupy the runway.
-    private static boolean lane(CalculationContext c,int x,int y,int z,int dx,int dz,int action,int placed) {
-        for (int i=0; i<=LENGTH+2; i++) {
-            int a=x+i*dx, b=z+i*dz, gap=LENGTH-i;
-            if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)) return false;
-            int height = gap<=0 ? 3 : placed>0 && gap==StairPlan.single(action) ? 1
-                    : placed>1 && gap==StairPlan.pair(action) ? placed-1 : 0;
-            for (int h=gap>0 ? -1 : gap==0 ? 0 : 2; h<height; h++)
-                if (!solid(c,a,y+h,b)) return false;
-            for (int h=height; h<=5; h++)
-                if (!c.get(a,y+h,b).isAir() || c.altoAvoidsWalkThrough(a,y+h,b)) return false;
+    // The floor between the supports must remain safe even after a missed
+    // click. Recognize existing full blocks on the approach before planning.
+    // Once committed, require exactly the original terrain plus our clicks.
+    private static int scan(CalculationContext c,int x,int y,int z,int dx,int dz,int run,int rise,int inset,
+                            StairPlan.Terrain lane,int action,int stage) {
+        int rocks=0;
+        for (int i=0; i<=run+inset+2; i++) {
+            int a=x+i*dx, b=z+i*dz, gap=run-i;
+            if (!c.worldBorder.entirelyContains(a,b) || !c.bsi.worldContainsLoadedChunk(a,b)) return -1;
+            int height = gap<=0 ? rise : 0;
+            if (gap>0) {
+                if (lane==null) {
+                    if (!c.get(a,y,b).isAir()) {
+                        if (rise!=3 || gap<2 || gap>7 || i<2) return -1;
+                        rocks |= 1<<gap;
+                        height=1;
+                    }
+                } else {
+                    if (lane.rock(gap)) height=1;
+                    if (stage>0 && gap==StairPlan.single(action)) height=1;
+                    if (stage>1 && gap==StairPlan.pair(action)) height=stage-1;
+                }
+            }
+            for (int h=gap>0 ? -1 : gap==0 ? 0 : rise-1; h<height; h++)
+                if (!solid(c,a,y+h,b)) return -1;
+            for (int h=height; h<=rise+2; h++)
+                if (!c.get(a,y+h,b).isAir() || c.altoAvoidsWalkThrough(a,y+h,b)) return -1;
         }
-        return true;
+        return lane==null ? rocks : lane.rocks();
+    }
+
+    private boolean clear(CalculationContext c) {
+        return lane.rocks()>=0 && scan(c,src.x,src.y,src.z,dx,dz,run,lane.rise(),lane.inset(),lane,action,stage)>=0;
     }
 
     public static void price(CalculationContext c,int x,int y,int z,int dx,int dz,MutableMoveResult out) {
-        if (!c.cadenceStep || c.cadenceSpareBlocks()<3 || c.blockReach<4.45 || y<=c.minY || y+5>c.maxY
-                || Math.abs(dx)+Math.abs(dz)!=1 || Baritone.settings().rightClickSpeed.value>4) return;
-        int a=x+LENGTH*dx, b=z+LENGTH*dz;
-        if (c.get(a,y+2,b).isAir() || !c.get(a-dx,y,b-dz).isAir() || !c.get(a,y+3,b).isAir()
-                || c.failedMoves.penalty(x,y,z,a,y+3,b)>0 || !lane(c,x,y,z,dx,dz,-1,0)) return;
-        // All layout choices must be legal before handing them to the model.
-        double place=0;
-        for (int gap=2; gap<=7; gap++) {
-            if (gap==5) continue;
-            int u=a-gap*dx, v=b-gap*dz;
-            if (!MovementHelper.canPlaceAgainst(c,u,y-1,v)) return;
-            for (int h=y; h<=y+(gap<=4 ? 1 : 0); h++)
-                place=Math.max(place,c.costOfPlacingAt(u,h,v,c.get(u,h,v)));
+        if (!c.cadenceStep || c.cadenceSpareBlocks()<1 || c.blockReach<4.45 || y<=c.minY
+                || Math.abs(dx)+Math.abs(dz)!=1) return;
+        // Find the front of the plateau. The two-block version is a single
+        // placed vault. A three-block rise normally needs three placements.
+        for (int run=10; run>=5; run--) {
+            int a=x+run*dx, b=z+run*dz, rise=run>=8 ? 3 : 2;
+            if (y+rise+2>c.maxY || c.get(a,y+rise-1,b).isAir() || !c.get(a,y+rise,b).isAir()
+                    || !c.get(a-dx,y+1,b-dz).isAir()) continue;
+            int inset=run<rise*3 ? 1 : 0;
+            int rocks=scan(c,x,y,z,dx,dz,run,rise,inset,null,-1,0);
+            if (rocks<0 || c.failedMoves.penalty(x,y,z,a+inset*dx,y+rise,b+inset*dz)>0) continue;
+            var lane=new StairPlan.Terrain(rise,inset,rocks);
+            if (c.cadenceSpareBlocks()<lane.needed() || lane.needed()<1
+                    || rise==3 && (rocks & 0x1c)==0 && Baritone.settings().rightClickSpeed.value>4) return;
+            // Every layout the policy may select must be legal. Price only
+            // the cells the player will actually have to fill.
+            int firsts=0, pairs=0;
+            for (int choice=0; choice<StairPlan.ACTIONS; choice+=8) {
+                if (!lane.accepts(choice)) continue;
+                firsts|=1<<StairPlan.single(choice);
+                if (rise==3) pairs|=1<<StairPlan.pair(choice);
+            }
+            if (firsts==0) return;
+            double place=0;
+            for (int gap=2; gap<=7; gap++) {
+                if (((firsts|pairs) & 1<<gap)==0) continue;
+                int u=a-gap*dx, v=b-gap*dz;
+                int low=lane.rock(gap) ? 1 : 0, high=(pairs & 1<<gap)==0 ? 0 : 1;
+                if (low>high) continue;
+                if (!MovementHelper.canPlaceAgainst(c,u,y+low-1,v)) return;
+                for (int h=y+low; h<=y+high; h++)
+                    place=Math.max(place,c.costOfPlacingAt(u,h,v,c.get(u,h,v)));
+            }
+            if (place>=COST_INF || Policy.MODEL==null) return;
+            out.x=a+inset*dx;
+            out.y=y+rise;
+            out.z=b+inset*dz;
+            out.cost=c.biasJump(9*rise+3+c.jumpPenalty) + lane.needed()*place*Math.min(1,4.0/c.cadenceSpareBlocks());
+            return;
         }
-        if (place>=COST_INF || Policy.MODEL==null) return;
-        out.x=a;
-        out.y=y+3;
-        out.z=b;
-        out.cost=c.biasJump(30 + c.jumpPenalty) + 3*place*Math.min(1,4.0/c.cadenceSpareBlocks());
     }
 
     @Override public double calculateCost(CalculationContext c) {
-        if (action>=0) return 27+StairPlan.launch(action);
+        if (action>=0) return 9*lane.rise()+StairPlan.launch(action);
         var out = new MutableMoveResult();
         price(c,src.x,src.y,src.z,dx,dz,out);
-        return out.x==dest.x && out.y==dest.y && out.z==dest.z ? out.cost : COST_INF;
+        return out.x==dest.x && out.y==dest.y && out.z==dest.z && clear(c) ? out.cost : COST_INF;
     }
 
     private BetterBlockPos target(int choice, int index) {
         int gap = index==0 ? StairPlan.single(choice) : StairPlan.pair(choice);
-        return new BetterBlockPos(dest.x-gap*dx,src.y+(index==2 ? 1 : 0),dest.z-gap*dz);
+        return new BetterBlockPos(face.x-gap*dx,src.y+(index==2 ? 1 : 0),face.z-gap*dz);
     }
 
     @Override public BetterBlockPos getPositionToPlace() {
-        return placed<3 ? target(Math.max(0,action),placed) : null;
+        if (action<0) {
+            for (int choice=0; choice<StairPlan.ACTIONS; choice+=8)
+                if (lane.accepts(choice)) return target(choice,lane.next(choice,0));
+            return null;
+        }
+        return stage<lane.stages() ? target(action,stage) : null;
     }
 
     @Override protected Set<BetterBlockPos> calculateValidPositions() {
         Set<BetterBlockPos> positions = new HashSet<>();
-        for (int i=0; i<=LENGTH; i++)
-            for (int h=0; h<=3; h++) positions.add(new BetterBlockPos(src.x+i*dx,src.y+h,src.z+i*dz));
+        for (int i=0; i<=run+lane.inset(); i++)
+            for (int h=0; h<=lane.rise(); h++) positions.add(new BetterBlockPos(src.x+i*dx,src.y+h,src.z+i*dz));
         return positions;
     }
 
@@ -123,7 +174,7 @@ public final class MovementCadenceStair extends Movement {
     @Override public void reset() {
         super.reset();
         action=-1;
-        tick=jumps=placed=takeoff=wait=0;
+        tick=jumps=remaining=stage=takeoff=wait=0;
         sent=null;
     }
 
@@ -142,7 +193,7 @@ public final class MovementCadenceStair extends Movement {
         var live = bot.getPathingBehavior().secretInternalGetCalculationContext();
         if (tick>38 || MovementCadenceStep.veto(bot) || player.hasEffect(MobEffects.JUMP_BOOST)
                 || player.hasEffect(MobEffects.SLOW_FALLING) || player.horizontalCollision) return fail(state,"veto");
-        double distance=(dest.x+0.5-player.getX())*dx+(dest.z+0.5-player.getZ())*dz-0.5;
+        double distance=(face.x+0.5-player.getX())*dx+(face.z+0.5-player.getZ())*dz-0.5;
         double side=(src.x+0.5-player.getX())*dz-(src.z+0.5-player.getZ())*dx;
         var v=ctx.playerMotion();
         double speed=v.x*dx+v.z*dz;
@@ -155,36 +206,39 @@ public final class MovementCadenceStair extends Movement {
             if (!player.onGround() || keys.settleActive() || !keys.getBlockPlaceHelper().ready()) return state;
             // Carry the last sprint jump onto the runway. Friction puts an
             // unusually fast landing back in the model's range in one tick.
-            if (speed>0.34 && distance>9) return state;
+            if (speed>0.34 && distance>run-1) return state;
             if (player.getY()!=src.y
                     || Math.abs(player.getAttributeValue(Attributes.MOVEMENT_SPEED)/(player.isSprinting()?1.3:1)-0.1)>0.0001)
                 return fail(state,"approach");
             double lateral=v.x*dz-v.z*dx;
             if (Math.abs(side)>0.3 || Math.abs(lateral)>0.04) {
-                if (distance<8.7 || !lane(live,src.x,src.y,src.z,dx,dz,-1,0)) return fail(state,"alignment");
-                float turn=StairPlan.turn(side,lateral);
+                if (distance<run-1.2 || !clear(live)) return fail(state,"alignment");
+                float turn=run>3*lane.rise() ? StairPlan.turn(side,lateral) : StairPlan.shortTurn(side,lateral);
                 state.setTarget(new MovementState.MovementTarget(new Rotation(yaw-turn,0),true));
                 if (TRACE) System.out.println("CADENCE stair aligning side="+side+" lateral="+lateral+" turn="+turn);
                 return state;
             }
-            int choice=new StairPlan().choose(Policy.MODEL.new Session(),distance,speed);
+            int choice=new StairPlan().choose(Policy.MODEL.new Session(),lane,distance,speed);
             if (choice<0) return fail(state,"forecast");
-            var cell=target(choice,0);
-            if (!inventory.selectRunningBlocks(cell,3,true)) return fail(state,"inventory");
+            var cell=target(choice,lane.next(choice,0));
+            if (!inventory.selectRunningBlocks(cell,lane.needed(),true)) return fail(state,"inventory");
             if (inventory.handWaitingOnSwap()) return state;
             action=choice;
+            remaining=lane.needed();
+            stage=lane.next(action,0);
             if (TRACE) System.out.println("CADENCE stair action="+action+" distance="+distance+" speed="+speed);
         }
         if (sent!=null && ctx.world().getBlockState(getPositionToPlace()).is(sent.getBlock())) {
-            placed++;
+            stage=lane.next(action,stage+1);
+            remaining--;
             sent=null;
         }
-        if (!lane(live,src.x,src.y,src.z,dx,dz,action,placed)) return fail(state,"terrain");
+        if (!clear(live)) return fail(state,"terrain");
         if (player.onGround() && tick>=StairPlan.launch(action)) {
-            if (player.getY()!=src.y+jumps || jumps==1 && placed!=1 || jumps>=2 && placed!=3)
+            if (player.getY()!=src.y+jumps || jumps==1 && stage<1 || jumps>=2 && remaining!=0)
                 return fail(state,"landing");
-            if (jumps==3) {
-                if (distance>0) return fail(state,"exit");
+            if (jumps==lane.rise()) {
+                if (distance+lane.inset()>0 || distance+lane.inset()<=-1) return fail(state,"exit");
                 if (TRACE) System.out.println("CADENCE stair cleared tick="+tick+" speed="+speed);
                 return state.setStatus(MovementStatus.SUCCESS);
             }
@@ -192,14 +246,14 @@ public final class MovementCadenceStair extends Movement {
             jumps++;
             state.setInput(Input.JUMP,true);
         }
-        if (sent==null && (jumps==1 && placed==0 || jumps==2 && placed<3)) {
+        if (sent==null && remaining>0 && jumps==(stage==0 ? 1 : 2)) {
             var cell=getPositionToPlace();
             var below=cell.below();
             int age=tick-takeoff;
-            if (age>(placed==2 ? 7 : 3)) return fail(state,"missed ray");
+            if (age>(stage==2 && !lane.rock(StairPlan.pair(action)) ? 7 : 3)) return fail(state,"missed ray");
             // Aim ahead by one physics tick, keeping yaw straight through
             // the jump. Placement still requires a real hit on that exact face.
-            double ahead=distance+0.5-(placed==0 ? StairPlan.single(action) : StairPlan.pair(action));
+            double ahead=distance+0.5-(stage==0 ? StairPlan.single(action) : StairPlan.pair(action));
             double height=ctx.playerHead().y-cell.y;
             double pitch=Math.atan2(height+(age==0 ? 0.42 : v.y),
                     Math.max(0.01,ahead-speed-(age==0 ? 0.3274 : 0.02548)));
@@ -210,7 +264,7 @@ public final class MovementCadenceStair extends Movement {
                 if (live.costOfPlacingAt(cell.x,cell.y,cell.z,ctx.world().getBlockState(cell))>=COST_INF
                         || MovementHelper.opensWhenClicked(ctx.world().getBlockState(below),ctx.world(),below)
                         || !MovementHelper.canPlaceAgainst(ctx,below)
-                        || !inventory.selectRunningBlocks(cell,3-placed,false)
+                        || !inventory.selectRunningBlocks(cell,remaining,false)
                         || inventory.handWaitingOnSwap()) return fail(state,"click");
                 if (!(player.getMainHandItem().getItem() instanceof BlockItem item)
                         || !item.getBlock().defaultBlockState().isCollisionShapeFullBlock(ctx.world(),cell))

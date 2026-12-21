@@ -29,18 +29,23 @@ such as `#gamer`. They only run while the custom goal process has control.
 
 ## What the models decide
 
-* With ten blocks of flat runway before a three-block rise, the staircase
-  model uses speed and distance to choose when to launch and where to put
-  two separate steps. Soprano keeps sprinting, places one block during
+* With eight to ten blocks of runway before a three-block rise, the staircase
+  model uses speed, distance and terrain to choose when to launch and where
+  to put two separate steps. Soprano keeps sprinting, places one block during
   the first jump, then places the bottom and top of the second step in
   the same airborne jump. It jumps again on the first tick after each
-  landing. It leaves three blocks behind. This needs a stack of at least
-  three expendable full blocks, a clear floor and a right-click interval of at
-  most four ticks. The mod checks each hit against the real crosshair.
+  landing. An existing one-block rise can replace the first step, the base
+  of the second step, or both. The run spends one to three expendable
+  full blocks from a single stack. Placing both blocks of the second
+  step in flight requires a right-click interval of at most four ticks.
+  The mod checks each hit against the real crosshair.
   To try it, start 12–20 blocks from the wall, face it squarely and set
   a goal several blocks past the lip. Use a stack of cobblestone so the
   pathfinder has room to spend three.
-* At a two-block wall, the step model sees approach distance and speed.
+* Five to seven blocks before a two-block wall, the same model can vault
+  it in two sprint jumps. It places one block during the first jump and
+  immediately jumps off it. Short approaches need room for a deeper landing.
+  With four blocks of runway, the step model sees approach distance and speed.
   It chooses whether to place against the wall or on the floor one block
   farther back, when to jump and how long to coast. A local simulation
   checks the landing under two different placement delays. Soprano aims
@@ -81,7 +86,10 @@ overwrite the four experimental weight files.
 ```sh
 models=src/main/resources/assets/soprano/cadence
 neural/run stairs train neural/build/stair.tsv
-python3 neural/train_step.py --stairs neural/build/stair.tsv "$models/Cadence-2-Stair.bin"
+python3 neural/train_step.py --stairs neural/build/stair.tsv neural/build/initial.bin
+neural/run stairs refine neural/build/hard.tsv neural/build/initial.bin
+cat neural/build/stair.tsv neural/build/hard.tsv > neural/build/combined.tsv
+python3 neural/train_step.py --stairs neural/build/combined.tsv "$models/Cadence-2-Stair.bin"
 neural/run stairs test "$models/Cadence-2-Stair.bin"
 neural/run steps train neural/build/step.tsv
 python3 neural/train_step.py neural/build/step.tsv "$models/Cadence-2-Step.bin"
@@ -94,10 +102,14 @@ python3 neural/train_step.py --water neural/build/water.tsv "$models/Cadence-2-W
 neural/run steps test "$models/Cadence-2-Water.bin" water
 ```
 
-The simulator searches candidate inputs on 8,192 random starts per skill.
-The networks learn to predict the best simulated option. Each test uses
-2,048 starts from a different seed and verifies the exported actor with
-its runtime landing checks. These are held-out speeds and distances on
+For the staircase, the simulator searches 96 actions across nine terrain
+families. It generates 3,072 starts per family, then 4,096 more with
+extra weight on misses and slower choices. The test checks 768 fresh
+starts per family and another 768 on nine-block approaches with existing
+rocks, a combination withheld from training. It reports how many starts have a feasible action,
+how many the policy can execute and how often it picks the best action.
+The other three networks train on 8,192 starts each and test on 2,048.
+All tests use the runtime landing checks with held-out speeds and distances on
 the same obstacle families. Use the [Survival courses](reference/COURSES.md#survival-interaction-courses)
 to check real clicks, terrain changes, elapsed ticks, sprint swimming,
 interruptions and bucket recovery in Minecraft.

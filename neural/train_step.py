@@ -14,8 +14,8 @@ def train(examples, output, water=False, stack=False, stairs=False):
     data = torch.from_numpy(np.loadtxt(examples, dtype=np.float32))
     schema = (0x53544B32, 3, 24) if stack else (0x57545231, 2, 24) if water else (0x53545032, 2, 48)
     if stairs:
-        schema = (0x53545231, 2, 48)
-    model = Network(schema, 32)
+        schema = (0x53545232, 10, 96)
+    model = Network(schema, 64 if stairs else 32)
     optimizer = torch.optim.Adam(model.actor_parameters(), lr=0.008)
     for epoch in range(90):
         for batch in data[torch.randperm(len(data))].split(256):

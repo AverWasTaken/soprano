@@ -642,7 +642,7 @@ public enum Moves {
         if (interaction == Interaction.WALL) stack = wall(context,src.x,src.y,src.z,result);
         else apply(context,src.x,src.y,src.z,result);
         BetterBlockPos dest = result.cost>=Movement.COST_INF ? src : new BetterBlockPos(result.x,result.y,result.z);
-        if (interaction == Interaction.STEP) return dest.y-src.y == 3
+        if (interaction == Interaction.STEP) return Math.abs(dest.x-src.x)+Math.abs(dest.z-src.z)>4
                 ? new MovementCadenceStair(context,src,dest) : new MovementCadenceStep(context,src,dest);
         if (stack) return new MovementCadenceStack(context,src,dest);
         if (interaction == Interaction.WALL) return new MovementCadenceWater(context,src,dest);
@@ -657,8 +657,8 @@ public enum Moves {
     public void apply(CalculationContext context, int x, int y, int z, MutableMoveResult result) {
         if (interaction == Interaction.STEP) {
             MovementCadenceStep.price(context,x,y,z,xOffset,zOffset,result);
-            // Mutually exclusive terrain. A running staircase needs a clear
-            // runway through the cell where the short step needs a wall.
+            // The old step needs a wall four cells ahead. Longer runs
+            // might find a full sprint vault or an assisted staircase.
             if (result.cost >= Movement.COST_INF) MovementCadenceStair.price(context,x,y,z,xOffset,zOffset,result);
             return;
         }
