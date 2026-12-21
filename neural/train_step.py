@@ -8,11 +8,13 @@ import torch
 from learn import Network, export
 
 
-def train(examples, output, water=False, stack=False):
+def train(examples, output, water=False, stack=False, stairs=False):
     torch.set_num_threads(1)
     torch.manual_seed(264211)
     data = torch.from_numpy(np.loadtxt(examples, dtype=np.float32))
     schema = (0x53544B32, 3, 24) if stack else (0x57545231, 2, 24) if water else (0x53545032, 2, 48)
+    if stairs:
+        schema = (0x53545231, 2, 48)
     model = Network(schema, 32)
     optimizer = torch.optim.Adam(model.actor_parameters(), lr=0.008)
     for epoch in range(90):
@@ -33,5 +35,6 @@ if __name__ == "__main__":
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument("--water", action="store_true", help="Train the waterfall exit policy")
     kind.add_argument("--stack", action="store_true", help="Train the jump stack policy")
+    kind.add_argument("--stairs", action="store_true", help="Train uninterrupted running stairs")
     args = parser.parse_args()
-    train(args.examples, args.output, args.water, args.stack)
+    train(args.examples, args.output, args.water, args.stack, args.stairs)

@@ -78,6 +78,10 @@ public final class CadenceModel {
         return read(in,StackPlan.SCHEMA,StackPlan.INPUTS,StackPlan.ACTIONS);
     }
 
+    public static CadenceModel readStair(InputStream in) throws IOException {
+        return read(in,StairPlan.SCHEMA,StairPlan.INPUTS,StairPlan.ACTIONS);
+    }
+
     private static CadenceModel read(InputStream in, int schema, int inputs, int outputs) throws IOException {
         if (in == null) throw new IOException("Missing " + NAME + " model");
         try {

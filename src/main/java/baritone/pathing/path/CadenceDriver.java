@@ -588,6 +588,9 @@ final class CadenceDriver {
 
         boolean predicted=false;
         if (!stopping && settled==0) {
+            // The segment ends at the start of a runway. Treating it as a
+            // stopping point makes the ordinary policy walk the last block.
+            if (carryIntoStairs(b)) return Result.ACTIVE;
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
@@ -840,6 +843,18 @@ final class CadenceDriver {
             return true;
         }
         return false;
+    }
+
+    private boolean carryIntoStairs(Body b) {
+        if (rolling || !b.ground || !b.canSprint() || b.water || b.climbing || !frame.finalEdge()
+                || end>=path.movements().size() || !(path.movements().get(end) instanceof MovementCadenceStair stair)
+                || !(path.movements().get(end-1) instanceof MovementTraverse last)) return false;
+        int dx=last.getDest().x-last.getSrc().x, dz=last.getDest().z-last.getSrc().z;
+        if (dx!=Integer.signum(stair.getDest().x-stair.getSrc().x)
+                || dz!=Integer.signum(stair.getDest().z-stair.getSrc().z)
+                || b.y!=stair.getSrc().y || Math.abs(b.vx*dz-b.vz*dx)>0.04
+                || Math.abs((b.x-stair.getSrc().x-0.5)*dz-(b.z-stair.getSrc().z-0.5)*dx)>0.25) return false;
+        return apply(b,Action.SPRINT.keys(frame,b),"stair-runup");
     }
 
     private boolean nextChoice(Body b) {

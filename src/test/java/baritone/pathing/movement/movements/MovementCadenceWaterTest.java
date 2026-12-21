@@ -11,6 +11,7 @@ import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Moves;
 import baritone.pathing.neural.CadenceModel;
 import baritone.pathing.neural.StackPlan;
+import baritone.pathing.neural.StairPlan;
 import baritone.pathing.neural.WaterExit;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.ToolSet;
@@ -146,6 +147,67 @@ public class MovementCadenceWaterTest {
         } finally {
             settings.allowParkour.value = parkour;
             settings.allowParkourPlace.value = place;
+        }
+    }
+
+    @Test
+    public void staircaseRebuildsInAllDirectionsAndRejectsUnsafeRunways() {
+        boolean parkour=settings.allowParkour.value, place=settings.allowParkourPlace.value;
+        int delay=settings.rightClickSpeed.value;
+        settings.allowParkour.value=settings.allowParkourPlace.value=true;
+        settings.rightClickSpeed.value=4;
+        try {
+            var origin=new BetterBlockPos(0,64,0);
+            for (Moves move : new Moves[]{Moves.STEP_EAST,Moves.STEP_WEST,Moves.STEP_NORTH,Moves.STEP_SOUTH}) {
+                Cliff cliff=new Cliff();
+                cliff.distance=10;
+                cliff.dx=move.xOffset;
+                cliff.dz=move.zOffset;
+                Context c=new Context(cliff,false,32);
+                var out=new MutableMoveResult();
+                move.apply(c,0,64,0,out);
+                assertTrue(out.cost<COST_INF);
+                var stair=move.apply0(c,origin);
+                assertTrue(stair instanceof MovementCadenceStair);
+                assertEquals(new BetterBlockPos(10*cliff.dx,67,10*cliff.dz),stair.getDest());
+                assertEquals(out.cost,stair.calculateCost(c),0);
+                assertTrue(stair.getValidPositions().contains(new BetterBlockPos(5*cliff.dx,66,5*cliff.dz)));
+                assertFalse(move.apply0(new Context(cliff,false,2),origin) instanceof MovementCadenceStair);
+                var protectedTop=new Context(cliff,false,32) {
+                    @Override public boolean isPlaceProtected(int x,int y,int z) { return y==65; }
+                };
+                assertFalse(move.apply0(protectedTop,origin) instanceof MovementCadenceStair);
+                cliff.with(5*cliff.dx,63,5*cliff.dz,Blocks.AIR);
+                assertFalse(move.apply0(new Context(cliff,false,32),origin) instanceof MovementCadenceStair);
+                cliff.with(8*cliff.dx,68,8*cliff.dz,Blocks.STONE);
+                assertFalse(move.apply0(new Context(cliff,false,32),origin) instanceof MovementCadenceStair);
+            }
+            Cliff cliff=new Cliff();
+            cliff.distance=10;
+            settings.rightClickSpeed.value=5;
+            assertFalse(Moves.STEP_EAST.apply0(new Context(cliff,false,32),origin) instanceof MovementCadenceStair);
+        } finally {
+            settings.allowParkour.value=parkour;
+            settings.allowParkourPlace.value=place;
+            settings.rightClickSpeed.value=delay;
+        }
+    }
+
+    @Test
+    public void staircasePolicyChecksBothClicksBeforeItCommits() throws Exception {
+        try (var data=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+            var actor=CadenceModel.readStair(data).new Session();
+            var plan=new StairPlan();
+            for (double distance : new double[]{9.1,9.5,9.95}) {
+                for (double speed : new double[]{0,0.15,0.25}) {
+                    int choice=plan.choose(actor,distance,speed);
+                    assertTrue(choice>=0);
+                    assertTrue(StairPlan.single(choice)-StairPlan.pair(choice)>=2);
+                    assertTrue(Double.isFinite(plan.score(distance,speed,choice)));
+                }
+            }
+            assertEquals(-1,plan.choose(actor,5,0.15));
+            assertEquals(-1,plan.choose(actor,9.5,0.45));
         }
     }
 

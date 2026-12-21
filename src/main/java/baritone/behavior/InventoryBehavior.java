@@ -26,6 +26,7 @@ import baritone.process.PlaceRules;
 import baritone.utils.ExperimentalMovement;
 import baritone.utils.ToolSet;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.tags.ItemTags;
@@ -347,6 +348,21 @@ public final class InventoryBehavior extends Behavior implements Helper {
             total += ThrowawayPicks.spare(heldCount(item), alto.reservedCount(item));
         }
         return total;
+    }
+
+    /** Reserve enough full blocks in one hand for an entire running jump
+     * sequence. An inventory swap is only possible before takeoff. */
+    public boolean selectRunningBlocks(BlockPos cell, int needed, boolean allowSwap) {
+        var alto = AltoClefSettings.getInstance();
+        if (alto.isInteractionPaused() || alto.shouldAvoidPlacingAt(cell.getX(),cell.getY(),cell.getZ())) return false;
+        var offhand = ctx.player().getItemBySlot(EquipmentSlot.OFFHAND);
+        for (Item item : movementThrowaways(true)) {
+            if (!(item instanceof BlockItem block) || ThrowawayPicks.spare(heldCount(item),alto.reservedCount(item))<needed
+                    || !block.getBlock().defaultBlockState().isCollisionShapeFullBlock(ctx.world(),cell)) continue;
+            if (throwaway(true, stack -> stack != offhand && stack.is(item) && stack.getCount()>=needed,
+                    allowSwap && Baritone.settings().allowInventory.value && !creativeBuild())) return true;
+        }
+        return false;
     }
 
     private List<Item> movementThrowaways(boolean allowProtected) {

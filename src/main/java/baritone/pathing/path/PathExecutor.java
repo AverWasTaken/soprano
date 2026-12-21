@@ -526,7 +526,7 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     private static boolean interaction(IMovement movement) {
         return movement instanceof MovementCadenceWater || movement instanceof MovementCadenceStep
-                || movement instanceof MovementCadenceStack;
+                || movement instanceof MovementCadenceStack || movement instanceof MovementCadenceStair;
     }
 
     private void smoothSteering(Movement movement, BlockStateInterface bsi) {
