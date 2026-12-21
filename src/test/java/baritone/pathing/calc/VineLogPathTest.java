@@ -7,6 +7,7 @@ import baritone.api.BaritoneAPI;
 import baritone.api.Settings;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.pathing.goals.GoalNear;
 import baritone.api.utils.BetterBlockPos;
 import baritone.pathing.movement.CalculationContext;
@@ -292,6 +293,32 @@ public class VineLogPathTest {
         }
         for (String m : now.moves) {
             assertTrue(m, m.startsWith("TRAVERSE") || m.startsWith("DIAGONAL"));
+        }
+    }
+
+    @Test
+    public void cadenceUsesTheClearLaneBesideVines() {
+        boolean previous = settings.cadenceMovement.value;
+        try {
+            settings.cadenceMovement.value = true;
+            for (int width : new int[]{1, 2}) {
+                MapWorld w = new MapWorld();
+                for (int z = 0; z <= 16; z++) {
+                    for (int x = 0; x < width; x++) w.set(x, 63, z, Blocks.STONE.defaultBlockState());
+                    if (z < 4 || z >= 12) continue;
+                    for (int y = 64; y <= 66; y++) {
+                        w.set(-1, y, z, Blocks.STONE.defaultBlockState());
+                        vine(w, 0, y, z, Direction.WEST);
+                    }
+                }
+                Result r = path(w, new BetterBlockPos(0, 64, 0), new GoalBlock(0, 64, 16));
+                assertTrue(r.found && r.inGoal);
+                for (BetterBlockPos p : r.positions) {
+                    if (p.z >= 4 && p.z < 12) assertEquals(width - 1, p.x);
+                }
+            }
+        } finally {
+            settings.cadenceMovement.value = previous;
         }
     }
 

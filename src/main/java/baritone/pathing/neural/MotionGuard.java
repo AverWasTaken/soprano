@@ -98,8 +98,8 @@ public final class MotionGuard {
     }
 
     /**
-     * On consecutive drops a cautious walking prediction can cost the
-     * sprint before the first step. Compare the network's straight running
+     * At a lip a cautious walking prediction can cost the sprint before
+     * the first step. Compare the network's straight running
      * choice over the next several ticks. A slower input stays available
      * if its running alternative has no safe landing and stop.
      */
@@ -109,9 +109,18 @@ public final class MotionGuard {
                 || (f.floor!=STONE && f.floor!=AIR)
                 || f.dropIn>2.25 || f.count<4 || f.remaining<4.5 || f.riseIn<4.5 || f.gapIn<4.5
                 || f.nearLava || f.forwardSpeed<.07 || Math.abs(f.sideSpeed)>.04) return null;
-        for (int i=1;i<=4;i++) {
+        int ledge=0;
+        for (int i=1;i<=4 || ledge!=0 && i<=ledge+3;i++) {
+            if (i>f.count || guide.corner(guide.index()+i) || guide.shallow(guide.index()+i)) return null;
             double x=f.x[i]-f.x[i-1],z=f.z[i]-f.z[i-1],dy=f.y[i-1]-f.y[i];
-            if ((dy!=0 && dy!=1) || x*f.ux+z*f.uz<.98 || Math.abs(x*f.uz-z*f.ux)>.01
+            if (dy!=0 && dy!=1) {
+                // A walk-off needs one explicit fall followed by flat ground.
+                // Never combine it with a second descent or a gap.
+                if (ledge!=0 || dy<2 || dy>plannedDropLimit || dy!=Math.floor(dy)
+                        || b.y!=f.y[i-1] || !b.safeFall(dy,20)) return null;
+                ledge=i;
+            }
+            if (ledge!=0 && f.y[i]!=f.y[ledge] || x*f.ux+z*f.uz<.98 || Math.abs(x*f.uz-z*f.ux)>.01
                     || Flight.floorAt(world,f.x[i],f.y[i],f.z[i])!=STONE) return null;
         }
         Action best=Action.ALL[0];
@@ -123,6 +132,10 @@ public final class MotionGuard {
         if (Math.abs(Math.IEEEremainder(k.yaw()-Frame.angle(f.ux,f.uz,0,1),360))>12) return null;
         // Simulate an uninterrupted run through the lip. In addition,
         // assess() will still check the actual input with rounded yaw.
+        if (ledge!=0) {
+            return project(b,k,k.yaw(),b.y,guide,Exit.STEP,20,true)
+                    && stopY==f.y[ledge] ? run:null;
+        }
         for (int n=3;n<=10;n++) {
             if (project(b,k,k.yaw(),b.y,guide,Exit.STEP,n) && stopY<b.y && stopY>=b.y-2) return run;
         }
@@ -245,7 +258,7 @@ public final class MotionGuard {
     }
 
     private boolean project(Body actual, Keys proposed, float cameraYaw, double floor, Guide guide, Exit exit,
-                            int pressTicks,boolean levelRun) {
+                            int pressTicks,boolean checkRun) {
         Body b = actual.copy();
         clippedJump=false;
         sim.reset(b);
@@ -269,8 +282,15 @@ public final class MotionGuard {
             if (!k.sprint()) b.sprint = false;
             double x=b.x, y=b.y, z=b.z;
             sim.step(k,cameraYaw);
-            if (levelRun && (b.horizontal || b.water || b.climbing || b.ground && b.y!=floor
-                    || Flight.floorAt(world,b.x,floor,b.z)!=STONE)) return false;
+            if (checkRun) {
+                if (b.horizontal || b.water || b.climbing) return false;
+                if (exit==Exit.RELEASE) {
+                    if (b.ground && b.y!=floor || Flight.floorAt(world,b.x,floor,b.z)!=STONE) return false;
+                } else if (b.ground && b.y<floor) {
+                    // Keep sprint until touchdown, then check the entire slide.
+                    pressTicks=0;
+                }
+            }
             if (proposed.jump() && actual.ground && b.horizontal && !b.minor) clippedJump=true;
             apex = Math.max(apex,b.y);
             boolean ladder=onLadder(b);
@@ -422,7 +442,9 @@ public final class MotionGuard {
 
     private boolean allowed(int x,int y,int z) {
         Material m=world.at(x,y,z);
-        return dry(m) || passages!=null && (m==WATER && passages.water(x,y,z) || m==LADDER && passages.rung(x,y,z));
+        // A shoulder can brush a vine without climbing it. MotionSim tests
+        // the feet cell separately and project() still vetoes climbing.
+        return dry(m) || m==VINE || passages!=null && (m==WATER && passages.water(x,y,z) || m==LADDER && passages.rung(x,y,z));
     }
 
     // Only the original, checked edges can authorize drops or open air.
