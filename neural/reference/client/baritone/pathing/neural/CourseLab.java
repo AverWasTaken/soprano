@@ -209,11 +209,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private void checkCommands() {
         Settings settings = BaritoneAPI.getSettings();
         boolean before = settings.cadenceMovement.value;
+        boolean interactionsBefore = settings.cadenceInteractions.value;
         Settings.CadenceModelChoice initial = settings.cadenceModel.value;
         try {
             for (boolean on : new boolean[]{true, false}) {
                 localCommand("#cadenceMovement " + on);
                 if (settings.cadenceMovement.value != on) throw new IllegalStateException("Cadence toggle " + on);
+                localCommand("#cadenceInteractions " + on);
+                if (settings.cadenceInteractions.value != on) throw new IllegalStateException("Cadence interactions " + on);
             }
             for (Settings.CadenceModelChoice model : Settings.CadenceModelChoice.values()) {
                 localCommand("#cadenceModel " + model.name().toLowerCase(Locale.ROOT));
@@ -222,8 +225,10 @@ public final class CourseLab implements AbstractGameEventListener {
         } finally {
             localCommand("#cadenceModel " + initial.name().toLowerCase(Locale.ROOT));
             localCommand("#cadenceMovement " + before);
+            localCommand("#cadenceInteractions " + interactionsBefore);
         }
-        if (settings.cadenceModel.value != initial || settings.cadenceMovement.value != before) {
+        if (settings.cadenceModel.value != initial || settings.cadenceMovement.value != before
+                || settings.cadenceInteractions.value != interactionsBefore) {
             throw new IllegalStateException("Could not restore Cadence settings");
         }
         System.out.println("SOPRANO_CADENCE_COMMANDS passed choices=" + Settings.CadenceModelChoice.values().length);
