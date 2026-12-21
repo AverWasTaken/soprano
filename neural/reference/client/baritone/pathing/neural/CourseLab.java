@@ -171,6 +171,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "interactions" -> List.of(Course.STEPPLACE, Course.BUCKET3, Course.BUCKET4, Course.STEPBUCKET);
             case "staircases" -> List.of(Course.STACK3, Course.STAIRRUN, Course.STAIRMIRROR, Course.STAIRBEND, Course.STAIRREST, Course.STAIRSHORT);
             case "freerun" -> Arrays.stream(Course.values()).filter(Course::freerun).toList();
+            case "shelves" -> Arrays.stream(Course.values()).filter(Course::shelves).toList();
             case "links" -> Arrays.stream(Course.values()).filter(Course::links).toList();
             case "contacts" -> Arrays.stream(Course.values()).filter(Course::contact).toList();
             case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();

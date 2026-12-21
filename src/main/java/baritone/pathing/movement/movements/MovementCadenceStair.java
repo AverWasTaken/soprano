@@ -42,10 +42,22 @@ public final class MovementCadenceStair extends Movement {
     private static final class Policy {
         static final CadenceModel MODEL = load();
         static CadenceModel load() {
-            try (var file = Policy.class.getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+            try (var file = Policy.class.getResourceAsStream("/assets/soprano/cadence/Cadence-3-Stair.bin")) {
                 return CadenceModel.readStair(file);
             } catch (IOException ex) {
-                System.err.println("Cadence-2 staircase unavailable: " + ex.getMessage());
+                System.err.println("Cadence-3 staircase unavailable: " + ex.getMessage());
+                return null;
+            }
+        }
+    }
+
+    private static final class Recovery {
+        static final CadenceModel MODEL=load();
+        private static CadenceModel load() {
+            try (var file=Recovery.class.getResourceAsStream("/assets/soprano/cadence/Cadence-3-Recovery.bin")) {
+                return CadenceModel.readRecovery(file);
+            } catch (IOException ex) {
+                System.err.println("Cadence falling back to straight jumps: "+ex.getMessage());
                 return null;
             }
         }
@@ -56,7 +68,7 @@ public final class MovementCadenceStair extends Movement {
         dx = Integer.signum(dest.x-src.x);
         dz = Integer.signum(dest.z-src.z);
         int rise=dest.y-src.y;
-        int inset=c.get(dest.x-dx,src.y+1,dest.z-dz).isAir() ? 0 : 1;
+        int inset=c.get(dest.x-dx,dest.y-1,dest.z-dz).isAir() ? 0 : 1;
         run=Math.abs(dest.x-src.x)+Math.abs(dest.z-src.z)-inset;
         face=new BetterBlockPos(dest.x-inset*dx,src.y,dest.z-inset*dz);
         var initial=scan(c,src.x,src.y,src.z,dx,dz,run,rise,inset,null,-1,0);
@@ -75,7 +87,7 @@ public final class MovementCadenceStair extends Movement {
     // Once committed, require exactly the original terrain plus our clicks.
     private static StairPlan.Terrain scan(CalculationContext c,int x,int y,int z,int dx,int dz,int run,int rise,int inset,
                             StairPlan.Terrain lane,int action,int stage) {
-        int rocks=0, plants=0;
+        int rocks=0, plants=0, upper=0;
         // Touchdown is in [0.1,0.9] of the destination cell. Even a full
         // sprint release stops on the next cell. A hill may rise again after it.
         for (int i=0; i<=run+inset+1; i++) {
@@ -85,12 +97,17 @@ public final class MovementCadenceStair extends Movement {
             if (gap>0) {
                 if (lane==null) {
                     if (!passable(c,a,y,b)) {
-                        if (rise!=3 || gap<2 || gap>7 || i<2) return null;
+                        if (gap>(rise==3 ? 7 : 4) || i<2) return null;
                         rocks |= 1<<gap;
                         height=1;
+                        if (!passable(c,a,y+1,b)) {
+                            if (rise!=3 || gap>4) return null;
+                            upper |= 1<<gap;
+                            height=2;
+                        }
                     }
                 } else {
-                    if (lane.rock(gap)) height=1;
+                    height=lane.height(gap);
                     if (stage>0 && gap==StairPlan.single(action)) height=1;
                     if (stage>1 && gap==StairPlan.pair(action)) height=stage-1;
                 }
@@ -107,7 +124,7 @@ public final class MovementCadenceStair extends Movement {
                 if (gap>0 && !c.get(a,y+h,b).isAir()) plants|=1<<gap;
             }
         }
-        if (lane==null) return new StairPlan.Terrain(rise,inset,rocks,plants);
+        if (lane==null) return new StairPlan.Terrain(rise,inset,rocks,plants,upper);
         return (plants & ~lane.plants())==0 ? lane : null;
     }
 
@@ -123,11 +140,11 @@ public final class MovementCadenceStair extends Movement {
         for (int run=10; run>=5; run--) {
             int a=x+run*dx, b=z+run*dz, rise=run>=8 ? 3 : 2;
             if (y+rise+2>c.maxY || c.get(a,y+rise-1,b).isAir() || !passable(c,a,y+rise,b)
-                    || !c.get(a-dx,y+1,b-dz).isAir()) continue;
+                    || !c.get(a-dx,y+rise-1,b-dz).isAir()) continue;
             int inset=run<rise*3 ? 1 : 0;
             var lane=scan(c,x,y,z,dx,dz,run,rise,inset,null,-1,0);
             if (lane==null || c.failedMoves.penalty(x,y,z,a+inset*dx,y+rise,b+inset*dz)>0) continue;
-            if (c.cadenceSpareBlocks()<lane.needed() || lane.needed()<1
+            if (c.cadenceSpareBlocks()<lane.needed() || lane.needed()<0
                     || rise==3 && (lane.rocks() & 0x1c)==0 && Baritone.settings().rightClickSpeed.value>4) return;
             // Every layout the policy may select must be legal. Price only
             // the cells the player will actually have to fill.
@@ -142,7 +159,7 @@ public final class MovementCadenceStair extends Movement {
             for (int gap=2; gap<=7; gap++) {
                 if (((firsts|pairs) & 1<<gap)==0) continue;
                 int u=a-gap*dx, v=b-gap*dz;
-                int low=lane.rock(gap) ? 1 : 0, high=(pairs & 1<<gap)==0 ? 0 : 1;
+                int low=lane.height(gap), high=(pairs & 1<<gap)==0 ? 0 : 1;
                 if (low>high) continue;
                 if (!MovementHelper.canPlaceAgainst(c,u,y+low-1,v)) return;
                 for (int h=y+low; h<=y+high; h++)
@@ -170,6 +187,7 @@ public final class MovementCadenceStair extends Movement {
     }
 
     @Override public BetterBlockPos getPositionToPlace() {
+        if (lane.needed()==0) return null;
         if (action<0) {
             for (int choice=0; choice<StairPlan.ACTIONS; choice+=8)
                 if (lane.accepts(choice)) return target(choice,lane.next(choice,0));
@@ -251,12 +269,19 @@ public final class MovementCadenceStair extends Movement {
             next+=step;
             var following=next<moves.size() && moves.get(next) instanceof MovementCadenceStair other
                     && other.dx==dx && other.dz==dz ? other : null;
-            int choice=new StairPlan().choose(Policy.MODEL.new Session(),lane,distance,speed,
+            var plan=new StairPlan();
+            int choice=plan.choose(Policy.MODEL.new Session(),lane,distance,speed,
                     following==null ? null : following.lane,following==null ? 0 : following.run,step);
+            if (choice<0 && Math.abs(side)<.08 && Math.abs(lateral)<.008 && Recovery.MODEL!=null) {
+                choice=plan.recover(Recovery.MODEL.new Session(),lane,distance,speed);
+                if (TRACE && choice>=0) System.out.println("CADENCE stair recovery="+choice);
+            }
             if (choice<0) return fail(state,"forecast");
-            var cell=target(choice,lane.next(choice,0));
-            if (!inventory.selectRunningBlocks(cell,lane.needed(),true)) return fail(state,"inventory");
-            if (inventory.handWaitingOnSwap()) return state;
+            if (lane.needed()>0) {
+                var cell=target(choice,lane.next(choice,0));
+                if (!inventory.selectRunningBlocks(cell,lane.needed(),true)) return fail(state,"inventory");
+                if (inventory.handWaitingOnSwap()) return state;
+            }
             action=choice;
             remaining=lane.needed();
             stage=lane.next(action,0);
@@ -279,10 +304,20 @@ public final class MovementCadenceStair extends Movement {
                 if (TRACE) System.out.println("CADENCE stair cleared tick="+tick+" speed="+speed);
                 return state.setStatus(MovementStatus.SUCCESS);
             }
+            if (jumps==1 && lane.rise()==3 && Math.abs(side)<.08 && Math.abs(v.x*dz-v.z*dx)<.008) {
+                int adjusted=new StairPlan().adjust(lane,action,distance,speed);
+                if (adjusted!=action) {
+                    if (TRACE) System.out.println("CADENCE stair touchdown="+action+" -> "+adjusted);
+                    action=adjusted;
+                    stage=lane.next(action,1);
+                }
+            }
             takeoff=tick;
             jumps++;
             state.setInput(Input.JUMP,true);
         }
+        int strafe=StairPlan.strafe(action,jumps,tick-takeoff);
+        if (strafe!=0) state.setInput(strafe>0 ? Input.MOVE_LEFT : Input.MOVE_RIGHT,true);
         if (sent==null && remaining>0 && jumps==(stage==0 ? 1 : 2)) {
             var cell=getPositionToPlace();
             var below=cell.below();

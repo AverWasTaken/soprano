@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import zipfile
 
 if __package__:
     from .courses import CRUISE, takeoff
@@ -28,6 +29,12 @@ class Attempt:
 
 def pairs(run):
     """Both timestamps use the wall clock. Check against the monotonic tick samples."""
+    jar = run / "soprano-under-test.jar"
+    interaction_title = "Cadence-2 experimental"
+    if jar.is_file():
+        with zipfile.ZipFile(jar) as archive:
+            if "assets/soprano/cadence/Cadence-3-Stair.bin" in archive.namelist():
+                interaction_title = "Cadence-3 experimental"
     log = (run / "ffmpeg.log").read_text(errors="replace")
     video = re.search(r"Input #0, x11grab,.*?start: (\d+\.\d+)", log, re.S)
     if not video:
@@ -46,7 +53,7 @@ def pairs(run):
             if mode == "on" or " cadenceInteractions=" in line:
                 title = "Cadence-1" if model == "BUNDLED" else "Cadence-1 " + model.title()
                 if " cadenceInteractions=true " in line:
-                    title = "Cadence-2 experimental"
+                    title = interaction_title
             marks[course, mode] = int(stamp)/1000 - start, title
     result = {}
     with (run / "course-ticks.tsv").open() as file:

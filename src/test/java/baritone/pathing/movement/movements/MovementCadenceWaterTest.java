@@ -77,7 +77,7 @@ public class MovementCadenceWaterTest {
 
     private static final class Cliff extends BlockStateInterface {
         int dx = 1, dz, height = 3, distance = 1;
-        int rocks, current;
+        int rocks, upper, current;
         BlockPos edit;
         Block block;
 
@@ -97,7 +97,8 @@ public class MovementCadenceWaterTest {
             if (new BlockPos(x,y,z).equals(edit)) return block.defaultBlockState();
             if (y==64 && x>=2 && x<2+current) return Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL,6);
             int gap=distance-x*dx-z*dz;
-            if (y==64 && gap>=2 && gap<=7 && (rocks & (1<<gap))!=0) return Blocks.STONE.defaultBlockState();
+            if (gap>=1 && gap<=7 && ((y==64 ? rocks : y==65 ? upper : 0) & (1<<gap))!=0)
+                return Blocks.STONE.defaultBlockState();
             return (y < 64 || x*dx+z*dz >= distance && y < 64+height ? Blocks.STONE : Blocks.AIR).defaultBlockState();
         }
 
@@ -325,6 +326,38 @@ public class MovementCadenceWaterTest {
     }
 
     @Test
+    public void priceAndRebuildTheActualShelfAndSkipNaturalClicks() throws Exception {
+        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-3-Stair.bin")) {
+            var actor=CadenceModel.readStair(file).new Session();
+            var start=new BetterBlockPos(0,64,0);
+            for (int[] profile : new int[][]{{8,8,1},{30,0,2},{126,0,1},{126,14,0}}) {
+                Cliff cliff=new Cliff();
+                cliff.distance=10;
+                cliff.rocks=profile[0];
+                cliff.upper=profile[1];
+                var lane=new StairPlan.Terrain(3,0,cliff.rocks,0,cliff.upper);
+                int action=new StairPlan().choose(actor,lane,9.5,0);
+                assertTrue(action>=0);
+                assertEquals(profile[2],lane.needed());
+                int clicks=0;
+                for (int i=lane.next(action,0);i<3;i=lane.next(action,i+1)) clicks++;
+                assertEquals(profile[2],clicks);
+                var c=new Context(cliff,false,Math.max(1,clicks));
+                var climb=Moves.STEP_EAST.apply0(c,start);
+                assertTrue(climb instanceof MovementCadenceStair);
+                assertEquals(start.offset(10,3,0),climb.getDest());
+                assertEquals(clicks==0,climb.getPositionToPlace()==null);
+                assertTrue(climb.calculateCost(c)<COST_INF);
+                if (clicks>1) assertFalse(Moves.STEP_EAST.apply0(new Context(cliff,false,1),start)
+                        instanceof MovementCadenceStair);
+                cliff.with(4,64,0,Blocks.LAVA);
+                assertFalse(Moves.STEP_EAST.apply0(new Context(cliff,false,32),start)
+                        instanceof MovementCadenceStair);
+            }
+        }
+    }
+
+    @Test
     public void staircaseLinesUpFromEitherSideWithoutStopping() {
         for (int sign : new int[]{-1,1}) {
             double side=sign*0.4385, lateral=sign*0.118, forward=0, distance=9.5;
@@ -347,7 +380,7 @@ public class MovementCadenceWaterTest {
 
     @Test
     public void linkedVaultSelectsALaunchThatCanUseBothRocks() throws Exception {
-        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-3-Stair.bin")) {
             var actor=CadenceModel.readStair(file).new Session();
             var plan=new StairPlan();
             var vault=new StairPlan.Terrain(2,0,0);
@@ -363,7 +396,7 @@ public class MovementCadenceWaterTest {
 
     @Test
     public void shortTurnsReachAValidTakeoffWithoutWaitingAtTheWall() throws Exception {
-        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+        try (var file=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-3-Stair.bin")) {
             var actor=CadenceModel.readStair(file).new Session();
             var plan=new StairPlan();
             // Sideways arrival measured in the Survival bend run.
@@ -400,7 +433,7 @@ public class MovementCadenceWaterTest {
 
     @Test
     public void staircasePolicyChecksBothClicksBeforeItCommits() throws Exception {
-        try (var data=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-2-Stair.bin")) {
+        try (var data=getClass().getResourceAsStream("/assets/soprano/cadence/Cadence-3-Stair.bin")) {
             var actor=CadenceModel.readStair(data).new Session();
             var plan=new StairPlan();
             var flat=new StairPlan.Terrain(3,0,0);

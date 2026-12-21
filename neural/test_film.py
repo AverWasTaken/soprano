@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import zipfile
 from .reference.film import pairs, captions, timestamp
 
 
@@ -33,6 +34,9 @@ class FilmTest(unittest.TestCase):
         pair = pairs(self.root)["flat"]
         self.assertEqual(pair["off"].title, "Cadence-1")
         self.assertEqual(pair["on"].title, "Cadence-2 experimental")
+        with zipfile.ZipFile(self.root/"soprano-under-test.jar", "w") as jar:
+            jar.writestr("assets/soprano/cadence/Cadence-3-Stair.bin", b"")
+        self.assertEqual(pairs(self.root)["flat"]["on"].title, "Cadence-3 experimental")
 
     def test_only_grounded_sprint_takeoffs_change_the_counter(self):
         self.ticks.write_text("course\tmode\tresult\ttick\telapsed_ns\tsprint\tjump\tground\tkeys\ty\n"

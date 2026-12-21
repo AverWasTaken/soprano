@@ -157,7 +157,8 @@ enum Course {
     DROP1(0,-1,48), DROP2(0,-2,48), DROP3(0,-3,48), DROPCHAIN(0,-4,52),
     VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32),
     TIGHTL(12,0,16), TIGHTVINE(12,0,16), TIGHTHEAD(12,0,16), TIGHTFOOT(12,0,16),
-    TIGHTSTEP(-12,1,16), TIGHTDIAG(7,0,29,-7), TIGHTPILLARS(0,0,36);
+    TIGHTSTEP(-12,1,16), TIGHTDIAG(7,0,29,-7), TIGHTPILLARS(0,0,36),
+    STUMP(0,3,20), STUMP4(0,3,20), SHELFRUN(0,3,20), TERRACE(0,3,20), HILLSIDE(0,3,20);
 
     double startOffset() {
         return switch (this) {
@@ -317,7 +318,7 @@ enum Course {
     }
 
     boolean interaction() {
-        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal() || freerun() || links();
+        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal() || freerun() || shelves() || links();
     }
 
     boolean links() {
@@ -326,6 +327,20 @@ enum Course {
 
     boolean freerun() {
         return ordinal() >= SHORT8.ordinal() && ordinal() <= ROCKSKIP.ordinal();
+    }
+
+    boolean shelves() {
+        return ordinal() >= STUMP.ordinal() && ordinal() <= HILLSIDE.ordinal();
+    }
+
+    int shelfHeight(int gap) {
+        return switch (this) {
+            case STUMP -> gap == 3 ? 2 : 0;
+            case STUMP4 -> gap == 4 ? 2 : 0;
+            case SHELFRUN -> gap <= 4 ? 1 : 0;
+            case TERRACE, HILLSIDE -> gap > 6 ? 0 : this == HILLSIDE && gap <= 3 ? 2 : 1;
+            default -> 0;
+        };
     }
 
     boolean stoneStep() {
@@ -345,7 +360,7 @@ enum Course {
     }
 
     boolean runningStairs() {
-        return freerun() || this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND || this == STAIRREST;
+        return freerun() || shelves() || this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND || this == STAIRREST;
     }
 
     int stackSize() {
@@ -365,7 +380,7 @@ enum Course {
 
     int firstWall() {
         if (this == SHORTBEND || this == VAULTBEND) return goal.getZ()-start.getZ()-1;
-        if (freerun()) return goal.getZ()-start.getZ()-10;
+        if (freerun() || shelves()) return goal.getZ()-start.getZ()-10;
         if (this == STAIRRUN || this == STAIRMIRROR) return 20;
         if (this == STAIRBEND || this == STAIRREST) return 10;
         if (this == STAIRSHORT) return 5;
@@ -841,7 +856,8 @@ enum Course {
             case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
                     STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRREST, STAIRSHORT, STEPBUCKET, MIRRORCHAIN,
                     SHORT8, SHORT9, VAULT5, VAULT6, VAULT7, SHORTROCK, ROCK9, SHORTBEND, VAULTBEND,
-                    STONEHOP, CAPSTONE, ROCKSKIP, LINKRUN, LINKROCK, LINKHILL, LINKWATER -> l.interactionMap();
+                    STONEHOP, CAPSTONE, ROCKSKIP, LINKRUN, LINKROCK, LINKHILL, LINKWATER,
+                    STUMP, STUMP4, SHELFRUN, TERRACE, HILLSIDE -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -994,6 +1010,12 @@ enum Course {
             int rock = Course.this == SHORTROCK || Course.this == ROCK9 ? 3 : 5;
             if (stoneStep()) fill(0,0,rock,0,0,rock,Blocks.STONE);
             if (stoneBase()) fill(0,0,rock+3,0,0,rock+3,Blocks.STONE);
+            if (shelves()) {
+                for (int gap = 1; gap <= 6; gap++) {
+                    int z = firstWall()-gap, height = shelfHeight(gap);
+                    if (height > 0) fill(0,0,z,0,height-1,z,Course.this == STUMP || Course.this == STUMP4 ? Blocks.OAK_LOG : Blocks.STONE);
+                }
+            }
             if (Course.this == STAIRBEND) {
                 commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone 1\n");
                 commands.append("item replace entity Dev hotbar.1 with minecraft:cobblestone 31\n");

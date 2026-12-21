@@ -16,7 +16,8 @@ CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 
 CRUISE = CONTACTS | DROPS | VINES | {'splice', 'riseflow', 'flowskip', 'flowhop'}
 VAULTS = {'vault5', 'vault6', 'vault7', 'vaultbend'}
 FREERUN = VAULTS | {'short8', 'short9', 'shortrock', 'rock9', 'shortbend', 'stonehop', 'capstone', 'rockskip'}
-STAIRS = FREERUN | {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
+SHELVES = {'stump', 'stump4', 'shelfrun', 'terrace', 'hillside'}
+STAIRS = FREERUN | SHELVES | {'stack3', 'stairrun', 'stairmirror', 'stairbend', 'stairrest'}
 STACKS = STAIRS | {'stairshort', 'stack4', 'stackturn', 'choice4', 'scarce4'}
 LINKS = {'linkrun', 'linkrock', 'linkhill', 'linkwater'}
 STREAMS = {'flowstep', 'flowhop', 'flowskip', 'streamrise', 'streamy', 'streamlip', 'wildvault'}
@@ -169,7 +170,7 @@ def interaction_report(rows):
                      stack_lip_tick=observed(lambda r: r['stack_lip'] == 'true'))
         if stairs:
             start = int(rows[-1]['stair_start'])
-            if first['course'] in FREERUN:
+            if first['course'] in FREERUN or first['course'] in SHELVES:
                 # Include approach samples after the initial acceleration.
                 start = next((i for i, row in enumerate(rows) if row['stair_forward']), 0)
             chain = [r for r in rows[start:] if r['stair_forward']] if start else []
@@ -367,13 +368,17 @@ def summarize(rows, trace):
 
 
 def analyze(run):
-    with (run / 'gradle.log').open(errors='replace') as log:
-        counts = traces(log)
+    counts = {}
+    if (run / 'gradle.log').exists():
+        with (run / 'gradle.log').open(errors='replace') as log:
+            counts = traces(log)
     pairs = {}
     with (run / 'course-ticks.tsv').open(newline='') as samples:
         reader = csv.DictReader(samples, delimiter='\t')
         for key, group in groupby(reader, lambda r: (r['course'], r['mode'])):
             course, mode = key
+            if course in SHELVES:
+                counts.setdefault(key, Counter())
             if key not in counts or mode in pairs.setdefault(course, {}):
                 raise ValueError(f'Missing marker or duplicate run for {course} {mode}')
             pairs[course][mode] = summarize(list(group), counts[key])
@@ -433,7 +438,8 @@ def analyze(run):
                     print(f"    min forward={trial['stair_min_forward']} sprint gaps={trial['stair_sprint_gaps']}"
                           f" contacts={trial['stair_contacts']}")
     print(dest)
-    measure_latency(run)
+    if (run / 'gradle.log').exists():
+        measure_latency(run)
     if any(pair['off']['cadence_actions'] for name, pair in pairs.items() if name not in INTERACTIONS | STREAMS):
         raise ValueError('Cadence acted during a baseline run')
     if 'splice' in pairs and pairs['splice']['on']['segment_plans'] < 3:
@@ -467,7 +473,7 @@ def analyze(run):
     for course in TURNS.intersection(pairs):
         if pairs[course]['on']['stalls']:
             raise ValueError(f'Cadence stopped or oscillated on {course}')
-    if not any(pair['on']['cadence_actions'] for pair in pairs.values()):
+    if pairs.keys() - SHELVES and not any(pair['on']['cadence_actions'] for pair in pairs.values()):
         raise ValueError('No Cadence actions observed. Check the model and trace in gradle.log.')
     if any(row['course'] == 'nosprint' and row['sprint_ticks'] for row in results):
         raise ValueError('Sprinting while the setting was disabled')

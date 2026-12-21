@@ -1,4 +1,4 @@
-# Cadence-2 interaction experiment
+# Cadence-3 interaction experiment
 
 This branch adds optional climbs and current crossings for Fabric 26.4. Cadence-1
 still handles ordinary running. The new networks ship inside the jar and
@@ -36,9 +36,11 @@ such as `#gamer`. They only run while the custom goal process has control.
   to put two separate steps. Soprano keeps sprinting, places one block during
   the first jump, then places the bottom and top of the second step in
   the same airborne jump. It jumps again on the first tick after each
-  landing. An existing one-block rise can replace the first step, the base
-  of the second step, or both. The run spends one to three expendable
-  full blocks from a single stack. Placing both blocks of the second
+  landing. A natural shelf can replace the first step, the base of the
+  second step, or both. A two-block stump can replace the entire second
+  step. The run spends zero to three expendable full blocks from a single
+  stack. Keep blocks available even on a natural staircase so the planner
+  considers these routes. Placing both blocks of the second
   step in flight requires a right-click interval of at most four ticks.
   The mod checks each hit against the real crosshair.
   It can carry speed from a previous climb, including a natural step
@@ -47,6 +49,13 @@ such as `#gamer`. They only run while the custom goal process has control.
   To try it, start 12–20 blocks from the wall, face it squarely and set
   a goal several blocks past the lip. Use a stack of cobblestone so the
   pathfinder has room to spend three.
+* If the straight sprint would miss, a second network can shorten one or
+  more jumps by steering briefly left and right while keeping forward and
+  sprint pressed. This requires a centered approach. At the first landing
+  the controller can change the next support or flight to match the measured
+  speed. All candidate cells must have passed the planner's placement checks
+  and use the same number of blocks. A lost or unconfirmed block still
+  causes a replan.
 * Five to seven blocks before a two-block wall, the same model can vault
   it in two sprint jumps. It places one block during the first jump and
   immediately jumps off it. Short approaches need room for a deeper landing.
@@ -78,7 +87,8 @@ such as `#gamer`. They only run while the custom goal process has control.
 * An existing stream can carry the player up a solid face two to 24
   blocks tall, with a supported exit. It needs no bucket or blocks.
   With an empty inventory, Soprano can approach through shallow runoff.
-  The existing source stays in place.
+  The existing source stays in place. A [separate model](WATER_EXIT.md)
+  adjusts the last stroke when the route continues straight onto a dry lip.
 
 A* compares these moves with normal routes. Its prices include a larger
 penalty for using a scarce block and time for water to flow and be
@@ -97,7 +107,8 @@ worlds or losing the source can still leave water behind.
 
 From the repository root with the dependencies in [requirements.txt](requirements.txt),
 run the following in a development checkout. The training commands
-overwrite the four experimental weight files.
+overwrite the experimental weights. The separate dry exit run is described
+in [the water training notes](WATER_EXIT.md).
 
 ```sh
 models=src/main/resources/assets/soprano/cadence
@@ -105,8 +116,14 @@ neural/run stairs train neural/build/stair.tsv
 python3 neural/train_step.py --stairs neural/build/stair.tsv neural/build/initial.bin
 neural/run stairs refine neural/build/hard.tsv neural/build/initial.bin
 cat neural/build/stair.tsv neural/build/hard.tsv > neural/build/combined.tsv
-python3 neural/train_step.py --stairs neural/build/combined.tsv "$models/Cadence-2-Stair.bin"
-neural/run stairs test "$models/Cadence-2-Stair.bin"
+python3 neural/train_step.py --stairs neural/build/combined.tsv "$models/Cadence-3-Stair.bin"
+neural/run stairs test "$models/Cadence-3-Stair.bin"
+neural/run stairs recovery-train neural/build/recovery.tsv
+python3 neural/train_step.py --recovery neural/build/recovery.tsv neural/build/first-recovery.bin
+neural/run stairs recovery-refine neural/build/misses.tsv neural/build/first-recovery.bin
+cat neural/build/recovery.tsv neural/build/misses.tsv > neural/build/combined-recovery.tsv
+python3 neural/train_step.py --recovery neural/build/combined-recovery.tsv "$models/Cadence-3-Recovery.bin"
+neural/run stairs recovery-test "$models/Cadence-3-Recovery.bin"
 neural/run steps train neural/build/step.tsv
 python3 neural/train_step.py neural/build/step.tsv "$models/Cadence-2-Step.bin"
 neural/run steps test "$models/Cadence-2-Step.bin"
@@ -118,13 +135,20 @@ python3 neural/train_step.py --water neural/build/water.tsv "$models/Cadence-2-W
 neural/run steps test "$models/Cadence-2-Water.bin" water
 ```
 
-For the staircase, the simulator searches 96 actions across twelve terrain
-families. It generates 3,072 starts per family, then 4,096 more with
-extra weight on misses and slower choices. The test checks 768 fresh
-starts per family and another 768 on nine-block approaches with existing
-rocks, a combination withheld from training. It reports how many starts have a feasible action,
-how many the policy can execute and how often it picks the best action.
-The other three networks train on 8,192 starts each and test on 2,048.
+The simulator searches 96 launch and placement choices, then tries up to
+288 shorter flights for starts with no straight solution. It rejects unsafe
+landings, collisions, sprint loss and unreachable placements. It ranks the
+remaining candidates by time, progress on the plateau, landing accuracy
+and how many jumps needed steering. The planner separately prices the
+number of blocks needed and their scarcity.
+
+Training covers 17 terrain families with 8,192 starts each, then 6,144
+more with extra weight on mistakes. Each run is distilled to a 96-wide
+network. The test uses 2,048 fresh starts across each of 19 families.
+Nine-block approaches with isolated rocks and shelves with a break between
+levels are held out. Add the successful recovery count to the straight
+count to measure coverage on the same set of starts. The step, stack and
+bucket models train on 8,192 starts each and test on 2,048.
 All tests use the runtime landing checks with held-out speeds and distances on
 the same obstacle families. Use the [Survival courses](reference/COURSES.md#survival-interaction-courses)
 to check real clicks, terrain changes, elapsed ticks, sprint swimming,

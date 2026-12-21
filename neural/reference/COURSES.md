@@ -467,6 +467,26 @@ replan. The lab checks sprint from launch and horizontal collisions from
 spawn through two blocks past the face. After 0.75 blocks of acceleration
 it also checks approach sprint and the 0.18 minimum forward progress.
 
+Run `neural/reference/hp.sh courses shelves` for five more Survival pairs.
+Each starts at X 312.5, Y 280, Z 306.5 facing +Z with 32 cobblestone and
+no bucket. The three-block stone face starts at Z 316 and the goal is on
+the plateau at Z 326. The existing supports occupy only the center lane.
+
+| Course | Existing blocks | First landing | Second landing | Cobble used |
+| --- | --- | --- | --- | --- |
+| `stump` | Two oak logs stacked at Z 313 | New block at Z 309 or 310 | Log top | 1 |
+| `stump4` | Two oak logs stacked at Z 312 | New block at Z 309 | Log top | 1 |
+| `shelfrun` | Stone at Z 312–315 | New block before the shelf | New cap on the shelf | 2 |
+| `terrace` | Stone at Z 310–315 | Stone | New cap at Z 313 | 1 |
+| `hillside` | Same terrace with a second layer at Z 313–315 | Lower ledge | Upper ledge | 0 |
+
+Both runs use Cadence and must finish without damage. With
+`cadenceInteractions` off, the player may use the side stairs. With it on,
+the same sprint and immediate jump checks apply as in `freerun`. The lab
+checks the original supports every tick, placements during the matching
+jump, inventory cost and landings at feet Y 281, 282 and 283. The recorded
+player samples determine the result even without a Cadence trace.
+
 `CADENCE_SIDE=1` mounts a side camera in the separate packaged test
 recorder for these courses. It records at 20 fps. Leave `CADENCE_CHASE`
 off when using it. The production mod contains neither camera nor HUD changes.

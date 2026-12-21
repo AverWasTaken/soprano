@@ -13,13 +13,18 @@ import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.MovementState;
+import baritone.pathing.neural.CadenceModel;
+import baritone.pathing.neural.WaterExit;
 import baritone.utils.pathing.MutableMoveResult;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -34,6 +39,21 @@ public final class MovementWaterfall extends Movement {
     private static final int MAX_RISE = 24;
     private final int dx, dz, run;
     private boolean ascending;
+    private int stroke = -1, strokeTicks;
+    private boolean decided;
+
+    private static final class StreamPolicy {
+        static final CadenceModel MODEL = load();
+
+        private static CadenceModel load() {
+            try (var file = StreamPolicy.class.getResourceAsStream("/assets/soprano/cadence/Cadence-3-Stream.bin")) {
+                return CadenceModel.readWaterExit(file);
+            } catch (IOException ex) {
+                System.err.println("Cadence using full waterfall stroke: " + ex.getMessage());
+                return null;
+            }
+        }
+    }
 
     public MovementWaterfall(CalculationContext context, BetterBlockPos src, BetterBlockPos dest) {
         super(context.getBaritone(), src, dest, EMPTY);
@@ -171,6 +191,52 @@ public final class MovementWaterfall extends Movement {
     public void reset() {
         super.reset();
         ascending = false;
+        stroke = -1;
+        strokeTicks = 0;
+        decided = false;
+    }
+
+    private boolean waterLevel(BlockPos pos, int level) {
+        BlockState block = ctx.world().getBlockState(pos);
+        return block.is(Blocks.WATER) && block.getValue(LiquidBlock.LEVEL) == level;
+    }
+
+    // Match the current used by WaterExit. A higher source, a stream over
+    // the lip, or a channel with different side flow keeps its old controls.
+    private boolean dryExit(BetterBlockPos exit) {
+        BlockPos source = dest.offset(-dx, -1, -dz);
+        return ctx.world().getBlockState(dest).isAir() && ctx.world().getBlockState(exit).isAir()
+                && ctx.world().getBlockState(dest.below()).getBlock().getFriction() == 0.6f
+                && ctx.world().getBlockState(exit.below()).getBlock().getFriction() == 0.6f
+                && ctx.world().getBlockState(source.above()).isAir()
+                && waterLevel(source, 0) && falling(ctx.world().getBlockState(source.below()))
+                && waterLevel(source.offset(-dx, 0, -dz), 1)
+                && waterLevel(source.offset(-dz, 0, dx), 1) && waterLevel(source.offset(dz, 0, -dx), 1);
+    }
+
+    private int streamStroke(LocalPlayer p, double depth, double pastLip, boolean straight, BetterBlockPos exit) {
+        if (decided ? stroke < 0 : depth < 0.8 || depth > 1.6) return -1;
+        var motion = p.getDeltaMovement();
+        double side = (p.getX() - dest.x - 0.5) * dz - (p.getZ() - dest.z - 0.5) * dx;
+        if (!straight || Math.abs(side) > 0.08 || Math.abs(motion.x * dz - motion.z * dx) > 0.01
+                || Math.abs(p.getAttributeValue(Attributes.GRAVITY) - 0.08) > 1e-6 || p.getBbWidth() != 0.6f
+                || p.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY) != 0
+                || p.hasEffect(MobEffects.DOLPHINS_GRACE) || p.hasEffect(MobEffects.SLOW_FALLING)
+                || !dryExit(exit) || strokeTicks >= 20
+                || depth > 0 && (!p.isSwimming() || !p.isInWater()
+                        || !WaterExit.atWall(pastLip, motion.x * dx + motion.z * dz, motion.y, strokeTicks))) {
+            stroke = -1;
+            return stroke;
+        }
+        if (!decided) {
+            decided = true;
+            if (StreamPolicy.MODEL != null) {
+                stroke = new WaterExit().chooseStream(StreamPolicy.MODEL.new Session(), depth, motion.y);
+            }
+            if (TRACE) System.out.println("CADENCE waterfall stroke=" + stroke + " depth=" + depth + " vy=" + motion.y);
+        }
+        strokeTicks++;
+        return stroke;
     }
 
     @Override
@@ -206,18 +272,19 @@ public final class MovementWaterfall extends Movement {
         BetterBlockPos exit = new BetterBlockPos(dest.x+dx,dest.y,dest.z+dz);
         var executor = baritone.getPathingBehavior().getCurrent();
         int next = executor == null ? -1 : executor.getPosition()+1;
-        boolean through = depth<=0 && ctx.world().getBlockState(dest).is(Blocks.WATER)
-                && next>=0 && next<executor.getPath().movements().size()
+        boolean straight = next>=0 && next<executor.getPath().movements().size()
                 && executor.getPath().movements().get(next).getDest().equals(exit);
+        int action = streamStroke(player, depth, pastLip, straight && !refill, exit);
+        boolean through = depth <= 0 && straight && (action >= 0 || ctx.world().getBlockState(dest).is(Blocks.WATER));
         boolean sprint = (depth > 0 || through && pastLip < .7) && !refill;
         if (TRACE) System.out.println("CADENCE waterfall at=" + player.position() + " climbing=" + climbing
                 + " sprint=" + sprint + " swimming=" + player.isSwimming() + " air=" + player.getAirSupply());
         if (player.isInWater()) player.setSprinting(sprint);
         var aim = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), VecUtils.getBlockPosCenter(through ? exit : dest), ctx.playerRotations());
-        state.setTarget(new MovementState.MovementTarget(aim.withPitch(climbing ? -80 : 0),true));
+        state.setTarget(new MovementState.MovementTarget(aim.withPitch(climbing ? WaterExit.pitch(action, depth) : 0),true));
         state.setInput(Input.SPRINT,sprint);
         state.setInput(Input.MOVE_FORWARD,!refill && pastLip < (through ? 1.1 : .25));
-        state.setInput(Input.JUMP,player.isInWater() && depth > 0);
+        state.setInput(Input.JUMP,player.isInWater() && WaterExit.jump(action, depth));
         return state;
     }
 }
