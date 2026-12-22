@@ -31,6 +31,17 @@ public class FlightCellsTest {
 
     private static final BetterBlockPos FEET = new BetterBlockPos(20, 12, 20);
 
+    @Test
+    public void aSingleHoverCanCoverTheDeck() {
+        List<BetterBlockPos> deck = new ArrayList<>();
+        for (int x = 0; x < 4; x++) {
+            for (int z = 0; z < 3; z++) deck.add(new BetterBlockPos(x, 12, z));
+        }
+        assertEquals(12, CreativeFlight.coverage(new BetterBlockPos(2, 7, 1), 1.82, 5, deck));
+        assertTrue(CreativeFlight.coverage(new BetterBlockPos(2, 7, -3), 1.82, 5, deck) < 4);
+        assertEquals(0, CreativeFlight.coverage(new BetterBlockPos(2, 4, 1), 1.82, 5, deck));
+    }
+
     // 40x40, ten high
     private static List<BetterBlockPos> solid() {
         List<BetterBlockPos> all = new ArrayList<>();
