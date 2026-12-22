@@ -215,8 +215,7 @@ public final class MovementCadenceStep extends Movement {
             Vec3 eye = ctx.playerHead();
             if (floor && tick==StepPlan.launch(action))
                 eye = eye.add(velocity.x+dx*0.327,0.42,velocity.z+dz*0.327);
-            state.setTarget(new MovementState.MovementTarget(
-                    RotationUtils.calcRotationFromVec3d(eye,face,ctx.playerRotations()),true));
+            state.setPlacementTarget(RotationUtils.calcRotationFromVec3d(eye,face,ctx.playerRotations()));
             if (!player.onGround() && tick <= StepPlan.launch(action)+3 && ctx.objectMouseOver() instanceof BlockHitResult hit
                     && hit.getType()==HitResult.Type.BLOCK && hit.getBlockPos().equals(anchor)
                     && hit.getBlockPos().relative(hit.getDirection()).equals(target)) {

@@ -1012,10 +1012,11 @@ public interface MovementHelper extends ActionCosts, Helper {
         float newYaw = distance > 0f ?
                 distance > 22.5f ? distance - 45f : distance :
                 distance < -22.5f ? distance + 45f : distance;
-        state.setTarget(new MovementTarget(new Rotation(
+        // Keep the precise bridge approach reserved while searching for a placeable face.
+        state.setPlacementTarget(new Rotation(
                 ctx.playerRotations().getYaw() - newYaw,
                 ctx.playerRotations().getPitch()
-        ), true));
+        ));
         moveTowardsWithoutRotation(ctx, state, idealYaw);
     }
 
@@ -1271,7 +1272,7 @@ public interface MovementHelper extends ActionCosts, Helper {
         Optional<Rotation> direct = RotationUtils.reachable(ctx, placeAt, wouldSneak); // we assume that if there is a block there, it must be replacable
         boolean found = false;
         if (direct.isPresent()) {
-            state.setTarget(new MovementTarget(direct.get(), true));
+            state.setPlacementTarget(direct.get());
             found = true;
         }
         for (int i = 0; i < 5; i++) {
@@ -1287,7 +1288,7 @@ public interface MovementHelper extends ActionCosts, Helper {
                 Rotation actual = baritone.getLookBehavior().getAimProcessor().peekRotation(place);
                 HitResult res = RayTraceUtils.rayTraceTowards(ctx.player(), actual, ctx.playerController().getBlockReachDistance(), wouldSneak);
                 if (res != null && res.getType() == HitResult.Type.BLOCK && ((BlockHitResult) res).getBlockPos().equals(against1) && ((BlockHitResult) res).getBlockPos().relative(((BlockHitResult) res).getDirection()).equals(placeAt)) {
-                    state.setTarget(new MovementTarget(place, true));
+                    state.setPlacementTarget(place);
                     found = true;
 
                     if (!preferDown) {

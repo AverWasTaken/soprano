@@ -114,6 +114,7 @@ public class MovementFall extends Movement {
 
     // we clicked the water bucket at dest this fall. only that water is ours to take back, a pool we landed in isn't
     private boolean poured;
+    private int pickupRequested = -1;
 
     // the clutch ran out of things to try (nothing in reach in time, nothing to hang on), so it's the bucket or nothing
     private boolean clutchGaveUp;
@@ -151,6 +152,7 @@ public class MovementFall extends Movement {
         bucketRiskyAtLedge = false;
         hurt = false;
         poured = false;
+        pickupRequested = -1;
         plannedDamage = -1;
         ladder = null;
         ladderIn = false;
@@ -245,7 +247,7 @@ public class MovementFall extends Movement {
             mode = FallMode.NONE;
         }
         boolean paused = alto.isInteractionPaused(); // no hotbar swaps while paused, and the click gets eaten by the input handler
-        if (mode == FallMode.BUCKET && !playerFeet.equals(dest)) {
+        if (mode == FallMode.BUCKET && pickupRequested < 0 && !playerFeet.equals(dest)) {
             if (!Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_WATER)) || ctx.world().dimension() == Level.NETHER) {
                 return state.setStatus(MovementStatus.UNREACHABLE);
             }
@@ -267,13 +269,18 @@ public class MovementFall extends Movement {
         }
 
         if (targetRotation != null) {
-            state.setTarget(new MovementTarget(targetRotation, true));
+            state.setPlacementTarget(targetRotation);
         } else {
             state.setTarget(new MovementTarget(toDest, false));
         }
         boolean canFetch = isWater && canFetch(paused);
         if (canFetch && pickUpWater(state)) {
             return state; // not done until the bucket's full again, same as the ladder
+        }
+        // A pickup can leave a ring of flowing water until the next fluid
+        // updates. Starting the next walk now would invalidate the dry path.
+        if (ctx.player().onGround() && waitingForRunoff()) {
+            return state;
         }
         if (playerFeet.equals(dest) && (ctx.player().position().y - playerFeet.getY() < 0.094 || isWater)) { // 0.094 because lilypads
             if (isWater) {
@@ -452,7 +459,7 @@ public class MovementFall extends Movement {
                     clickedAt = ticks;
                 }
                 clutchClicked = true;
-                state.setTarget(new MovementTarget(ctx.playerRotations(), true));
+                state.setPlacementTarget(ctx.playerRotations());
                 state.setInput(Input.CLICK_RIGHT, true);
                 return true;
             }
@@ -489,7 +496,7 @@ public class MovementFall extends Movement {
                 Vec3 dir = RotationUtils.calcLookDirectionFromRotation(actual);
                 HitResult res = ctx.world().clip(new ClipContext(eye, eye.add(dir.scale(reach)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, ctx.player()));
                 if (res instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && b.getBlockPos().equals(cell.relative(side)) && b.getDirection() == side.getOpposite()) {
-                    state.setTarget(new MovementTarget(want, true));
+                    state.setPlacementTarget(want);
                     return true;
                 }
             }
@@ -580,6 +587,27 @@ public class MovementFall extends Movement {
         return ctx.world().getFluidState(dest).isSourceOfType(Fluids.WATER);
     }
 
+    @Override
+    protected boolean controlsSwimming() {
+        // Generic swimming presses jump as soon as the bucket breaks the
+        // fall. Keep our feet in reach of our own source for the pickup.
+        return waitingForRunoff() || poured && ctx.playerFeet().equals(dest) && destIsSource()
+                && emptyBucketOnHotbar() && !AltoClefSettings.getInstance().isInteractionPaused();
+    }
+
+    private boolean waitingForRunoff() {
+        if (pickupRequested < 0 || ticks - pickupRequested >= 15 || !ctx.playerFeet().equals(dest)
+                || !bucketOnHotbar() || destIsSource()) return false;
+        // The source may vanish one tick before vanilla refreshes the
+        // player's water contact, especially when a shoulder overlaps flow.
+        if (ctx.player().isInWater()) return true;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var fluid = ctx.world().getFluidState(dest.relative(side));
+            if (fluid.getType() instanceof WaterFluid && !fluid.isSource()) return true;
+        }
+        return false;
+    }
+
     // there's water of ours at dest to take back. flowing water can't go in a bucket, and the click is eaten while paused
     private boolean canFetch(boolean paused) {
         return poured && !paused && destIsSource() && emptyBucketOnHotbar();
@@ -599,10 +627,11 @@ public class MovementFall extends Movement {
             return false;
         }
         player.getInventory().setSelectedSlot(player.getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY));
-        state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(), water, ctx.playerRotations()), true));
+        state.setPlacementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(), water, ctx.playerRotations()));
         // click once the crosshair is really on it, asked with the empty bucket's own ray (source water counts). isLookingAt
         // can't see water with fluidHandling at NONE, and an exact rotation never comes with randomLooking113 on
         if (aimedAtDest(reach)) {
+            pickupRequested = ticks;
             state.setInput(Input.CLICK_RIGHT, true);
         }
         return true;

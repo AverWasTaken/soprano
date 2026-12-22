@@ -23,6 +23,7 @@ import baritone.utils.pathing.MutableMoveResult;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -182,7 +183,7 @@ public final class MovementCadenceWater extends Movement {
         if (advancing) {
             state.setInput(Input.MOVE_FORWARD,true);
             state.setInput(Input.SPRINT,true);
-            state.setTarget(new MovementTarget(forward(0),true));
+            state.setTarget(new MovementTarget(forward(0),false));
         }
         switch (phase) {
             case AIM -> {
@@ -232,22 +233,23 @@ public final class MovementCadenceWater extends Movement {
                 && bot.getInputOverrideHandler().getBlockPlaceHelper().ready();
     }
 
-    // Vanilla buckets trace from the actual camera, including when free look
-    // makes ctx.playerRotations() report a different, server-side rotation.
-    private BlockHitResult bucketRay(ClipContext.Fluid fluid) {
+    // Match Item.getPlayerPOVHitResult at the angle vanilla will read during
+    // the click. Keep the stricter reach cap and the separate pour face check.
+    private BlockHitResult bucketRay(Rotation checked, ClipContext.Fluid fluid) {
         LocalPlayer p = ctx.player();
-        Vec3 eye = ctx.playerHead();
-        Vec3 look = RotationUtils.calcLookDirectionFromRotation(new Rotation(p.getYRot(), p.getXRot()));
+        Vec3 eye = p.getEyePosition();
+        Vec3 look = Entity.calculateViewVector(checked.getPitch(),checked.getYaw());
         double reach = Math.min(p.blockInteractionRange(), ctx.playerController().getBlockReachDistance());
         return ctx.world().clip(new ClipContext(eye, eye.add(look.scale(reach)), ClipContext.Block.OUTLINE, fluid, p));
     }
 
     private void pour(MovementState state, boolean advancing) {
         Vec3 face = VecUtils.getBlockPosCenter(wall).add(-0.5*dx, 0, -0.5*dz);
-        state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(),face,ctx.playerRotations()),true));
+        Rotation checked = ctx.playerRotations();
+        state.setPlacementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(),face,checked));
         Vec3 motion = ctx.playerMotion();
         if (!ready() || (!advancing && Math.hypot(motion.x,motion.z) > 0.04)) return;
-        BlockHitResult hit = bucketRay(ClipContext.Fluid.NONE);
+        BlockHitResult hit = bucketRay(checked,ClipContext.Fluid.NONE);
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(wall)
                 || !source.equals(BucketPour.waterGoesTo(ctx.world(),wall,hit.getDirection()))
                 || !(ctx.objectMouseOver() instanceof BlockHitResult cursor) || cursor.getType() != HitResult.Type.BLOCK
@@ -282,7 +284,7 @@ public final class MovementCadenceWater extends Movement {
         }
         // A correction or a missed exit gets the original full upward stroke.
         int action = exitAction > 0 && exitTicks++ < 7 && p.getDeltaMovement().y > 0 ? exitAction : 0;
-        state.setTarget(new MovementTarget(forward(WaterExit.pitch(action,depth)),true));
+        state.setTarget(new MovementTarget(forward(WaterExit.pitch(action,depth)),false));
         state.setInput(Input.SPRINT,sprint);
         p.setSprinting(sprint);
         state.setInput(Input.JUMP,WaterExit.jump(action,depth));
@@ -293,14 +295,16 @@ public final class MovementCadenceWater extends Movement {
 
     private void fetch(MovementState state) {
         Vec3 water = VecUtils.getBlockPosCenter(source).add(0,0.2,0);
-        state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(),water,ctx.playerRotations()),true));
+        Rotation checked = ctx.playerRotations();
+        state.setPlacementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(),water,checked));
         if (!ready()) return;
-        BlockHitResult hit = bucketRay(ClipContext.Fluid.SOURCE_ONLY);
+        BlockHitResult hit = bucketRay(checked,ClipContext.Fluid.SOURCE_ONLY);
         if (hit.getType() != HitResult.Type.BLOCK || !hit.getBlockPos().equals(source)) return;
         ctx.player().getInventory().setSelectedSlot(slot);
         // As in BoatTrip, use the main hand directly. BlockPlaceHelper drops
         // clicks that miss solid blocks, including a bucket aimed over a cliff.
-        ctx.playerController().processRightClick(ctx.player(),ctx.world(),InteractionHand.MAIN_HAND);
+        ((Baritone) baritone).getLookBehavior().withClickRotation(checked,
+                () -> ctx.playerController().processRightClick(ctx.player(),ctx.world(),InteractionHand.MAIN_HAND));
         ascent.pickupSent();
     }
 }

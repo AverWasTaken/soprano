@@ -21,6 +21,7 @@ import adris.altoclef.Debug;
 import adris.altoclef.trace.Trace;
 import baritone.Baritone;
 import baritone.api.utils.IPlayerContext;
+import baritone.behavior.LookBehavior;
 import baritone.pathing.movement.MovementHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -50,6 +51,7 @@ public class BlockPlaceHelper {
     private static final int CONFIRM_TICKS = 10;
 
     private final IPlayerContext ctx;
+    private final LookBehavior look;
     private int rightClickTimer;
     // who hears about throwaway blocks we put down, null while nobody cares (then nothing gets tracked at all)
     private PlaceListener listener;
@@ -61,8 +63,9 @@ public class BlockPlaceHelper {
     // which build's ledger the click went out under, handed back with the confirm. see ScaffoldLedger.current
     private IntSupplier generation = () -> 0;
 
-    BlockPlaceHelper(IPlayerContext playerContext) {
-        this.ctx = playerContext;
+    BlockPlaceHelper(Baritone baritone) {
+        this.ctx = baritone.getPlayerContext();
+        this.look = baritone.getLookBehavior();
     }
 
     // a throwaway block click went through and the block is really there now. game thread
@@ -153,11 +156,15 @@ public class BlockPlaceHelper {
             return;
         }
         rightClickTimer = Baritone.settings().rightClickSpeed.value - BASE_PLACE_DELAY;
+        look.withPlacementRotation(() -> click(who, (BlockHitResult) mouseOver));
+    }
+
+    private void click(String who, BlockHitResult mouseOver) {
         for (InteractionHand hand : InteractionHand.values()) {
             // asked before the click: the last block of a stack leaves the hand empty, and empty stacks say air
-            Pending scaffold = scaffoldClick(hand, (BlockHitResult) mouseOver);
-            Traced trace = traceClick(who, hand, (BlockHitResult) mouseOver);
-            InteractionResult result = ctx.playerController().processRightClickBlock(ctx.player(), ctx.world(), hand, (BlockHitResult) mouseOver);
+            Pending scaffold = scaffoldClick(hand, mouseOver);
+            Traced trace = traceClick(who, hand, mouseOver);
+            InteractionResult result = ctx.playerController().processRightClickBlock(ctx.player(), ctx.world(), hand, mouseOver);
             // a real place comes back as a fresh Success carrying the shrunk stack (heldItemTransformedTo), so == SUCCESS
             // never matched one. no swing, no scaffold, no trace, and then the off hand clicked too. same split as
             // vanilla startUseItem: success is done, fail is done, only a pass goes on to the item and the other hand

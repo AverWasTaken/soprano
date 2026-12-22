@@ -236,7 +236,7 @@ public final class MovementCadenceStair extends Movement {
         if (Math.abs(side)>(action<0 ? 0.5 : 0.38) || player.getY()<src.y) return fail(state,"drift");
         float yaw=(float)Math.toDegrees(Math.atan2(-dx,dz));
         state.setInput(Input.MOVE_FORWARD,true).setInput(Input.SPRINT,true);
-        state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,0),true));
+        state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,0),false));
         if (action<0) {
             if (++wait>8) return fail(state,"start");
             if (!player.onGround() || keys.settleActive() || !keys.getBlockPlaceHelper().ready()) return state;
@@ -250,7 +250,7 @@ public final class MovementCadenceStair extends Movement {
             if (Math.abs(side)>0.3 || Math.abs(lateral)>0.04) {
                 if (distance<run-1.2 || !clear(live)) return fail(state,"alignment");
                 float turn=run>3*lane.rise() ? StairPlan.turn(side,lateral) : StairPlan.shortTurn(side,lateral);
-                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw-turn,0),true));
+                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw-turn,0),false));
                 if (TRACE) System.out.println("CADENCE stair aligning side="+side+" lateral="+lateral+" turn="+turn);
                 return state;
             }
@@ -298,9 +298,6 @@ public final class MovementCadenceStair extends Movement {
                 return fail(state,"landing");
             if (jumps==lane.rise()) {
                 if (distance+lane.inset()>0 || distance+lane.inset()<=-1) return fail(state,"exit");
-                // No click remains. Release the block-aim claim before the
-                // next movement chooses its input on this same landing tick.
-                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,0),false));
                 if (TRACE) System.out.println("CADENCE stair cleared tick="+tick+" speed="+speed);
                 return state.setStatus(MovementStatus.SUCCESS);
             }
@@ -329,7 +326,7 @@ public final class MovementCadenceStair extends Movement {
             double height=ctx.playerHead().y-cell.y;
             double pitch=Math.atan2(height+(age==0 ? 0.42 : v.y),
                     Math.max(0.01,ahead-speed-(age==0 ? 0.3274 : 0.02548)));
-            state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,(float)Math.toDegrees(pitch)),true));
+            state.setPlacementTarget(new Rotation(yaw,(float)Math.toDegrees(pitch)));
             if (age>0 && !player.onGround() && keys.getBlockPlaceHelper().ready() && !keys.settleActive()
                     && ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType()==HitResult.Type.BLOCK
                     && hit.getBlockPos().equals(below) && hit.getDirection()==Direction.UP) {

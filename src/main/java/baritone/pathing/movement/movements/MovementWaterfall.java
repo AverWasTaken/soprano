@@ -281,7 +281,7 @@ public final class MovementWaterfall extends Movement {
                 + " sprint=" + sprint + " swimming=" + player.isSwimming() + " air=" + player.getAirSupply());
         if (player.isInWater()) player.setSprinting(sprint);
         var aim = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), VecUtils.getBlockPosCenter(through ? exit : dest), ctx.playerRotations());
-        state.setTarget(new MovementState.MovementTarget(aim.withPitch(climbing ? WaterExit.pitch(action, depth) : 0),true));
+        state.setTarget(new MovementState.MovementTarget(aim.withPitch(climbing ? WaterExit.pitch(action, depth) : 0),false));
         state.setInput(Input.SPRINT,sprint);
         state.setInput(Input.MOVE_FORWARD,!refill && pastLip < (through ? 1.1 : .25));
         state.setInput(Input.JUMP,player.isInWater() && WaterExit.jump(action, depth));

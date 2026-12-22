@@ -176,7 +176,7 @@ public final class MovementCurrentHop extends Movement {
                 || actual.getValue(LiquidBlock.LEVEL)>7) return fail(state,"changed");
         double ahead=hop.support()+.5-along-(v.x*dx+v.z*dz)-(age==0 ? .3274 : .02548);
         double height=ctx.playerHead().y-src.y+(age==0 ? .42 : v.y);
-        state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,(float)Math.toDegrees(Math.atan2(height,ahead))),true));
+        state.setPlacementTarget(new Rotation(yaw,(float)Math.toDegrees(Math.atan2(height,ahead))));
         if (age>0 && !p.onGround() && keys.getBlockPlaceHelper().ready() && !keys.settleActive()
                 && ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType()==HitResult.Type.BLOCK
                 && hit.getBlockPos().equals(below) && hit.getDirection()==Direction.UP) {

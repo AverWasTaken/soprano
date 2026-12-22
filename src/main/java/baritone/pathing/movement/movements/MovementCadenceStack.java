@@ -187,7 +187,11 @@ public final class MovementCadenceStack extends Movement {
         }
         int remaining=launch+9*(height-1)-tick;
         float yaw = (float)Math.toDegrees(Math.atan2(-dx,dz));
-        state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,placed<height-1 ? 90 : 0),true));
+        if (placed<height-1 && sent==null) {
+            state.setPlacementTarget(new Rotation(yaw,90));
+        } else {
+            state.setTarget(new MovementState.MovementTarget(new Rotation(yaw,0),false));
+        }
         // One click per flight. Delay until a whole block fits and the
         // actual crosshair points at the previous support's upper face.
         if (jumps>placed && jumps<height && sent==null && !p.onGround() && p.getY()>=src.y+placed+1) {
