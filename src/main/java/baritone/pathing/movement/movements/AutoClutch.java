@@ -32,12 +32,14 @@ public final class AutoClutch {
     private static LocalPlayer dismissed;
     private static LocalPlayer retry;
     private static BlockPos missed;
+    private static boolean wallTried;
     final Baritone bot;
     private final LocalPlayer player;
     private final ClientLevel world;
     private final int previous;
     private final float yaw, pitch;
     private final ClutchLedge ledge;
+    private final ClutchWall wall;
     private final ClutchLanding landing;
     private final ClutchEscape escape;
     private int ticks;
@@ -46,7 +48,7 @@ public final class AutoClutch {
     int strafe;
     private boolean sneak;
 
-    private AutoClutch(Baritone bot, Minecraft mc, ClutchLedge ledge, ClutchLanding landing, ClutchEscape escape) {
+    private AutoClutch(Baritone bot, Minecraft mc, ClutchLedge ledge, ClutchLanding landing, ClutchWall wall, ClutchEscape escape) {
         this.bot = bot;
         player = mc.player;
         world = mc.level;
@@ -54,6 +56,7 @@ public final class AutoClutch {
         yaw = player.getYRot();
         pitch = player.getXRot();
         this.ledge = ledge;
+        this.wall = wall;
         this.landing = landing;
         this.escape = escape;
     }
@@ -69,6 +72,7 @@ public final class AutoClutch {
     public static String technique() {
         if (owner == null) return "NONE";
         if (owner.ledge != null) return owner.ledge.technique();
+        if (owner.wall != null) return "WALL";
         return owner.landing != null ? owner.landing.technique() : owner.escape.technique();
     }
 
@@ -78,11 +82,16 @@ public final class AutoClutch {
         return new Input(forward, false, forward && owner.strafe > 0, forward && owner.strafe < 0, false, sneak, forward);
     }
 
+    private static void clearRetry() {
+        retry = null;
+        missed = null;
+        wallTried = false;
+    }
+
     public static void cancel() {
         if (retry != null) {
             dismissed = retry;
-            retry = null;
-            missed = null;
+            clearRetry();
         }
         release(false);
     }
@@ -100,6 +109,7 @@ public final class AutoClutch {
                 // or try the same failed landing twice. Menu/disable always veto the entire fall.
                 retry = old.player;
                 if (old.landing != null) missed = old.landingFloor;
+                if (old.wall != null) wallTried = true;
             } else {
                 dismissed = old.player;
             }
@@ -116,13 +126,12 @@ public final class AutoClutch {
         LocalPlayer p = mc.player;
         if (!inGame || p == null || mc.level == null || (owner != null && (owner.player != p || owner.world != mc.level))) {
             cancel();
-            dismissed = retry = null;
-            missed = null;
+            dismissed = null;
+            clearRetry();
             return;
         }
         if (retry != null && (p != retry || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger())) {
-            retry = null;
-            missed = null;
+            clearRetry();
         }
         if (p != dismissed || p.onGround() || p.isInWater() || p.onClimbable() || p.isPassenger()) dismissed = null;
         if (dismissed != null) return;
@@ -180,7 +189,9 @@ public final class AutoClutch {
         }
         if (early) {
             var ledge = ClutchLedge.find(bot, p);
-            if (ledge != null) return new AutoClutch(bot, mc, ledge, null, null);
+            if (ledge != null && !ClutchForecast.turningOntoGround(p, mc.options)) {
+                return new AutoClutch(bot, mc, ledge, null, null, null);
+            }
         }
         if (v.y > -.25 || !coast.dangerous(p, false)) return null;
         var landing = missed != null && missed.equals(coast.floor()) ? null : ClutchLanding.find(bot, p, coast);
@@ -188,12 +199,24 @@ public final class AutoClutch {
             // A route that just lost its floor will otherwise steer back at empty space and
             // replan the fall under a second controller. Planned descents are excluded above.
             if (coast.ticks() > (exec == null ? 7 : 32)) return null;
-            AutoClutch next = new AutoClutch(bot, mc, null, landing, null);
+            AutoClutch next = new AutoClutch(bot, mc, null, landing, null, null);
             next.landingFloor = coast.floor();
             return next;
         }
+        if (!wallTried && p.fallDistance < ClutchWall.FREE_FALL && Baritone.settings().allowPlace.value) {
+            var wall = ClutchWall.find(bot, p, coast);
+            if (wall != null) {
+                // Leave control with the player until the face is reachable.
+                // Do not throw a pearl while a safe block catch is approaching.
+                if (!wall.ready() || exec == null && retry == null && ClutchForecast.turningOntoGround(p, mc.options)) {
+                    return null;
+                }
+                return new AutoClutch(bot, mc, null, null, wall, null);
+            }
+        }
+        if (coast.beyondHorizon()) return null;
         var escape = ClutchEscape.find(mc, coast.floor(), coast.ticks());
-        return escape == null ? null : new AutoClutch(bot, mc, null, null, escape);
+        return escape == null ? null : new AutoClutch(bot, mc, null, null, null, escape);
     }
 
     private BlockPos landingFloor;
@@ -204,12 +227,12 @@ public final class AutoClutch {
         if (++ticks > 64) return false;
         if (landing != null) return landing.tick(bot, mc);
         if (player.isInWater() || player.onClimbable()) return false;
-        if (ledge != null) {
+        if (ledge != null || wall != null) {
             if (player.onGround()) {
                 sneak = true;
                 return ++settled < 5 && player.getDeltaMovement().horizontalDistance() > .01;
             }
-            return settled == 0 && ticks <= 20 && ledge.tick(this, mc);
+            return settled == 0 && ticks <= 20 && (wall != null ? wall.tick(this, mc) : ledge.tick(this, mc));
         }
         return (!player.onGround() || escape.waiting()) && escape.tick(mc);
     }

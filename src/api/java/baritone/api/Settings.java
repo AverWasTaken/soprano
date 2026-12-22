@@ -119,6 +119,7 @@ public final class Settings {
     /**
      * Watch for dangerous falls in Survival even when idle. During a rescue, take over movement,
      * aim and actions. Can use hotbar blocks, water, ladders, vines, boats and ender pearls.
+     * Leaves planned falls and schematic builds to their own controllers.
      * Open the pause menu to cancel. Experimental.
      */
     public final Setting<Boolean> autoClutch = new Setting<>(false);
