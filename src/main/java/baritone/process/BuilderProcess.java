@@ -1274,7 +1274,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         // creative breaks land the tick we click, there's no dig to wait out
         boolean digCooldown = ticks > 0 && !ctx.player().getAbilities().instabuild;
         if (!interactionPaused && toPlace.isPresent() && isSafeToCancel && steady() && !digCooldown) {
-            return press(bcc, toPlace.get());
+            return press(bcc, toPlace.get(), false);
         }
 
         // creative hands itself blocks one click at a time (the give above), nothing to fetch here
@@ -1377,11 +1377,12 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     }
 
     // the place click, for the scan's pick and for one from the air
-    private PathingCommand press(BuilderCalculationContext bcc, Placement place) {
+    private PathingCommand press(BuilderCalculationContext bcc, Placement place, boolean flightBlock) {
         dropPathBeforeClicking();
         lastPlaceAim = builderTicks;
+        var clicks = baritone.getInputOverrideHandler().getBlockPlaceHelper();
         if (place.give != null) {
-            if (!aimLanded(bcc, place) || !baritone.getInputOverrideHandler().getBlockPlaceHelper().ready()) {
+            if (!aimLanded(bcc, place) || !clicks.ready(flightBlock)) {
                 // the first tick after a walk the sneak (if this one wants it) hasn't kicked in and the head turns
                 // after us (updateTarget), so the gate is shut whatever we hand over. same for a click the place
                 // timer would hold back. a give now just lands in the lru slot and maybe kicks out a block the next
@@ -1410,10 +1411,13 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             forceSneak();
         }
         // a click pressed while BlockPlaceHelper's timer runs just gets dropped, so only on the ticks it'd go out
-        if (baritone.getInputOverrideHandler().getBlockPlaceHelper().ready() && placeGateOpen(bcc, place)) {
+        if (clicks.ready(flightBlock) && placeGateOpen(bcc, place)) {
             baritone.getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, true);
+            if (flightBlock) {
+                clicks.flightClick();
+            }
             if (place.air) {
-                baritone.getInputOverrideHandler().getBlockPlaceHelper().airClick(clickHit(bcc, place));
+                clicks.airClick(clickHit(bcc, place));
             }
             forcedClicks = true;
             // a click going out isn't a block going in: a Fail, a mob in the cell or a server saying no all land
@@ -1496,7 +1500,8 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 return walking ? null : flown(); // more next tick
             }
             flightViews = 0;
-            CreativeFlight.Way way = flight.goTo(bcc.bsi, job.pos, job.state, builderTicks, feet -> clickableFrom(bcc, job, feet));
+            CreativeFlight.Way way = flight.goTo(bcc.bsi, job.pos, job.state, builderTicks, nearbyPlaces(jobs, job),
+                    feet -> clickableFrom(bcc, job, feet));
             if (way == CreativeFlight.Way.GOING) {
                 return flyOn(bcc);
             }
@@ -1744,6 +1749,23 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         return desired.getBlock() instanceof FallingBlock && FallingBlock.isFree(bcc.bsi.get0(pos.below()));
     }
 
+    // Each ordinary block has one AIR entry, whether it also has a face to click or not.
+    // This is just a hint for choosing a hover spot. Every placement still needs its own ray.
+    private List<BetterBlockPos> nearbyPlaces(List<FlightJob> jobs, FlightJob first) {
+        if (first.kind == FlightKind.BREAK || first.kind == FlightKind.FILL || fluidSource(first.state)) {
+            return List.of();
+        }
+        List<BetterBlockPos> nearby = new ArrayList<>();
+        for (FlightJob job : jobs) {
+            if (job.kind == FlightKind.AIR && job.pos.y == first.pos.y && !job.pos.equals(first.pos)
+                    && job.pos.distSqr(first.pos) <= 36 && !flight.doubtful(job.pos)) {
+                nearby.add(job.pos);
+                if (nearby.size() == 32) break;
+            }
+        }
+        return nearby;
+    }
+
     private Optional<PathingCommand> clickFromHere(BuilderCalculationContext bcc, List<FlightJob> jobs) {
         BetterBlockPos feet = ctx.playerFeet();
         BetterBlockPos target = flight.target();
@@ -1754,6 +1776,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 lowest = Math.min(lowest, job.pos.y);
             }
         }
+        int extraAirLooks = 0;
         for (FlightJob job : jobs) {
             BetterBlockPos pos = job.pos;
             if (Math.abs(pos.x - feet.x) > 5 || Math.abs(pos.y - feet.y) > 5 || Math.abs(pos.z - feet.z) > 5) {
@@ -1766,14 +1789,18 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 }
                 continue;
             }
-            // a layer at a time, and thin air only for the cell we came here to do that for
-            if (job.kind == FlightKind.PLACE ? pos.y > lowest && !pos.equals(target) : !pos.equals(target)) {
-                continue;
+            // Finish the cell we flew to first. Once it's in, use the same hover for
+            // other visible cells on this layer, even when they have no clickable face.
+            if (!pos.equals(target)) {
+                if (pos.y > lowest || job.kind == FlightKind.FILL) continue;
+                if (job.kind == FlightKind.AIR && (target != null || !flight.steady() || flight.doubtful(pos)
+                        || flight.nowhere(pos, true, builderTicks) || extraAirLooks++ >= 6)) continue;
             }
             Optional<Placement> place = job.kind == FlightKind.AIR ? possibleInAir(bcc, job.state, pos) : possibleToPlace(bcc, job.state, pos.x, pos.y, pos.z, null);
             if (place.isPresent()) {
                 filling = job.kind == FlightKind.FILL ? pos : null;
-                return Optional.of(press(bcc, job.kind == FlightKind.FILL ? place.get().putting(job.state) : place.get()));
+                boolean block = job.kind != FlightKind.FILL && creativeItem(job.state) instanceof BlockItem;
+                return Optional.of(press(bcc, job.kind == FlightKind.FILL ? place.get().putting(job.state) : place.get(), block));
             }
         }
         return Optional.empty();
@@ -3896,6 +3923,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             keys.setInputForceState(Input.MOVE_BACK, false);
             keys.setInputForceState(Input.MOVE_LEFT, false);
             keys.setInputForceState(Input.MOVE_RIGHT, false);
+            keys.setInputForceState(Input.SPRINT, false);
             keysForced = false;
         }
         // still flying if we were, nobody wants to be dropped off a tower they just had built
