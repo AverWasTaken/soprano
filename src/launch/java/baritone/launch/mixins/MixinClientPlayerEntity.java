@@ -17,6 +17,7 @@
 
 package baritone.launch.mixins;
 
+import baritone.Baritone;
 import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.event.events.PlayerUpdateEvent;
@@ -76,6 +77,13 @@ public class MixinClientPlayerEntity {
         }
     }
 
+    // all vanilla asks mayfly for in here is the double tap on jump. a path doesn't fly, and a build that does taps jump
+    // all day long to go up
+    @Unique
+    private static boolean baritone$keepsFlightKey(IBaritone baritone) {
+        return baritone.getPathingBehavior().isPathing() || ((Baritone) baritone).getBuilderProcess().flying();
+    }
+
     @Redirect(
             method = "aiStep",
             at = @At(
@@ -89,7 +97,7 @@ public class MixinClientPlayerEntity {
         if (baritone == null) {
             return capabilities.mayfly;
         }
-        return !baritone.getPathingBehavior().isPathing() && capabilities.mayfly;
+        return !baritone$keepsFlightKey(baritone) && capabilities.mayfly;
     }
 
     @Redirect(
@@ -105,7 +113,7 @@ public class MixinClientPlayerEntity {
         if (baritone == null) {
             return (boolean) MAY_FLY.invokeExact(instance);
         }
-        return !baritone.getPathingBehavior().isPathing() && (boolean) MAY_FLY.invokeExact(instance);
+        return !baritone$keepsFlightKey(baritone) && (boolean) MAY_FLY.invokeExact(instance);
     }
 
     @Redirect(

@@ -64,7 +64,7 @@ For death, `#wp list death` will list waypoints under the "death" tag (remember 
 2. Open the click gui (right shift, or `#gui`) and go to the Schematics tab.
 3. Click the schematic. The see-through blocks in the world show where it will go.
 4. Place it: drag it on the map, press Move to me to put it at your feet, or press Move to fly a camera around and nudge it with the arrows. The turn and mirror buttons spin and flip it.
-5. Click Build, then click it again (the first click only arms it and says where it will build). Survival gathers the materials first, creative just builds.
+5. Click Build, then click it again (the first click only arms it and says where it will build). Survival gathers the materials first, creative just builds, flying around it (`flyInCreative`).
 
 Once it's placed you can also type `#build <file>` in chat and it builds at the same spot, turned the same way. That's the plain builder though: it doesn't gather materials in survival and it builds the items you unticked in the tab too.
 
@@ -194,6 +194,7 @@ A few that are worth knowing about:
 - `followRadius`
 - `backfill` (fill in tunnels behind you)
 - `buildInLayers`
+- `flyInCreative` (on by default. Creative builds fly to wherever they can see and reach the next block, and use no scaffold blocks. A block with nothing next to it gets placed straight into the air. Water where the schematic wants air still gets a filler block that comes out again at the end. It needs permission to fly and does nothing in survival. `#set flyInCreative false` walks, pillars and bridges like before)
 - `buildRepeat` and `buildRepeatCount`
 - `worldExploringChunkOffset`
 - `renderCachedChunks` (and `cachedChunksOpacity`), fun but you need a beefy computer
