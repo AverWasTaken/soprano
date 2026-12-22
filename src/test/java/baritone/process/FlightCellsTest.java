@@ -37,9 +37,20 @@ public class FlightCellsTest {
         for (int x = 0; x < 4; x++) {
             for (int z = 0; z < 3; z++) deck.add(new BetterBlockPos(x, 12, z));
         }
-        assertEquals(12, CreativeFlight.coverage(new BetterBlockPos(2, 7, 1), 1.82, 5, deck));
-        assertTrue(CreativeFlight.coverage(new BetterBlockPos(2, 7, -3), 1.82, 5, deck) < 4);
-        assertEquals(0, CreativeFlight.coverage(new BetterBlockPos(2, 4, 1), 1.82, 5, deck));
+        assertEquals(12, CreativeFlight.coverage(new BetterBlockPos(2, 13, 1), 1.82, 5, deck));
+        assertTrue(CreativeFlight.coverage(new BetterBlockPos(2, 13, -3), 1.82, 5, deck) < 4);
+        assertEquals(0, CreativeFlight.coverage(new BetterBlockPos(2, 7, 1), 1.82, 5, deck));
+    }
+
+    @Test
+    public void aBusyLayerCannotHideTheOnlyCorrectStairFacing() {
+        List<CreativeFlight.Spot> spots = new ArrayList<>();
+        spots.add(new CreativeFlight.Spot(FEET, 1, 0));
+        for (int i = 0; i < 48; i++) {
+            BetterBlockPos wrongSide = new BetterBlockPos(21 + i % 3, 12 + i / 18, 17 + i / 3 % 6);
+            spots.add(new CreativeFlight.Spot(wrongSide, 2, 4));
+        }
+        assertEquals(List.of(FEET), CreativeFlight.views(spots, eye -> eye.x < 21));
     }
 
     // 40x40, ten high
