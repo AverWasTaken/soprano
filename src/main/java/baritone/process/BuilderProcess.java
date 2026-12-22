@@ -68,6 +68,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
@@ -95,6 +96,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -278,6 +280,32 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     // signs we clicked in and when. the editor for one of those gets closed, nobody else's
     private final Map<BlockPos, Long> signsPlaced = new HashMap<>();
     private static final int SIGN_TICKS = 40;
+    // creative with flyInCreative on, see flyTick. made on first use, the tests build this without a constructor
+    private CreativeFlight flight;
+    // assemble is working for flyTick: no spots to stand in, no waiting for the cell below to have something to stand on
+    private boolean flyingPass;
+    // the last game tick flyTick was the one at the keys
+    private long flownAt = Long.MIN_VALUE / 2;
+    // hovering with a view of the cell and still no click after this long means there isn't one
+    private static final int HOVER_WAIT_TICKS = 15;
+    // cells that get a proper look for a spot to hover in, per tick
+    private static final int FLIGHT_LOOKS = 3;
+    // what flyTick works on: the lowest cells of the set, plus the nearest ones that have to come out first. picked again
+    // every so often, the set can be most of a solid build and assembling all of that every tick is a slideshow
+    private static final int FLIGHT_CELLS = 600;
+    private static final int FLIGHT_BREAKS = 64;
+    private static final int FLIGHT_PICK_TICKS = 10;
+    private List<BetterBlockPos> flightCells = List.of();
+    private long flightPickedAt;
+    // how far up the file has been read for flyTick, as a count of cells in y, z, x order. fullRecalc stops at
+    // incorrectSize, and the middle of a big hall is no fun to find out about with the roof on
+    private long flightScanned;
+    private static final int FLIGHT_SCAN = 20_000;
+    // only so assemble has a goal to hand out, nothing ever paths to it
+    private static final int FLIGHT_GOAL_RANGE = 4;
+    // water where the file wants air that we just filled, so the block landing there counts as getting somewhere
+    private BlockPos filling;
+    private final LongOpenHashSet flownBreaks = new LongOpenHashSet();
 
     public BuilderProcess(Baritone baritone) {
         super(baritone);
@@ -435,6 +463,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         this.incorrectPositions = null;
         forgetStalls();
         forgetCreative();
+        forgetFlight();
         // the same build again (altoclef after a meal, a night, a gather) still owns the scaffold it put up. a chat
         // #build somewhere else doesn't get to tear it down
         if (ledger == null) {
@@ -467,6 +496,15 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         movementOk = null;
         throwawaySlot = -1;
         throwawayAt = -1000;
+    }
+
+    private void forgetFlight() {
+        if (flight != null) {
+            flight.reset();
+            flownBreaks.clear();
+        }
+        flightCells = List.of();
+        filling = null;
     }
 
     private void forgetStalls() {
@@ -776,8 +814,17 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         // ceiling even without the sneak). aimLanded waits for both
         private final boolean sneak;
         private final double eyeHeight;
+        // what it puts down when that isn't what the file wants there (the block that pushes water out), else null
+        private final BlockState instead;
+        // placeAgainst is the empty cell itself and side the face of it we look in through, see PlacementPlanner.planAir
+        private final boolean air;
 
         Placement(int hotbarSelection, BlockPos placeAgainst, Direction side, Rotation rot, Item give, boolean sneak, double eyeHeight) {
+            this(hotbarSelection, placeAgainst, side, rot, give, sneak, eyeHeight, null, false);
+        }
+
+        Placement(int hotbarSelection, BlockPos placeAgainst, Direction side, Rotation rot, Item give, boolean sneak, double eyeHeight,
+                  BlockState instead, boolean air) {
             this.hotbarSelection = hotbarSelection;
             this.placeAgainst = placeAgainst;
             this.side = side;
@@ -785,16 +832,22 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             this.give = give;
             this.sneak = sneak;
             this.eyeHeight = eyeHeight;
+            this.instead = instead;
+            this.air = air;
         }
 
         // the same click once the give landed in a real slot
         Placement inSlot(int slot) {
-            return new Placement(slot, placeAgainst, side, rot, null, sneak, eyeHeight);
+            return new Placement(slot, placeAgainst, side, rot, null, sneak, eyeHeight, instead, air);
+        }
+
+        Placement putting(BlockState state) {
+            return new Placement(hotbarSelection, placeAgainst, side, rot, give, sneak, eyeHeight, state, air);
         }
 
         // side is the face of placeAgainst we click, so the block lands one step out of it
         BlockPos target() {
-            return placeAgainst.relative(side);
+            return air ? placeAgainst : placeAgainst.relative(side);
         }
     }
 
@@ -912,7 +965,8 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         // one only where it can change the answer: a face that'd rather be used, a block that reads the sneak, or
         // getting out of a crouch nobody needs any more
         boolean must = mustSneak(bcc, toPlace);
-        boolean first = must || ctx.player().isShiftKeyDown();
+        // (flying, shift was only the way down here)
+        boolean first = must || ctx.player().isShiftKeyDown() && !ctx.player().getAbilities().flying;
         Optional<Placement> placement = possibleToPlace(bcc, toPlace, pos, preferAgainst, hotbar, virtual, first);
         if (placement.isEmpty() && !must && (first || PlaceRules.readsSneak(toPlace.getBlock()) || planner().usableNeighbour(pos))) {
             placement = possibleToPlace(bcc, toPlace, pos, preferAgainst, hotbar, virtual, !first);
@@ -973,12 +1027,12 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             // the click would scoop up whatever fluid it's looking at, likely the one we just poured
             return false;
         }
-        if (!aimLanded(p)) {
+        if (!aimLanded(bcc, p)) {
             return false;
         }
-        BlockHitResult hit = (BlockHitResult) ctx.objectMouseOver();
+        BlockHitResult hit = clickHit(bcc, p);
         BlockPos cell = p.target();
-        BlockState desired = bcc.getSchematic(cell.getX(), cell.getY(), cell.getZ(), bcc.bsi.get0(cell));
+        BlockState desired = p.instead != null ? p.instead : bcc.getSchematic(cell.getX(), cell.getY(), cell.getZ(), bcc.bsi.get0(cell));
         if (desired == null) {
             return false;
         }
@@ -987,20 +1041,33 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     }
 
     // the half of placeGateOpen that doesn't care what's in our hand, so the creative give can wait for it too
-    private boolean aimLanded(Placement p) {
+    private boolean aimLanded(BuilderCalculationContext bcc, Placement p) {
         // the shift key the server has is last tick's, and that's what isShiftKeyDown says too. the click goes out before
         // this tick's input does. the pose is a separate thing: a low ceiling crouches us with no shift at all, and the
         // plan's eye was worked out for whichever one we'd have, so that has to be in too
         if (ctx.player().isShiftKeyDown() != p.sneak || Math.abs(ctx.player().getEyeHeight() - p.eyeHeight) > 1.0E-3) {
             return false;
         }
+        BlockHitResult hit = clickHit(bcc, p);
+        return hit != null && hit.getBlockPos().equals(p.placeAgainst) && hit.getDirection() == p.side;
+    }
+
+    // what the click would land on with the look the server has: the crosshair's block, or for a block that goes into thin
+    // air the empty cell we're looking into
+    private BlockHitResult clickHit(BuilderCalculationContext bcc, Placement p) {
+        if (p.air) {
+            return planner().airHit(bcc.bsi, ctx.playerHead(), ctx.playerRotations(), p.placeAgainst, ctx.playerController().getBlockReachDistance());
+        }
         HitResult over = ctx.objectMouseOver();
-        return over instanceof BlockHitResult hit && over.getType() == HitResult.Type.BLOCK
-                && hit.getBlockPos().equals(p.placeAgainst) && hit.getDirection() == p.side;
+        return over instanceof BlockHitResult hit && over.getType() == HitResult.Type.BLOCK ? hit : null;
     }
 
     private void forceSneak() {
         baritone.getInputOverrideHandler().setInputForceState(Input.SNEAK, true);
+        if (flying()) {
+            // shift is the way down up here. with jump held too they cancel out and the click still goes out sneaking
+            baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
+        }
         keysForced = true;
     }
 
@@ -1056,7 +1123,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             resetWatchdog();
             return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
         }
-        if (recursions == 0 && ctx.player().hasInfiniteMaterials() && !AltoClefSettings.getInstance().isInteractionPaused()) {
+        if (recursions == 0 && ctx.player().hasInfiniteMaterials() && !flight().able() && !AltoClefSettings.getInstance().isInteractionPaused()) {
             creativeThrowaway();
         }
         if (Baritone.settings().buildInLayers.value) {
@@ -1166,6 +1233,13 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             return onTick(calcFailed, isSafeToCancel, recursions + 1);
         }
 
+        if (!interactionPaused && isSafeToCancel && flight().able()) {
+            PathingCommand flown = flyTick(bcc);
+            if (flown != null) {
+                return flown;
+            }
+        }
+
         Optional<Pair<BetterBlockPos, Rotation>> toBreak = toBreakNearPlayer(bcc);
         if (!interactionPaused && toBreak.isPresent() && isSafeToCancel && steady()) {
             return breakAt(bcc, toBreak.get().first(), toBreak.get().second());
@@ -1175,60 +1249,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         // creative breaks land the tick we click, there's no dig to wait out
         boolean digCooldown = ticks > 0 && !ctx.player().getAbilities().instabuild;
         if (!interactionPaused && toPlace.isPresent() && isSafeToCancel && steady() && !digCooldown) {
-            dropPathBeforeClicking();
-            lastPlaceAim = builderTicks;
-            Placement place = toPlace.get();
-            if (place.give != null) {
-                if (!aimLanded(place) || !baritone.getInputOverrideHandler().getBlockPlaceHelper().ready()) {
-                    // the first tick after a walk the sneak (if this one wants it) hasn't kicked in and the head turns
-                    // after us (updateTarget), so the gate is shut whatever we hand over. same for a click the place
-                    // timer would hold back. a give now just lands in the lru slot and maybe kicks out a block the next
-                    // cell wanted. turn, sneak if needed, and give once the click can go. the slot is still
-                    // VIRTUAL_SLOT here, which is no hotbar slot at all, so nothing below this gets to see it
-                    baritone.getLookBehavior().updateTarget(place.rot, true);
-                    if (place.sneak) {
-                        forceSneak();
-                    }
-                    if (stalled()) {
-                        giveUpOn(bcc, List.of(BetterBlockPos.from(place.target())), "Couldn't get a place click in");
-                    }
-                    return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
-                }
-                // the one give this click needs, right before it. the creative slot packet goes out now, the click later
-                // this tick, and useItemOn sends the slot change ahead of the use packet, so the server sees it in order
-                int slot = creativeSlot();
-                give(place.give, slot);
-                place = place.inSlot(slot);
-            }
-            Rotation rot = place.rot;
-            baritone.getLookBehavior().updateTarget(rot, true);
-            ctx.player().getInventory().setSelectedSlot(place.hotbarSelection);
-            slotUsed()[place.hotbarSelection] = builderTicks;
-            if (place.sneak) {
-                forceSneak();
-            }
-            // a click pressed while BlockPlaceHelper's timer runs just gets dropped, so only on the ticks it'd go out
-            if (baritone.getInputOverrideHandler().getBlockPlaceHelper().ready() && placeGateOpen(bcc, place)) {
-                baritone.getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, true);
-                forcedClicks = true;
-                // a click going out isn't a block going in: a Fail, a mob in the cell or a server saying no all land
-                // nothing. placed() resets the count once one of ours really shows up right, so a click that never lands
-                // runs out like any other stall. a bucket isn't a block item and never gets that far, so a pour counts here
-                if (pours(ctx.player().getMainHandItem()) != null) {
-                    stallTicks = 0;
-                } else if (countStall() && stallTicks >= STALL_TICKS) {
-                    // rightClickSpeed 1 clicks every tick and never gets to the stalled() below
-                    stallTicks = 0;
-                    giveUpOn(bcc, List.of(BetterBlockPos.from(place.target())), "Couldn't get a place click in");
-                }
-                // whatever centre() was counting was about getting this click in, and it's in
-                centreFeet = null;
-                centreTicks = 0;
-                clicked(bcc, place);
-            } else if (stalled()) {
-                giveUpOn(bcc, List.of(BetterBlockPos.from(place.target())), "Couldn't get a place click in");
-            }
-            return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
+            return press(bcc, toPlace.get());
         }
 
         // creative hands itself blocks one click at a time (the give above), nothing to fetch here
@@ -1324,7 +1345,440 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             // the cells that parked us here are out of the goal now, so build it again without them
             return onTick(calcFailed, isSafeToCancel, recursions + 1);
         }
+        if (flight().able() && isSafeToCancel && !baritone.getPathingBehavior().isPathing() && comeDown(bcc)) {
+            return flown();
+        }
         return new PathingCommandContext(goal, PathingCommandType.FORCE_REVALIDATE_GOAL_AND_PATH, bcc);
+    }
+
+    // the place click, for the scan's pick and for one from the air
+    private PathingCommand press(BuilderCalculationContext bcc, Placement place) {
+        dropPathBeforeClicking();
+        lastPlaceAim = builderTicks;
+        if (place.give != null) {
+            if (!aimLanded(bcc, place) || !baritone.getInputOverrideHandler().getBlockPlaceHelper().ready()) {
+                // the first tick after a walk the sneak (if this one wants it) hasn't kicked in and the head turns
+                // after us (updateTarget), so the gate is shut whatever we hand over. same for a click the place
+                // timer would hold back. a give now just lands in the lru slot and maybe kicks out a block the next
+                // cell wanted. turn, sneak if needed, and give once the click can go. the slot is still
+                // VIRTUAL_SLOT here, which is no hotbar slot at all, so nothing below this gets to see it
+                baritone.getLookBehavior().updateTarget(place.rot, true);
+                if (place.sneak) {
+                    forceSneak();
+                }
+                if (stalled()) {
+                    giveUpOn(bcc, List.of(BetterBlockPos.from(place.target())), "Couldn't get a place click in");
+                }
+                return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
+            }
+            // the one give this click needs, right before it. the creative slot packet goes out now, the click later
+            // this tick, and useItemOn sends the slot change ahead of the use packet, so the server sees it in order
+            int slot = creativeSlot();
+            give(place.give, slot);
+            place = place.inSlot(slot);
+        }
+        Rotation rot = place.rot;
+        baritone.getLookBehavior().updateTarget(rot, true);
+        ctx.player().getInventory().setSelectedSlot(place.hotbarSelection);
+        slotUsed()[place.hotbarSelection] = builderTicks;
+        if (place.sneak) {
+            forceSneak();
+        }
+        // a click pressed while BlockPlaceHelper's timer runs just gets dropped, so only on the ticks it'd go out
+        if (baritone.getInputOverrideHandler().getBlockPlaceHelper().ready() && placeGateOpen(bcc, place)) {
+            baritone.getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, true);
+            if (place.air) {
+                baritone.getInputOverrideHandler().getBlockPlaceHelper().airClick(clickHit(bcc, place));
+            }
+            forcedClicks = true;
+            // a click going out isn't a block going in: a Fail, a mob in the cell or a server saying no all land
+            // nothing. placed() resets the count once one of ours really shows up right, so a click that never lands
+            // runs out like any other stall. a bucket isn't a block item and never gets that far, so a pour counts here
+            if (pours(ctx.player().getMainHandItem()) != null) {
+                stallTicks = 0;
+            } else if (countStall() && stallTicks >= STALL_TICKS) {
+                // rightClickSpeed 1 clicks every tick and never gets to the stalled() below
+                stallTicks = 0;
+                giveUpOn(bcc, List.of(BetterBlockPos.from(place.target())), "Couldn't get a place click in");
+            }
+            // whatever centre() was counting was about getting this click in, and it's in
+            centreFeet = null;
+            centreTicks = 0;
+            clicked(bcc, place);
+        } else if (stalled()) {
+            giveUpOn(bcc, List.of(BetterBlockPos.from(place.target())), "Couldn't get a place click in");
+        }
+        return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
+    }
+
+    // one tick of a creative build that flies: click whatever there is to click from here, else hover on to the next cell.
+    // null when flying has nothing for it, then the rest of onTick does what it always did
+    private PathingCommand flyTick(BuilderCalculationContext bcc) {
+        plansPending = false;
+        pendingSeen = false;
+        flyingPass = true;
+        try {
+            // from all over the set and not just what's near, or the roof over here goes on before the floor over there.
+            // nothing logged, if there's nothing to do the pass after this one says so
+            if (assembleEitherInventory(bcc, flightCells(bcc), false) == null && (flightCells.size() == incorrectPositions.size()
+                    || assembleEitherInventory(bcc, incorrectPositions, false) == null)) {
+                flight.drop();
+                return null;
+            }
+        } finally {
+            flyingPass = false;
+        }
+        BetterBlockPos target = flight.target();
+        if (target != null && (givenUp(target.x, target.y, target.z) || flightJob(bcc, target) == null)) {
+            flight.drop(); // done, or somebody else did it, or the watchdog had enough
+        }
+        if (flight.underway()) {
+            return flyOn(bcc);
+        }
+        // the last thing flying couldn't get at is being walked to. that goes on till there's something to do from the air
+        boolean walking = baritone.getPathingBehavior().isPathing();
+        if (!walking) {
+            flight.hold();
+            flownAt = clientTicks;
+        }
+        if (!steady()) {
+            return walking || flight.comingDown() ? null : flown(); // still coasting
+        }
+        List<FlightJob> jobs = flightJobs(bcc);
+        if (!jobs.isEmpty() && jobs.get(0).kind != FlightKind.BREAK && !flight.atTarget() && scanBelow(bcc, jobs.get(0).pos.y)) {
+            return walking ? null : flown(); // there may be more to do further down
+        }
+        Optional<PathingCommand> click = clickFromHere(bcc, jobs);
+        if (click.isPresent()) {
+            return click.get();
+        }
+        if (flight.atTarget()) {
+            if (flight.waited() < HOVER_WAIT_TICKS) {
+                return flown(); // the look is still on its way, or a mob is
+            }
+            BetterBlockPos cell = flight.target();
+            flight.drop();
+            giveUpOn(bcc, List.of(cell), "Flew there and had nothing to click", HOVER_WAIT_TICKS);
+            return flown();
+        }
+        int looks = 0;
+        for (FlightJob job : jobs) {
+            if (flight.nowhere(job.pos, job.kind == FlightKind.AIR, builderTicks)) {
+                continue;
+            }
+            if (looks++ >= FLIGHT_LOOKS) {
+                return walking ? null : flown(); // more next tick
+            }
+            if (flight.goTo(bcc.bsi, job.pos, feet -> clickableFrom(bcc, job, feet))) {
+                flight.worksFor(job.state);
+                return flyOn(bcc);
+            }
+            flight.setNowhere(job.pos, job.kind == FlightKind.AIR, builderTicks);
+            if (job.kind == FlightKind.AIR) {
+                flight.countDud(job.state); // comes after the look at its neighbours, so that's both of them
+            }
+        }
+        flight.drop();
+        flownAt = Long.MIN_VALUE / 2;
+        return null;
+    }
+
+    // true from the tick the build takes the flight keys till a tick after it lets go. MixinClientPlayerEntity keeps
+    // vanilla's double tap on jump out of it meanwhile
+    public boolean flying() {
+        return clientTicks - flownAt <= 1;
+    }
+
+    private CreativeFlight flight() {
+        if (flight == null) {
+            flight = new CreativeFlight(baritone);
+        }
+        return flight;
+    }
+
+    private PathingCommand flown() {
+        flownAt = clientTicks;
+        return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
+    }
+
+    private PathingCommand flyOn(BuilderCalculationContext bcc) {
+        dropPathBeforeClicking();
+        stallTicks = 0;
+        BetterBlockPos cell = flight.target();
+        // for the watchdog, it only believes in getting closer to where a path goes
+        lastPathDest = flight.destination();
+        goalOwners = List.of(new Pair<>(cell, new GoalBlock(lastPathDest)));
+        keysForced = true;
+        if (!flight.fly()) {
+            flight.drop();
+            giveUpOn(bcc, List.of(cell), "Got stuck flying there");
+        }
+        return flown();
+    }
+
+    // whatever flying couldn't get at is a walk, and a path from mid air isn't one. true while we're still on the way down
+    private boolean comeDown(BuilderCalculationContext bcc) {
+        if (!ctx.player().getAbilities().flying) {
+            return flight.airborne() && !ctx.player().isInWater() && !ctx.player().onClimbable();
+        }
+        if (!flight.groundBelow(bcc.bsi)) {
+            giveUpOn(bcc, goalOwners.stream().map(Pair::first).limit(FAR_STALL_CELLS).toList(), "Can't fly there, and there's no ground to walk on");
+            return true;
+        }
+        flight.letGo();
+        return true;
+    }
+
+    private List<BetterBlockPos> flightCells(BuilderCalculationContext bcc) {
+        if (!flightCells.isEmpty() && builderTicks - flightPickedAt < FLIGHT_PICK_TICKS) {
+            flightCells = flightCells.stream().filter(incorrectPositions::contains).toList();
+        }
+        if (flightCells.isEmpty() || builderTicks - flightPickedAt >= FLIGHT_PICK_TICKS) {
+            BetterBlockPos feet = ctx.playerFeet();
+            Predicate<BetterBlockPos> occupied = pos -> !(bcc.bsi.get0(pos).getBlock() instanceof AirBlock);
+            Predicate<BetterBlockPos> out = pos -> givenUp(pos.x, pos.y, pos.z) || isDud(bcc, pos);
+            flightCells = pickFlightCells(incorrectPositions, feet, occupied, pos -> flight.doubtful(pos) || out.test(pos));
+            if (flightCells.isEmpty()) {
+                flightCells = pickFlightCells(incorrectPositions, feet, occupied, out); // down to the ones that had no luck
+            }
+            flightPickedAt = builderTicks;
+        }
+        return flightCells;
+    }
+
+    private boolean isDud(BuilderCalculationContext bcc, BetterBlockPos pos) {
+        BlockState current = bcc.bsi.get0(pos);
+        BlockState desired = bcc.getSchematic(pos.x, pos.y, pos.z, current);
+        return current.getBlock() instanceof AirBlock && desired != null && flight.dud(desired);
+    }
+
+    static List<BetterBlockPos> pickFlightCells(Collection<BetterBlockPos> all, BlockPos feet, Predicate<BetterBlockPos> occupied, Predicate<BetterBlockPos> skip) {
+        if (all.size() <= FLIGHT_CELLS) {
+            return List.copyOf(all);
+        }
+        PriorityQueue<BetterBlockPos> breaks = new PriorityQueue<>(Comparator.comparingDouble((BetterBlockPos p) -> p.distSqr(feet)).reversed());
+        PriorityQueue<BetterBlockPos> lowest = new PriorityQueue<>(Comparator.comparingInt((BetterBlockPos p) -> p.y).thenComparingDouble(p -> p.distSqr(feet)).reversed());
+        for (BetterBlockPos pos : all) {
+            if (skip.test(pos)) {
+                continue;
+            }
+            boolean full = occupied.test(pos);
+            PriorityQueue<BetterBlockPos> heap = full ? breaks : lowest;
+            heap.add(pos);
+            if (heap.size() > (full ? FLIGHT_BREAKS : FLIGHT_CELLS)) {
+                heap.poll();
+            }
+        }
+        List<BetterBlockPos> out = new ArrayList<>(breaks);
+        out.addAll(lowest);
+        return out;
+    }
+
+    // reads on through the file till everything under y is known. true while it's still at it or found something
+    private boolean scanBelow(BuilderCalculationContext bcc, int y) {
+        long layer = (long) schematic.widthX() * schematic.lengthZ();
+        long end = Math.min(y - origin.getY(), schematic.heightY()) * layer;
+        boolean found = false;
+        for (int i = 0; i < FLIGHT_SCAN && flightScanned < end; i++, flightScanned++) {
+            int x = origin.getX() + (int) (flightScanned % schematic.widthX());
+            int z = origin.getZ() + (int) (flightScanned % layer / schematic.widthX());
+            int at = origin.getY() + (int) (flightScanned / layer);
+            if (!bcc.bsi.worldContainsLoadedChunk(x, z)) {
+                if (!observedCompleted.contains(BetterBlockPos.longHash(x, at, z)) && bcc.getSchematic(x, at, z, Blocks.AIR.defaultBlockState()) != null) {
+                    found |= incorrectPositions.add(new BetterBlockPos(x, at, z));
+                }
+                continue;
+            }
+            BlockState current = bcc.bsi.get0(x, at, z);
+            BlockState desired = bcc.getSchematic(x, at, z, current);
+            if (desired != null && !bcc.fine(x, at, z, current, desired)) {
+                found |= incorrectPositions.add(new BetterBlockPos(x, at, z));
+            }
+        }
+        if (found) {
+            flightCells = List.of();
+        }
+        return found || flightScanned < end;
+    }
+
+    private enum FlightKind {
+        // FILL is a block into water the file wants air for, AIR a click on thin air. flightJobs has the order
+        BREAK,
+        PLACE,
+        FILL,
+        AIR
+    }
+
+    private record FlightJob(BetterBlockPos pos, FlightKind kind, BlockState state) {
+    }
+
+    // what there is to do about a cell, null for nothing. AIR is never the answer here, that's flightJobs' call
+    private FlightJob flightJob(BuilderCalculationContext bcc, BetterBlockPos pos) {
+        BlockState current = bcc.bsi.get0(pos);
+        BlockState desired = bcc.getSchematic(pos.x, pos.y, pos.z, current);
+        if (desired == null || bcc.fine(pos.x, pos.y, pos.z, current, desired)) {
+            return null;
+        }
+        boolean wantsAir = desired.getBlock() instanceof AirBlock;
+        if (current.getBlock() instanceof AirBlock || pourCell(bcc, pos, current)) {
+            return wantsAir ? null : new FlightJob(pos, FlightKind.PLACE, desired);
+        }
+        if (current.getBlock() instanceof LiquidBlock) {
+            if (!wantsAir) {
+                return new FlightJob(pos, FlightKind.PLACE, desired);
+            }
+            List<Item> filler = Baritone.settings().acceptableThrowawayItems.value;
+            if (MovementHelper.possiblyFlowing(current) || filler.isEmpty() || !(filler.get(0) instanceof BlockItem block)) {
+                return null;
+            }
+            // same thing a walking build does with a source in the way: a block in it, and the ledger has it out at the end
+            return new FlightJob(pos, FlightKind.FILL, block.getBlock().defaultBlockState());
+        }
+        return new FlightJob(pos, FlightKind.BREAK, desired);
+    }
+
+    // the work in the order we'd like it. lowest layer first, so there's always a way in from above and nothing gets
+    // walled in: a lamp hangs lower than the ceiling it hangs from and goes in the moment that one block is up
+    private List<FlightJob> flightJobs(BuilderCalculationContext bcc) {
+        BetterBlockPos feet = ctx.playerFeet();
+        List<FlightJob> jobs = new ArrayList<>();
+        for (Pair<BetterBlockPos, Goal> owner : goalOwners) {
+            FlightJob job = flightJob(bcc, owner.first());
+            if (job == null) {
+                continue;
+            }
+            if (job.kind == FlightKind.BREAK) {
+                BetterBlockPos top = topWrongBlock(bcc, job.pos);
+                if (!top.equals(job.pos)) {
+                    job = flightJob(bcc, top);
+                    if (job == null || givenUp(top.x, top.y, top.z)) {
+                        continue;
+                    }
+                }
+            } else if (job.kind == FlightKind.PLACE && !fluidSource(job.state)) {
+                if (flight.dud(job.state)) {
+                    continue; // leave it to the walking half, that one knows how to say it can't
+                }
+                jobs.add(new FlightJob(job.pos, FlightKind.AIR, job.state));
+                if (!somethingToClick(bcc, job.pos)) {
+                    continue;
+                }
+            }
+            jobs.add(job);
+        }
+        jobs = new ArrayList<>(new LinkedHashSet<>(jobs)); // a column of dirt is one top block, many times over
+        Map<BetterBlockPos, Double> away = new HashMap<>();
+        for (FlightJob job : jobs) {
+            away.put(job.pos, job.pos.distSqr(feet));
+        }
+        // thin air goes with its layer too, right after what can be clicked there. saved for the end it's a lamp in the
+        // middle of a room with the roof already on
+        // and what we've already had no luck with waits for everything else
+        jobs.sort(Comparator.<FlightJob>comparingInt(job -> job.kind == FlightKind.BREAK ? 0 : flight.doubtful(job.pos) ? 3 : job.kind == FlightKind.FILL ? 2 : 1)
+                .thenComparingInt(job -> job.kind == FlightKind.BREAK ? 0 : job.pos.y)
+                .thenComparing(FlightJob::kind)
+                .thenComparingDouble(job -> away.get(job.pos)));
+        return jobs;
+    }
+
+    // a wrong block under other wrong blocks is only in sight once those are gone
+    private BetterBlockPos topWrongBlock(BuilderCalculationContext bcc, BetterBlockPos pos) {
+        BetterBlockPos top = pos;
+        for (BetterBlockPos up = pos.above(); ; up = up.above()) {
+            BlockState current = bcc.bsi.get0(up);
+            BlockState desired = bcc.getSchematic(up.x, up.y, up.z, current);
+            if (desired == null) {
+                return top;
+            }
+            if (!(current.getBlock() instanceof AirBlock) && !(current.getBlock() instanceof LiquidBlock) && !bcc.fine(up.x, up.y, up.z, current, desired)) {
+                top = up;
+            }
+        }
+    }
+
+    private boolean somethingToClick(BuilderCalculationContext bcc, BetterBlockPos pos) {
+        for (Direction d : Direction.values()) {
+            BetterBlockPos next = pos.relative(d);
+            BlockState state = bcc.bsi.get0(next);
+            if (!MovementHelper.isReplaceable(next.x, next.y, next.z, state, bcc.bsi) && !state.getShape(ctx.world(), next).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // sand with nothing under it is a block we'd be placing for as long as anybody lets us
+    private static boolean wouldFall(BuilderCalculationContext bcc, BetterBlockPos pos, BlockState desired) {
+        return desired.getBlock() instanceof FallingBlock && FallingBlock.isFree(bcc.bsi.get0(pos.below()));
+    }
+
+    private Optional<PathingCommand> clickFromHere(BuilderCalculationContext bcc, List<FlightJob> jobs) {
+        BetterBlockPos feet = ctx.playerFeet();
+        BetterBlockPos target = flight.target();
+        int lowest = Integer.MAX_VALUE;
+        for (FlightJob job : jobs) {
+            if ((job.kind == FlightKind.PLACE || job.kind == FlightKind.AIR) && !flight.doubtful(job.pos)) {
+                lowest = Math.min(lowest, job.pos.y);
+            }
+        }
+        for (FlightJob job : jobs) {
+            BetterBlockPos pos = job.pos;
+            if (Math.abs(pos.x - feet.x) > 5 || Math.abs(pos.y - feet.y) > 5 || Math.abs(pos.z - feet.z) > 5) {
+                continue;
+            }
+            if (job.kind == FlightKind.BREAK) {
+                Optional<Rotation> rot = RotationUtils.reachable(ctx, pos, ctx.playerController().getBlockReachDistance());
+                if (rot.isPresent()) {
+                    return Optional.of(breakAt(bcc, pos, rot.get()));
+                }
+                continue;
+            }
+            // a layer at a time, and thin air only for the cell we came here to do that for
+            if (job.kind == FlightKind.PLACE ? pos.y > lowest && !pos.equals(target) : !pos.equals(target)) {
+                continue;
+            }
+            Optional<Placement> place = job.kind == FlightKind.AIR ? possibleInAir(bcc, job.state, pos) : possibleToPlace(bcc, job.state, pos.x, pos.y, pos.z, null);
+            if (place.isPresent()) {
+                filling = job.kind == FlightKind.FILL ? pos : null;
+                return Optional.of(press(bcc, job.kind == FlightKind.FILL ? place.get().putting(job.state) : place.get()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Placement> possibleInAir(BuilderCalculationContext bcc, BlockState toPlace, BetterBlockPos pos) {
+        Item virtual = virtualItem(toPlace);
+        if (virtual == null || !placementPlausible(pos, toPlace)) {
+            return Optional.empty();
+        }
+        List<ItemStack> hotbar = new ArrayList<>(ctx.player().getInventory().getNonEquipmentItems().subList(0, 9));
+        hotbar.add(new ItemStack(virtual));
+        double eyeHeight = planner().eyeHeight(ctx.player().position(), false);
+        return planner().planAir(bcc.bsi, ctx.player().position().add(0, eyeHeight, 0), pos, toPlace, hotbar,
+                        PlacementPlanner.noise(baritone.getLookBehavior().getAimProcessor()), ctx.playerController().getBlockReachDistance())
+                .map(r -> new Placement(r.slot(), r.placeAgainst(), r.side(), r.rot(), r.slot() == VIRTUAL_SLOT ? virtual : null, false, eyeHeight, null, true));
+    }
+
+    // would the job's click work for a player hovering with their feet there
+    private boolean clickableFrom(BuilderCalculationContext bcc, FlightJob job, Vec3 feet) {
+        double reach = ctx.playerController().getBlockReachDistance() - PlacementPlanner.REACH_MARGIN;
+        Vec3 eye = feet.add(0, ctx.player().getEyeHeight(Pose.STANDING), 0);
+        if (job.kind == FlightKind.BREAK) {
+            return planner().sees(eye, job.pos, reach);
+        }
+        Item item = creativeItem(job.state);
+        if (item == null) {
+            return false;
+        }
+        ItemStack stack = new ItemStack(item);
+        if (job.kind == FlightKind.AIR) {
+            return planner().planAir(bcc.bsi, eye, job.pos, job.state, List.of(stack), r -> r, reach).isPresent();
+        }
+        if (planner().planHover(bcc.bsi, feet, CreativeFlight.HOVER_SLOP, job.pos, job.state, stack, false).isPresent()) {
+            return true;
+        }
+        return (fluidSource(job.state) || PlaceRules.readsSneak(job.state.getBlock()) || planner().usableNeighbour(job.pos))
+                && planner().planHover(bcc.bsi, feet, CreativeFlight.HOVER_SLOP, job.pos, job.state, stack, true).isPresent();
     }
 
     // the planner only promised the click from within EYE_SLOP of the middle of its spot, and the traverse calls it done
@@ -1418,7 +1872,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
 
     // on the ground, or hanging off a ladder with the sneak in (onTick holds it), so nothing slides or bobs under the click
     private boolean steady() {
-        return ctx.player().onGround() || (hanging() && ctx.player().isCrouching());
+        return ctx.player().onGround() || (hanging() && ctx.player().isCrouching()) || flight().steady();
     }
 
     // on a ladder or a vine, where holding sneak keeps us put. scaffolding is climbable too but a sneak in it is the way
@@ -1750,7 +2204,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     // InputOverrideHandler hands over every traced place that landed (only while we're building), whoever clicked, and
     // the ledger generation the click went out under
     public void placed(BlockPos pos, BlockState now, String who, int generation) {
-        if ("builder".equals(who) && landedRight(pos, now)) {
+        if ("builder".equals(who) && (pos.equals(filling) || landedRight(pos, now))) {
             // the only place that counts as getting somewhere for the stall count. confirmTraced calls anything that
             // changed a landing, a log on the wrong axis included, and that one just gets mined again
             stallTicks = 0;
@@ -1781,6 +2235,11 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         if ("builder".equals(who)) {
             // a dig that landed. clicking at one that never breaks isn't getting anywhere
             stallTicks = 0;
+            if (flying() && flownBreaks.add(BetterBlockPos.longHash(pos.getX(), pos.getY(), pos.getZ()))) {
+                // clearing a hillside is a few hundred of these from one spot, and none of them make the build any more
+                // right. once per cell, so a block that keeps coming back still runs the watchdog out
+                watchdogTicks = 0;
+            }
             return;
         }
         if (before == null || !isActive() || !landedRight(pos, before)) {
@@ -2087,6 +2546,9 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     private void blockChanged(int x, int y, int z) {
         if (givenUp != null) {
             givenUp.nearbyChanged(x, y, z, builderTicks);
+        }
+        if (flight != null) {
+            flight.changed(x, y, z, 1);
         }
         if (stickyGoals != null && !stickyGoals.isEmpty()) {
             // what the goal looked at: the cell, the faces it could go on and the block over it (allowSameLevel)
@@ -2578,6 +3040,8 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
 
     private void fullRecalc(BuilderCalculationContext bcc) {
         incorrectPositions = new HashSet<>();
+        flightCells = List.of();
+        flightScanned = 0; // another layer, another origin, or the whole thing again
         for (int y = 0; y < schematic.heightY(); y++) {
             for (int z = 0; z < schematic.lengthZ(); z++) {
                 for (int x = 0; x < schematic.widthX(); x++) {
@@ -2695,10 +3159,13 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         placeable.forEach(pos -> {
             // given up ones stay in placeableSet, or the block above a hole we gave up on becomes a goal over thin air
             BlockState wanted = bcc.getSchematic(pos.x, pos.y, pos.z, bcc.bsi.get0(pos.x, pos.y, pos.z));
-            if (!waitsOnSupport(placeableSet, pos, wanted.getBlock(), p -> bcc.getSchematic(p.x, p.y, p.z, bcc.bsi.get0(p.x, p.y, p.z)).getBlock()) && !givenUp(pos.x, pos.y, pos.z)) {
+            // in the air nobody needs the cell below to stand on, only the hanging vines still have an order to go in
+            boolean waits = (!flyingPass || growsDown(wanted.getBlock()))
+                    && waitsOnSupport(placeableSet, pos, wanted.getBlock(), p -> bcc.getSchematic(p.x, p.y, p.z, bcc.bsi.get0(p.x, p.y, p.z)).getBlock());
+            if (!waits && !givenUp(pos.x, pos.y, pos.z)) {
                 BlockState desired = wanted;
                 // loaded only, an unloaded chunk reads as air and nothing survives on air
-                if (bcc.bsi.worldContainsLoadedChunk(pos.x, pos.z) && !desired.canSurvive(ctx.world(), pos)) {
+                if (bcc.bsi.worldContainsLoadedChunk(pos.x, pos.z) && (!desired.canSurvive(ctx.world(), pos) || flyingPass && wouldFall(bcc, pos, desired))) {
                     // nothing could go in there right now from any face (a wall torch whose wall isn't up yet), so a
                     // goal for it is just somewhere to stand and stare
                     droppedNow.add(pos);
@@ -2709,6 +3176,21 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         });
         dropped = droppedNow;
         logDropped(bcc, droppedNow);
+        if (flyingPass) {
+            for (BetterBlockPos pos : flowingLiquids) {
+                // a block goes into flowing water like into air, there's just never been a goal for it
+                BlockState desired = bcc.getSchematic(pos.x, pos.y, pos.z, bcc.bsi.get0(pos));
+                if (!(desired.getBlock() instanceof AirBlock) && creativeItem(desired) != null && !givenUp(pos.x, pos.y, pos.z)) {
+                    placeCells.add(pos);
+                }
+            }
+            for (BetterBlockPos pos : placeCells) {
+                Goal goal = new GoalNear(pos, FLIGHT_GOAL_RANGE);
+                toPlace.add(goal);
+                owners.add(new Pair<>(pos, goal));
+            }
+            placeCells.clear(); // no spots to stand in, flyTick looks for one to hover in
+        }
         List<BetterBlockPos> aimed = new ArrayList<>();
         for (BetterBlockPos pos : placeCells) {
             BlockState desired = bcc.getSchematic(pos.x, pos.y, pos.z, bcc.bsi.get0(pos.x, pos.y, pos.z));
@@ -3369,12 +3851,15 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             // risk the clicks above take. a path is fine, PathExecutor sets its keys after the processes
             InputOverrideHandler keys = baritone.getInputOverrideHandler();
             keys.setInputForceState(Input.SNEAK, false);
+            keys.setInputForceState(Input.JUMP, false);
             keys.setInputForceState(Input.MOVE_FORWARD, false);
             keys.setInputForceState(Input.MOVE_BACK, false);
             keys.setInputForceState(Input.MOVE_LEFT, false);
             keys.setInputForceState(Input.MOVE_RIGHT, false);
             keysForced = false;
         }
+        // still flying if we were, nobody wants to be dropped off a tower they just had built
+        forgetFlight();
         missingAtPause = Map.of();
         keep = null;
         if (schematic == null) {
@@ -3719,6 +4204,9 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         // creative with a slot free: any block the file wants is placeable whether or not it's on the hotbar yet, the
         // movement gets it handed over when it gets there (creativeHand). read here, the path thread can't ask the hotbar
         private final boolean creativeGives;
+        // flying is how a creative build gets up there. a walk that's still needed (dug in somewhere) gets there without
+        // putting up anything the file doesn't want
+        private final boolean noScaffold;
 
         public BuilderCalculationContext() {
             super(BuilderProcess.this.baritone, true); // wew lad
@@ -3730,6 +4218,8 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             this.keep = BuilderProcess.this.keep;
             this.ledger = ledgerView();
             this.creativeGives = ctx.player().hasInfiniteMaterials() && !AltoClefSettings.getInstance().isInteractionPaused() && creativeSlot() >= 0;
+
+            this.noScaffold = flight().able();
 
             this.jumpPenalty += 10;
             this.backtrackCostFavoringCoefficient = 1;
@@ -3793,6 +4283,9 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 if (sch.getBlock() instanceof AirBlock) {
                     // we want this to be air, but they're asking if they can place here
                     // this won't be a schematic block, this will be a throwaway
+                    if (noScaffold) {
+                        return COST_INF;
+                    }
                     return placeBlockCost * Baritone.settings().placeIncorrectBlockPenaltyMultiplier.value; // we're going to have to break it eventually
                 }
                 if (!PlaceRules.aimProof(sch)) {
@@ -3812,7 +4305,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                 // it back out, the next path puts it back. that's the scaffold loop (upstream #2173)
                 return COST_INF;
             } else {
-                if (hasThrowaway) {
+                if (hasThrowaway && !noScaffold) {
                     return placeBlockCost;
                 } else {
                     return COST_INF;
