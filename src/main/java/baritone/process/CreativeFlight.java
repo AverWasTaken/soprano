@@ -29,6 +29,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.block.AirBlock;
 import net.minecraft.world.level.block.BaseFireBlock;
@@ -87,8 +88,11 @@ final class CreativeFlight {
     // on a neighbour and clicks on thin air each have their own
     private final Long2LongOpenHashMap nowhere = new Long2LongOpenHashMap();
     private final Long2LongOpenHashMap nowhereAir = new Long2LongOpenHashMap();
-    // same, for the ones we couldn't get to. says something about where we are and nothing about the cell
+    // same, for the ones we couldn't get to. says something about where we are and nothing about the cell. later is
+    // no way over there at all, the other two are only that kind of click having no view in here
     private final Long2LongOpenHashMap later = new Long2LongOpenHashMap();
+    private final Long2LongOpenHashMap laterAir = new Long2LongOpenHashMap();
+    private final Long2LongOpenHashMap laterFace = new Long2LongOpenHashMap();
     // no luck with these in any way there is, so they wait for everything else
     private final LongSet doubtful = new LongOpenHashSet();
     // blocks we got a good look at the cell for and still no click made, by how many cells said so. a double slab takes
@@ -140,6 +144,8 @@ final class CreativeFlight {
         nowhere.clear();
         nowhereAir.clear();
         later.clear();
+        laterAir.clear();
+        laterFace.clear();
         doubtful.clear();
         duds.clear();
         dudTill.clear();
@@ -178,7 +184,7 @@ final class CreativeFlight {
 
     boolean nowhere(BetterBlockPos cell, boolean air, long tick) {
         long key = FlightRoute.key(cell);
-        return tick < (air ? nowhereAir : nowhere).get(key) || tick < later.get(key);
+        return tick < (air ? nowhereAir : nowhere).get(key) || tick < (air ? laterAir : laterFace).get(key) || tick < later.get(key);
     }
 
     // had no luck before. another look is fine, but not while there's work we know we can do
@@ -191,7 +197,7 @@ final class CreativeFlight {
     boolean missed(Way way, BetterBlockPos cell, BlockState state, boolean air, boolean lastWay, boolean sawIt, long tick) {
         long key = FlightRoute.key(cell);
         if (way == Way.NO_WAY || pocket != null) {
-            later.put(key, tick + NOWHERE_TICKS);
+            (way == Way.NO_WAY ? later : air ? laterAir : laterFace).put(key, tick + NOWHERE_TICKS);
             if (pocket == null) {
                 doubtful.add(key);
             }
@@ -240,7 +246,7 @@ final class CreativeFlight {
             BetterBlockPos pos = BetterBlockPos.deserializeFromLong(key);
             return Math.abs(pos.x - x) <= radius && Math.abs(pos.y - y) <= radius && Math.abs(pos.z - z) <= radius;
         };
-        for (LongSet cells : List.of(nowhere.keySet(), nowhereAir.keySet(), later.keySet(), doubtful)) {
+        for (LongSet cells : List.of(nowhere.keySet(), nowhereAir.keySet(), later.keySet(), laterAir.keySet(), laterFace.keySet(), doubtful)) {
             if (!cells.isEmpty()) {
                 cells.removeIf(near);
             }
@@ -267,13 +273,13 @@ final class CreativeFlight {
         }
     }
 
-    // somewhere to come down on. letting go over the void is not a landing
+    // somewhere to come down on. letting go over the void is not a landing, and there's no walking out of a lava sea
     boolean groundBelow(BlockStateInterface bsi) {
         BetterBlockPos feet = ctx.playerFeet();
         for (int y = feet.y - 1; y >= ctx.world().dimensionType().minY(); y--) {
             BlockState state = bsi.get0(feet.x, y, feet.z);
             if (!(state.getBlock() instanceof AirBlock) && (!state.getFluidState().isEmpty() || !state.getCollisionShape(ctx.world(), new BlockPos(feet.x, y, feet.z)).isEmpty())) {
-                return true;
+                return !state.getFluidState().is(FluidTags.LAVA);
             }
         }
         return false;
