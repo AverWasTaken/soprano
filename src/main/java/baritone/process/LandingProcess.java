@@ -37,8 +37,10 @@ public final class LandingProcess extends BaritoneProcessHelper {
 
     @Override
     public PathingCommand onTick(boolean calcFailed, boolean isSafeToCancel) {
-        if (!baritone.getPathingControlManager().otherNonTemporaryActive(this) || baritone.getBuilderProcess().isActive()
-                || !baritone.getBuilderProcess().land()) {
+        // a bare #goal is active too, and that's not going anywhere
+        CustomGoalProcess goal = baritone.getCustomGoalProcess();
+        boolean walking = goal.isPathingToGoal() || baritone.getPathingControlManager().otherNonTemporaryActive(goal);
+        if (!walking || baritone.getBuilderProcess().isActive() || !baritone.getBuilderProcess().land()) {
             return new PathingCommand(null, PathingCommandType.DEFER);
         }
         return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
