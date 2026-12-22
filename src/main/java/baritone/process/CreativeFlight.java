@@ -25,6 +25,8 @@ import baritone.api.utils.input.Input;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.InputOverrideHandler;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Pose;
@@ -43,6 +45,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 
 // the flying half of a creative build (flyInCreative): where to hover for a cell, the way there and the keys. what to
@@ -84,10 +87,25 @@ final class CreativeFlight {
     // on a neighbour and clicks on thin air each have their own
     private final Long2LongOpenHashMap nowhere = new Long2LongOpenHashMap();
     private final Long2LongOpenHashMap nowhereAir = new Long2LongOpenHashMap();
-    // blocks no click has ever worked for and how many cells said so. a double slab takes two, so a floor of them is
-    // hundreds of looks for nothing. MIN_VALUE once one did work
+    // same, for the ones we couldn't get to. says something about where we are and nothing about the cell
+    private final Long2LongOpenHashMap later = new Long2LongOpenHashMap();
+    // no luck with these in any way there is, so they wait for everything else
+    private final LongSet doubtful = new LongOpenHashSet();
+    // blocks we got a good look at the cell for and still no click made, by how many cells said so. a double slab takes
+    // two clicks, so a floor of them is hundreds of looks for nothing
     private final Map<BlockState, Integer> duds = new HashMap<>();
+    private final Map<BlockState, Long> dudTill = new HashMap<>();
     private static final int DUD_CELLS = 8;
+    private static final int DUD_TICKS = 1200;
+    // looks in a row that went nowhere. enough of those and walking gets a go, whatever the reason was
+    private int misses;
+    private long restTill;
+    private static final int MAX_MISSES = 200;
+    private static final int MISS_NO_WAY = 10;
+    // the air we're shut in with (a house with the door closed), null outside. worked out once a tick
+    private LongSet pocket;
+    private long pocketAt = Long.MIN_VALUE;
+    private static final int POCKET_CELLS = 3000;
     // letting go of flight to walk, hold leaves us alone till there's something to fly to again
     private boolean comingDown;
 
@@ -121,7 +139,12 @@ final class CreativeFlight {
         drop();
         nowhere.clear();
         nowhereAir.clear();
+        later.clear();
+        doubtful.clear();
         duds.clear();
+        dudTill.clear();
+        misses = 0;
+        restTill = 0;
         comingDown = false;
     }
 
@@ -154,31 +177,57 @@ final class CreativeFlight {
     }
 
     boolean nowhere(BetterBlockPos cell, boolean air, long tick) {
-        return tick < (air ? nowhereAir : nowhere).get(BetterBlockPos.serializeToLong(cell.x, cell.y, cell.z));
+        long key = FlightRoute.key(cell);
+        return tick < (air ? nowhereAir : nowhere).get(key) || tick < later.get(key);
     }
 
-    // had nowhere before. another look is fine, but not while there's work we know we can do
+    // had no luck before. another look is fine, but not while there's work we know we can do
     boolean doubtful(BetterBlockPos cell) {
-        long key = BetterBlockPos.serializeToLong(cell.x, cell.y, cell.z);
-        return nowhere.containsKey(key) || nowhereAir.containsKey(key);
+        return doubtful.contains(FlightRoute.key(cell));
     }
 
-    void setNowhere(BetterBlockPos cell, boolean air, long tick) {
-        Long2LongOpenHashMap map = air ? nowhereAir : nowhere;
-        long key = BetterBlockPos.serializeToLong(cell.x, cell.y, cell.z);
-        map.put(key, map.containsKey(key) ? Long.MAX_VALUE : tick + NOWHERE_TICKS);
+    // how the last goTo went wrong. lastWay is whether there's no other kind of click left to try for this cell, sawIt
+    // whether the cell itself was in plain sight. true when that's enough misses for now
+    boolean missed(Way way, BetterBlockPos cell, BlockState state, boolean air, boolean lastWay, boolean sawIt, long tick) {
+        long key = FlightRoute.key(cell);
+        if (way == Way.NO_WAY || pocket != null) {
+            later.put(key, tick + NOWHERE_TICKS);
+            if (pocket == null) {
+                doubtful.add(key);
+            }
+            misses += MISS_NO_WAY;
+        } else {
+            Long2LongOpenHashMap map = air ? nowhereAir : nowhere;
+            if (air && sawIt && !map.containsKey(key) && duds.merge(state, 1, Integer::sum) >= DUD_CELLS) {
+                dudTill.put(state, tick + DUD_TICKS);
+                duds.remove(state);
+            }
+            map.put(key, map.containsKey(key) ? Long.MAX_VALUE : tick + NOWHERE_TICKS);
+            if (lastWay) {
+                doubtful.add(key);
+            }
+            misses++;
+        }
+        if (misses < MAX_MISSES) {
+            return false;
+        }
+        misses = 0;
+        restTill = tick + NOWHERE_TICKS;
+        return true;
     }
 
-    boolean dud(BlockState state) {
-        return duds.getOrDefault(state, 0) >= DUD_CELLS;
+    boolean resting(long tick) {
+        return tick < restTill;
     }
 
-    void countDud(BlockState state) {
-        duds.merge(state, 1, (had, one) -> had < 0 ? had : had + one);
+    boolean dud(BlockState state, long tick) {
+        return tick < dudTill.getOrDefault(state, 0L);
     }
 
-    void worksFor(BlockState state) {
-        duds.put(state, Integer.MIN_VALUE);
+    private void worksFor(BetterBlockPos cell, BlockState state) {
+        duds.remove(state);
+        dudTill.remove(state);
+        doubtful.remove(FlightRoute.key(cell));
     }
 
     boolean comingDown() {
@@ -187,12 +236,13 @@ final class CreativeFlight {
 
     // a block changed: whatever had nowhere because of it gets looked at again
     void changed(int x, int y, int z, int radius) {
-        for (Long2LongOpenHashMap map : List.of(nowhere, nowhereAir)) {
-            if (!map.isEmpty()) {
-                map.keySet().removeIf((long key) -> {
-                    BetterBlockPos pos = BetterBlockPos.deserializeFromLong(key);
-                    return Math.abs(pos.x - x) <= radius && Math.abs(pos.y - y) <= radius && Math.abs(pos.z - z) <= radius;
-                });
+        LongPredicate near = key -> {
+            BetterBlockPos pos = BetterBlockPos.deserializeFromLong(key);
+            return Math.abs(pos.x - x) <= radius && Math.abs(pos.y - y) <= radius && Math.abs(pos.z - z) <= radius;
+        };
+        for (LongSet cells : List.of(nowhere.keySet(), nowhereAir.keySet(), later.keySet(), doubtful)) {
+            if (!cells.isEmpty()) {
+                cells.removeIf(near);
             }
         }
     }
@@ -229,25 +279,43 @@ final class CreativeFlight {
         return false;
     }
 
-    // plans the way to somewhere a click on cell works from. works gets the feet of a player hovering there. false if
-    // there's no such place or no way to it
-    boolean goTo(BlockStateInterface bsi, BetterBlockPos cell, Predicate<Vec3> works) {
+    enum Way {
+        GOING,
+        // been through the good spots round it and none of them does
+        NO_VIEW,
+        // there's a spot, or there may be, and no way over there
+        NO_WAY
+    }
+
+    // plans the way to somewhere a click on cell works from. works gets the feet of a player hovering there
+    Way goTo(BlockStateInterface bsi, BetterBlockPos cell, BlockState state, long tick, Predicate<Vec3> works) {
         BetterBlockPos from = ctx.playerFeet();
         FlightRoute.Open open = (x, y, z) -> open(bsi, x, y, z);
+        if (pocketAt != tick) {
+            pocketAt = tick;
+            pocket = FlightRoute.pocket(open, from, (x, y, z) -> y >= ctx.world().getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), POCKET_CELLS);
+        }
         boolean leg = !bsi.worldContainsLoadedChunk(cell.x, cell.z) || Math.hypot(cell.x - from.x, cell.z - from.z) > LEG;
         Set<BetterBlockPos> goals = new HashSet<>(leg ? leg(bsi, from, cell) : spots(open, from, cell, works));
+        if (goals.isEmpty()) {
+            return leg ? Way.NO_WAY : Way.NO_VIEW;
+        }
         List<BetterBlockPos> found = FlightRoute.find(open, from, goals, MAX_NODES);
         if (found == null) {
-            return false;
+            return Way.NO_WAY;
         }
         drop();
         comingDown = false;
+        misses = 0;
         target = cell;
         atTarget = !leg;
+        if (!leg) {
+            worksFor(cell, state);
+        }
         // already in the right cell just means getting to the middle of it
         route = found.isEmpty() ? List.of(from) : found;
         nearest = Double.MAX_VALUE;
-        return true;
+        return Way.GOING;
     }
 
     // near us and with a good view, but not so near that we're in the way of the next cell over
@@ -263,7 +331,7 @@ final class CreativeFlight {
                         continue; // our body would be in it
                     }
                     double eye = Math.sqrt(square(x - cell.x) + square(y + eyeHeight - cell.y - 0.5) + square(z - cell.z));
-                    if (eye > reach + 0.5 || !open.at(x, y, z)) {
+                    if (eye > reach + 0.5 || !open.at(x, y, z) || pocket != null && !pocket.contains(FlightRoute.key(new BetterBlockPos(x, y, z)))) {
                         continue;
                     }
                     BetterBlockPos feet = new BetterBlockPos(x, y, z);
