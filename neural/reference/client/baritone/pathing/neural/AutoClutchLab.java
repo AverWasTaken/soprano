@@ -90,6 +90,7 @@ public final class AutoClutchLab {
         WALLBLOCK(Group.NAMED, Launch.DROP, true, "cobblestone", 8),
         RAVINE(Group.NAMED, Launch.WALKOFF, true, "cobblestone", 8),
         TURNOFF(Group.NAMED, Launch.TURN, false, "cobblestone", 8),
+        TURNLAST(Group.NAMED, Launch.TURN, true, "cobblestone", 1),
         TURNJUMP(Group.NAMED, Launch.TURN, true, "cobblestone", 8);
 
         private final Group group;
@@ -215,7 +216,8 @@ public final class AutoClutchLab {
         if (names.equals(List.of("advanced"))) return Arrays.stream(Trial.values()).filter(t -> t.group == Group.ADVANCED).toList();
         // Not getting rescued only means something if the same jump lands by itself, so its control always comes along
         return names.stream().map(n -> Trial.valueOf(n.toUpperCase(Locale.ROOT)))
-                .flatMap(t -> t == Trial.TURNJUMP ? java.util.stream.Stream.of(Trial.TURNOFF, t) : java.util.stream.Stream.of(t))
+                .flatMap(t -> t == Trial.TURNJUMP || t == Trial.TURNLAST
+                        ? java.util.stream.Stream.of(Trial.TURNOFF, t) : java.util.stream.Stream.of(t))
                 .distinct().toList();
     }
 
@@ -546,10 +548,10 @@ public final class AutoClutchLab {
             case LAUNCH -> run(mc, p, t);
             case AIR -> {
                 if (t == Trial.GLIDE) {
-                    // Open the elytra seven ticks into the same fall as the pearl control.
+                    // Level out and glide onto the pearl control's plateau.
                     int elapsed = tick - launched;
-                    if (elapsed == 6) p.setXRot(65);
-                    mc.options.keyJump.setDown(elapsed == 6);
+                    if (elapsed == 5) p.setXRot(0);
+                    mc.options.keyJump.setDown(elapsed == 5);
                 }
                 if (t == Trial.FALLBACK && active()) BaritoneAPI.getSettings().allowPlace.value = false;
                 if (t == Trial.TOGGLE && toggled < 0 && active()) {
@@ -573,7 +575,9 @@ public final class AutoClutchLab {
                     enter(Phase.PROOF);
                 } else {
                     fight(mc, t);
-                    if ((t == Trial.TURNOFF || t == Trial.TURNJUMP) && !active()) p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
+                    if ((t == Trial.TURNOFF || t == Trial.TURNJUMP || t == Trial.TURNLAST) && !active()) {
+                        p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
+                    }
                 }
             }
             case REST -> {

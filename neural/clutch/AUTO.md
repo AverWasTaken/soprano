@@ -56,7 +56,7 @@ catch ten times. A subset such as `autoclutch,water,ladder` also works.
 Run `autoclutch,wallblock,ravine,turnjump` separately to check wall saves
 and a manual jump onto an offset platform. The turn includes a control run
 with the watcher disabled.
-Use `autoclutch,straight,lastblock,turnjump` to compare steering to the
+Use `autoclutch,straight,lastblock,turnjump,turnlast` to compare steering to the
 platform with running straight while carrying one or more spare blocks.
 Use `autoclutch,slabjump,pathjump,slabwalk,pathwalk,wings` to exercise
 partial launch blocks and the elytra exception. The wings trial
@@ -72,9 +72,9 @@ Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
 | `offset`, `angle15`, `angle30`, `angle45` | off-center or diagonal launch | land back at ledge height |
 | `knockback` | server deals one point of mob attack damage | no extra damage on landing |
 | `wallblock`, `ravine` | floor disappears beside a wall, or sprint off a ledge toward the opposite face | land on one new block, 20 HP |
-| `turnoff`, `turnjump` | steer in midair onto a platform to the side | no takeover or placement, 20 HP |
+| `turnoff`, `turnjump`, `turnlast` | steer in midair onto a platform to the side | no takeover or placement, 20 HP |
 | `straight`, `lastblock` | keep going past the offset platform | catch at ledge height before the spare blocks run out |
-| `glide` | open the elytra seven ticks into a drop with a pearl | no takeover, pearl kept |
+| `glide` | open the elytra six ticks into a drop with a pearl | glide onto the plateau, 20 HP, pearl kept |
 | `fallback` | placement disabled after takeoff | use water below, spend no blocks |
 | `brake` | smaller impulse | 20 HP, no blocks used |
 | `jump` | keyboard sprint jump off the ledge | 20 HP |
@@ -104,3 +104,20 @@ and the server confirms the final blocks, slot, inventory and position.
 tick of launch, takeover, first placement, contact and release. A failed or
 fatal trial doesn't stop the others. Recheck a saved run with
 `python3 -I neural/clutch/check_auto.py RUN_DIRECTORY`.
+
+## Recorded 26.4 checks
+
+The Fabric test jar built from `99fe1ceaa` passed 54 distinct scenarios
+across two Survival runs. This count includes cases where the correct
+response is to stay out of the way. Both runs used the same jar.
+
+The first run passed 52 of 53 checks. Its elytra pilot opened the wings
+seven ticks into the fall and continued diving at 65 degrees until impact.
+The watcher never took control. In the second run the pilot opened the
+wings on tick six and leveled out, landed on the plateau at 20 HP and kept
+the pearl. The second run passed all eight checks, including a new turn
+with one block left. The straight jump used that last block. The turn
+landed at the same spot as the manual control without spending it.
+
+These checks cover a local Survival server. Late packets, denied clicks
+and a last-second change of direction can still cost a save.

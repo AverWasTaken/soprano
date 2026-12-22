@@ -8,13 +8,13 @@ RAISED = ("slabjump", "slabwalk", "pathjump", "pathwalk")
 LEDGE = (*RAISED, "straight", "lastblock", "impulse", "jump", "fight", "force", "brake", "offset", "angle15", "angle30", "angle45", "knockback")
 SAFE = ("hop", "step", "gap")
 WALL = {"wallblock": 306, "ravine": 308}  # z of the only cells that touch the wall
-TURN = ("turnoff", "turnjump")
+TURN = ("turnoff", "turnjump", "turnlast")
 STOCK = {"glide": ("ender_pearl", 1), "noitem": None, "pool": ("water_bucket", 1), "wateroff": ("water_bucket", 1), "water": ("water_bucket", 1), "highwater": ("water_bucket", 1),
          "ladder": ("ladder", 3), "plainladder": ("ladder", 3), "highladder": ("ladder", 3),
          "vine": ("vine", 3), "highvine": ("vine", 3), "boat": ("oak_boat", 1), "pearl": ("ender_pearl", 1)}
 STOCK.update({case: ("water_bucket", 1) for case in ("grass", "path", "resume", "slab", "snow", "fence", "table", "topstair")})
 STOCK.update(grassvine=("vine", 3), grassladder=("ladder", 3))
-STOCK["lastblock"] = ("cobblestone", 1)
+STOCK["lastblock"] = STOCK["turnlast"] = ("cobblestone", 1)
 TRIALS = {*LEDGE, *SAFE, *STOCK, *WALL, *TURN, "impulseoff", "jumpoff", "toggle", "menu", "low", "fallback", "wings"}
 OFF = ("impulseoff", "jumpoff", "wateroff", "turnoff")
 FLOOR = 275
@@ -174,7 +174,8 @@ def check(name, rows, time):
         untouched(rows, turned=True)
         airborne = [r for r in rows if r["phase"] == "air" and yes(r, "gliding")]
         require(len(airborne) >= 5 and held(end, "ender_pearl") == 1, "glide or pearl missing")
-        require(int(airborne[0]["tick"]) - int(time["launched"]) >= 6, "opened too early")
+        require(int(airborne[0]["tick"]) - int(time["launched"]) == 6, "missed manual launch")
+        require(low == 20 and yes(rest, "ground") and num(rest, "y") == 303, "missed glide landing")
     elif name in ("wateroff", "noitem", "wings"):
         untouched(rows)
         require(0 < low <= 2, "expected a 19 point fall")
@@ -273,7 +274,7 @@ def main(directory):
         time = times.get(name)
         try:
             low, rest = check(name.split("-")[0], [r for r in rows if r["trial"] == name], time)
-            require(name != "turnjump" or "turnoff" in trials[:trials.index(name)] and "turnoff" not in failed,
+            require(name not in ("turnjump", "turnlast") or "turnoff" in trials[:trials.index(name)] and "turnoff" not in failed,
                     "no passing turnoff control")
             verdict = "min_hp=%g y=%.2f z=%.2f" % (low, num(rest, "y"), num(rest, "z"))
         except ValueError as error:
