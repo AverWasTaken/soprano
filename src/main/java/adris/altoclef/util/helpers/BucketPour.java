@@ -110,6 +110,14 @@ public final class BucketPour {
         return waterGoesTo(hitPos, hitFace, inside, takesWater(world, hitPos.relative(hitFace)));
     }
 
+    // A ray hitting short grass can put the source one block above the landing.
+    // Only claim a previously dry cell in this fall's column.
+    public static BlockPos landingSource(BlockGetter world, BlockPos landing, BlockPos hit, Direction face) {
+        BlockPos target = waterGoesTo(world, hit, face);
+        if (!landing.equals(target) && !landing.above().equals(target)) return null;
+        return world.getFluidState(target).isEmpty() ? target : null;
+    }
+
     // air, something water washes away (grass, a torch), or a waterloggable block. 26.3's canPlaceLiquid says yes to
     // water even when it's waterlogged already, and so does the bucket
     static boolean takesWater(BlockGetter world, BlockPos pos) {
