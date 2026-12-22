@@ -18,6 +18,7 @@
 package baritone.process;
 
 import baritone.api.utils.BetterBlockPos;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import org.junit.Test;
 
 import java.util.List;
@@ -90,5 +91,18 @@ public class FlightRouteTest {
     public void givesUpOnTheBudgetToo() {
         FlightRoute.Open bowl = (x, y, z) -> x < 20 || y > 300;
         assertNull(FlightRoute.find(bowl, at(0, 64, 0), Set.of(at(30, 64, 0)), 2000));
+    }
+
+    // a house with the door shut, the sky starts at 70
+    @Test
+    public void knowsWhenItsShutIn() {
+        FlightRoute.Open sky = (x, y, z) -> y >= 70;
+        FlightRoute.Open house = (x, y, z) -> y >= 70 || Math.abs(x) < 4 && Math.abs(z) < 4 && y >= 64 && y < 67;
+        LongSet pocket = FlightRoute.pocket(house, at(0, 64, 0), sky, 3000);
+        assertEquals(7 * 7 * 3, pocket.size());
+        assertTrue(pocket.contains(FlightRoute.key(at(3, 66, -3))));
+        FlightRoute.Open chimney = (x, y, z) -> house.at(x, y, z) || x == 2 && z == 2 && y >= 64;
+        assertNull(FlightRoute.pocket(chimney, at(0, 64, 0), sky, 3000));
+        assertNull(FlightRoute.pocket(AIR, at(0, 0, 0), sky, 500));
     }
 }
