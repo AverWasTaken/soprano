@@ -192,6 +192,11 @@ public class Shell extends Widget implements ShellContext {
         return active;
     }
 
+    // null when there are no tabs at all
+    public String activeId() {
+        return active < tabs.size() ? tabs.get(active).id() : null;
+    }
+
     public Widget focusedWidget() {
         return focused;
     }
@@ -576,6 +581,21 @@ public class Shell extends Widget implements ShellContext {
         barY.set(tabRowY(i) + tabRowH() / 2f, lastNow, Theme.ANIM);
         contentAnim.snap(0f);
         contentAnim.set(1f, lastNow, Theme.ANIM);
+    }
+
+    // for a panel that isn't on screen yet: be on this tab with nothing sliding or fading over from the first one.
+    // null or a tab that isn't there leaves the first one up
+    public void startOn(String id) {
+        for (int i = 0; i < tabs.size(); i++) {
+            if (tabs.get(i).id().equals(id)) {
+                switchTab(i);
+                for (int n = 0; n < tabActive.length; n++) {
+                    tabActive[n].snap(n == i ? 1f : 0f);
+                }
+                contentAnim.snap(1f);
+                return;
+            }
+        }
     }
 
     // the search box belongs to the shell, the tab only says whether it wants one

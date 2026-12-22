@@ -40,6 +40,10 @@ public class GuiScreen extends Screen {
     // sidebar. a direct reference, not a lookup by name: nothing else points at Tabs and a shrinker would drop it
     public static TabFactory tabFactory = Tabs::create;
 
+    // the tab that was up when the panel last went away, so the next one opens there. only the id and only until the
+    // game closes: everything else about a tab is built fresh
+    static String lastTab;
+
     private final Minecraft mc = Minecraft.getInstance();
     private final McDraw draw = new McDraw();
     private final Anim scrim = new Anim(0f);
@@ -67,7 +71,20 @@ public class GuiScreen extends Screen {
     // Welcome actions open the same menu on the requested tab. They never submit a command.
     GuiScreen(String firstTab) {
         super(Component.literal("soprano"));
-        build(mc.getWindow().getHeight(), firstTab);
+        build(mc.getWindow().getHeight(), opensOn(firstTab));
+    }
+
+    // a tab somebody asked for by name beats the remembered one
+    static String opensOn(String asked) {
+        return asked != null ? asked : lastTab;
+    }
+
+    // a panel whose tabs failed to load has no tab to remember, the last good one stays
+    static void remember(Shell shell) {
+        String id = shell.activeId();
+        if (id != null) {
+            lastTab = id;
+        }
     }
 
     // ----- building
@@ -112,14 +129,7 @@ public class GuiScreen extends Screen {
             return result;
         });
         sh.setOpenKeyEnabled(s.guiKeyEnabled.value);
-        if (firstTab != null) {
-            for (int i = 0; i < tabs.size(); i++) {
-                if (firstTab.equals(tabs.get(i).id())) {
-                    sh.switchTab(i);
-                    break;
-                }
-            }
-        }
+        sh.startOn(firstTab);
         sh.setOnAppearanceChanged(dark -> {
             Result result = f.settings().set("guiDarkMode", Boolean.toString(dark));
             if (result != null && !result.ok()) {
@@ -152,10 +162,9 @@ public class GuiScreen extends Screen {
     // the active tab comes along, what was typed in it does not
     private void swapBuild(int windowHeight, long now) {
         Shell old = shell;
-        int tab = old.activeIndex();
         boolean wasClosing = old.closing();
         try {
-            build(windowHeight, null);
+            build(windowHeight, old.activeId());
         } catch (Throwable t) {
             // keep drawing the old one, and do not try this size again every frame
             Safe.report("gui rebuild", t);
@@ -163,7 +172,6 @@ public class GuiScreen extends Screen {
             return;
         }
         Safe.run("gui dispose", old::dispose);
-        shell.switchTab(tab);
         shell.open(now);
         if (wasClosing) {
             shell.close(now);
@@ -216,6 +224,7 @@ public class GuiScreen extends Screen {
 
     @Override
     public void removed() {
+        remember(shell);
         try {
             shell.dispose();
         } catch (Throwable t) {
