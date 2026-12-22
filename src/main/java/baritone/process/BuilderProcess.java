@@ -288,6 +288,9 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     private long flownAt = Long.MIN_VALUE / 2;
     // hovering with a view of the cell and still no click after this long means there isn't one
     private static final int HOVER_WAIT_TICKS = 15;
+    // spots the last goTo tried that had the cell itself in sight. a few of those and no click means it's the block
+    private int flightViews;
+    private static final int FLIGHT_VIEWS = 3;
     // cells that get a proper look for a spot to hover in, per tick
     private static final int FLIGHT_LOOKS = 3;
     // what flyTick works on: the lowest cells of the set, plus the nearest ones that have to come out first. picked again
@@ -546,6 +549,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         missingAtPause = Map.of();
         // everything left got given up on for good if we paused over it, so the resume is the next go
         forgetStalls();
+        forgetFlight();
     }
 
     public void pause() {
@@ -1462,20 +1466,26 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             return flown();
         }
         int looks = 0;
-        for (FlightJob job : jobs) {
-            if (flight.nowhere(job.pos, job.kind == FlightKind.AIR, builderTicks)) {
+        for (FlightJob job : flight.resting(builderTicks) ? List.<FlightJob>of() : jobs) {
+            boolean air = job.kind == FlightKind.AIR;
+            if (flight.nowhere(job.pos, air, builderTicks)) {
                 continue;
             }
             if (looks++ >= FLIGHT_LOOKS) {
                 return walking ? null : flown(); // more next tick
             }
-            if (flight.goTo(bcc.bsi, job.pos, feet -> clickableFrom(bcc, job, feet))) {
-                flight.worksFor(job.state);
+            flightViews = 0;
+            CreativeFlight.Way way = flight.goTo(bcc.bsi, job.pos, job.state, builderTicks, feet -> clickableFrom(bcc, job, feet));
+            if (way == CreativeFlight.Way.GOING) {
                 return flyOn(bcc);
             }
-            flight.setNowhere(job.pos, job.kind == FlightKind.AIR, builderTicks);
-            if (job.kind == FlightKind.AIR) {
-                flight.countDud(job.state); // comes after the look at its neighbours, so that's both of them
+            // thin air comes after the look at its neighbours, and a bucket or a break has no second way to go about it
+            boolean lastWay = job.kind != FlightKind.PLACE || fluidSource(job.state);
+            if (flight.missed(way, job.pos, job.state, air, lastWay, flightViews >= FLIGHT_VIEWS, builderTicks)) {
+                break;
+            }
+            if (way == CreativeFlight.Way.NO_WAY) {
+                looks = FLIGHT_LOOKS; // that was a long search, one of those a tick will do
             }
         }
         flight.drop();
@@ -1535,7 +1545,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         }
         if (flightCells.isEmpty() || builderTicks - flightPickedAt >= FLIGHT_PICK_TICKS) {
             BetterBlockPos feet = ctx.playerFeet();
-            Predicate<BetterBlockPos> occupied = pos -> !(bcc.bsi.get0(pos).getBlock() instanceof AirBlock);
+            Predicate<BetterBlockPos> occupied = pos -> !(bcc.bsi.get0(pos).getBlock() instanceof AirBlock || bcc.bsi.get0(pos).getBlock() instanceof LiquidBlock);
             Predicate<BetterBlockPos> out = pos -> givenUp(pos.x, pos.y, pos.z) || isDud(bcc, pos);
             flightCells = pickFlightCells(incorrectPositions, feet, occupied, pos -> flight.doubtful(pos) || out.test(pos));
             if (flightCells.isEmpty()) {
@@ -1549,7 +1559,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     private boolean isDud(BuilderCalculationContext bcc, BetterBlockPos pos) {
         BlockState current = bcc.bsi.get0(pos);
         BlockState desired = bcc.getSchematic(pos.x, pos.y, pos.z, current);
-        return current.getBlock() instanceof AirBlock && desired != null && flight.dud(desired);
+        return current.getBlock() instanceof AirBlock && desired != null && flight.dud(desired, builderTicks);
     }
 
     static List<BetterBlockPos> pickFlightCells(Collection<BetterBlockPos> all, BlockPos feet, Predicate<BetterBlockPos> occupied, Predicate<BetterBlockPos> skip) {
@@ -1656,7 +1666,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
                     }
                 }
             } else if (job.kind == FlightKind.PLACE && !fluidSource(job.state)) {
-                if (flight.dud(job.state)) {
+                if (flight.dud(job.state, builderTicks)) {
                     continue; // leave it to the walking half, that one knows how to say it can't
                 }
                 jobs.add(new FlightJob(job.pos, FlightKind.AIR, job.state));
@@ -1672,9 +1682,10 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             away.put(job.pos, job.pos.distSqr(feet));
         }
         // thin air goes with its layer too, right after what can be clicked there. saved for the end it's a lamp in the
-        // middle of a room with the roof already on
-        // and what we've already had no luck with waits for everything else
-        jobs.sort(Comparator.<FlightJob>comparingInt(job -> job.kind == FlightKind.BREAK ? 0 : flight.doubtful(job.pos) ? 3 : job.kind == FlightKind.FILL ? 2 : 1)
+        // middle of a room with the roof already on. what we've already had no luck with waits for everything else. the one we flew to is first, a block put in
+        // on the way past can be right in front of it
+        BetterBlockPos target = flight.atTarget() ? flight.target() : null;
+        jobs.sort(Comparator.<FlightJob>comparingInt(job -> job.pos.equals(target) ? -1 : job.kind == FlightKind.BREAK ? 0 : flight.doubtful(job.pos) ? 3 : job.kind == FlightKind.FILL ? 2 : 1)
                 .thenComparingInt(job -> job.kind == FlightKind.BREAK ? 0 : job.pos.y)
                 .thenComparing(FlightJob::kind)
                 .thenComparingDouble(job -> away.get(job.pos)));
@@ -1715,9 +1726,10 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     private Optional<PathingCommand> clickFromHere(BuilderCalculationContext bcc, List<FlightJob> jobs) {
         BetterBlockPos feet = ctx.playerFeet();
         BetterBlockPos target = flight.target();
-        int lowest = Integer.MAX_VALUE;
+        int lowest = flight.atTarget() ? target.y : Integer.MAX_VALUE;
         for (FlightJob job : jobs) {
-            if ((job.kind == FlightKind.PLACE || job.kind == FlightKind.AIR) && !flight.doubtful(job.pos)) {
+            if ((job.kind == FlightKind.PLACE || job.kind == FlightKind.AIR) && !flight.doubtful(job.pos)
+                    && !flight.nowhere(job.pos, job.kind == FlightKind.AIR, builderTicks)) {
                 lowest = Math.min(lowest, job.pos.y);
             }
         }
@@ -1772,7 +1784,14 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         }
         ItemStack stack = new ItemStack(item);
         if (job.kind == FlightKind.AIR) {
-            return planner().planAir(bcc.bsi, eye, job.pos, job.state, List.of(stack), r -> r, reach).isPresent();
+            if (planner().planAir(bcc.bsi, eye, job.pos, job.state, List.of(stack), r -> r, reach).isPresent()) {
+                return true;
+            }
+            Rotation middle = RotationUtils.calcRotationFromVec3d(eye, Vec3.atCenterOf(job.pos), ctx.playerRotations());
+            if (planner().airHit(bcc.bsi, eye, middle, job.pos, reach) != null) {
+                flightViews++;
+            }
+            return false;
         }
         if (planner().planHover(bcc.bsi, feet, CreativeFlight.HOVER_SLOP, job.pos, job.state, stack, false).isPresent()) {
             return true;
