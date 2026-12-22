@@ -45,6 +45,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final boolean AIR_CLICK = Boolean.getBoolean("soprano.lab.airClick");
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
+    private static CatchLab catches;
     // Consumed only by the optional recorder's SegmentLimit mixin.
     public static volatile int segmentLimit;
     private static boolean done;
@@ -54,13 +55,22 @@ public final class CourseLab implements AbstractGameEventListener {
         try {
             LocalPlayer p = mc.player;
             if (p == null || mc.level == null || !p.connection.hasClientLoaded()) {
-                if (lab != null) throw new IllegalStateException("Lost course connection");
+                if (lab != null || catches != null) throw new IllegalStateException("Lost course connection");
                 return;
             }
             if (!(p.connection.getConnection().getRemoteAddress() instanceof InetSocketAddress addr)
                     || !addr.getAddress().isLoopbackAddress() || addr.getPort() != Integer.getInteger("soprano.lab.port", -1)
                     || !"Dev".equals(p.getGameProfile().name()) || !"26.4".equals(SharedConstants.getCurrentVersion().id())) {
                 throw new IllegalStateException("Expected Dev on the disposable 26.4 loopback server");
+            }
+            if ("catches".equals(SELECTION)) {
+                if (catches == null) {
+                    if (!atStart(p, Course.START)) return;
+                    verifyJar();
+                    catches = new CatchLab();
+                }
+                done = catches.tick(mc);
+                return;
             }
             if (lab == null) {
                 if (!atStart(p, Course.START)) return; // the harness has not teleported Dev to the staging pad yet
@@ -71,6 +81,7 @@ public final class CourseLab implements AbstractGameEventListener {
             }
         } catch (Throwable error) {
             done = true;
+            if (catches != null) catches.release(mc);
             if (lab != null) {
                 try { lab.ticks.close(); } catch (IOException e) { error.addSuppressed(e); }
             }
@@ -125,7 +136,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private int requested, applied, held, resumed;
     private int menuStep, rubbing;
 
-    private CourseLab() throws IOException {
+    private static void verifyJar() throws IOException {
         String expected = System.getProperty("soprano.lab.jar");
         if (expected != null) {
             var source = BaritoneAPI.class.getProtectionDomain().getCodeSource().getLocation();
@@ -138,6 +149,10 @@ public final class CourseLab implements AbstractGameEventListener {
             }
             System.out.println("SOPRANO_COURSE_JAR verified " + source);
         }
+    }
+
+    private CourseLab() throws IOException {
+        verifyJar();
         courses = switch (SELECTION) {
             case "all" -> Arrays.stream(Course.values()).filter(Course::standard).toList();
             case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && c.standard()).toList();

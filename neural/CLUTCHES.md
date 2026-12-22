@@ -1,35 +1,61 @@
 # Training Cadence to catch an unexpected fall
 
-This is a proposal for the 26.4 experiment. The current build still uses
-the existing fall controllers. The first experiment should answer whether
-the player can build a landing in time after a hit that takes them off the
-planned route.
+The 26.4 lab has a trained block-catch controller. Normal pathing still uses
+the existing fall controllers. The recorder loads the model only for the
+`catches` experiment on a disposable local server. The [training report](clutch/RESULTS.md)
+describes the teacher, held-out launches, spending limits and known failures.
 
-## First test in Survival
+## Matched trials in Survival
 
 Use a full-block lip ending at X = 0, with its top at Y = 0. Positive X
 points out into the gap. Keep Z centered. Reproduce an airborne departure
 at X = 0.08, Y = 0.50 with velocity (+0.39, +0.27) in blocks per tick.
-Measure the starting state after the hit actually arrives. Use normal reach,
-two full blocks in one slot and a four-tick click interval. Steer back
-toward the ledge while falling.
+The lab supplies an initial impulse one tick before measurement. This
+represents the motion after a hit. It doesn't detect combat knockback.
+Minecraft handles physics after that. The trial uses a Survival hotbar
+stack and a four-tick click interval. In the first experiment the lab
+cast a ray from the player's eye to a chosen face center, temporarily set
+the local aim for the click and restored it before a movement update.
+The server confirmed the blocks and the landing. This tested the choice
+and timing of placements without requiring a normal aiming turn.
 
-| Tick | Predicted X | Predicted Y | Attempt |
+| Tick | Observed X | Observed Y | Action |
 | --- | ---: | ---: | --- |
-| 1 | 0.45 | 0.77 | Place on the exposed outer face of the ledge |
-| 5 | 1.37 | 1.03 | Place against the first block's outer face |
-| 9 | 1.65 | 0.05 | Keep braking |
-| 10 | 1.64 | 0.00 | Land on the second block |
+| 0 | 0.08 | 0.50 | Place against the exposed outer face of the ledge |
+| 4 | 1.21 | 1.08 | Place against the new block's outer face |
+| 10 | 1.98 | 0.00 | Land on the second block |
 
-These are calculated positions for an ideal approach. Test the rays,
-timing and placement confirmations in game. The player's half-width is
-0.30. At X = 1.64 their body has passed the first block. Replay the same
-hit with steering alone and with one block. Count a two-block rescue only
-if both controls fail and the server confirms the two placements and a
-stable landing. Include ordinary walk-offs too. Once the feet are below
-the lip, a lower attachment point may be necessary.
+With steering alone and with one block, the player fell five blocks and
+lost three health points. The two-block catch left all 20 health points.
+The player's half-width is 0.30, so the first block couldn't support
+the recorded landing. The checker requires the server to confirm both
+blocks and the player's height. It checks inventory, health and continuous
+ground contact for at least 20 more ticks. Use the lowest recorded health
+because Peaceful regeneration can hide damage by the end of a trial.
 
-## What to learn
+Three more trials use a normal sprint jump from a standing start. After
+the staging teleport the harness presses forward, sprint and jump. It
+neither sets the player's position nor injects velocity for these trials.
+It turns the player toward the ledge after passing it by 0.55 blocks.
+At handoff all three runs measured X = 0.708, Y = 1.001 and velocity
+(0.262, 0.165). The model placed at ticks 0 and 4, then landed at X = 1.694
+on tick 9 with 20 HP. Both controls fell to the lower floor and reached
+17 HP. The harness supplies the turn and a known ledge. A live controller
+still needs to find the face and decide when to intervene.
+
+The [recorded tick data](results/clutch/catches.tsv) covers the two sets
+of controls, both directions, faster and slower starts, a one-block catch,
+a steering-only save and a safe flight. Recheck all 12 with
+`python3 -I neural/clutch/check.py neural/results/clutch`.
+
+In a disposable lab checkout, point `CADENCE_JAR` at the 26.4 test JAR,
+set `CADENCE_RECORD=1 CADENCE_SIDE=1` and run `neural/reference/hp.sh courses catches`
+under the normal lab lock. Each run saves its exact weights in `Catch.bin`.
+Use `python3 -I neural/clutch/check.py RUN_DIRECTORY` to recheck the trace.
+The test harness supplies the ledge and the direction to face. The model
+chooses whether to coast, steer back, or steer back and request a block.
+
+## Before trying it on normal paths
 
 * Start predicting on a change in motion. The current emergency bucket
   chain waits for vertical speed below −0.7 blocks per tick. A catch at

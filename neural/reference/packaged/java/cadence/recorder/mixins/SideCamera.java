@@ -35,6 +35,12 @@ public abstract class SideCamera {
         // The second row of stone excludes one-high rocks and cobblestone steps.
         // The mirror covers the normal start and its northbound face is at Z=327.
         Level level = entity.level();
+        if ("catches".equals(System.getProperty("soprano.lab.courses"))) {
+            detached = true;
+            setRotation(-90.0F, 12.0F);
+            setPosition(301.5, 281.0, 307.7);
+            return;
+        }
         boolean mirror = level.getBlockState(new BlockPos(312, 282, 306)).is(Blocks.STONE);
         int direction = mirror ? -1 : 1;
         int face = mirror ? 327 : 311;

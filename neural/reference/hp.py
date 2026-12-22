@@ -136,6 +136,8 @@ def practice_server(folder, seed, port):
 def course_display(rdir):
     global run_dir, xvfb, display
     run_dir = Path(rdir)
+    if selection == 'catches':
+        shutil.copyfile(root / 'neural/clutch/Catch.bin', run_dir / 'Catch.bin')
     if set(selection.split(',')) & {'circuits', 'catwalk', 'skylift', 'glissade', 'encore'}:
         shutil.copyfile(lab / 'circuits.txt', run_dir / 'circuits.txt')
     if choice != 'BUNDLED':

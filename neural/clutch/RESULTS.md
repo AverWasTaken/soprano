@@ -1,0 +1,73 @@
+# Catch policy · 26.4 lab
+
+The actor makes a new choice each airborne tick. It can coast, sprint toward
+the lip, or sprint and request a block. The client supplies the actual face
+ray, controls aim, confirms inventory and ends the episode on ground contact.
+No changes to normal pathing.
+
+The teacher rolls out centered motion above a straight lip. It compares
+coasting with full braking, uses the least support needed to settle, and
+looks for a reachable second face after the four-tick delay. It prefers
+the first legal opportunity so a denied click can be retried. Training
+uses 22,000 teacher launches and another 14,000 learner launches relabeled
+by the teacher, with extra examples near support edges. The network
+(14 → 24 → 16 → 3) sees motion, inventory, click state and projected
+landing clearances. It has no launch ID or elapsed tick input.
+
+Simulation checks support at the old X before the final horizontal move
+and includes outward drift after releasing keys. It assumes air drag .91,
+ground drag .546, braking impulse .02548 and a half-width of .30. It does
+not simulate server latency, off-axis hits, lower ledges or damage.
+
+## Held-out simulation
+
+Each column uses 10,000 new launches. Both vary velocity, start position,
+inventory and initial cooldown. The stress set also hides some faces for up
+to four ticks and randomly rejects the first click in half the launches.
+Rejected attempts cost four ticks and consume no item.
+
+| Outcome | Standard (9926) | Stress (9927) |
+| --- | ---: | ---: |
+| Full braking alone, stable | 3,433 | 3,524 |
+| Full braking with at most one block, stable | 5,524 | 5,142 |
+| Stable with policy / teacher | 6,618 / 6,621 | 5,814 / 5,816 |
+| Rescues missed by policy | 3 | 2 |
+| One-block wins / eligible | 2,090 / 2,091 | 1,618 / 1,618 |
+| Genuine two-block wins / eligible | 1,097 / 1,097 | 674 / 674 |
+| Any action on a safe coast | 0 / 1,752 | 0 / 1,827 |
+| Clicked despite a viable brake-only replay | 0 | 3 |
+| Clicked beyond inventory or timing limits | 0 / 3,292 | 0 / 3,256 |
+| Click attempts / blocks used | 4,286 / 4,286 | 4,371 / 2,968 |
+| Blocks used on failed landings | 2 | 0 |
+
+Both controls replay the same launch. A genuine two-block win requires
+both controls to fail, the teacher to succeed with two, and the policy to
+settle after two accepted placements. Java matched all 82,604 standard
+simulation decisions. At the worked start it used two blocks at outbound
+speeds .37, .39 and .40, one at .27 and none at .11. At .11 it still
+needed to brake.
+
+The actor alone requests clicks. A legal click is vetoed if full braking
+already suffices, the remaining blocks cannot reach the landing, or a
+required second click cannot fit. This removed three requests in standard
+and two in stress, with no change to total stable landings. Without those
+vetoes the actor requested blocks on two physically impossible standard
+launches. It spent five blocks on misses in standard and two in stress
+with the vetoes off.
+
+Two standard misses and both stress misses were recoverable with braking
+alone. The other standard miss needed one block. Of the two standard
+blocks spent on failures, one was on that miss. The other was on a launch
+where the player was still short of the second face on the last available
+tick. The teacher also failed that launch.
+
+## Reproduce
+
+From the worktree root on hp, run the command below to evaluate the
+exported weights. Omit `--eval` to train and replace them first.
+
+```sh
+HEAVY_MEM=2G ~/OpenBot/Shared/bin/heavy-run bash -c '
+  export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
+  /home/ayvyr/bt/neural-lab/venv/bin/python -B neural/clutch/train.py --eval'
+```
