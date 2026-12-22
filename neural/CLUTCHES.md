@@ -13,16 +13,21 @@ at X = 0.08, Y = 0.50 with velocity (+0.39, +0.27) in blocks per tick.
 The lab supplies an initial impulse one tick before measurement. This
 represents the motion after a hit. It doesn't detect combat knockback.
 Minecraft handles physics after that. The trial uses a Survival hotbar
-stack and a four-tick click interval. In the first experiment the lab
-cast a ray from the player's eye to a chosen face center, temporarily set
-the local aim for the click and restored it before a movement update.
-The server confirmed the blocks and the landing. This tested the choice
-and timing of placements without requiring a normal aiming turn.
+stack and a four-tick click interval. The first prototype used a ray to
+a chosen face center and restored the local view before sending a turn.
+The recorded test below takes one more tick to aim. The lab predicts the
+next eye position, turns to face the target and waits for a normal movement
+update. It checks the player's actual crosshair, the last rotation sent by
+Minecraft, reach, inventory and clearance before each click. The server
+confirms the blocks and landing. The lab can still turn instantly and
+doesn't measure human mouse speed or network latency.
 
 | Tick | Observed X | Observed Y | Action |
 | --- | ---: | ---: | --- |
-| 0 | 0.08 | 0.50 | Place against the exposed outer face of the ledge |
-| 4 | 1.21 | 1.08 | Place against the new block's outer face |
+| 0 | 0.08 | 0.50 | Request the first block and aim |
+| 1 | 0.44 | 0.77 | Place against the exposed outer face of the ledge |
+| 4 | 1.21 | 1.08 | Request the second block and aim |
+| 5 | 1.37 | 1.03 | Place against the new block's outer face |
 | 10 | 1.98 | 0.00 | Land on the second block |
 
 With steering alone and with one block, the player fell five blocks and
@@ -38,7 +43,8 @@ the staging teleport the harness presses forward, sprint and jump. It
 neither sets the player's position nor injects velocity for these trials.
 It turns the player toward the ledge after passing it by 0.55 blocks.
 At handoff all three runs measured X = 0.708, Y = 1.001 and velocity
-(0.262, 0.165). The model placed at ticks 0 and 4, then landed at X = 1.694
+(0.262, 0.165). The model requested blocks on ticks 0 and 4. The player
+placed them on ticks 1 and 5, then landed at X = 1.694
 on tick 9 with 20 HP. Both controls fell to the lower floor and reached
 17 HP. The harness supplies the turn and a known ledge. A live controller
 still needs to find the face and decide when to intervene.
@@ -79,7 +85,11 @@ chooses whether to coast, steer back, or steer back and request a block.
 
 ## Expansion and evaluation
 
-Try blocks and steering first. Add water, ladders and vines with the
+Test the simulator's two-block comparison in Survival. Include the
+extra aiming tick in the teacher and the live spending check before
+letting this controller take over a route. With only four airborne
+ticks left, a second click may be too late even though both requests
+would fit. Add water, ladders and vines with the
 existing controllers as baselines. A solid block can shorten the fall
 without clearing fall damage. Check the actual health loss. Boats need
 time to spawn and a second interaction to mount. Pearls need a safe

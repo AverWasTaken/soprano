@@ -16,8 +16,11 @@ landing clearances. It has no launch ID or elapsed tick input.
 
 Simulation checks support at the old X before the final horizontal move
 and includes outward drift after releasing keys. It assumes air drag .91,
-ground drag .546, braking impulse .02548 and a half-width of .30. It does
-not simulate server latency, off-axis hits, lower ledges or damage.
+ground drag .546, braking impulse .02548 and a half-width of .30. It
+applies an accepted block on the decision tick. The [Survival tests](../CLUTCHES.md)
+instead spend one tick aiming before checking the crosshair and clicking.
+The simulator omits server latency, off-axis hits, lower ledges and
+damage. Its success counts describe simulated launches only.
 
 ## Held-out simulation
 
@@ -60,6 +63,22 @@ alone. The other standard miss needed one block. Of the two standard
 blocks spent on failures, one was on that miss. The other was on a launch
 where the player was still short of the second face on the last available
 tick. The teacher also failed that launch.
+
+## Comparison with always placing
+
+An additional control brakes continuously and spends up to two blocks as
+soon as the ray, inventory and cooldown permit it. It saved three more
+standard launches and two more stress launches than the learned policy.
+The policy saved blocks on the launches where both approaches landed.
+
+| Simulation | Both landed | Control blocks on those landings | Policy blocks on those landings |
+| --- | ---: | ---: | ---: |
+| Standard | 6,618 | 6,437 | 4,284 |
+| Stress | 5,814 | 4,487 | 2,968 |
+
+This comparison uses the same simulated start and inventory for both
+controllers. It measures the learned policy with its spending limits.
+It does not isolate the effect of the network alone.
 
 ## Reproduce
 

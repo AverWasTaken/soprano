@@ -112,7 +112,7 @@ def rollout(start, model=None, *, collect=False, control=None, conserve=True):
         ray = (tick >= hidden[idx]) & (built[idx] < 2) & visible(d, y[idx])
         ready = ray & (cd[idx] == 0) & (left[idx] > 0)
         if control is not None:
-            # Replay the very same launch with steering only or one block.
+            # Full braking, spending up to the control's budget at the first legal opportunity.
             action = 1 + (ready & (built[idx] < control))
         else:
             n, coast, stop, xs, ys = forecast(d, y[idx], vx[idx], vy[idx])
@@ -211,9 +211,14 @@ def evaluate(model, start):
     safe = coast < 0
     brake = rollout(start, control=0)[0]
     single = rollout(start, control=1)[0]
+    eager, _, eager_blocks, _, _ = rollout(start, control=2)
     expert, _, cost, _, _ = rollout(start)
     raw_saved, raw_clicks, raw_built, _, _ = rollout(start, model, conserve=False)
     saved, clicks, built, moved, vetoes = rollout(start, model)
+    common = saved & eager
+    print("two-block control", eager.sum(), "stable, blocks spent", eager_blocks.sum(),
+          "common landings", common.sum(), "blocks on common landings (control, policy)",
+          eager_blocks[common].sum(), built[common].sum())
     genuine = expert & ~brake & ~single & (cost == 2)
     impossible = (stop >= left) | ((stop >= 0) & (n < cd)) | ((stop >= 1) & (n < cd + DELAY))
     print("without conservation", raw_saved.sum(), "rescues, unneeded/impossible clicks",
