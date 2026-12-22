@@ -235,6 +235,53 @@ public class ShellTest {
         assertEquals(List.of("search:", "shown", "hidden", "search:", "shown"), a.events);
     }
 
+    private Shell fresh(List<Tab> tabs) {
+        return new Shell(theme, tabs, status, k -> "Key " + k, RSHIFT, rebinds::add, Clipboard.inMemory(), () -> closed[0]++);
+    }
+
+    @Test
+    public void startingOnATabIsSettledBeforeTheFirstFrame() {
+        a.events.clear();
+        Shell s = fresh(List.of(a, b));
+        s.startOn("help");
+        s.setViewport(1920, 1080);
+        s.open(clock * MS);
+        assertEquals(1, s.activeIndex());
+        assertEquals("help", s.activeId());
+        assertSame(b.box, s.children().get(0));
+        assertEquals(s.contentX(), b.box.x());
+        assertEquals(s.contentW(), b.box.w());
+        assertNull(s.focusedWidget());
+        assertFalse(s.search().visible());
+        assertEquals("hidden", a.events.get(a.events.size() - 1));
+        assertEquals(List.of("shown"), b.events);
+
+        // a frame drawn right away is the same as one drawn on a shell that has been on the tab for ages, once the
+        // panel's own opening is out of the way
+        Anim.enabled = false;
+        s.open(clock * MS);
+        Anim.enabled = true;
+        canvas.calls.clear();
+        s.draw(canvas, new Frame(clock * MS, 0.016f, -1, -1));
+        List<?> first = List.copyOf(canvas.calls);
+        canvas.calls.clear();
+        s.draw(canvas, new Frame((clock + 5000) * MS, 0.016f, -1, -1));
+        assertEquals(List.copyOf(canvas.calls), first);
+    }
+
+    @Test
+    public void startingOnATabThatIsNotThereKeepsTheFirst() {
+        for (String id : new String[]{null, "", "gone"}) {
+            Shell s = fresh(List.of(a, b));
+            s.startOn(id);
+            assertEquals(0, s.activeIndex());
+            assertSame(a.box, s.children().get(0));
+        }
+        Shell empty = fresh(List.of());
+        empty.startOn("get");
+        assertNull(empty.activeId());
+    }
+
     @Test
     public void searchIsOnlyThereForTabsThatWantIt() {
         assertTrue(shell.search().visible());
