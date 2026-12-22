@@ -19,9 +19,16 @@ more. Low health also lowers the intervention threshold.
 Movement, view, inventory shortcuts and actions belong to the rescue while
 it is active. Press Escape to cancel. Release and press held movement keys again
 after a save to avoid walking straight off the catch. The previous hotbar
-slot and view return when the rescue ends. Planned falls keep their existing
-controller. The watcher does not take over in menus, during flight or while
-riding. It can consume items or leave blocks in the world.
+slot and view return when the rescue ends. After catching a ledge the player
+may sneak back from the edge for about a third of a second. A new movement
+or jump press takes over immediately. Planned falls keep their existing
+controller. The watcher stays out of menus, flight, riding and active schematic
+builds. It can consume items or leave blocks in the world.
+
+A two-block catch needs one tick to aim, then at least four ticks between
+the two clicks. If the first face becomes visible too late for both clicks,
+the bot keeps braking and saves the blocks. A longer `rightClickSpeed`
+setting increases the time required.
 
 ## Survival trials
 

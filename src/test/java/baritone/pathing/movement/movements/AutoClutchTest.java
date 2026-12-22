@@ -54,6 +54,18 @@ public class AutoClutchTest {
     }
 
     @Test
+    public void lateAimKeepsBrakingWithoutSpendingAnUnusableFirstBlock() throws IOException {
+        var policy = CatchPolicy.bundled();
+        // Four ticks left above the lip. Aiming eats the first one.
+        assertEquals(1, policy.act(.08, .50, .39, .05, 0, 2, 0, true));
+        // Five ticks left. Normal clicks still fit exactly, longer spacing misses.
+        assertEquals(2, policy.act(.08, .50, .39, .08, 0, 2, 0, true, 4));
+        assertEquals(1, policy.act(.08, .50, .39, .08, 0, 2, 0, true, 5));
+        // One block is enough here, so spacing between clicks is irrelevant.
+        assertEquals(2, policy.act(.08, .50, .27, .05, 0, 1, 0, true, 7));
+    }
+
+    @Test
     public void modelCannotAuthorizeMissingAimsOrBlocks() throws IOException {
         var policy = CatchPolicy.bundled();
         assertNotEquals(2, policy.act(.08, .50, .39, .27, 0, 2, 0, false));

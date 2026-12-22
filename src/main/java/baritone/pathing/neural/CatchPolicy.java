@@ -37,6 +37,12 @@ public final class CatchPolicy {
     /** 0 coast, 1 sprint back toward the lip, 2 sprint back and request one placement. */
     public int act(double x, double y, double vx, double vy, int built, int available,
                    int cooldown, boolean canPlace) {
+        return act(x, y, vx, vy, built, available, cooldown, canPlace, DELAY);
+    }
+
+    /** clickDelay is the spacing between consecutive clicks, measured in game ticks. */
+    public int act(double x, double y, double vx, double vy, int built, int available,
+                   int cooldown, boolean canPlace, int clickDelay) {
         if (y < 0) return 0;
         double d = x - built;
         double freeX = d, freeV = vx, brakeX = d, brakeV = vx;
@@ -65,7 +71,9 @@ public final class CatchPolicy {
             // Retain the requested braking, veto only the block expenditure.
             if (!canPlace || built >= 2 || available <= 0 || cooldown != 0) return 1;
             if (stop < 0 || stop >= Math.min(available, 2 - built)) return 1;
-            if (stop >= 1 && n < DELAY) return 1;
+            // Aim now, place next tick. Recheck after any wait for a clear face. Even a
+            // perfect second click cannot arrive before tick 1 + clickDelay.
+            if (stop >= 1 && n <= clickDelay) return 1;
             return 2;
         }
         return action;

@@ -70,13 +70,7 @@ final class ClutchLedge {
             var wall = p.level().getBlockState(lip);
             if (!wall.isCollisionShapeFullBlock(p.level(), lip) || MovementHelper.avoidWalkingInto(wall)
                     || !p.level().isEmptyBlock(lip.relative(out))) continue;
-            int slot = -1;
-            if (Baritone.settings().allowPlace.value) {
-                for (int i = 0; i < 9; i++) {
-                    var stack = p.getInventory().getItem(i);
-                    if (usable(p, stack, lip) && (slot < 0 || stack.getCount() > p.getInventory().getItem(slot).getCount())) slot = i;
-                }
-            }
+            int slot = slot(p, lip);
             // A diagonal hit can carry us several columns along the wall. Project lateral drag
             // through touchdown and the following slide before choosing the supporting face.
             Vec3 side = out.getCounterClockWise().getUnitVec3();
@@ -90,6 +84,16 @@ final class ClutchLedge {
             if (catchPlan.viable(baritone, p)) return catchPlan;
         }
         return null;
+    }
+
+    static int slot(LocalPlayer p, BlockPos anchor) {
+        if (!Baritone.settings().allowPlace.value) return -1;
+        int slot = -1;
+        for (int i = 0; i < 9; i++) {
+            var stack = p.getInventory().getItem(i);
+            if (usable(p, stack, anchor) && (slot < 0 || stack.getCount() > p.getInventory().getItem(slot).getCount())) slot = i;
+        }
+        return slot;
     }
 
     private static boolean usable(LocalPlayer p, ItemStack stack, BlockPos at) {
@@ -181,7 +185,7 @@ final class ClutchLedge {
         boolean canClick = cooldown == 0 && available > 0 && local.y + v.y > 0
                 && AutoClutch.empty(owner.bot, base.relative(out)) && AutoClutch.support(owner.bot, base)
                 && AutoClutch.ray(p, eye, face.subtract(eye), base, out, false) != null;
-        int action = POLICY.act(local.dot(axis), local.y, v.dot(axis), v.y, built, available, cooldown, canClick);
+        int action = POLICY.act(local.dot(axis), local.y, v.dot(axis), v.y, built, available, cooldown, canClick, delay());
         owner.brake = action != 0;
         if (owner.brake) {
             aimed = action == 2 && canClick;
