@@ -184,7 +184,17 @@ final class ClutchLedge {
     }
 
     boolean canWait(LocalPlayer p) {
-        return p.position().subtract(origin).add(p.getDeltaMovement()).dot(axis) + ClutchForecast.BRAKE <= .85;
+        // Assume the player continues forward for another tick. A one-block
+        // rescue can become a two-block one before we leave the start cell.
+        Vec3 local = p.position().subtract(origin), v = p.getDeltaMovement();
+        double speed = v.dot(axis) + ClutchForecast.BRAKE;
+        double x = local.dot(axis) + speed, y = local.y + v.y;
+        double vy = (v.y - .08) * .98;
+        if (x < .01 || x > .85 || y < .01 || y > 1.45 || vy < -.28) return false;
+        Landing next = braking(x, y, speed * .91, vy);
+        int blocks = Math.max(needsStep ? 1 : 0, (int) Math.ceil(next.overhang));
+        return next.ticks < 18 && blocks <= available(p)
+                && (blocks == 0 || next.ticks >= 1 + (blocks - 1) * delay());
     }
 
     boolean tick(AutoClutch owner, Minecraft mc) {

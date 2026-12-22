@@ -5,15 +5,16 @@ import sys
 from pathlib import Path
 
 RAISED = ("slabjump", "slabwalk", "pathjump", "pathwalk")
-LEDGE = (*RAISED, "straight", "impulse", "jump", "fight", "force", "brake", "offset", "angle15", "angle30", "angle45", "knockback")
+LEDGE = (*RAISED, "straight", "lastblock", "impulse", "jump", "fight", "force", "brake", "offset", "angle15", "angle30", "angle45", "knockback")
 SAFE = ("hop", "step", "gap")
 WALL = {"wallblock": 306, "ravine": 308}  # z of the only cells that touch the wall
 TURN = ("turnoff", "turnjump")
-STOCK = {"noitem": None, "pool": ("water_bucket", 1), "wateroff": ("water_bucket", 1), "water": ("water_bucket", 1), "highwater": ("water_bucket", 1),
+STOCK = {"glide": ("ender_pearl", 1), "noitem": None, "pool": ("water_bucket", 1), "wateroff": ("water_bucket", 1), "water": ("water_bucket", 1), "highwater": ("water_bucket", 1),
          "ladder": ("ladder", 3), "plainladder": ("ladder", 3), "highladder": ("ladder", 3),
          "vine": ("vine", 3), "highvine": ("vine", 3), "boat": ("oak_boat", 1), "pearl": ("ender_pearl", 1)}
 STOCK.update({case: ("water_bucket", 1) for case in ("grass", "path", "resume", "slab", "snow", "fence", "table", "topstair")})
 STOCK.update(grassvine=("vine", 3), grassladder=("ladder", 3))
+STOCK["lastblock"] = ("cobblestone", 1)
 TRIALS = {*LEDGE, *SAFE, *STOCK, *WALL, *TURN, "impulseoff", "jumpoff", "toggle", "menu", "low", "fallback", "wings"}
 OFF = ("impulseoff", "jumpoff", "wateroff", "turnoff")
 FLOOR = 275
@@ -55,7 +56,7 @@ def common(name, rows):
     start = rows[0]
     kind = stock(name)
     extra = ";1:water_bucket*1" if name == "fallback" else ""
-    if name == "wings" and start["items"].endswith(":elytra*1"):
+    if name in ("wings", "glide") and start["items"].endswith(":elytra*1"):
         extra = ";" + start["items"].split(";")[-1]
     require(start["items"] == ("-" if kind is None else "0:%s*%d" % kind) + extra and num(start, "health") == 20
             and start["slot"] == "4" and start["blocks"] == "-" and yes(start, "ground"), "wrong setup")
@@ -135,7 +136,7 @@ def check_launch(name, rows):
         require(max(num(r, "y") for r in rows) > base + 1.21, "no jump")
         require(any("+Sprint" in r["input"] for r in run if yes(r, "ground")) == name.endswith("jump"), "wrong run-up")
         require(not any(yes(r, "active") and yes(r, "ground") for r in run), "took over on ground")
-    elif name == "straight":
+    elif name in ("straight", "lastblock"):
         run = [r for r in rows if r["phase"] in ("launch", "air") and not yes(r, "active")]
         require(any("+Jump" in r["input"] for r in run), "no jump")
         require(any(yes(r, "active") for r in rows) and all(num(r, "yaw") == 0 for r in run), "expected straight run")
@@ -169,6 +170,11 @@ def check(name, rows, time):
     if name in ("impulseoff", "jumpoff"):
         untouched(rows)
         require(low < 20 and num(rest, "y") == FLOOR, "control was not hurt")
+    elif name == "glide":
+        untouched(rows, turned=True)
+        airborne = [r for r in rows if r["phase"] == "air" and yes(r, "gliding")]
+        require(len(airborne) >= 5 and held(end, "ender_pearl") == 1, "glide or pearl missing")
+        require(int(airborne[0]["tick"]) - int(time["launched"]) >= 6, "opened too early")
     elif name in ("wateroff", "noitem", "wings"):
         untouched(rows)
         require(0 < low <= 2, "expected a 19 point fall")

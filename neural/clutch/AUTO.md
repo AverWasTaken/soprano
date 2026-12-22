@@ -20,7 +20,9 @@ provided the predicted landing avoids fall damage. It tries the wall once
 per fall and requires a clear face in reach. A ledge catch can act earlier,
 on a projected drop of five blocks or more. Low health also lowers the
 intervention threshold. Equipping a usable elytra prevents the early ledge
-and wall catches from taking the jump key during launch.
+and wall catches from taking the jump key during launch. With wings equipped,
+the watcher waits until at most seven ticks before predicted impact to try
+a pearl. Opening the elytra leaves flight under player control.
 
 Movement, view, inventory shortcuts and actions belong to the rescue while
 it is active. Press Escape to cancel. Release and press held movement keys again
@@ -54,10 +56,13 @@ catch ten times. A subset such as `autoclutch,water,ladder` also works.
 Run `autoclutch,wallblock,ravine,turnjump` separately to check wall saves
 and a manual jump onto an offset platform. The turn includes a control run
 with the watcher disabled.
-Use `autoclutch,straight,turnjump` to compare continuing forward with steering
-to that platform. Use `autoclutch,slabjump,pathjump,slabwalk,pathwalk,wings`
-to exercise partial launch blocks and the elytra exception. The wings trial
+Use `autoclutch,straight,lastblock,turnjump` to compare steering to the
+platform with running straight while carrying one or more spare blocks.
+Use `autoclutch,slabjump,pathjump,slabwalk,pathwalk,wings` to exercise
+partial launch blocks and the elytra exception. The wings trial
 deliberately leaves the elytra closed and expects fall damage without takeover.
+Use `autoclutch,glide,pearl` to compare opening the elytra while carrying a
+pearl with the same fall without wings.
 Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
 
 | Trials | Launch | Expected |
@@ -68,6 +73,8 @@ Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
 | `knockback` | server deals one point of mob attack damage | no extra damage on landing |
 | `wallblock`, `ravine` | floor disappears beside a wall, or sprint off a ledge toward the opposite face | land on one new block, 20 HP |
 | `turnoff`, `turnjump` | steer in midair onto a platform to the side | no takeover or placement, 20 HP |
+| `straight`, `lastblock` | keep going past the offset platform | catch at ledge height before the spare blocks run out |
+| `glide` | open the elytra seven ticks into a drop with a pearl | no takeover, pearl kept |
 | `fallback` | placement disabled after takeoff | use water below, spend no blocks |
 | `brake` | smaller impulse | 20 HP, no blocks used |
 | `jump` | keyboard sprint jump off the ledge | 20 HP |

@@ -83,8 +83,10 @@ public final class AutoClutchLab {
         SLABWALK(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
         PATHJUMP(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
         PATHWALK(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
+        GLIDE(Group.NAMED, Launch.DROP, true, "ender_pearl", 1),
         WINGS(Group.NAMED, Launch.DROP, true, "cobblestone", 8),
         STRAIGHT(Group.NAMED, Launch.TURN, true, "cobblestone", 8),
+        LASTBLOCK(Group.NAMED, Launch.TURN, true, "cobblestone", 1),
         WALLBLOCK(Group.NAMED, Launch.DROP, true, "cobblestone", 8),
         RAVINE(Group.NAMED, Launch.WALKOFF, true, "cobblestone", 8),
         TURNOFF(Group.NAMED, Launch.TURN, false, "cobblestone", 8),
@@ -112,6 +114,10 @@ public final class AutoClutchLab {
             return this == HIGHWATER || this == HIGHLADDER || this == HIGHVINE;
         }
 
+        boolean hasWings() {
+            return this == WINGS || this == GLIDE;
+        }
+
         boolean wall() {
             return this == WALLBLOCK || this == WINGS || launch == Launch.DROP && ("ladder".equals(item) || "vine".equals(item));
         }
@@ -119,7 +125,7 @@ public final class AutoClutchLab {
         // Where the feet start. 22 blocks up costs 19 of 20 health, 40 would kill.
         int top() {
             if (this == FALLBACK || this == RAVINE) return 297;
-            return launch != Launch.DROP || this == LOW || this == KNOCKBACK ? 280 : high() ? 315 : this == PEARL ? 310 : 297;
+            return launch != Launch.DROP || this == LOW || this == KNOCKBACK ? 280 : high() ? 315 : this == PEARL || this == GLIDE ? 310 : 297;
         }
 
         double startY() {
@@ -185,7 +191,7 @@ public final class AutoClutchLab {
                 java.util.stream.IntStream.range(0, trials.size()).mapToObj(this::trialId).toList()) + "\n");
         Files.writeString(log, "trial\ttick\tms\tns\tphase\tx\ty\tz\tvx\tvy\tvz\tyaw\tpitch\tsentyaw\tsentpitch\tground\thealth\tfall"
                 + "\tslot\titems\tactive\ttechnique\tenabled\tkeys\tinput\tconflict\tinwater\tclimbing\triding\tboats"
-                + "\tblocks\twater\tsources\tidle\tladderclutch\tserver\n");
+                + "\tblocks\twater\tsources\tidle\tladderclutch\tserver\tgliding\n");
         Files.writeString(timing, "trial\tresult\tlaunched\tfirst_active\tfirst_change\tcontact\treleased\ttoggled\tmin_health\ttechniques\tserver\n");
         prepare();
     }
@@ -267,7 +273,7 @@ public final class AutoClutchLab {
             case WALKOFF -> "fill 310 296 302 314 296 306 minecraft:stone\nfill 309 275 309 315 296 312 minecraft:stone\n";
             case TURN -> "fill 310 279 302 314 279 306 minecraft:stone\nfill 313 279 309 314 279 310 minecraft:stone\n";
             case DROP -> (t.wall() ? "fill 309 275 307 315 " + (t.top() - 1) + " 307 minecraft:stone\n" : "")
-                    + (t == Trial.PEARL ? "fill 307 302 312 317 302 322 minecraft:stone\n" : "")
+                    + (t == Trial.PEARL || t == Trial.GLIDE ? "fill 307 302 312 317 302 322 minecraft:stone\n" : "")
                     + "fill 311 " + (t.top() - 1) + " 304 313 " + (t.top() - 1) + " 306 minecraft:stone\n";
         };
         commands("gamemode survival Dev\nride Dev dismount\nkill @e[type=!minecraft:player]\nclear Dev\n"
@@ -287,7 +293,7 @@ public final class AutoClutchLab {
                 + (t == Trial.PATH ? "setblock 312 274 306 minecraft:dirt_path\n" : "")
                 + (t == Trial.RESUME ? "fill 311 296 304 313 296 322 minecraft:stone\n" : "")
                 + (t == Trial.FALLBACK ? "item replace entity Dev hotbar.1 with minecraft:water_bucket\n" : "")
-                + (t == Trial.WINGS ? "item replace entity Dev armor.chest with minecraft:elytra\n" : "")
+                + (t.hasWings() ? "item replace entity Dev armor.chest with minecraft:elytra\n" : "")
                 + (t.item == null ? "" : "item replace entity Dev hotbar.0 with minecraft:" + t.item + " " + t.count + "\n")
                 + "tp Dev 312.5 " + t.startY() + " " + t.startZ() + " 0 10\n"
                 + "setblock 318 279 299 minecraft:gold_block");
@@ -386,7 +392,7 @@ public final class AutoClutchLab {
         cmd.append(stack.isEmpty() ? " unless items entity Dev hotbar.0 *" : " if items entity Dev hotbar.0 "
                 + BuiltInRegistries.ITEM.getKey(stack.getItem()) + "[count=" + stack.getCount() + "]");
         cmd.append(" if data entity Dev {SelectedItemSlot:").append(p.getInventory().getSelectedSlot()).append('}');
-        if (trials.get(index)==Trial.WINGS) cmd.append(" if items entity Dev armor.chest minecraft:elytra");
+        if (trials.get(index).hasWings()) cmd.append(" if items entity Dev armor.chest minecraft:elytra");
         cmd.append(String.format(Locale.ROOT, " if entity @a[name=Dev,x=%.3f,y=%.3f,z=%.3f,distance=..0.3]", p.getX(), p.getY(), p.getZ()));
         return cmd + " run setblock 318 279 299 minecraft:diamond_block";
     }
@@ -438,7 +444,7 @@ public final class AutoClutchLab {
                     + "\t" + (fighting && phase == Phase.AIR) + "\t" + p.isInWater() + "\t" + p.onClimbable()
                     + "\t" + (p.getVehicle() instanceof AbstractBoat) + "\t" + boats
                     + "\t" + blocks + "\t" + water + "\t" + sources + "\t" + idle
-                    + "\t" + BaritoneAPI.getSettings().allowLadderClutch.value + "\t" + mc.level.getBlockState(MARKER).is(Blocks.DIAMOND_BLOCK) + "\n", StandardOpenOption.APPEND);
+                    + "\t" + BaritoneAPI.getSettings().allowLadderClutch.value + "\t" + mc.level.getBlockState(MARKER).is(Blocks.DIAMOND_BLOCK) + "\t" + p.isFallFlying() + "\n", StandardOpenOption.APPEND);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
@@ -464,7 +470,7 @@ public final class AutoClutchLab {
     private boolean staged(Minecraft mc, LocalPlayer p, Trial t) {
         String expected = t.item == null ? "-" : "0:" + t.item + "*" + t.count;
         if (t == Trial.FALLBACK) expected += ";1:water_bucket*1";
-        if (t == Trial.WINGS) {
+        if (t.hasWings()) {
             if (!p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.ELYTRA)) return false;
             if (items(p).endsWith(":elytra*1")) expected=items(p);
         }
@@ -495,6 +501,13 @@ public final class AutoClutchLab {
             if (++waiting > 400) throw new IllegalStateException("AutoClutch setup failed " + t.id() + " " + p.position() + " " + items(p));
             if (!staged(mc, p, t)) {
                 ready = 0;
+                // A new floor can push the player before the teleport settles.
+                // Recenter only during setup, with the watcher still disabled.
+                if (waiting % 60 == 0 && mc.level.getBlockState(MARKER).is(Blocks.GOLD_BLOCK)
+                        && p.onGround() && p.getDeltaMovement().horizontalDistance() < .001
+                        && (Math.abs(p.getX() - 312.5) >= .01 || Math.abs(p.getZ() - t.startZ()) >= .01)) {
+                    commands("tp Dev 312.5 " + t.startY() + " " + t.startZ() + " 0 10");
+                }
                 return false;
             }
             if (++ready < 15 || index == 0 && waiting < 60) return false;
@@ -532,6 +545,12 @@ public final class AutoClutchLab {
             }
             case LAUNCH -> run(mc, p, t);
             case AIR -> {
+                if (t == Trial.GLIDE) {
+                    // Open the elytra seven ticks into the same fall as the pearl control.
+                    int elapsed = tick - launched;
+                    if (elapsed == 6) p.setXRot(65);
+                    mc.options.keyJump.setDown(elapsed == 6);
+                }
                 if (t == Trial.FALLBACK && active()) BaritoneAPI.getSettings().allowPlace.value = false;
                 if (t == Trial.TOGGLE && toggled < 0 && active()) {
                     enable(false);
@@ -554,7 +573,7 @@ public final class AutoClutchLab {
                     enter(Phase.PROOF);
                 } else {
                     fight(mc, t);
-                    if (t.launch == Launch.TURN && t != Trial.STRAIGHT && !active()) p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
+                    if ((t == Trial.TURNOFF || t == Trial.TURNJUMP) && !active()) p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
                 }
             }
             case REST -> {

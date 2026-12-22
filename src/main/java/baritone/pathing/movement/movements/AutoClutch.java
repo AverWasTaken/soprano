@@ -195,6 +195,9 @@ public final class AutoClutch {
             }
         }
         if (v.y > -.25 || !coast.dangerous(p, false)) return null;
+        // Preserve the jump key for an elytra launch, even with pearls in hand.
+        // If the player keeps falling, leave time for a last-resort save.
+        if (wings && coast.ticks() > 7) return null;
         var landing = missed != null && missed.equals(coast.floor()) ? null : ClutchLanding.find(bot, p, coast);
         if (landing != null) {
             // A route that just lost its floor will otherwise steer back at empty space and
