@@ -1569,6 +1569,17 @@ public final class Settings {
     public final Setting<Boolean> breakFromAbove = new Setting<>(false);
 
     /**
+     * Fly while building in creative instead of walking, pillaring and bridging.
+     * <p>
+     * The builder hovers to wherever it can reach and see the next block, so it never puts up scaffold blocks. A block
+     * with nothing next to it to click on goes straight into the air, vanilla servers are fine with that in creative.
+     * <p>
+     * Only does something in creative and when you're allowed to fly, survival builds are the same either way. Turn it
+     * off to walk and scaffold in creative too.
+     */
+    public final Setting<Boolean> flyInCreative = new Setting<>(true);
+
+    /**
      * As well as breaking from above, set a goal to up and to the side of all blocks to break.
      * <p>
      * Never turn this on without also turning on breakFromAbove.

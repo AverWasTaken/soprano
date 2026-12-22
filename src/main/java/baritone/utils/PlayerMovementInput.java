@@ -80,7 +80,9 @@ public class PlayerMovementInput extends ClientInput {
         }
         // no sneak scaling here, LocalPlayer.modifyInput does the 0.98 and the sneaking speed attribute (scaling it here
         // too made a sneak 0.09 instead of 0.294). and normalized like KeyboardInput, or a diagonal sneak is 1.4x too fast
-        this.moveVector = new Vec2(leftImpulse, forwardImpulse).normalized();
+        // someone steering has worked out how much of a key they want, that one stays as it is
+        Vec2 steering = handler.settleActive() ? null : handler.steering();
+        this.moveVector = steering != null ? steering : new Vec2(leftImpulse, forwardImpulse).normalized();
 
         this.keyPresses = new net.minecraft.world.entity.player.Input(up, down, left, right, jumping, sneaking, sprinting);
     }

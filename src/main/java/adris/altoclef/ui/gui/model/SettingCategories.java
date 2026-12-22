@@ -57,7 +57,7 @@ public final class SettingCategories {
             "allowOnlyExposedOres", "allowOnlyExposedOresDistance", "exploreForBlocks", "replantCrops", "replantNetherWart",
             "farmWaitForGrowth", "mineScanDroppedItems", "itemSaver", "itemSaverThreshold", "preferSilkTouch",
             "buildInLayers", "layerOrder", "layerHeight", "startAtLayer", "buildRepeat", "buildRepeatCount",
-            "buildRepeatSneaky", "buildOnlySelection", "breakFromAbove", "mapArtMode", "schematicOrientationX",
+            "buildRepeatSneaky", "buildOnlySelection", "flyInCreative", "breakFromAbove", "mapArtMode", "schematicOrientationX",
             "schematicOrientationY", "schematicOrientationZ", "buildSchematicRotation", "buildSchematicMirror",
             "buildIgnoreExisting", "buildIgnoreDirection",
             "renderPath", "renderPathAsLine", "renderPathRibbon", "renderGoal", "renderSelection", "renderCachedChunks",

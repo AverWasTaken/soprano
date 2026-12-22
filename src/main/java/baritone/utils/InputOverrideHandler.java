@@ -28,6 +28,7 @@ import baritone.api.utils.input.Input;
 import baritone.behavior.Behavior;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec2;
 
 import baritone.api.pathing.movement.IMovement;
 import baritone.api.process.IBaritoneProcess;
@@ -50,6 +51,9 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
      * Maps inputs to whether or not we are forcing their state down.
      */
     private final Map<Input, Boolean> inputForceStateMap = new HashMap<>();
+
+    // walking keys pressed only part of the way, null for the plain ones. see steer
+    private Vec2 steering;
 
     private final BlockBreakHelper blockBreakHelper;
     private final BlockPlaceHelper blockPlaceHelper;
@@ -98,6 +102,21 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
     @Override
     public final void clearAllKeys() {
         this.inputForceStateMap.clear();
+        this.steering = null;
+    }
+
+    // how hard to press sideways and forward this tick, -1 to 1 each. flying coasts so far that a whole key overshoots
+    // half a block (FlightKeys). the walking keys go down with it so everything that asks sees us moving
+    public void steer(float left, float forward) {
+        this.steering = new Vec2(left, forward);
+        setInputForceState(Input.MOVE_LEFT, left > 0);
+        setInputForceState(Input.MOVE_RIGHT, left < 0);
+        setInputForceState(Input.MOVE_FORWARD, forward > 0);
+        setInputForceState(Input.MOVE_BACK, forward < 0);
+    }
+
+    Vec2 steering() {
+        return steering;
     }
 
     @Override
