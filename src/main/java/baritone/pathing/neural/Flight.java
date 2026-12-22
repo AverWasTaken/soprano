@@ -95,11 +95,29 @@ public final class Flight {
             // A safe touchdown and coast can span two neighboring cells.
             // Trying to stop inside one square makes the actor release W
             // near the apex even on an open, straight uphill sprint.
-            if (i+2<=route.last() && route.y(i+1)==y && route.y(i+2)==y
-                    && !route.shallow(i+1) && !route.shallow(i+2)
+            // A fast landing slides past two cells, so then offer the rest of
+            // a long tread, or the check calls it an overshoot and we coast.
+            // Two go first. The model waits longer when it sees more room.
+            int runway=0;
+            while (runway<4 && i+runway<route.last()) {
+                int n=i+runway+1;
+                if (route.y(n)!=y || route.shallow(n) || route.x(n)-route.x(n-1)!=route.x(i+1)-x
+                        || route.z(n)-route.z(n-1)!=route.z(i+1)-z) break;
+                runway++;
+            }
+            if (runway>=2 && (runningRise(b,x,y,z,route.x(i+1)-x,route.z(i+1)-z,accept)
+                    || runningRise(b,x,y,z,route.x(i+1)-x,route.z(i+1)-z,runway,true,accept))) return true;
+            // Two blocks between rises. Aiming for the far cell first can force a backward
+            // tap in midair, even when the same jump with forward held fits the near cell.
+            if (runway==1 && i+2<=route.last() && route.y(i+2)==y+1 && b.canSprint()
+                    && footing==STONE && !route.shallow(i+2) && !covered(b,x,z)
+                    && Math.abs(route.x(i+1)-x)+Math.abs(route.z(i+1)-z)==1
                     && route.x(i+2)-route.x(i+1)==route.x(i+1)-x
                     && route.z(i+2)-route.z(i+1)==route.z(i+1)-z
-                    && runningRise(b,x,y,z,route.x(i+1)-x,route.z(i+1)-z,accept)) return true;
+                    && floorAt(world,route.x(i+1),y,route.z(i+1))==STONE) {
+                Target near=Target.of(route,i,false,world);
+                if (Double.isFinite(evaluate(b,near,8,null)) && accept.test(near)) return true;
+            }
             // On a long landing, aim beyond the lip, so a sprint can carry
             // through the jump. A second rise needs room for the next one.
             int target=i;
@@ -161,12 +179,26 @@ public final class Flight {
 
     public boolean runningRise(Body b,double x,double y,double z,double dx,double dz,
                                java.util.function.Predicate<Target> accept) {
+        return runningRise(b,x,y,z,dx,dz,2,false,accept);
+    }
+
+    private boolean runningRise(Body b,double x,double y,double z,double dx,double dz,int runway,boolean slide,
+                                java.util.function.Predicate<Target> accept) {
         if (!b.canSprint() || b.water || b.horizontal || b.climbing || b.useSpeed!=1 || b.previousSneak
                 || b.slowFall || y!=b.y+1 || y!=Math.floor(y) || Math.abs(dx)+Math.abs(dz)!=1
                 || (x-b.x)*dx+(z-b.z)*dz<1.9 || Math.abs((x-b.x)*dz-(z-b.z)*dx)>.32
                 || b.vx*dx+b.vz*dz<.05 || Math.abs(b.vx*dz-b.vz*dx)>.06) return false;
-        for (int j=0; j<=2; j++) if (floorAt(world,x+j*dx,y,z+j*dz)!=STONE) return false;
-        return accept.test(new Target(x,y,z,x+2*dx,y,z+2*dz,false,STONE,Double.NaN,Double.NaN,true,null));
+        for (int j=0; j<=runway; j++) {
+            if (floorAt(world,x+j*dx,y,z+j*dz)==STONE) continue;
+            if (j<=2) return false;
+            runway=j-1;
+        }
+        // The usual margin keeps us off a lip. With a wall or more floor
+        // behind the last cell there is no lip, so use most of that cell.
+        int h=(int)y,ex=(int)Math.floor(x+(runway+1)*dx),ez=(int)Math.floor(z+(runway+1)*dz);
+        Material feet=world.at(ex,h,ez);
+        double room=runway+(slide && (feet==STONE || feet==AIR && world.at(ex,h-1,ez)==STONE) ? .5 : 0);
+        return accept.test(new Target(x,y,z,x+room*dx,y,z+room*dz,false,STONE,Double.NaN,Double.NaN,true,null));
     }
 
     // Use the stretch of flat ground below a step as the landing target.
@@ -919,20 +951,36 @@ public final class Flight {
         // On ordinary through jumps prefer the model's best continuous
         // sprint before an arc that taps back or releases forward. Keep
         // the original ranking for braking, special surfaces and setups.
+        // A step down right after the landing counts as level. We used to
+        // coast over the top of every little crest. The stop is still
+        // checked on the upper block.
+        boolean level=target.nextY==target.y || !target.precise && target.y>b.y+.6 && target.nextY==target.y-1;
+        boolean stair=solidRise(b,target) && target.nextY==target.y+1 && !covered(b,target.x,target.z)
+                && Math.abs(target.nextX-target.x)+Math.abs(target.nextZ-target.z)==1;
         boolean carry=b.canSprint() && !target.terminal() && !target.bent() && target.surface==STONE
                 && floorAt(world,b.x,b.y,b.z)==STONE && target.y>=b.y
-                && (target.gap==null || target.runout) && target.nextY==target.y
+                && (target.gap==null || target.runout) && level
                 && (target.runout || Math.hypot(target.nextX-target.x,target.nextZ-target.z)<=1.5);
         // Action zero of each 32-action approach keeps forward held.
         // Ordinary jumps have leads 0..3. Long diagonal gaps also have
         // four-, five- and six-tick approaches.
         int continuous=carry ? Math.min(count,32*(target.gap==null ? 4:7)) : 0;
+        // A full sprint jump can be too long for a short tread. Skipping
+        // the impulse and holding forward still beats letting go of W
+        // halfway up, which lands at half the speed.
+        int held=target.gap==null && !target.runout && b.canSprint() && target.surface==STONE && !target.bent()
+                && !target.terminal() && target.y>b.y+.6 && floorAt(world,b.x,b.y,b.z)==STONE
+                && (level || stair) ? 128 : 0;
         out.length=0;
         for (int rank=0;rank<count;rank++) {
-            int id=highestRank(continuous,32);
+            int id=highestRank(continuous,0,32);
             if (id<0) {
                 continuous=0;
-                id=highestRank(count,1);
+                id=highestRank(held,8,32);
+            }
+            if (id<0) {
+                held=0;
+                id=highestRank(count,0,1);
             }
             if (id<0) break;
             ranks[id]=Float.NEGATIVE_INFINITY;
@@ -949,10 +997,10 @@ public final class Flight {
         return false;
     }
 
-    private int highestRank(int count,int stride) {
+    private int highestRank(int count,int first,int stride) {
         int id=-1;
         float best=Float.NEGATIVE_INFINITY;
-        for (int i=0;i<count;i+=stride) {
+        for (int i=first;i<count;i+=stride) {
             if (ranks[i]>best) {
                 best=ranks[i];
                 id=i;

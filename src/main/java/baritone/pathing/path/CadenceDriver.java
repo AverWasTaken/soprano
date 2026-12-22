@@ -902,6 +902,8 @@ final class CadenceDriver {
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
         if (keys.jump() && corner.approach(b,route)) return false;
+        // the purple block at a bend is something to run around, not hop beside
+        if (keys.jump() && !riseAhead(b) && corner.rubbing(b,advice,adviceIndex)) return false;
         if (first && !needsStroke) {
             Keys steady=guard.steadyRun(b,frame,route,lastFloor,action,behavior.ctx.player().getYRot());
             if (steady!=null && apply(b,steady,"steady-run")) return true;

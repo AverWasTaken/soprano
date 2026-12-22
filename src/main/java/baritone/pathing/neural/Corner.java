@@ -84,6 +84,37 @@ public final class Corner {
         return false;
     }
 
+    // Next to the inside block of a bend a hop gains nothing over running.
+    // It only takes away the traction we need to get around. Wait until the
+    // trailing side is past that block. A straight wall is not a bend, and
+    // steps and gaps have to jump here no matter what.
+    public boolean rubbing(Body b,Guide advice,int index) {
+        if (!b.ground || b.water || b.climbing || b.y!=Math.floor(b.y)) return false;
+        for (int p=Math.max(1,index-2);p<=Math.min(advice.last(),index+2);p++) {
+            if (advice.y(p-1)!=b.y || advice.y(p)!=b.y || advice.shallow(p)) continue;
+            double x=advice.x(p-1),z=advice.z(p-1),dx=advice.x(p)-x,dz=advice.z(p)-z;
+            double vx=dx,vz=dz;
+            if (p<advice.last()) {
+                if (advice.y(p+1)!=b.y || advice.shallow(p+1)) continue;
+                vx=advice.x(p+1)-advice.x(p);
+                vz=advice.z(p+1)-advice.z(p);
+            }
+            if (Math.abs(dx)==1 && Math.abs(dz)==1) {
+                // the same two cells a diagonal paints purple
+                if (beside(b,x+dx,z,vx,vz) || beside(b,x,z+dz,vx,vz)) return true;
+            } else if (Math.abs(dx)+Math.abs(dz)==1 && Math.abs(vx)+Math.abs(vz)==1 && dx*vx+dz*vz==0
+                    && beside(b,x+vx,z+vz,vx,vz)) return true;
+        }
+        return false;
+    }
+
+    // .8 is half a block plus half a player. V points out of the bend.
+    private boolean beside(Body b,double x,double z,double vx,double vz) {
+        double dx=b.x-x,dz=b.z-z;
+        return Math.max(Math.abs(dx),Math.abs(dz))<1.25 && Math.max(dx*vx,dz*vz)<.8
+                && blocked((int)Math.floor(x),(int)b.y,(int)Math.floor(z));
+    }
+
     private boolean blocked(int x,int y,int z) {
         return block(world.at(x,y,z)) || block(world.at(x,y+1,z));
     }

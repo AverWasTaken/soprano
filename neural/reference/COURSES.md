@@ -710,6 +710,26 @@ from the route. Every attempt must finish to enter the comparison. The
 [general results tool](#compare-packaged-builds-and-controls) also counts
 failures and compares different policies within a single build.
 
+### Check a sprint jump frame by frame
+
+Use a packaged JAR and record actual sprint state from takeoff until the first
+grounded tick. Include `tightstep` to exercise a one-block rise followed by a
+turn. The `tight` courses record the same highlighted blocks the renderer uses.
+
+```sh
+CADENCE_JAR="$jar" CADENCE_SPRINT_JUMPING=1 CADENCE_AUTOCLUTCH=1 \
+  neural/reference/hp.sh courses tightl,tightvine,tightstep,tightdiag,tightpillars,terraces,descenders,dropchain,gapup
+python3 -I neural/reference/air_ticks.py "$(cat neural/build/game/latest)"
+```
+
+The report counts airborne ticks without sprint on jumps that began sprinting.
+It shows the first interrupted tick, the remaining horizontal distance and
+the movement keys. Braking near the goal can be intentional. For tight turns,
+the report also lists takeoffs within 1.25 blocks of a marked block's center
+on both horizontal axes before clearing its far side. This uses the last
+grounded position and the dominant direction of the launch. Sprint releases
+on the takeoff tick are reported separately, including deliberate short jumps.
+
 ### Sprint through a landing
 
 Run `neural/reference/hp.sh courses carry` with a packaged JAR. Each pair
