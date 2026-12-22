@@ -222,12 +222,95 @@ final class PlacementPlanner {
     // the eye we'd really have with our feet here: crouched when sneaking, and crouched anyway under a ceiling too low to
     // stand under, vanilla's updatePlayerPose does that whatever the shift key says
     double eyeHeight(Vec3 feet, boolean sneak) {
-        if (sneak) {
+        if (sneak && !ctx.player().getAbilities().flying) { // in the air the shift key is just the way down
             return ctx.player().getEyeHeight(Pose.CROUCHING);
         }
         AABB standing = ctx.player().getDimensions(Pose.STANDING).makeBoundingBox(feet).deflate(1.0E-7);
         // noCollision like canPlayerFitWithinBlocksAndEntitiesWhen, a boat over our head crouches us as much as a slab
         return ctx.player().getEyeHeight(ctx.world().noCollision(ctx.player(), standing) ? Pose.STANDING : Pose.CROUCHING);
+    }
+
+    // CreativeFlight's version of planAt: hovering with our feet a bit over the floor of f, wherever between low and high
+    // the last press of the keys left us. sneaking never lowers the eye up here
+    Optional<Recipe> planHover(BlockStateInterface bsi, Vec3 feet, double slop, BlockPos cell, BlockState desired, ItemStack stack, boolean sneak) {
+        double reach = ctx.playerController().getBlockReachDistance() - REACH_MARGIN;
+        List<ItemStack> stacks = List.of(stack);
+        Vec3 eye = feet.add(0, ctx.player().getEyeHeight(Pose.STANDING), 0);
+        return plan(bsi, eye, cell, desired, stacks, r -> r, !PlaceRules.aimProof(desired) && !BuilderProcess.fluidSource(desired), reach, null, sneak,
+                r -> clicksFrom(eye.add(0, slop, 0), desired, stacks, r, reach) && clicksFrom(eye.add(0, -slop, 0), desired, stacks, r, reach));
+    }
+
+    private boolean clicksFrom(Vec3 eye, BlockState desired, List<ItemStack> stacks, Recipe recipe, double reach) {
+        Rotation rot = RotationUtils.calcRotationFromVec3d(eye, recipe.aim(), ctx.playerRotations());
+        BlockHitResult hit = clip(eye, rot, reach);
+        return hit != null && hit.getBlockPos().equals(recipe.placeAgainst()) && hit.getDirection() == recipe.side()
+                && slotThatPlaces(desired, hit, rot, stacks, false, recipe.sneak()) >= 0;
+    }
+
+    // a click on the empty cell itself, for a block with nothing next to it (or nothing that puts it in the right way
+    // round). BlockPlaceContext puts a block into whatever got clicked if that can be replaced, air included, and the
+    // server never asks how anybody got to click on air. placeAgainst is the cell and side the face of it we look in through
+    Optional<Recipe> planAir(BlockStateInterface bsi, Vec3 eye, BlockPos cell, BlockState desired, List<ItemStack> stacks, UnaryOperator<Rotation> aim, double reach) {
+        if (BuilderProcess.fluidSource(desired) || !desired.canSurvive(ctx.world(), cell)) {
+            return Optional.empty(); // a bucket does its own raytrace, that one does want a block
+        }
+        for (boolean margin : PlaceRules.aimProof(desired) ? new boolean[]{false} : new boolean[]{true, false}) {
+            for (Direction side : Direction.values()) {
+                for (Vec3 mult : aabbSideMultipliers(side)) {
+                    Vec3 point = new Vec3(cell.getX() + mult.x, cell.getY() + mult.y, cell.getZ() + mult.z);
+                    Rotation wanted = RotationUtils.calcRotationFromVec3d(eye, point, ctx.playerRotations());
+                    Rotation rot = aim.apply(wanted);
+                    BlockHitResult hit = airHit(bsi, eye, rot, cell, reach);
+                    if (hit == null || hit.getDirection() != side) {
+                        continue;
+                    }
+                    int slot = slotThatPlaces(desired, hit, rot, stacks, margin, false);
+                    if (slot >= 0) {
+                        return Optional.of(new Recipe(cell, side, point, wanted, slot, false));
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    // where this look enters the cell, null if it doesn't, or something solid is in front
+    BlockHitResult airHit(BlockStateInterface bsi, Vec3 eye, Rotation rot, BlockPos cell, double reach) {
+        if (!MovementHelper.isReplaceable(cell.getX(), cell.getY(), cell.getZ(), ctx.world().getBlockState(cell), bsi)) {
+            return null;
+        }
+        Vec3 end = eye.add(RotationUtils.calcLookDirectionFromRotation(rot).scale(reach));
+        BlockHitResult in = AABB.clip(List.of(new AABB(BlockPos.ZERO)), eye, end, cell);
+        if (in == null || in.isInside()) {
+            return null;
+        }
+        BlockHitResult solid = clip(eye, rot, reach);
+        if (solid != null && solid.getLocation().distanceToSqr(eye) < in.getLocation().distanceToSqr(eye)) {
+            return null;
+        }
+        return in;
+    }
+
+    // is any of this block in sight from here, the same spots RotationUtils.reachable tries
+    boolean sees(Vec3 eye, BlockPos pos, double reach) {
+        VoxelShape shape = ctx.world().getBlockState(pos).getShape(ctx.world(), pos);
+        AABB box = shape.isEmpty() ? new AABB(BlockPos.ZERO) : shape.bounds();
+        Vec3 middle = box.getCenter().add(pos.getX(), pos.getY(), pos.getZ());
+        if (hits(eye, middle, pos, reach)) {
+            return true;
+        }
+        for (Direction d : Direction.values()) {
+            Vec3 face = middle.add(d.getStepX() * box.getXsize() / 2, d.getStepY() * box.getYsize() / 2, d.getStepZ() * box.getZsize() / 2);
+            if (hits(eye, face, pos, reach)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hits(Vec3 eye, Vec3 point, BlockPos pos, double reach) {
+        BlockHitResult hit = clip(eye, RotationUtils.calcRotationFromVec3d(eye, point, ctx.playerRotations()), reach);
+        return hit != null && hit.getBlockPos().equals(pos);
     }
 
     // anything round the cell a click could land on that would rather be used than built on
@@ -327,7 +410,7 @@ final class PlacementPlanner {
     }
 
     // the desired block's own item, a stand in for whatever slot will hold it once we get there. null for no item
-    private static ItemStack stackFor(BlockState desired) {
+    static ItemStack stackFor(BlockState desired) {
         Item vine = BuilderProcess.vineItem(desired.getBlock());
         ItemStack stack = new ItemStack(vine != null ? vine : desired.getBlock().asItem());
         return stack.isEmpty() || !(stack.getItem() instanceof BlockItem) ? null : stack;

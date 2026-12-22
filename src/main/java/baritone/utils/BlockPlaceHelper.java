@@ -51,6 +51,8 @@ public class BlockPlaceHelper {
 
     private final IPlayerContext ctx;
     private int rightClickTimer;
+    // what the next click hits instead of the crosshair, for a block that goes into thin air. see airClick
+    private BlockHitResult airHit;
     // who hears about throwaway blocks we put down, null while nobody cares (then nothing gets tracked at all)
     private PlaceListener listener;
     private final List<Pending> pending = new ArrayList<>(2);
@@ -136,19 +138,26 @@ public class BlockPlaceHelper {
         return rightClickTimer <= 0 && !ctx.player().isHandsBusy();
     }
 
+    // the click requested this tick goes to hit, an empty cell the crosshair looks straight through. one tick only
+    public void airClick(BlockHitResult hit) {
+        this.airHit = hit;
+    }
+
     public void tick(boolean rightClickRequested) {
         tick(rightClickRequested, null);
     }
 
     // who is the trace's name for the click, null for no trace
     public void tick(boolean rightClickRequested, String who) {
+        BlockHitResult air = airHit;
+        airHit = null;
         confirm();
         confirmTraced();
         if (rightClickTimer > 0) {
             rightClickTimer--;
             return;
         }
-        HitResult mouseOver = ctx.objectMouseOver();
+        HitResult mouseOver = air != null ? air : ctx.objectMouseOver();
         if (!rightClickRequested || ctx.player().isHandsBusy() || mouseOver == null || mouseOver.getType() != HitResult.Type.BLOCK) {
             return;
         }
