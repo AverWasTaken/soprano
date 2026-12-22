@@ -4,7 +4,8 @@ import math
 import sys
 from pathlib import Path
 
-LEDGE = ("impulse", "jump", "fight", "force", "brake", "offset", "angle15", "angle30", "angle45", "knockback")
+RAISED = ("slabjump", "slabwalk", "pathjump", "pathwalk")
+LEDGE = (*RAISED, "straight", "impulse", "jump", "fight", "force", "brake", "offset", "angle15", "angle30", "angle45", "knockback")
 SAFE = ("hop", "step", "gap")
 WALL = {"wallblock": 306, "ravine": 308}  # z of the only cells that touch the wall
 TURN = ("turnoff", "turnjump")
@@ -13,7 +14,7 @@ STOCK = {"noitem": None, "pool": ("water_bucket", 1), "wateroff": ("water_bucket
          "vine": ("vine", 3), "highvine": ("vine", 3), "boat": ("oak_boat", 1), "pearl": ("ender_pearl", 1)}
 STOCK.update({case: ("water_bucket", 1) for case in ("grass", "path", "resume", "slab", "snow", "fence", "table", "topstair")})
 STOCK.update(grassvine=("vine", 3), grassladder=("ladder", 3))
-TRIALS = {*LEDGE, *SAFE, *STOCK, *WALL, *TURN, "impulseoff", "jumpoff", "toggle", "menu", "low", "fallback"}
+TRIALS = {*LEDGE, *SAFE, *STOCK, *WALL, *TURN, "impulseoff", "jumpoff", "toggle", "menu", "low", "fallback", "wings"}
 OFF = ("impulseoff", "jumpoff", "wateroff", "turnoff")
 FLOOR = 275
 
@@ -54,6 +55,8 @@ def common(name, rows):
     start = rows[0]
     kind = stock(name)
     extra = ";1:water_bucket*1" if name == "fallback" else ""
+    if name == "wings" and start["items"].endswith(":elytra*1"):
+        extra = ";" + start["items"].split(";")[-1]
     require(start["items"] == ("-" if kind is None else "0:%s*%d" % kind) + extra and num(start, "health") == 20
             and start["slot"] == "4" and start["blocks"] == "-" and yes(start, "ground"), "wrong setup")
     if name == "resume":
@@ -125,6 +128,17 @@ def check_launch(name, rows):
         slack = 1e-4 if name == "impulseoff" else .06  # A rescue may already steer on this tick
         for field, expected in (("z", 307.08), ("y", 280.50), ("vz", .11 if name == "brake" else .39), ("vy", .27)):
             require(math.isclose(num(first, field), expected, abs_tol=slack), "wrong start " + field)
+    elif name in RAISED:
+        run = [r for r in rows if r["phase"] == "launch"]
+        base = 280.5 if name.startswith("slab") else 280.9375
+        require(any(yes(r, "ground") and abs(num(r, "y")-base) < .01 for r in run), "wrong takeoff surface")
+        require(max(num(r, "y") for r in rows) > base + 1.21, "no jump")
+        require(any("+Sprint" in r["input"] for r in run if yes(r, "ground")) == name.endswith("jump"), "wrong run-up")
+        require(not any(yes(r, "active") and yes(r, "ground") for r in run), "took over on ground")
+    elif name == "straight":
+        run = [r for r in rows if r["phase"] in ("launch", "air") and not yes(r, "active")]
+        require(any("+Jump" in r["input"] for r in run), "no jump")
+        require(any(yes(r, "active") for r in rows) and all(num(r, "yaw") == 0 for r in run), "expected straight run")
     elif name in ("jumpoff", "fight", "force", "jump"):
         run = [r for r in rows if r["phase"] == "launch"]
         require(min(num(r, "z") for r in run) < 303 and max(num(r, "vz") for r in run) > .2, "no sprint run-up")
@@ -155,7 +169,7 @@ def check(name, rows, time):
     if name in ("impulseoff", "jumpoff"):
         untouched(rows)
         require(low < 20 and num(rest, "y") == FLOOR, "control was not hurt")
-    elif name in ("wateroff", "noitem"):
+    elif name in ("wateroff", "noitem", "wings"):
         untouched(rows)
         require(0 < low <= 2, "expected a 19 point fall")
     elif name == "low":

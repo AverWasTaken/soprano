@@ -79,6 +79,12 @@ public final class AutoClutchLab {
         HIGHWATER(Group.ADVANCED, Launch.DROP, true, "water_bucket", 1),
         HIGHLADDER(Group.ADVANCED, Launch.DROP, true, "ladder", 3),
         HIGHVINE(Group.ADVANCED, Launch.DROP, true, "vine", 3),
+        SLABJUMP(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
+        SLABWALK(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
+        PATHJUMP(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
+        PATHWALK(Group.NAMED, Launch.RUNUP, true, "cobblestone", 8),
+        WINGS(Group.NAMED, Launch.DROP, true, "cobblestone", 8),
+        STRAIGHT(Group.NAMED, Launch.TURN, true, "cobblestone", 8),
         WALLBLOCK(Group.NAMED, Launch.DROP, true, "cobblestone", 8),
         RAVINE(Group.NAMED, Launch.WALKOFF, true, "cobblestone", 8),
         TURNOFF(Group.NAMED, Launch.TURN, false, "cobblestone", 8),
@@ -107,13 +113,25 @@ public final class AutoClutchLab {
         }
 
         boolean wall() {
-            return this == WALLBLOCK || launch == Launch.DROP && ("ladder".equals(item) || "vine".equals(item));
+            return this == WALLBLOCK || this == WINGS || launch == Launch.DROP && ("ladder".equals(item) || "vine".equals(item));
         }
 
         // Where the feet start. 22 blocks up costs 19 of 20 health, 40 would kill.
         int top() {
             if (this == FALLBACK || this == RAVINE) return 297;
             return launch != Launch.DROP || this == LOW || this == KNOCKBACK ? 280 : high() ? 315 : this == PEARL ? 310 : 297;
+        }
+
+        double startY() {
+            return switch (this) {
+                case SLABJUMP, SLABWALK -> 280.5;
+                case PATHJUMP, PATHWALK -> 280.9375;
+                default -> top();
+            };
+        }
+
+        boolean walkingJump() {
+            return this == SLABWALK || this == PATHWALK;
         }
 
         double startZ() {
@@ -255,6 +273,8 @@ public final class AutoClutchLab {
         commands("gamemode survival Dev\nride Dev dismount\nkill @e[type=!minecraft:player]\nclear Dev\n"
                 + "effect give Dev minecraft:instant_health 1 5 true\neffect give Dev minecraft:saturation 1 5 true\n"
                 + "fill 305 275 296 320 319 326 minecraft:air\nfill 305 274 296 320 274 326 minecraft:stone\n" + build
+                + (t == Trial.SLABJUMP || t == Trial.SLABWALK ? "fill 310 280 302 314 280 306 minecraft:stone_slab[type=bottom]\n" : "")
+                + (t == Trial.PATHJUMP || t == Trial.PATHWALK ? "fill 310 280 302 314 280 306 minecraft:dirt_path\n" : "")
                 + (t == Trial.POOL ? "fill 305 275 296 320 275 326 minecraft:water\n" : "")
                 + (t == Trial.GRASS || t == Trial.GRASSLADDER || t == Trial.GRASSVINE
                     ? "setblock 312 274 306 minecraft:grass_block\nsetblock 312 275 306 minecraft:short_grass\n" : "")
@@ -267,8 +287,9 @@ public final class AutoClutchLab {
                 + (t == Trial.PATH ? "setblock 312 274 306 minecraft:dirt_path\n" : "")
                 + (t == Trial.RESUME ? "fill 311 296 304 313 296 322 minecraft:stone\n" : "")
                 + (t == Trial.FALLBACK ? "item replace entity Dev hotbar.1 with minecraft:water_bucket\n" : "")
+                + (t == Trial.WINGS ? "item replace entity Dev armor.chest with minecraft:elytra\n" : "")
                 + (t.item == null ? "" : "item replace entity Dev hotbar.0 with minecraft:" + t.item + " " + t.count + "\n")
-                + "tp Dev 312.5 " + t.top() + " " + t.startZ() + " 0 10\n"
+                + "tp Dev 312.5 " + t.startY() + " " + t.startZ() + " 0 10\n"
                 + "setblock 318 279 299 minecraft:gold_block");
         tall = t.top() > 280;
         phase = Phase.SETUP;
@@ -365,6 +386,7 @@ public final class AutoClutchLab {
         cmd.append(stack.isEmpty() ? " unless items entity Dev hotbar.0 *" : " if items entity Dev hotbar.0 "
                 + BuiltInRegistries.ITEM.getKey(stack.getItem()) + "[count=" + stack.getCount() + "]");
         cmd.append(" if data entity Dev {SelectedItemSlot:").append(p.getInventory().getSelectedSlot()).append('}');
+        if (trials.get(index)==Trial.WINGS) cmd.append(" if items entity Dev armor.chest minecraft:elytra");
         cmd.append(String.format(Locale.ROOT, " if entity @a[name=Dev,x=%.3f,y=%.3f,z=%.3f,distance=..0.3]", p.getX(), p.getY(), p.getZ()));
         return cmd + " run setblock 318 279 299 minecraft:diamond_block";
     }
@@ -442,9 +464,13 @@ public final class AutoClutchLab {
     private boolean staged(Minecraft mc, LocalPlayer p, Trial t) {
         String expected = t.item == null ? "-" : "0:" + t.item + "*" + t.count;
         if (t == Trial.FALLBACK) expected += ";1:water_bucket*1";
+        if (t == Trial.WINGS) {
+            if (!p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.ELYTRA)) return false;
+            if (items(p).endsWith(":elytra*1")) expected=items(p);
+        }
         return p.isAlive() && mc.gameMode.getPlayerMode() == GameType.SURVIVAL && !p.hasInfiniteMaterials()
                 && p.getHealth() >= 20 && p.onGround() && !p.isPassenger() && p.getInventory().getSelectedSlot() == SLOT
-                && Math.abs(p.getX() - 312.5) < .01 && Math.abs(p.getY() - t.top()) < .01 && Math.abs(p.getZ() - t.startZ()) < .01
+                && Math.abs(p.getX() - 312.5) < .01 && Math.abs(p.getY() - t.startY()) < .01 && Math.abs(p.getZ() - t.startZ()) < .01
                 && p.getDeltaMovement().horizontalDistance() < .001 && items(p).equals(expected)
                 && mc.level.getBlockState(MARKER).is(Blocks.GOLD_BLOCK) && !active();
     }
@@ -528,7 +554,7 @@ public final class AutoClutchLab {
                     enter(Phase.PROOF);
                 } else {
                     fight(mc, t);
-                    if (t.launch == Launch.TURN && !active()) p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
+                    if (t.launch == Launch.TURN && t != Trial.STRAIGHT && !active()) p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
                 }
             }
             case REST -> {
@@ -584,7 +610,7 @@ public final class AutoClutchLab {
             }
             default -> {
                 mc.options.keyUp.setDown(true);
-                mc.options.keySprint.setDown(t.launch != Launch.STEP);
+                mc.options.keySprint.setDown(t.launch != Launch.STEP && !t.walkingJump());
                 enter(Phase.LAUNCH);
             }
         }
@@ -613,7 +639,7 @@ public final class AutoClutchLab {
             enter(Phase.AIR);
             return;
         }
-        mc.options.keyJump.setDown(p.onGround() && p.getZ() >= 306.52);
+        mc.options.keyJump.setDown(p.onGround() && p.getZ() >= (t.walkingJump() ? 306.8 : 306.52));
         if (t.launch != Launch.RUNUP) {
             if (!p.onGround()) enter(Phase.AIR); // still holding W, like anyone would
             return;

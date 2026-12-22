@@ -27,6 +27,16 @@ public class AutoClutchTest {
     }
 
     @Test
+    public void slabCanBlockAnOtherwiseSafeReturnToTheLip() {
+        // The same jump can reach the full block but misses the slab on top of it.
+        var lip = ClutchLedge.braking(.08, .92, .20, .3332);
+        assertTrue(lip.overhang() < 0);
+        assertEquals(1.7522, lip.apex(), .001);
+        assertTrue(ClutchLedge.braking(.08, .42, .20, .3332).overhang() > 0);
+        assertTrue(ClutchLedge.braking(.08, .42, .15, .3332).overhang() < 0);
+    }
+
+    @Test
     public void bundledPolicyUsesTheMeasuredTwoClickWindow() throws IOException {
         var policy = CatchPolicy.bundled();
         double x = .08, y = .50, vx = .39, vy = .27;

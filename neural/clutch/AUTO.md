@@ -18,8 +18,9 @@ below. With full health the watcher normally leaves drops under eight blocks
 alone. While falling beside a wall it can place one spare block underfoot,
 provided the predicted landing avoids fall damage. It tries the wall once
 per fall and requires a clear face in reach. A ledge catch can act earlier,
-on a projected drop of five blocks or
-more. Low health also lowers the intervention threshold.
+on a projected drop of five blocks or more. Low health also lowers the
+intervention threshold. Equipping a usable elytra prevents the early ledge
+and wall catches from taking the jump key during launch.
 
 Movement, view, inventory shortcuts and actions belong to the rescue while
 it is active. Press Escape to cancel. Release and press held movement keys again
@@ -53,6 +54,10 @@ catch ten times. A subset such as `autoclutch,water,ladder` also works.
 Run `autoclutch,wallblock,ravine,turnjump` separately to check wall saves
 and a manual jump onto an offset platform. The turn includes a control run
 with the watcher disabled.
+Use `autoclutch,straight,turnjump` to compare continuing forward with steering
+to that platform. Use `autoclutch,slabjump,pathjump,slabwalk,pathwalk,wings`
+to exercise partial launch blocks and the elytra exception. The wings trial
+deliberately leaves the elytra closed and expects fall damage without takeover.
 Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
 
 | Trials | Launch | Expected |

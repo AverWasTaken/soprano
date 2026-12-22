@@ -26,6 +26,9 @@ final class ClutchLedge {
     private final Vec3 lateral;
     private final Vec3 origin;
     private final int slot;
+    // Leave the ordinary jump limit in place unless we took over a higher arc.
+    private double ceiling;
+    private boolean needsStep;
     private int built;
     private int cooldown;
     private boolean aimed;
@@ -108,21 +111,51 @@ final class ClutchLedge {
         Vec3 local = p.position().subtract(origin);
         double x = local.dot(axis), y = local.y, vx = p.getDeltaMovement().dot(axis), vy = p.getDeltaMovement().y;
         if (x < .01 || x > .85 || y < .01 || y > 1.45) return false;
-        int n = 0;
-        while (y + vy > 0 && n < 18) {
-            y += vy;
-            vy = (vy - .08) * .98;
-            x += vx - ClutchForecast.BRAKE;
-            vx = (vx - ClutchForecast.BRAKE) * .91;
-            ++n;
+        Landing atLip = braking(x, y, vx, vy);
+        // A slab or path raises the launch above the supporting block.
+        // Follow that predicted jump, but hand off after a fresh upward hit.
+        ceiling = Math.max(1.6, atLip.apex + .02);
+        int needed = Math.max(0, (int) Math.ceil(atLip.overhang));
+        if (needed == 0) {
+            // A slab can block the return even when we'd coast back over the
+            // full block. Check whether braking reaches its higher surface.
+            double height = coverHeight(p);
+            if (height > 0 && (y < height || braking(x, y - height, vx, vy).overhang >= 0)) {
+                needsStep = true;
+                needed = 1;
+            }
         }
-        int needed = Math.max(0, (int) Math.ceil(x + Math.max(0, vx - ClutchForecast.BRAKE) * (1 + .91 / .454) - .30));
-        if (n >= 18 || needed > available(p) || (needed > 0 && (n < 1 + (needed - 1) * delay()
+        if (atLip.ticks >= 18 || needed > available(p) || (needed > 0 && (atLip.ticks < 1 + (needed - 1) * delay()
                 || !AutoClutch.support(b, lip)))) return false;
         for (int i = 1; i <= needed; ++i) {
             if (!AutoClutch.empty(b, lip.relative(out, i))) return false;
         }
         return true;
+    }
+
+    private double coverHeight(LocalPlayer p) {
+        BlockPos above = lip.above();
+        var shape = p.level().getBlockState(above).getCollisionShape(p.level(), above);
+        if (shape.isEmpty() || shape.toAabbs().size() != 1) return 0;
+        AABB box = shape.bounds();
+        return box.minX == 0 && box.minZ == 0 && box.minY == 0 && box.maxX == 1 && box.maxZ == 1
+                && box.maxY < 1 ? box.maxY : 0;
+    }
+
+    record Landing(int ticks, double apex, double overhang) {}
+
+    static Landing braking(double x, double y, double vx, double vy) {
+        int ticks = 0;
+        double apex = y;
+        while (y + vy > 0 && ticks < 18) {
+            y += vy;
+            apex = Math.max(apex, y);
+            vy = (vy - .08) * .98;
+            x += vx - ClutchForecast.BRAKE;
+            vx = (vx - ClutchForecast.BRAKE) * .91;
+            ++ticks;
+        }
+        return new Landing(ticks, apex, x + Math.max(0, vx - ClutchForecast.BRAKE) * (1 + .91 / .454) - .30);
     }
 
     static double drift(double y, double vy) {
@@ -150,11 +183,15 @@ final class ClutchLedge {
         return aimed || built > 0 ? "BLOCK" : "BRAKE";
     }
 
+    boolean canWait(LocalPlayer p) {
+        return p.position().subtract(origin).add(p.getDeltaMovement()).dot(axis) + ClutchForecast.BRAKE <= .85;
+    }
+
     boolean tick(AutoClutch owner, Minecraft mc) {
         LocalPlayer p = mc.player;
         Vec3 v = p.getDeltaMovement();
         Vec3 local = p.position().subtract(origin);
-        if (local.y < 0 || local.y > 1.6 || local.dot(axis) > 2.3) return false;
+        if (local.y < 0 || local.y > ceiling || local.dot(axis) > 2.3) return false;
         BlockPos base = lip.relative(out, built);
         if (aimed) {
             aimed = false;
@@ -186,6 +223,7 @@ final class ClutchLedge {
                 && AutoClutch.empty(owner.bot, base.relative(out)) && AutoClutch.support(owner.bot, base)
                 && AutoClutch.ray(p, eye, face.subtract(eye), base, out, false) != null;
         int action = POLICY.act(local.dot(axis), local.y, v.dot(axis), v.y, built, available, cooldown, canClick, delay());
+        if (needsStep && built == 0 && canClick) action = 2;
         owner.brake = action != 0;
         if (owner.brake) {
             aimed = action == 2 && canClick;

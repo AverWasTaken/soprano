@@ -45,14 +45,19 @@ record ClutchForecast(BlockPos floor, int ticks, double fall, Vec3 contact, List
     // A player cutting across a gap may already be turning onto a side platform.
     // Only defer the early block catch for this tick. A hit or loss of the
     // landing leaves the normal escape options available immediately.
-    static boolean turningOntoGround(LocalPlayer p, Options keys) {
+    static boolean turningOntoGround(LocalPlayer p, Options keys, boolean canWait) {
         if (p.hurtTime > 0 || p.fallDistance >= 4) return false;
         int forward = (keys.keyUp.isDown() ? 1 : 0) - (keys.keyDown.isDown() ? 1 : 0);
         int left = (keys.keyLeft.isDown() ? 1 : 0) - (keys.keyRight.isDown() ? 1 : 0);
         if (forward == 0 && left == 0) return false;
         double yaw = Math.toRadians(p.getYRot()) - Math.atan2(left, forward);
         double thrust = p.isSprinting() ? BRAKE : .0196;
-        for (int i = 0; i <= 8; ++i) {
+        // At the last chance to place, don't assume a player running straight
+        // will suddenly steer sideways. Still respect a turn already underway.
+        Vec3 v = p.getDeltaMovement();
+        double across = Math.cos(yaw) * v.x + Math.sin(yaw) * v.z;
+        int bearings = canWait || Math.abs(across) > .02 ? 9 : 1;
+        for (int i = 0; i < bearings; ++i) {
             double angle = yaw + ((i + 1) / 2) * (i % 2 == 0 ? 1 : -1) * Math.PI / 8;
             var direction = new Vec3(-Math.sin(angle) * thrust, 0, Math.cos(angle) * thrust);
             var turn = project(p, direction, true);

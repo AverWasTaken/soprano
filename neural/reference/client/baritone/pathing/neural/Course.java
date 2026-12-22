@@ -628,6 +628,7 @@ enum Course {
         // well below the walking surface.
         l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
                 .append("fill 313 274 302 330 289 369 minecraft:air\n")
+                .append("fill 310 290 313 314 297 352 minecraft:air\n")
                 .append("fill 294 274 302 330 274 369 minecraft:stone\n");
         if (interaction()) {
             // Build the walls after clearing Dev's inventory, alongside the kit.

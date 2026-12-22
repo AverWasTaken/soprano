@@ -178,8 +178,9 @@ public final class AutoClutch {
                     && fall.ownsFall(p.position(), p.getDeltaMovement())) return null;
         }
         Vec3 v = p.getDeltaMovement();
-        boolean early = retry == null && exec == null && v.horizontalDistance() > .06 && v.y >= -.28
-                && !LivingEntity.canGlideUsing(p.getItemBySlot(EquipmentSlot.CHEST), EquipmentSlot.CHEST);
+        // The player needs the jump key to open the elytra after leaving a cliff.
+        boolean wings = LivingEntity.canGlideUsing(p.getItemBySlot(EquipmentSlot.CHEST), EquipmentSlot.CHEST);
+        boolean early = retry == null && exec == null && v.horizontalDistance() > .06 && v.y >= -.28 && !wings;
         if (!early && v.y > -.25) return null;
         ClutchForecast coast = ClutchForecast.project(p, 0);
         if (coast == null || !coast.dangerous(p, early)) return null;
@@ -189,7 +190,7 @@ public final class AutoClutch {
         }
         if (early) {
             var ledge = ClutchLedge.find(bot, p);
-            if (ledge != null && !ClutchForecast.turningOntoGround(p, mc.options)) {
+            if (ledge != null && !ClutchForecast.turningOntoGround(p, mc.options, ledge.canWait(p))) {
                 return new AutoClutch(bot, mc, ledge, null, null, null);
             }
         }
@@ -203,12 +204,12 @@ public final class AutoClutch {
             next.landingFloor = coast.floor();
             return next;
         }
-        if (!wallTried && p.fallDistance < ClutchWall.FREE_FALL && Baritone.settings().allowPlace.value) {
+        if (!wings && !wallTried && p.fallDistance < ClutchWall.FREE_FALL && Baritone.settings().allowPlace.value) {
             var wall = ClutchWall.find(bot, p, coast);
             if (wall != null) {
                 // Leave control with the player until the face is reachable.
                 // Do not throw a pearl while a safe block catch is approaching.
-                if (!wall.ready() || exec == null && retry == null && ClutchForecast.turningOntoGround(p, mc.options)) {
+                if (!wall.ready() || exec == null && retry == null && ClutchForecast.turningOntoGround(p, mc.options, false)) {
                     return null;
                 }
                 return new AutoClutch(bot, mc, null, null, wall, null);
