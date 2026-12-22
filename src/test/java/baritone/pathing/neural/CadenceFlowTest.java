@@ -176,6 +176,39 @@ public class CadenceFlowTest {
         assertTrue(b.z<4);
     }
 
+    @Test public void repeatedShortTreadsKeepForwardAndClearTheNextFace() {
+        Step w=new Step() {
+            @Override public Material at(int x,int y,int z) {
+                return y<Math.min(14,Math.max(0,(z-1)/2)) ? STONE : AIR;
+            }
+        };
+        for (double speed:new double[]{.197,.202,.207}) {
+            Guide g=new Guide(48);
+            g.start(.5,0,.5);
+            for (int z=1;z<38;z++) g.add(.5,Math.min(14,(z-1)/2),z+.5);
+            Flight f=new Flight(w,g);
+            Flight.Plan plan=new Flight.Plan();
+            Body b=runner(1.262,speed);
+            MotionSim sim=new MotionSim(w);
+            sim.reset(b);
+            Frame frame=new Frame();
+            for (int rise=0;rise<12;rise++) {
+                g.update(b,w,frame,true);
+                assertTrue("takeoff "+rise,f.targets(b,g,false,t -> f.choose(b,t,braking(),true,plan)));
+                assertEquals(0,plan.approach());
+                for (int i=0;i<plan.length;i++) {
+                    Keys k=plan.inputs[i];
+                    assertEquals("forward "+rise,1,k.forward());
+                    assertTrue(f.safe(b,plan,i,k,0,rise));
+                    if (!k.sprint()) b.sprint=false;
+                    sim.step(k);
+                    assertFalse("wall "+rise,b.horizontal);
+                }
+                assertTrue("landing "+rise,b.ground && b.sprint && b.y==rise+1);
+            }
+        }
+    }
+
     @Test public void sprintOffHungerAndRoofStillWin() {
         for (int i=0;i<3;i++) {
             Step w=new Step();

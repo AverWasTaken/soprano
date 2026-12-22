@@ -73,7 +73,7 @@ enum Course {
     SPRINTLOCK(0,0,31), PAUSEGAP(0,0,30), CANCELGAP(0,0,30),
     // Full stone faces. Every finish stays at the height of the final step.
     STEPNEAR(0,1,9), STEPODD(0,1,13), STEPFAR(0,1,27),
-    FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27),
+    FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27), TREADRUN(0,14,43),
     STEPHOOK(8,4,19), STEPDIAG(11,4,21), STEPSPEED(0,5,23), STEPWALK(0,5,23), STEPROOF(0,4,24),
     // Turn into a raised tunnel, or cross a low shelf alongside its wall.
     BENDLEFT(-10,1,8), BENDRIGHT(10,1,10), BENDROOF(-10,1,9), BENDWALK(10,1,11),
@@ -760,7 +760,7 @@ enum Course {
                 case STEPFAR -> l.rises(19, 1);
                 case FOURUP -> l.rises(3, 1);
                 case EIGHTUP -> l.rises(8, 1);
-                case DOUBLEDEEP, STEPSPEED, STEPWALK -> l.rises(7, 2);
+                case DOUBLEDEEP, TREADRUN, STEPSPEED, STEPWALK -> l.rises(7, 2);
                 case TRIPLEDEEP, STEPROOF -> l.rises(7, 3);
                 case STEPHOOK -> {
                     // Climb south, turn east just past the second rise, then south again.

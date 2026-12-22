@@ -20,12 +20,17 @@ public final class Flight {
     // the jump across the gap. Single-arc evaluation keeps its old limit.
     static final int PLAN_TICKS=48;
     static final int YAW_MARGIN=2;
+    // Action 8 jumps without a sprint impulse and keeps forward held.
+    private static final int HELD_JUMP=8, MAX_SPRINT_DELAY=4;
     private static final double INF=Double.POSITIVE_INFINITY;
     private final MotionWorld world;
     private final MotionSim sim;
     private final MotionGuard guard;
     private final float[] observation=new float[INPUTS];
     private final float[] ranks=new float[ACTIONS];
+    private final Plan tread=new Plan();
+    // Only set during the synchronous target callback, including its mouse check.
+    private int treadDelay=-1;
 
     public Flight(MotionWorld world) {
         this(world,null);
@@ -107,16 +112,19 @@ public final class Flight {
             }
             if (runway>=2 && (runningRise(b,x,y,z,route.x(i+1)-x,route.z(i+1)-z,accept)
                     || runningRise(b,x,y,z,route.x(i+1)-x,route.z(i+1)-z,runway,true,accept))) return true;
-            // Two blocks between rises. Aiming for the far cell first can force a backward
-            // tap in midair, even when the same jump with forward held fits the near cell.
+            // A boosted jump overshoots a two-block step even from rest.
             if (runway==1 && i+2<=route.last() && route.y(i+2)==y+1 && b.canSprint()
                     && footing==STONE && !route.shallow(i+2) && !covered(b,x,z)
                     && Math.abs(route.x(i+1)-x)+Math.abs(route.z(i+1)-z)==1
                     && route.x(i+2)-route.x(i+1)==route.x(i+1)-x
                     && route.z(i+2)-route.z(i+1)==route.z(i+1)-z
                     && floorAt(world,route.x(i+1),y,route.z(i+1))==STONE) {
-                Target near=Target.of(route,i,false,world);
-                if (Double.isFinite(evaluate(b,near,8,null)) && accept.test(near)) return true;
+                if (b.jumpBoost==0 && Math.abs(b.walkSpeed-.1)<.001 && !b.slowFall) {
+                    if (treads(b,route,i,accept)) return true;
+                } else {
+                    Target near=Target.of(route,i,false,world);
+                    if (Double.isFinite(evaluate(b,near,HELD_JUMP,null)) && accept.test(near)) return true;
+                }
             }
             // On a long landing, aim beyond the lip, so a sprint can carry
             // through the jump. A second rise needs room for the next one.
@@ -153,6 +161,52 @@ public final class Flight {
                 if (accept.test(to)) return true;
             }
             return false;
+        }
+        return false;
+    }
+
+    // A jump can land on one cell and coast onto the next. Sample the whole
+    // tread. Prefer the earliest sprint restart that leaves room for the next
+    // jump. If none does, still allow the first safe landing.
+    private boolean treads(Body b,Guide route,int i,java.util.function.Predicate<Target> accept) {
+        int tries=0;
+        for (int pass=0;pass<2;pass++) for (int late=0;late<=MAX_SPRINT_DELAY;late++) for (int part=0;part<=4;part++) {
+            Target t=onTread(route,i,part);
+            if (!Double.isFinite(evaluate(b,t,HELD_JUMP,tread,null,late))) continue;
+            if (pass==0 && !continues(b,route,i+2)) break;
+            treadDelay=late;
+            try {
+                if (accept.test(t)) return true;
+            } finally {
+                treadDelay=-1;
+            }
+            // Limit retries when the actual mouse or live guard vetoes the plan.
+            if (++tries==3) return false;
+        }
+        return false;
+    }
+
+    private Target onTread(Guide route,int i,int part) {
+        if (part==0 || part==4) return Target.of(route,i+part/4,false,world);
+        double x=route.x(i),z=route.z(i),nx=route.x(i+1),nz=route.z(i+1);
+        return new Target(x+(nx-x)*part*.25,route.y(i),z+(nz-z)*part*.25,nx,route.y(i),nz,false,STONE);
+    }
+
+    private boolean continues(Body start,Guide route,int i) {
+        Body b=start.copy();
+        sim.reset(b);
+        for (int t=0;t<tread.length;t++) {
+            Keys k=tread.inputs[t];
+            if (!k.sprint()) b.sprint=false;
+            sim.step(k);
+        }
+        int n=i+1;
+        boolean two=n<route.last() && route.y(n)==route.y(i) && !route.shallow(n)
+                && route.x(n)-route.x(i)==route.x(i)-route.x(i-1)
+                && route.z(n)-route.z(i)==route.z(i)-route.z(i-1)
+                && floorAt(world,route.x(n),route.y(n),route.z(n))==STONE;
+        for (int late=0;late<=MAX_SPRINT_DELAY;late+=MAX_SPRINT_DELAY/2) for (int part=0;part<=(two ? 4:0);part++) {
+            if (Double.isFinite(evaluate(b,onTread(route,i,part),HELD_JUMP,null,null,late))) return true;
         }
         return false;
     }
@@ -764,6 +818,10 @@ public final class Flight {
     }
 
     private double evaluate(Body actual, Target goal, int id, Plan save, Aim aim) {
+        return evaluate(actual,goal,id,save,aim,-1);
+    }
+
+    private double evaluate(Body actual, Target goal, int id, Plan save, Aim aim, int sprintDelay) {
         double d=goal.distance(actual);
         if (!actual.ground || d<0.05 || d>(goal.gap==null ? 5:6.2) || actual.vy>0 || id<0 || id>=ACTIONS) return INF;
         if (goal.gap!=null && (!actual.canSprint() || goal.surface!=STONE || actual.y!=goal.y
@@ -802,6 +860,7 @@ public final class Flight {
                 }
             }
             Keys k=keys(b,goal,id,t-lead,duration,ux,uz,launch);
+            if (t<=sprintDelay && k.sprint()) k=new Keys(k.forward(),k.left(),k.jump(),false,k.sneak(),k.yaw(),0);
             if (save!=null) k=save.record(t,k,aim);
             if (goal.runout && (!k.sprint() || k.forward()!=1
                     || Math.abs(Math.IEEEremainder(k.yaw()-Frame.angle(ux,uz,0,1),360))>36)) return INF;
@@ -944,6 +1003,14 @@ public final class Flight {
     }
 
     public boolean choose(Body b, Target target, float[] scores, boolean diagonalSprint, Plan out, Supplier<Aim> mouse) {
+        if (treadDelay>=0) {
+            out.rank=0;
+            if (scores[HELD_JUMP]!=Float.NEGATIVE_INFINITY && Double.isFinite(evaluate(b,target,HELD_JUMP,out,null,treadDelay))
+                    && (mouse==null || Double.isFinite(evaluate(b,target,HELD_JUMP,out,mouse.get(),treadDelay)))
+                    && (diagonalSprint || !out.diagonalLaunch())) return true;
+            out.length=0;
+            return false;
+        }
         // A setup hop must be followed by an immediate sprint impulse.
         // Only the first eight actions share that takeoff.
         int count=target.gap!=null && target.gap.momentum() ? 8:ACTIONS;
