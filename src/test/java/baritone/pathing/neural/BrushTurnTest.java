@@ -67,6 +67,11 @@ public class BrushTurnTest {
     }
 
     @Test public void clearTheTrailingSideAfterARecessedShoulder() {
+        clearShoulder(.14545,.44907,.13309,.02443);
+        clearShoulder(.11423,.44405,.13260,.02627);
+    }
+
+    private static void clearShoulder(double x,double z,double vx,double vz) {
         Bend bend=new Bend() {
             @Override public Material at(int x,int y,int z) {
                 if (x==-1 && z==0) return y==-2 ? STONE : AIR;
@@ -78,10 +83,10 @@ public class BrushTurnTest {
         guide.start(.5,0,.5);
         for (int i=1;i<9;i++) guide.add(.5,0,i+.5);
         var guard=new MotionGuard(bend,true,guide);
-        Body b=running(.44907);
-        b.x=.14545;
-        b.vx=.13309;
-        b.vz=.02443;
+        Body b=running(z);
+        b.x=x;
+        b.vx=vx;
+        b.vz=vz;
         var f=new Frame();
         guide.update(b,bend,f,true);
         var steer=guard.steadyRun(b,f,guide,0,Action.SPRINT,0);
@@ -93,6 +98,35 @@ public class BrushTurnTest {
             if (i==0) assertTrue(b.x>.31);
             assertTrue(b.sprint && b.ground && !b.horizontal);
         }
+    }
+
+    @Test public void takeTheOpenLineWithSprintInsteadOfWalkingAroundTheWall() {
+        Bend bend=new Bend();
+        bend.open=true;
+        Guide original=diagonal(1);
+        Guide route=RacingLine.corners(bend,original);
+        Corner c=new Corner(bend,original);
+        // The second wall on brusharc, rotated so the exit is along X.
+        Body b=running(.18);
+        b.x=-.02;
+        b.vx=.139;
+        b.vz=.056;
+        var t=c.next(b,route);
+        assertNotNull(t);
+        var plan=new Flight.Plan();
+        float[] scores=new float[Corner.ACTIONS];
+        scores[36]=100;
+        assertTrue(c.choose(b,t,scores,plan));
+        MotionSim sim=new MotionSim(bend);
+        sim.reset(b);
+        for (int i=0;i<plan.length;i++) {
+            Keys k=plan.inputs[i];
+            assertTrue(k.sprint());
+            assertTrue(c.safe(b,t,plan,i,k,67));
+            sim.step(k,67);
+            assertTrue(b.sprint && b.ground && !b.horizontal);
+        }
+        assertTrue(b.x>1);
     }
 
     @Test public void crossTheGroundedVineWithoutClimbing() throws Exception {

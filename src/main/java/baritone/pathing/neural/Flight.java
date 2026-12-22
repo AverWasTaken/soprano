@@ -80,7 +80,9 @@ public final class Flight {
                 if (!route.shallow(i) && !parkour || !b.canSprint() || surface==Material.SLIME
                         || surface==Material.HONEY || Math.abs(b.y-route.y(i-1))>0.1
                         || Math.hypot(b.x-route.x(i-1),b.z-route.z(i-1))>approach) return false;
-                return accept.test(Target.of(route,i,!route.shallow(i),world));
+                Target lip=Target.of(route,i,!route.shallow(i),world);
+                if (span>1.5 && footing==STONE && runningGap(b,route,i,lip,accept)) return true;
+                return accept.test(lip);
             }
             if (y<b.y-0.51) return downhill(b,route,i,accept);
             if (y<=b.y+b.step+0.001 || surface==Material.STAIRS) continue;
@@ -135,6 +137,26 @@ public final class Flight {
             return false;
         }
         return false;
+    }
+
+    // A parkour edge grants permission to cross the gap, not to slide
+    // past a bend. Extend only along the actual straight landing path.
+    private boolean runningGap(Body b,Guide route,int i,Target lip,java.util.function.Predicate<Target> accept) {
+        if (!lip.precise || lip.surface!=STONE || lip.y!=Math.floor(lip.y) || lip.y<b.y || lip.y>b.y+1
+                || b.horizontal || b.climbing || b.water || b.previousSneak || b.slowFall || b.useSpeed!=1
+                || lip.gap!=null && lip.gap.momentum() || i+2>route.last()) return false;
+        double dx=lip.nextX-lip.x,dz=lip.nextZ-lip.z;
+        if (Math.abs(dx)+Math.abs(dz)!=1 || (lip.x-b.x)*dx+(lip.z-b.z)*dz<.85*lip.distance(b)) return false;
+        int n=0;
+        while (n<3 && i+n<route.last()) {
+            int j=i+n+1;
+            if (route.shallow(j) || route.corner(j) || route.y(j)!=lip.y
+                    || route.x(j)!=lip.x+dx*(n+1) || route.z(j)!=lip.z+dz*(n+1)
+                    || floorAt(world,route.x(j),lip.y,route.z(j))!=STONE) break;
+            n++;
+        }
+        return n>=2 && accept.test(new Target(lip.x,lip.y,lip.z,lip.x+n*dx,lip.y,lip.z+n*dz,
+                true,STONE,Double.NaN,Double.NaN,true,lip.gap));
     }
 
     public boolean runningRise(Body b,double x,double y,double z,double dx,double dz,
@@ -563,7 +585,9 @@ public final class Flight {
             if (launch==Launch.RUNUP) {
                 // Three walking strides can put a five-tick run on the
                 // corner of a single block without overrunning the lip.
-                boolean walk=t.gap!=null && id/32==5 && offset<=-3;
+                // A verified runway also needs a five-tick full sprint
+                // between the four- and six-tick launch windows.
+                boolean walk=!t.runout && t.gap!=null && id/32==5 && offset<=-3;
                 return new Keys(1,0,false,sprint && !walk,false,yaw,0);
             }
             if (id/32==4) return Keys.NONE;
@@ -673,7 +697,7 @@ public final class Flight {
 
     private boolean corridor(double x,double y,double z,Body b,double support,Target target) {
         if (!guard.clear(x,y,z,b,support,target.precise)) return false;
-        if (target.runout) {
+        if (target.runout && !target.precise) {
             // This is a sprint over a step. Open air between isolated
             // supports still needs permission for a parkour jump.
             if (b.vertical && !b.ground || target.y<support && !guard.clear(x,y,z,b,target.y)) return false;
@@ -714,7 +738,7 @@ public final class Flight {
                 || id%32>=8 || goal.gap.momentum() && id>=8)) return INF;
         // For a running step rank only launches that preserve sprint.
         // The other impulses and air brakes are useful on small targets.
-        if (goal.runout && (id%32>=8 || id%8==1 || id/32==4 || id/32==5)) return INF;
+        if (goal.runout && (id%32>=8 || id%8==1 || goal.gap==null && (id/32==4 || id/32==5))) return INF;
         // Four and five run-up ticks fill the gap between the short
         // approaches and a six-tick sprint under a low staircase.
         boolean roof=id>=32 && coveredRise(actual,goal);
@@ -788,7 +812,7 @@ public final class Flight {
                 if (b.vx*b.vx+b.vz*b.vz<9e-6) break;
                 if (j==release-1) return INF;
             }
-            if (!validLanding(b,goal) || goal.runout && !faster(actual,t+1,xTouch,zTouch,ux,uz)) return INF;
+            if (!validLanding(b,goal) || goal.runout && !goal.precise && !faster(actual,t+1,xTouch,zTouch,ux,uz)) return INF;
             double error=goal.distance(b);
             double nx=goal.nextX-goal.x,nz=goal.nextZ-goal.z;
             double span=Math.max(1,Math.hypot(nx,nz));
@@ -831,6 +855,7 @@ public final class Flight {
     // tighter margin at rest. The sides of a pane or a fence never qualify.
     private boolean onBlock(Body b,Target g,double startX,double startY,double startZ) {
         double dx=g.x-b.x, dz=g.z-b.z;
+        if (g.runout && g.precise) return runout(b,g);
         if (g.surface.friction()>0.8 || g.gap!=null) return Math.max(Math.abs(dx),Math.abs(dz))<=0.465;
         if (validLanding(b,g)) return true;
         // Allow contact on the near part of a solid step only while moving
@@ -850,7 +875,7 @@ public final class Flight {
     private boolean runout(Body b,Target t) {
         double u=t.nextX-t.x,v=t.nextZ-t.z,len=Math.hypot(u,v);
         double dx=b.x-t.x,dz=b.z-t.z,along=(dx*u+dz*v)/len;
-        if (Math.abs(dx*v-dz*u)>.46*len || along < -1.8 || along>len-.66) return false;
+        if (Math.abs(dx*v-dz*u)>.46*len || along < (t.precise ? -.2 : -1.8) || along>len-.66) return false;
         int h=(int)t.y-1;
         for (int x=(int)Math.floor(b.x-.3);x<=Math.floor(b.x+.3);x++) {
             for (int z=(int)Math.floor(b.z-.3);z<=Math.floor(b.z+.3);z++) {
@@ -881,7 +906,7 @@ public final class Flight {
         return Math.max(Math.abs(g.x-b.x),Math.abs(g.z-b.z))<=margin;
     }
 
-    /** Rank by the network, not by the oracle costs used to train it. */
+    /** Rank by the network within each group of eligible launches. */
     public boolean choose(Body b, Target target, float[] scores, boolean diagonalSprint, Plan out) {
         return choose(b,target,scores,diagonalSprint,out,null);
     }
@@ -891,15 +916,23 @@ public final class Flight {
         // Only the first eight actions share that takeoff.
         int count=target.gap!=null && target.gap.momentum() ? 8:ACTIONS;
         System.arraycopy(scores,0,ranks,0,count);
+        // On ordinary through jumps prefer the model's best continuous
+        // sprint before an arc that taps back or releases forward. Keep
+        // the original ranking for braking, special surfaces and setups.
+        boolean carry=b.canSprint() && !target.terminal() && !target.bent() && target.surface==STONE
+                && floorAt(world,b.x,b.y,b.z)==STONE && target.y>=b.y
+                && (target.gap==null || target.runout) && target.nextY==target.y
+                && (target.runout || Math.hypot(target.nextX-target.x,target.nextZ-target.z)<=1.5);
+        // Action zero of each 32-action approach keeps forward held.
+        // Ordinary jumps have leads 0..3. Long diagonal gaps also have
+        // four-, five- and six-tick approaches.
+        int continuous=carry ? Math.min(count,32*(target.gap==null ? 4:7)) : 0;
         out.length=0;
         for (int rank=0;rank<count;rank++) {
-            int id=-1;
-            float best=Float.NEGATIVE_INFINITY;
-            for (int i=0;i<count;i++) {
-                if (ranks[i]>best) {
-                    id=i;
-                    best=ranks[i];
-                }
+            int id=highestRank(continuous,32);
+            if (id<0) {
+                continuous=0;
+                id=highestRank(count,1);
             }
             if (id<0) break;
             ranks[id]=Float.NEGATIVE_INFINITY;
@@ -914,6 +947,18 @@ public final class Flight {
         }
         out.length=0;
         return false;
+    }
+
+    private int highestRank(int count,int stride) {
+        int id=-1;
+        float best=Float.NEGATIVE_INFINITY;
+        for (int i=0;i<count;i+=stride) {
+            if (ranks[i]>best) {
+                best=ranks[i];
+                id=i;
+            }
+        }
+        return id;
     }
 
     // Reject borderline long jumps even when the idealized arc would fit.
@@ -1095,8 +1140,11 @@ public final class Flight {
             } else if (i<plan.length-1) {
                 if (b.ground || b.y<lastFloor-1.12) return false;
             } else {
+                // Only the impact tick must hit the planned lip. After that,
+                // recheck the actual footprint all the way to a safe stop.
                 if (!b.ground || b.vy>0 || Math.abs(b.y-plan.target.y)>0.025
-                        || !touchdown(x,z,plan.target) || !onBlock(b,plan.target,plan.x[0],plan.y[0],plan.z[0])) return false;
+                        || i==plan.length-1 && !touchdown(x,z,plan.target)
+                        || !onBlock(b,plan.target,plan.x[0],plan.y[0],plan.z[0])) return false;
                 if (b.vx*b.vx+b.vz*b.vz<9e-6) return validLanding(b,plan.target);
             }
         }

@@ -247,6 +247,7 @@ public final class Corner {
         sim.reset(b);
         boolean pivot=false;
         double turns=0;
+        double clearance=.14;
         float aim=Frame.angle(t.ux,t.uz,0,1);
         for (int j=0;j<(t.ice?26:20);j++) {
             double u=t.u(b),v=t.v(b);
@@ -266,6 +267,15 @@ public final class Corner {
             sim.step(k);
             if (!clear(x,y,z,b,actual.y,t.target.y(),t) || t.u(b)>1.48 || t.v(b)>1.46
                     || (t.u(b)<u-0.12 && !pivot) || t.v(b)<v-0.17) return INVALID;
+            // In turn coordinates the inside wall ends at u=.5 and starts
+            // at v=.5. Account for the .3 half-width throughout the stride,
+            // including the axis that vanilla moves first around the corner.
+            if (t.supported) {
+                double gap=Math.max(t.u(b)-.8,.2-t.v(b));
+                double elbow=Math.abs(t.du(b))>=Math.abs(t.dv(b))
+                        ? Math.max(t.u(b)-.8,.2-v) : Math.max(u-.8,.2-t.v(b));
+                clearance=Math.min(clearance,Math.min(gap,elbow));
+            }
             if (!pivot || t.v(b)<0.61 || !inside(t.target,b,0.42)) continue;
             if (out!=null) {
                 out.length=j+1; out.id=id; out.target=t.target; out.sprintJump=false;
@@ -274,7 +284,7 @@ public final class Corner {
             double speed=Math.hypot(b.vx,b.vz);
             double forward=b.vx*(t.target.nextX()-b.x)+b.vz*(t.target.nextZ()-b.z);
             if (!stops(b,t.target,aim)) return INVALID;
-            return j+1+0.00005*turns+1.8*t.target.distance(b)
+            return j+1+0.00005*turns+1.8*t.target.distance(b)+10*(.14-Math.max(0,clearance))
                     +(t.target.terminal()?speed*5:-Math.min(0.18,forward)*6);
         }
         return INVALID;
@@ -286,6 +296,21 @@ public final class Corner {
 
     public boolean choose(Body b,Turn t,float[] scores,Flight.Plan out,Supplier<Flight.Aim> mouse) {
         System.arraycopy(scores,0,ranks,0,ACTIONS);
+        if (t.supported && !t.target.terminal() && b.canSprint() && b.sprint && !b.climbing) {
+            // Compare the model's sprinting turns while we still have room
+            // to steer out. Keep tight lines available in a narrow passage.
+            int best=-1;
+            double cost=INVALID;
+            for (int i=0;i<32;i++) {
+                if (!Float.isFinite(scores[i])) continue;
+                double c=evaluate(b,t,i,null);
+                if (c<cost || c==cost && best>=0 && scores[i]>scores[best]) {
+                    best=i;
+                    cost=c;
+                }
+            }
+            if (best>=0) ranks[best]=Float.MAX_VALUE;
+        }
         for (int rank=0;rank<ACTIONS;rank++) {
             int id=-1;
             for (int i=0;i<ranks.length;i++) {

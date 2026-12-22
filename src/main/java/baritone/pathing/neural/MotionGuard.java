@@ -172,11 +172,15 @@ public final class MotionGuard {
         if (entering && !clearRun(b,pick.keys(f,b),camera,floor,guide)) {
             // The next tick turns down the lane. Holding the correction
             // for all four ticks would instead hit the opposite wall.
-            float yaw=Frame.angle(f.x[1]-b.x,f.z[1]-b.z,f.ux,f.uz);
-            Keys exit=new Keys(1,0,false,true,false,yaw,0);
             Keys along=new Keys(1,0,false,true,false,Frame.angle(f.ux,f.uz,0,1),0);
-            if (project(b,exit,camera,floor,guide,Exit.RELEASE,4,true,along)
-                    && project(b,exit,camera,floor,guide,Exit.RELEASE,1,true)) return exit;
+            // A wider entry may need to reach the lane centre sooner.
+            for (int i=0;i<2;i++) {
+                float yaw=i==0 ? Frame.angle(f.x[1]-b.x,f.z[1]-b.z,f.ux,f.uz)
+                        : Frame.angle(.5*f.ux+f.side*f.uz,.5*f.uz-f.side*f.ux,f.ux,f.uz);
+                Keys exit=new Keys(1,0,false,true,false,yaw,0);
+                if (project(b,exit,camera,floor,guide,Exit.RELEASE,4,true,along)
+                        && project(b,exit,camera,floor,guide,Exit.RELEASE,1,true)) return exit;
+            }
         }
         if (Math.abs(Math.IEEEremainder(incoming-ahead,360))>45) return null;
         Keys run=(slower ? Action.LINE:pick).keys(f,b);
