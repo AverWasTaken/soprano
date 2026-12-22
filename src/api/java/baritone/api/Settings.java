@@ -117,6 +117,13 @@ public final class Settings {
     public final Setting<Boolean> assumeExternalAutoTool = new Setting<>(false);
 
     /**
+     * Watch for dangerous falls in Survival even when idle. During a rescue, take over movement,
+     * aim and actions. Can use hotbar blocks, water, ladders, vines, boats and ender pearls.
+     * Open the pause menu to cancel. Experimental.
+     */
+    public final Setting<Boolean> autoClutch = new Setting<>(false);
+
+    /**
      * Automatically select the best available tool
      */
     public final Setting<Boolean> autoTool = new Setting<>(true);

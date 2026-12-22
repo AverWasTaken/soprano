@@ -18,6 +18,7 @@
 package baritone.utils;
 
 import baritone.api.utils.input.Input;
+import baritone.pathing.movement.movements.AutoClutch;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.world.phys.Vec2;
 
@@ -31,6 +32,13 @@ public class PlayerMovementInput extends ClientInput {
 
     @Override
     public void tick() {
+        // Read at consumption, even when coasting. Later key overrides must not bypass the rescue.
+        if (AutoClutch.owns(handler.baritone)) {
+            this.keyPresses = AutoClutch.keys();
+            this.moveVector = new Vec2(keyPresses.left() ? 1 : keyPresses.right() ? -1 : 0,
+                    keyPresses.forward() ? 1 : 0).normalized();
+            return;
+        }
         float leftImpulse = 0.0F;
         float forwardImpulse = 0.0F;
         boolean jumping = handler.isInputForcedDown(Input.JUMP); // oppa gangnam style

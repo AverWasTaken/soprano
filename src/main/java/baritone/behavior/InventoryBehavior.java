@@ -17,6 +17,8 @@
 
 package baritone.behavior;
 
+import baritone.pathing.movement.movements.AutoClutch;
+
 import adris.altoclef.trace.Trace;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefSettings;
@@ -73,6 +75,7 @@ public final class InventoryBehavior extends Behavior implements Helper {
 
     @Override
     public void onTick(TickEvent event) {
+        if (AutoClutch.owns(baritone)) return;
         if (event.getType() != TickEvent.Type.OUT) {
             tickCount++;
             traceHand();

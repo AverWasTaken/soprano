@@ -1,5 +1,6 @@
 package cadence.recorder.mixins;
 
+import baritone.pathing.neural.AutoClutchLab;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.DeltaTracker;
@@ -39,6 +40,14 @@ public abstract class SideCamera {
             detached = true;
             setRotation(-90.0F, 12.0F);
             setPosition(301.5, 281.0, 307.7);
+            return;
+        }
+        if (System.getProperty("soprano.lab.courses", "").split(",")[0].equals("autoclutch")) {
+            detached = true;
+            setRotation(-90.0F, 12.0F);
+            // Ride down next to a long drop and stop with the floor still in frame
+            if (AutoClutchLab.tall) setPosition(300.5, Math.max(276.0, entity.getPosition(partialTick).y) + 2.5, 308.5);
+            else setPosition(301.5, 281.0, 307.7);
             return;
         }
         boolean mirror = level.getBlockState(new BlockPos(312, 282, 306)).is(Blocks.STONE);

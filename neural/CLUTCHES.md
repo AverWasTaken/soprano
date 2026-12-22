@@ -1,9 +1,12 @@
 # Training Cadence to catch an unexpected fall
 
-The 26.4 lab has a trained block-catch controller. Normal pathing still uses
-the existing fall controllers. The recorder loads the model only for the
-`catches` experiment on a disposable local server. The [training report](clutch/RESULTS.md)
-describes the teacher, held-out launches, spending limits and known failures.
+The experimental 26.4 build includes the trained block-catch controller.
+Use `#autoClutch true` to watch Survival play, including when no goal is set.
+`#autoClutch false` disables it. Opening a menu cancels the current rescue.
+See [AutoClutch](clutch/AUTO.md) for controls and the separate production
+trials, and the [training report](clutch/RESULTS.md) for the simulated launches,
+spending limits and known failures. The original `catches` lab below tests
+the policy in isolation.
 
 ## Matched trials in Survival
 
@@ -46,8 +49,8 @@ At handoff all three runs measured X = 0.708, Y = 1.001 and velocity
 (0.262, 0.165). The model requested blocks on ticks 0 and 4. The player
 placed them on ticks 1 and 5, then landed at X = 1.694
 on tick 9 with 20 HP. Both controls fell to the lower floor and reached
-17 HP. The harness supplies the turn and a known ledge. A live controller
-still needs to find the face and decide when to intervene.
+17 HP. This isolated harness supplies the turn and a known ledge. The
+`autoclutch` trials require the mod to find the face and decide when to intervene.
 
 The [recorded tick data](results/clutch/catches.tsv) covers the two sets
 of controls, both directions, faster and slower starts, a one-block catch,

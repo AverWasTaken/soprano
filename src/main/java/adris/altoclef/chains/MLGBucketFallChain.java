@@ -645,7 +645,7 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
     // false only while the clutch itself runs. the pickup after it doesn't count, a zombie at the landing is a bigger
     // problem than a bucket of water
     public boolean doneMLG() {
-        return !_clutching && ladderTask() == null;
+        return !baritone.pathing.movement.movements.AutoClutch.active() && !_clutching && ladderTask() == null;
     }
 
     public boolean isChorusFruiting() {

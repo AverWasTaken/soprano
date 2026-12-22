@@ -22,7 +22,8 @@ gradle.projectsEvaluated {
             archiveFileName.set('cadence-recorder.jar')
             destinationDirectory.set(new File(lab.parentFile, 'build/game'))
             from(root.sourceSets.main.output.classesDirs) {
-                include 'baritone/pathing/neural/Course*.class', 'baritone/pathing/neural/Catch*.class'
+                include 'baritone/pathing/neural/Course*.class', 'baritone/pathing/neural/CatchLab*.class',
+                        'baritone/pathing/neural/AutoClutchLab*.class'
             }
             from(root.sourceSets.launch.output.classesDirs) { include 'cadence/recorder/mixins/*.class' }
             from(new File(lab, 'packaged/resources'))

@@ -228,6 +228,8 @@ def gradle(extra, heap):
                     item += ' -Dsoprano.lab.fast=true'
                 if os.getenv('CADENCE_SPRINT_JUMPING') == '1':
                     item += ' -Dsoprano.lab.sprintJumping=true'
+                if os.getenv('CADENCE_AUTOCLUTCH') == '1':
+                    item += ' -Dsoprano.lab.autoClutch=true'
                 if os.getenv('CADENCE_AIR_CLICK') == '1':
                     item += ' -Dsoprano.lab.airClick=true'
                 if os.getenv('CADENCE_COMMANDS') == '1':

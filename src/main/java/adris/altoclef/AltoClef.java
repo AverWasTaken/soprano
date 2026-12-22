@@ -224,6 +224,10 @@ public class AltoClef {
 
         // Releases whatever we pressed last tick. Has to keep going when idle or the last press of a finished task sticks.
         _inputControls.onTickPre();
+        if (baritone.pathing.movement.movements.AutoClutch.active()) {
+            _inputControls.onTickPost();
+            return;
+        }
 
         if (_taskRunner.isActive()) {
             // a #set of the throwaway items has to reach what we handed baritone too

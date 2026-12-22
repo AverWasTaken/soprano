@@ -89,6 +89,7 @@ public class MixinMinecraft {
         // the singleplayer pause menu stops the world but this still fires. skipping the whole tick (pre and post, post bails on
         // a null provider) keeps every tick-counted timeout from running out while esc is open
         if (((Minecraft) (Object) this).isPaused()) {
+            baritone.pathing.movement.movements.AutoClutch.cancel();
             return;
         }
         this.tickProvider = TickEvent.createNextProvider();
@@ -142,6 +143,7 @@ public class MixinMinecraft {
             at = @At("HEAD")
     )
     private void preLoadWorld(final ClientLevel world, final CallbackInfo ci) {
+        baritone.pathing.movement.movements.AutoClutch.cancel();
         // If we're unloading the world but one doesn't exist, ignore it
         if (this.level == null && world == null) {
             return;

@@ -17,6 +17,8 @@
 
 package baritone.behavior;
 
+import baritone.pathing.movement.movements.AutoClutch;
+
 import baritone.Baritone;
 import baritone.api.Settings;
 import baritone.api.behavior.ILookBehavior;
@@ -164,6 +166,13 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
 
     @Override
     public void onPlayerUpdate(PlayerUpdateEvent event) {
+        if (AutoClutch.owns(baritone)) {
+            target = null;
+            packetRotation = null;
+            prevRotation = null;
+            smoothView.reset();
+            return;
+        }
         if (event.getState() == EventState.PRE) {
             resolveCombat();
         }

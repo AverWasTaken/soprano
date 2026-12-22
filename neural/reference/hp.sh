@@ -18,6 +18,10 @@ case "$mode:$#" in
             minutes=20
         fi
         if test "$SOPRANO_COURSES" = risers; then seed=(--seed 26040302); fi
+        if [[ $SOPRANO_COURSES =~ ^autoclutch(,|$) ]] && test -z "${CADENCE_JAR:-}"; then
+            echo "autoclutch needs CADENCE_JAR, the unoptimized 26.4 jar" >&2
+            exit 2
+        fi
         if test -n "${CADENCE_MODEL:-}"; then
             CADENCE_MODEL=$(realpath -e -- "$CADENCE_MODEL")
             export CADENCE_MODEL
@@ -39,7 +43,14 @@ lock="$HOME/bt/LAB_LOCK"
 mkdir "$lock" || { echo "Lab in use"; exit 4; }
 owner="neural-26.4-$$"
 printf '%s\n' "$owner" > "$lock/owner"
+settings=fabric/run/client/baritone/settings.txt
+kept=
 release_lab() {
+    # Every # command saves all settings, so an autoclutch run would leave its own behind for the next course
+    if test -n "$kept"; then
+        if test -f "$kept/settings.txt"; then cp -p "$kept/settings.txt" "$settings"; else rm -f "$settings"; fi
+        rm -rf "$kept"
+    fi
     if test "$(cat "$lock/owner")" = "$owner"; then
         rm "$lock/owner"
         rmdir "$lock"
@@ -53,6 +64,11 @@ if test "$mode" = terrain; then
     exit
 fi
 mkdir -p neural/build/game
+if [[ $mode = courses && $SOPRANO_COURSES =~ ^autoclutch(,|$) ]]; then
+    copy=$(mktemp -d)
+    if test -f "$settings"; then cp -p "$settings" "$copy/"; fi
+    kept=$copy
+fi
 free -h
 systemd-run --user --scope --quiet --unit="pt-run-neural-$$" --slice=pt.slice \
     -p MemoryMax=6G -p CPUWeight=50 python3 -I neural/reference/hp.py \
@@ -86,6 +102,8 @@ if test "$mode" = courses; then
     fi
     if test "$SOPRANO_COURSES" = catches; then
         python3 -I neural/clutch/check.py "$run"
+    elif [[ $SOPRANO_COURSES =~ ^autoclutch(,|$) ]]; then
+        python3 -I neural/clutch/check_auto.py "$run"
     else
         python3 -I neural/reference/courses.py "$run"
     fi

@@ -46,6 +46,7 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
     private static CatchLab catches;
+    private static AutoClutchLab clutch;
     // Consumed only by the optional recorder's SegmentLimit mixin.
     public static volatile int segmentLimit;
     private static boolean done;
@@ -55,6 +56,10 @@ public final class CourseLab implements AbstractGameEventListener {
         try {
             LocalPlayer p = mc.player;
             if (p == null || mc.level == null || !p.connection.hasClientLoaded()) {
+                if (clutch != null) {
+                    clutch.absent();
+                    return;
+                }
                 if (lab != null || catches != null) throw new IllegalStateException("Lost course connection");
                 return;
             }
@@ -72,6 +77,15 @@ public final class CourseLab implements AbstractGameEventListener {
                 done = catches.tick(mc);
                 return;
             }
+            if (SELECTION.split(",")[0].equals("autoclutch")) {
+                if (clutch == null) {
+                    if (!atStart(p, Course.START)) return;
+                    verifyJar();
+                    clutch = new AutoClutchLab(SELECTION);
+                }
+                done = clutch.tick(mc);
+                return;
+            }
             if (lab == null) {
                 if (!atStart(p, Course.START)) return; // the harness has not teleported Dev to the staging pad yet
                 lab = new CourseLab();
@@ -82,6 +96,7 @@ public final class CourseLab implements AbstractGameEventListener {
         } catch (Throwable error) {
             done = true;
             if (catches != null) catches.release(mc);
+            if (clutch != null) clutch.release(mc);
             if (lab != null) {
                 try { lab.ticks.close(); } catch (IOException e) { error.addSuppressed(e); }
             }
@@ -332,6 +347,10 @@ public final class CourseLab implements AbstractGameEventListener {
                 || course.ravine() && course != Course.RAVINEOFF;
         settings.allowNeos.value = course.neo() || course.circuit() || course == Course.OFFSETNEO;
         settings.sprintJumping.value = JUMPS || course == Course.SPRINT || course == Course.SPRINTLOCK;
+        if (Boolean.getBoolean("soprano.lab.autoClutch")) {
+            settings.autoClutch.value = true;
+            System.out.println("SOPRANO_AUTO_WATCH " + course.id);
+        }
         settings.cadenceMovement.value = enabled || course.interaction() || course.fieldTrial();
         if (course.fieldTrial()) {
             spentStone = airStone = landedStone = touchedRunoff = clearedFlow = false;

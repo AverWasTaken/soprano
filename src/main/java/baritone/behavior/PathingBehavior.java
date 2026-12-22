@@ -17,6 +17,8 @@
 
 package baritone.behavior;
 
+import baritone.pathing.movement.movements.AutoClutch;
+
 import baritone.Baritone;
 import baritone.api.behavior.IPathingBehavior;
 import baritone.api.event.events.*;
@@ -45,7 +47,9 @@ import baritone.utils.PathingCommandContext;
 import baritone.utils.pathing.Favoring;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.tags.FluidTags;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -97,6 +101,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     private final PathKeep<PathExecutor> keep = new PathKeep<>();
     // our own tick count for the park's age, ticksElapsedSoFar gets reset by the eta
     private long tickCount;
+    private long drainUntil;
+    private BlockPos recoveredSource;
 
     private final SwimStalls swimStalls = new SwimStalls();
     private final BoatLaunch boatLaunch = new BoatLaunch();
@@ -155,9 +161,11 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
 
     @Override
     public void onTick(TickEvent event) {
+        if (AutoClutch.owns(baritone)) return;
         tickCount++;
         dispatchEvents();
         if (event.getType() == TickEvent.Type.OUT) {
+            recoveredSource = null;
             boatLaunch.clear();
             secretInternalSegmentCancel();
             // left the world: nothing is coming to ask for that search again, and no tickPath is going to settle it
@@ -392,6 +400,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     }
 
     public boolean secretInternalSetGoalAndPath(PathingCommand command) {
+        if (AutoClutch.owns(baritone)) return false;
+        if (recoveredSource != null) {
+            if (tickCount < drainUntil && command.goal != null && command.goal.equals(goal)
+                    && recoveredSource.closerThan(ctx.playerFeet(), 3) && draining()) return false;
+            recoveredSource = null;
+        }
         secretInternalSetGoal(command.goal);
         if (command instanceof PathingCommandContext) {
             context = ((PathingCommandContext) command).desiredCalcContext;
@@ -535,7 +549,25 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         }
     }
 
-    private void dropSegmentAndSearch() {
+    // A bucket pickup can leave four flowing neighbors. An immediate search sees no exits,
+    // reports a failure and loses the goal. Delay that search only, giving the keys back now.
+    public void recoveredClutchWater(BlockPos source) {
+        if (goal != null) {
+            recoveredSource = source.immutable();
+            drainUntil = tickCount + 14;
+        }
+    }
+
+    private boolean draining() {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var fluid = ctx.world().getFluidState(recoveredSource.relative(side));
+            if (!fluid.isSource() && fluid.is(FluidTags.WATER)) return true;
+        }
+        return false;
+    }
+
+    /** Discard a route invalidated by a rescue, retaining the process and its goal for replanning. */
+    public void dropSegmentAndSearch() {
         secretInternalSegmentCancel();
         synchronized (pathCalcLock) {
             // a search that was held back stays in the slot, the next ask or the next tickPath settles it

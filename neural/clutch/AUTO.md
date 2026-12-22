@@ -1,0 +1,77 @@
+# AutoClutch for 26.4
+
+In Survival, run `#autoClutch true` once to enable the watcher. The setting
+defaults to off. It runs while you play manually with no active task or goal.
+Use `#autoClutch false` to disable it. Neither Cadence movement setting is required.
+
+Keep rescue supplies in the hotbar. On a launch from a solid lip the watcher
+predicts the sideways drift and looks for a reachable support. The trained
+model chooses when to coast, steer back or extend the edge with up to two
+spare full blocks. Other rescues use collision and timing checks. The watcher can
+pour and recover water, attach a ladder or vine, mount a boat or throw a pearl.
+The last two can also use the offhand. A pearl costs health. A late boat spawn,
+server lag, protected terrain or a changing trajectory can defeat a save.
+If a ledge placement is refused, a later rescue can still use the landing
+below. With full health the watcher normally leaves drops under eight blocks
+alone. A ledge catch can act earlier, on a projected drop of five blocks or
+more. Low health also lowers the intervention threshold.
+
+Movement, view, inventory shortcuts and actions belong to the rescue while
+it is active. Press Escape to cancel. Release and press held movement keys again
+after a save to avoid walking straight off the catch. The previous hotbar
+slot and view return when the rescue ends. Planned falls keep their existing
+controller. The watcher does not take over in menus, during flight or while
+riding. It can consume items or leave blocks in the world.
+
+## Survival trials
+
+These check the production `#autoClutch` in an unmodified, unoptimized 26.4
+jar on the disposable loopback server. The harness launches the player and
+watches. It never aims, places or steers a rescue. Only `resume` starts a
+goal. Both `cadenceMovement` and `cadenceInteractions` stay off.
+
+```sh
+CADENCE_JAR=/path/to/unoptimized.jar CADENCE_RECORD=1 CADENCE_SIDE=1 \
+  neural/reference/hp.sh courses autoclutch
+```
+
+Use `autoclutch,advanced` for the boat, pearl and 40-block falls,
+`autoclutch,all` for everything or `autoclutch,stress` to repeat the boat
+catch ten times. A subset such as `autoclutch,water,ladder` also works.
+Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
+
+| Trials | Launch | Expected |
+| --- | --- | --- |
+| `impulseoff`, `jumpoff`, `wateroff` | setting off | hurt, nothing touched |
+| `impulse` | airborne at .39 blocks/tick past the edge | 20 HP, two blocks |
+| `offset`, `angle15`, `angle30`, `angle45` | off-center or diagonal launch | land back at ledge height |
+| `knockback` | server deals one point of mob attack damage | no extra damage on landing |
+| `fallback` | placement disabled after takeoff | use water below, spend no blocks |
+| `brake` | smaller impulse | 20 HP, no blocks used |
+| `jump` | keyboard sprint jump off the ledge | 20 HP |
+| `fight`, `force` | same jump with keys or bot inputs held against it | 20 HP |
+| `toggle`, `menu` | disable or open pause menu mid-rescue | stops at once |
+| `pool` | existing water at the landing | no takeover |
+| `hop`, `step`, `gap`, `low` | safe jump, 3-block drop, 2-block gap, 5-block drop | no takeover |
+| `noitem` | 22-block drop, empty inventory | no takeover, 19 damage |
+| `water`, `ladder`, `vine` | 22-block drop | 20 HP, bucket refilled |
+| `grass`, `snow`, `path`, `slab` | uneven or covered landing | 20 HP, bucket refilled |
+| `grassladder`, `grassvine` | wall with grass below | no fall damage |
+| `topstair`, `fence` | waterloggable support | sneak before pouring, restore the bucket |
+| `table` | interactive bucket target | do not click |
+| `resume` | floor vanishes during a route | recover water, finish the goal |
+| `plainladder` | `ladder` with `allowLadderClutch` off | 20 HP |
+| `boat` | 22-block drop | 20 HP, rides the boat |
+| `pearl` | 35-block drop beside a plateau 7 blocks down | at least 14.5 HP on the plateau |
+| `highwater`, `highladder`, `highvine` | 40-block drop | 20 HP |
+
+For the vertical drops the server removes the floor. The impulse tests set
+position and velocity once, at launch. The knockback test uses the game's
+damage command with a living attacker. After every rescue the harness
+presses sneak and turns the view to check that the player has control again,
+and the server confirms the final blocks, slot, inventory and position.
+
+`autoclutch.tsv` has one row per client tick. `autoclutch-timing.tsv` has the
+tick of launch, takeover, first placement, contact and release. A failed or
+fatal trial doesn't stop the others. Recheck a saved run with
+`python3 -I neural/clutch/check_auto.py RUN_DIRECTORY`.

@@ -3,10 +3,11 @@ package baritone.pathing.neural;
 import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Lab only. Inputs are measured at the start of an airborne tick, +X away from the lip. */
+/** Inputs are measured at the start of an airborne tick, +X away from the lip. */
 public final class CatchPolicy {
     private static final double BRAKE = .02548;
     private static final double AIR = .91;
@@ -14,7 +15,17 @@ public final class CatchPolicy {
     private final float[][] first, second, output;
 
     public CatchPolicy(Path weights) throws IOException {
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(weights)))) {
+        this(Files.newInputStream(weights));
+    }
+
+    public static CatchPolicy bundled() throws IOException {
+        InputStream weights = CatchPolicy.class.getResourceAsStream("/assets/soprano/cadence/Catch.bin");
+        if (weights == null) throw new IOException("Missing clutch weights");
+        return new CatchPolicy(weights);
+    }
+
+    private CatchPolicy(InputStream weights) throws IOException {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(weights))) {
             if (in.readInt() != 0x43415431) throw new IOException("Expected CAT1 clutch weights");
             first = readLayer(in, 14, 24);
             second = readLayer(in, 24, 16);
