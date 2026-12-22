@@ -76,7 +76,9 @@ public class PlayerMovementInput extends ClientInput {
         // except on <= 1.21.4 through vfp: those clients never normalized and the 1.4x diagonal sneak was just how it was,
         // so vfp skips it in KeyboardInput (and turns off modifyInputSpeedForSquareMovement). it can't see us, so we copy it
         Vec2 move = new Vec2(leftImpulse, forwardImpulse);
-        this.moveVector = Portal.rawDiagonalInput() ? move : move.normalized();
+        // someone steering has worked out how much of a key they want, that one stays as it is
+        Vec2 steering = handler.settleActive() ? null : handler.steering();
+        this.moveVector = steering != null ? steering : Portal.rawDiagonalInput() ? move : move.normalized();
 
         this.keyPresses = new net.minecraft.world.entity.player.Input(up, down, left, right, jumping, sneaking, sprinting);
     }
