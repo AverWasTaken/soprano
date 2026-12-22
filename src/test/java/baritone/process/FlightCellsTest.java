@@ -38,7 +38,9 @@ public class FlightCellsTest {
             for (int z = 0; z < 3; z++) deck.add(new BetterBlockPos(x, 12, z));
         }
         assertEquals(12, CreativeFlight.coverage(new BetterBlockPos(2, 13, 1), 1.82, 5, deck));
-        assertTrue(CreativeFlight.coverage(new BetterBlockPos(2, 13, -3), 1.82, 5, deck) < 4);
+        // Three blocks out we still reach all four centres in the first row.
+        assertEquals(4, CreativeFlight.coverage(new BetterBlockPos(2, 13, -3), 1.82, 5, deck));
+        assertEquals(0, CreativeFlight.coverage(new BetterBlockPos(2, 13, -4), 1.82, 5, deck));
         assertEquals(0, CreativeFlight.coverage(new BetterBlockPos(2, 7, 1), 1.82, 5, deck));
     }
 
