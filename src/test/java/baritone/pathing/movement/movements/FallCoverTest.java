@@ -24,6 +24,18 @@ import static org.junit.Assert.*;
 
 public class FallCoverTest {
 
+    @Test
+    public void bucketDoesNotDependOnTheServerAlreadySeeingOurCrouch() {
+        // Real five-block fall. The client can already see the floor at the first height while crouching.
+        assertFalse(FallCover.pourFromStandingReach(2.890, 2.890 + 1.62, 4.5, -.585));
+        assertTrue(FallCover.pourFromStandingReach(2.305, 2.305 + 1.62, 4.5, -.652));
+        // A plant raises the hit point, without changing when our feet enter the cell.
+        assertFalse(FallCover.pourFromStandingReach(3.937, 3.937 + 1.62 - .8, 4.5, -.7));
+        assertTrue(FallCover.pourFromStandingReach(3.2, 3.2 + 1.62 - .8, 4.5, -.7));
+        // When the next tick will enter the landing cell, take the last available ray.
+        assertTrue(FallCover.pourFromStandingReach(2.890, 2.890 + 1.62, 4.5, -2.10));
+    }
+
     // a fall from y 70 down to y 40, walking off the +x side of the block at 10,70,10
     private static boolean in(double px, double py, double pz, double mx, double mz) {
         return FallCover.inColumn(10, 70, 10, 11, 40, 10, px, py, pz, mx, mz);

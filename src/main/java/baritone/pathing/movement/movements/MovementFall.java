@@ -45,6 +45,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -257,9 +258,21 @@ public class MovementFall extends Movement {
 
                 targetRotation = new Rotation(toDest.getYaw(), 90.0F);
 
-                if (ctx.isLookingAt(dest) || ctx.isLookingAt(dest.below())) {
-                    state.setInput(Input.CLICK_RIGHT, true);
-                    poured = true;
+                if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                        && (hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below()))) {
+                    // A plant in the landing cell can move the hit point above the floor.
+                    LocalPlayer player = ctx.player();
+                    Vec3 standing = player.position().add(0, player.getEyeHeight(Pose.STANDING), 0);
+                    double distance = standing.distanceTo(hit.getLocation());
+                    boolean click = FallCover.pourFromStandingReach(player.getY() - dest.y, distance,
+                            player.blockInteractionRange(), player.getDeltaMovement().y);
+                    if (Boolean.getBoolean("soprano.cadence.trace")) {
+                        System.out.println("CADENCE bucket fall distance=" + distance + " eye=" + player.getEyeHeight() + " click=" + click);
+                    }
+                    if (click) {
+                        state.setInput(Input.CLICK_RIGHT, true);
+                        poured = true;
+                    }
                 }
             }
         }

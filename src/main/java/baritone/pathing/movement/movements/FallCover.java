@@ -80,6 +80,12 @@ final class FallCover {
     // floor tops out at -0.025, a bit past that is still nobody falling. anything faster is the drop's momentum.
     // on dry ground it's worse, -0.0784 every tick (gravity then drag after the floor), so on the ground is just down
     static final double NOT_FALLING_Y = -0.05;
+
+    // Our last centering input may have lowered the client's eyes before the server crouches.
+    // Don't spend the bucket click delay on that extra reach if we have another falling tick.
+    static boolean pourFromStandingReach(double above, double distanceToHit, double reach, double velocityY) {
+        return distanceToHit <= reach || above + velocityY < 1;
+    }
     // a hair over the floor still counts, a fall this close lands next tick anyway
     static final double RESTING_ON_FLOOR = 0.05;
 
