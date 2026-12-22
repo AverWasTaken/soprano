@@ -92,6 +92,11 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
      */
     @Override
     public final void setInputForceState(Input input, boolean forced) {
+        if (input == Input.MOVE_LEFT || input == Input.MOVE_RIGHT || input == Input.MOVE_FORWARD || input == Input.MOVE_BACK) {
+            // whoever presses or lets go of a walking key means the whole key. a build stopped mid flight only lets go of
+            // its keys, and the next walk went wherever the last bit of steering was still pointing
+            this.steering = null;
+        }
         this.inputForceStateMap.put(input, forced);
     }
 
@@ -107,11 +112,11 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
     // how hard to press sideways and forward this tick, -1 to 1 each. flying coasts so far that a whole key overshoots
     // half a block (FlightKeys). the walking keys go down with it so everything that asks sees us moving
     public void steer(float left, float forward) {
-        this.steering = new Vec2(left, forward);
         setInputForceState(Input.MOVE_LEFT, left > 0);
         setInputForceState(Input.MOVE_RIGHT, left < 0);
         setInputForceState(Input.MOVE_FORWARD, forward > 0);
         setInputForceState(Input.MOVE_BACK, forward < 0);
+        this.steering = new Vec2(left, forward); // last, the keys above wipe it
     }
 
     Vec2 steering() {
