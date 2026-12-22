@@ -176,6 +176,43 @@ public class CadenceFlowTest {
         assertTrue(b.z<4);
     }
 
+    @Test public void sprintUnderTheLastBeamWithRoomToCoast() {
+        // Last steproof takeoff. The beam covers the lip and two approach cells.
+        Step w=new Step() {
+            @Override public Material at(int x,int y,int z) {
+                return y==3 && z>=1 && z<=3 ? STONE : super.at(x,y,z);
+            }
+        };
+        Guide g=climb(8);
+        Body b=runner(.77341,.271146);
+        Flight.Plan plan=new Flight.Plan();
+        assertTrue(launch(w,b,g,plan));
+        for (int i=0;i<plan.length;i++) {
+            assertEquals(1,plan.inputs[i].forward());
+            assertTrue(plan.inputs[i].sprint());
+        }
+        fly(w,b,plan,new Flight(w,g));
+    }
+
+    @Test public void speedTwoStillHoldsForwardAcrossShortTreads() {
+        // Second rise of stepspeed. The sprint impulse would hit the next face.
+        Step w=new Step() {
+            @Override public Material at(int x,int y,int z) {
+                return y<Math.min(4,Math.max(0,(z-1)/2)) ? STONE : AIR;
+            }
+        };
+        Guide g=new Guide(20);
+        g.start(.5,0,.5);
+        for (int z=1;z<17;z++) g.add(.5,Math.min(4,(z-1)/2),z+.5);
+        Body b=runner(1.36453,.226731);
+        b.walkSpeed=.14;
+        g.update(b,w,new Frame(),true);
+        Flight.Plan plan=new Flight.Plan();
+        assertTrue(launch(w,b,g,plan));
+        assertFalse(plan.sprintJump);
+        fly(w,b,plan,new Flight(w,g));
+    }
+
     @Test public void repeatedShortTreadsKeepForwardAndClearTheNextFace() {
         Step w=new Step() {
             @Override public Material at(int x,int y,int z) {

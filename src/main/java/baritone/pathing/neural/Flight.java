@@ -119,7 +119,8 @@ public final class Flight {
                     && route.x(i+2)-route.x(i+1)==route.x(i+1)-x
                     && route.z(i+2)-route.z(i+1)==route.z(i+1)-z
                     && floorAt(world,route.x(i+1),y,route.z(i+1))==STONE) {
-                if (b.jumpBoost==0 && Math.abs(b.walkSpeed-.1)<.001 && !b.slowFall) {
+                // At normal speed through Speed II, preview both this jump and the next.
+                if (b.jumpBoost==0 && b.walkSpeed>.0999 && b.walkSpeed<=.1401 && !b.slowFall) {
                     if (treads(b,route,i,accept)) return true;
                 } else {
                     Target near=Target.of(route,i,false,world);
@@ -144,8 +145,9 @@ public final class Flight {
                     && !route.shallow(i+1) && floorAt(world,route.x(i+1),y,route.z(i+1))==STONE
                     && covered(b,x,z)) {
                 double dx=route.x(i+1)-x,dz=route.z(i+1)-z;
+                double inset=runway>=2 ? .6 : .42;
                 if (Math.hypot(dx,dz)==1 && dx*(x-b.x)+dz*(z-b.z)>.95*d
-                        && accept.test(new Target(x+dx*.42,y,z+dz*.42,
+                        && accept.test(new Target(x+dx*inset,y,z+dz*inset,
                                 route.x(i+1),y,route.z(i+1),false,STONE))) return true;
             }
             // A long runout is useful only if the launch clears the front face.
