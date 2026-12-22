@@ -502,9 +502,10 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         throwawayAt = -1000;
     }
 
-    // the build that just ended left us in the air and we haven't touched down since, see LandingProcess
+    // the build that just ended left us in the air and we haven't touched down since, see LandingProcess. in a boat we
+    // never do, and a spectator can't, so not being able to fly like that anymore ends it too
     boolean leftHovering() {
-        if (leftHovering && ctx.player().onGround()) {
+        if (leftHovering && (ctx.player().onGround() || !flight().able())) {
             leftHovering = false;
         }
         return leftHovering;
