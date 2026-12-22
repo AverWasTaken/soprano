@@ -51,6 +51,8 @@ public class BlockPlaceHelper {
 
     private final IPlayerContext ctx;
     private int rightClickTimer;
+    private int flightTimer;
+    private boolean flightClick;
     // what the next click hits instead of the crosshair, for a block that goes into thin air. see airClick
     private BlockHitResult airHit;
     // who hears about throwaway blocks we put down, null while nobody cares (then nothing gets tracked at all)
@@ -135,7 +137,21 @@ public class BlockPlaceHelper {
 
     // would a click requested right now go out. same two checks as tick, so a movement can plan around the throttle
     public boolean ready() {
-        return rightClickTimer <= 0 && !ctx.player().isHandsBusy();
+        return ready(false);
+    }
+
+    public boolean ready(boolean flight) {
+        return (flight ? flightTimer : rightClickTimer) <= 0 && !ctx.player().isHandsBusy();
+    }
+
+    // Only consecutive block clicks from the Creative builder get the short interval.
+    // A bucket, a path or a different process still waits the full time after either click.
+    public void flightClick() {
+        flightClick = true;
+    }
+
+    static int flightInterval(int interval, boolean block) {
+        return block && interval == 4 ? 2 : interval;
     }
 
     // the click requested this tick goes to hit, an empty cell the crosshair looks straight through. one tick only
@@ -151,17 +167,21 @@ public class BlockPlaceHelper {
     public void tick(boolean rightClickRequested, String who) {
         BlockHitResult air = airHit;
         airHit = null;
+        boolean flight = flightClick;
+        flightClick = false;
         confirm();
         confirmTraced();
-        if (rightClickTimer > 0) {
-            rightClickTimer--;
-            return;
-        }
+        boolean waiting = (flight ? flightTimer : rightClickTimer) > 0;
+        if (rightClickTimer > 0) rightClickTimer--;
+        if (flightTimer > 0) flightTimer--;
+        if (waiting) return;
         HitResult mouseOver = air != null ? air : ctx.objectMouseOver();
         if (!rightClickRequested || ctx.player().isHandsBusy() || mouseOver == null || mouseOver.getType() != HitResult.Type.BLOCK) {
             return;
         }
-        rightClickTimer = Baritone.settings().rightClickSpeed.value - BASE_PLACE_DELAY;
+        int interval = Baritone.settings().rightClickSpeed.value;
+        rightClickTimer = interval - BASE_PLACE_DELAY;
+        flightTimer = flightInterval(interval, flight) - BASE_PLACE_DELAY;
         for (InteractionHand hand : InteractionHand.values()) {
             // asked before the click: the last block of a stack leaves the hand empty, and empty stacks say air
             Pending scaffold = scaffoldClick(hand, (BlockHitResult) mouseOver);

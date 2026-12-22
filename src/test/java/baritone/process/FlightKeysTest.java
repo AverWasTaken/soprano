@@ -31,6 +31,10 @@ public class FlightKeysTest {
         double x, y, z, vx, vy, vz;
 
         void tick(FlightKeys keys, double yawDegrees) {
+            tick(keys, yawDegrees, FLY);
+        }
+
+        void tick(FlightKeys keys, double yawDegrees, double flySpeed) {
             double left = keys.left() * 0.98;
             double forward = keys.forward() * 0.98;
             double length = Math.hypot(left, forward);
@@ -41,8 +45,8 @@ public class FlightKeysTest {
             }
             vy += ((keys.up() ? 1 : 0) - (keys.down() ? 1 : 0)) * FLY * FlightKeys.VERTICAL;
             double yaw = Math.toRadians(yawDegrees);
-            vx += (left * Math.cos(yaw) - forward * Math.sin(yaw)) * FLY;
-            vz += (forward * Math.cos(yaw) + left * Math.sin(yaw)) * FLY;
+            vx += (left * Math.cos(yaw) - forward * Math.sin(yaw)) * flySpeed;
+            vz += (forward * Math.cos(yaw) + left * Math.sin(yaw)) * flySpeed;
             x += vx;
             y += vy;
             z += vz;
@@ -104,6 +108,22 @@ public class FlightKeysTest {
         // flat out is 0.544 a tick, so 25 blocks can't be done under 46
         assertTrue(fly(new Flyer(), 25, 0, 0, 0) < 75);
         assertTrue(fly(new Flyer(), 1, 0, 0, 0) < 16);
+    }
+
+    @Test
+    public void sprintApproachCanBrakeWithoutTheSprintBoost() {
+        Flyer player = new Flyer();
+        boolean sprinting = false;
+        int arrived = -1;
+        for (int tick = 0; tick < 80; tick++) {
+            FlightKeys keys = FlightKeys.toward(0, 0, 25 - player.z, 0, 0, player.vz, 0, sprinting ? 2 * FLY : FLY, FLY * 3);
+            sprinting = keys.forward() > 0.8 && 25 - player.z > 3;
+            player.tick(keys, 0, sprinting ? 2 * FLY : FLY);
+            assertTrue("overshot the hover at " + player.z, player.z < 25.1);
+            if (Math.abs(player.z - 25) < 0.12 && Math.abs(player.vz) < 0.06 && arrived == -1) arrived = tick;
+        }
+        assertTrue("took " + arrived, arrived > 0 && arrived < 44);
+        assertEquals(25, player.z, 0.05);
     }
 
     @Test
