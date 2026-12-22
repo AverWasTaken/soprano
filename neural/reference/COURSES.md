@@ -710,6 +710,25 @@ from the route. Every attempt must finish to enter the comparison. The
 [general results tool](#compare-packaged-builds-and-controls) also counts
 failures and compares different policies within a single build.
 
+### Sprint through a landing
+
+Run `neural/reference/hp.sh courses carry` with a packaged JAR. Each pair
+starts facing 67 degrees away from the route. `gapcarry` joins three gaps
+of different widths and `gapup` lands one block higher. `brusharc` and
+`brushback` pass the same three alternating walls in opposite orientations.
+For these four courses the enabled run must maintain sprint with no wall
+contacts between the acceleration and braking zones.
+
+`gapbrake` ends on a single block. Running past it or leaving the goal
+fails the trial. `bucketdrop` uses the normal planned fall from five blocks
+up. The player must touch water, recover the bucket and finish at full
+health. `bucketdrift` adds a 0.26-block lateral position correction before
+impact and seven ticks between clicks. It checks for an off-center wet
+landing, one pour and one recovery. Both bucket trials reject replans.
+All seven courses check for changes in the player's view at tick
+boundaries. A camera change that starts and ends within a tick needs a
+separate rendering check.
+
 ### Check difficult landings
 
 The separate `landings` group recreates three floor layouts where some

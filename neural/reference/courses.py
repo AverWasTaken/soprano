@@ -13,7 +13,9 @@ VINES = {'vinegraze', 'vinebrush'}
 TIGHT = {'tightl', 'tightvine', 'tighthead', 'tightfoot', 'tightstep', 'tightdiag', 'tightpillars'}
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'} | VINES
 CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 'edgeturn'}
-CRUISE = CONTACTS | DROPS | VINES | {'splice', 'riseflow', 'flowskip', 'flowhop'}
+CARRY = {'gapcarry', 'gapup', 'brusharc', 'brushback'}
+BUCKET_LANDINGS = {'bucketdrop', 'bucketdrift'}
+CRUISE = CONTACTS | DROPS | VINES | CARRY | {'splice', 'riseflow', 'flowskip', 'flowhop'}
 VAULTS = {'vault5', 'vault6', 'vault7', 'vaultbend'}
 FREERUN = VAULTS | {'short8', 'short9', 'shortrock', 'rock9', 'shortbend', 'stonehop', 'capstone', 'rockskip'}
 SHELVES = {'stump', 'stump4', 'shelfrun', 'terrace', 'hillside'}
@@ -236,6 +238,20 @@ def drop_report(rows, run, speeds):
                 approach_sprint_gaps=','.join(approach_gaps), drop_sprint_gaps=','.join(flight_gaps))
 
 
+def landing_report(rows):
+    course = rows[0]['course']
+    if course not in CARRY | BUCKET_LANDINGS | {'gapbrake'}:
+        return {}
+    # The test starts looking 67 degrees away from the path. Sample the
+    # player's own view, including the ticks just before and after touchdown.
+    moved = sum(abs(math.remainder(float(r['yaw']) - 67, 360)) > .1
+                or abs(float(r['pitch']) - float(rows[0]['pitch'])) > .1 for r in rows)
+    touches = [b for a, b in zip(rows, rows[1:]) if a['ground'] == 'false' and b['ground'] == 'true'
+               and float(b['z']) < float(b['goal_z']) - 2.5]
+    return dict(view_change_ticks=moved, through_landings=len(touches),
+                landing_sprint_gaps=sum(r['sprint'] != 'true' for r in touches))
+
+
 def contact_report(rows):
     course = rows[0]['course']
     if course not in CRUISE:
@@ -361,6 +377,7 @@ def summarize(rows, trace):
         cadence_starts=trace['start'], cadence_actions=trace['tick'],
         cadence_resumes=trace['RESUME'], cadence_yields=trace['YIELD'],
         **change_report(rows),
+        **landing_report(rows),
         **contact_report(rows),
         **tight_report(rows, points, arrival),
         **interaction_report(rows),
@@ -455,6 +472,18 @@ def analyze(run):
             raise ValueError(f'Cadence did not complete {course} at full health')
         if on['stalls'] or on['flip_flops'] or on['longest_hard'] >= 5 or on['longest_slow'] >= 10:
             raise ValueError(f'Cadence stalled, reversed repeatedly or scraped the wall on {course}. Check courses.tsv')
+    for course in sorted((CARRY | BUCKET_LANDINGS | {'gapbrake'}).intersection(pairs)):
+        on = pairs[course]['on']
+        if on['result'] != 'success' or not on['cadence_actions'] or on['min_health'] < 20 or on['view_change_ticks']:
+            raise ValueError(f'Failed to finish {course} with free look and full health')
+        if course in BUCKET_LANDINGS and any(not t['water_ticks'] or t['replans'] or t['view_change_ticks']
+                                            for t in pairs[course].values()):
+            raise ValueError(f'Missed landing, replan or view change on {course}')
+        if course in {'gapcarry', 'gapup'} and (on['through_landings'] < (3 if course == 'gapcarry' else 1)
+                                               or on['landing_sprint_gaps']):
+            raise ValueError(f'Missing sprint landing on {course}')
+        if course == 'gapbrake' and (on['overshoots'] or on['goal_exits']):
+            raise ValueError('Ran off the single-block landing')
     for course in sorted(CRUISE.intersection(pairs)):
         on = pairs[course]['on']
         if (not on['cruise_samples'] or not on['cadence_actions'] or on['water_ticks']

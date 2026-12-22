@@ -158,7 +158,18 @@ enum Course {
     VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32),
     TIGHTL(12,0,16), TIGHTVINE(12,0,16), TIGHTHEAD(12,0,16), TIGHTFOOT(12,0,16),
     TIGHTSTEP(-12,1,16), TIGHTDIAG(7,0,29,-7), TIGHTPILLARS(0,0,36),
-    STUMP(0,3,20), STUMP4(0,3,20), SHELFRUN(0,3,20), TERRACE(0,3,20), HILLSIDE(0,3,20);
+    STUMP(0,3,20), STUMP4(0,3,20), SHELFRUN(0,3,20), TERRACE(0,3,20), HILLSIDE(0,3,20),
+    GAPCARRY(0,0,50), GAPUP(0,1,29), GAPBRAKE(0,0,13), BRUSHARC(0,0,32), BRUSHBACK(0,0,32),
+    BUCKETDROP(0,-5,23), BUCKETDRIFT(0,-5,23);
+
+    boolean bucketLanding() {
+        return this == BUCKETDROP || this == BUCKETDRIFT;
+    }
+
+    boolean momentumTrial() {
+        return this == GAPCARRY || this == GAPUP || this == GAPBRAKE || this == BRUSHARC || this == BRUSHBACK
+                || bucketLanding();
+    }
 
     double startOffset() {
         return switch (this) {
@@ -236,7 +247,7 @@ enum Course {
     }
 
     boolean standard() {
-        return !fieldTrial() && this != SPLICE && this != RISEFLOW && !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+        return !momentumTrial() && !fieldTrial() && this != SPLICE && this != RISEFLOW && !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
                 && !task() && !expedition() && !runway() && !landing() && !iceTurn() && !sprintDrop() && !vines() && !tight()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
     }
@@ -507,7 +518,7 @@ enum Course {
     }
 
     int lowestFloor() {
-        if (stream() || downhillRun() || sprintDrop() || corners() && !oblique()) return goal.getY();
+        if (stream() || downhillRun() || sprintDrop() || bucketLanding() || corners() && !oblique()) return goal.getY();
         if (grade()) return this==LOWPASS ? bottom-2 : Math.min(bottom,goal.getY());
         // The dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
@@ -806,6 +817,25 @@ enum Course {
             var source=streamSource();
             l.commands.append("setblock 312 ").append(source.getY()).append(' ').append(source.getZ())
                     .append(" minecraft:water\n");
+        } else if (bucketLanding()) {
+            // The arena's stone catch floor is five blocks below takeoff.
+            l.fill(-3,-1,-3,3,-1,10,Blocks.STONE);
+        } else if (this == GAPCARRY) {
+            l.fill(-2,-1,-3,2,-1,55,Blocks.STONE);
+            l.fill(-2,-1,9,2,-1,10,Blocks.AIR);
+            l.fill(-2,-1,21,2,-1,23,Blocks.AIR);
+            l.fill(-2,-1,38,2,-1,38,Blocks.AIR);
+        } else if (this == GAPUP || this == GAPBRAKE) {
+            l.fill(-2,-1,-3,2,-1,10,Blocks.STONE);
+            if (this==GAPUP) l.fill(-2,-1,13,2,0,34,Blocks.STONE);
+            else l.fill(0,-1,13,0,-1,13,Blocks.STONE);
+        } else if (this == BRUSHARC || this == BRUSHBACK) {
+            l.fill(-5,-1,-3,5,-1,35,Blocks.STONE);
+            int sign=this==BRUSHARC ? 1:-1;
+            for (int z : new int[]{8,16,24}) {
+                l.fill(Math.min(0,sign*5),0,z,Math.max(0,sign*5),3,z+1,Blocks.STONE);
+                sign=-sign;
+            }
         } else if (this == SPLICE || this == RISEFLOW) {
             l.fill(-3,-1,-3,3,-1,61,Blocks.STONE);
             if (this == RISEFLOW) {
@@ -868,6 +898,7 @@ enum Course {
                 l.fill(-3,-1,12,3,-1,16,Blocks.AIR);
                 l.commands.append("item replace entity Dev hotbar.0 with minecraft:dirt 16\n");
             }
+            case BUCKETDROP, BUCKETDRIFT -> l.commands.append("gamemode survival Dev\nitem replace entity Dev hotbar.0 with minecraft:water_bucket\n");
             case LADDER -> {
                 l.fill(-3,0,14,3,3,35,Blocks.STONE);
                 l.fill(0,0,13,0,3,13,Blocks.LADDER);
@@ -990,7 +1021,7 @@ enum Course {
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
         l.commands.append("tp Dev ").append(start.getX()+startOffset()).append(" 280 ").append(start.getZ()+0.5).append(' ')
-                .append(forward() == 1 ? 0 : 180).append(' ').append(pitch).append('\n');
+                .append(momentumTrial() ? 67 : forward() == 1 ? 0 : 180).append(' ').append(pitch).append('\n');
         // Alternating acknowledgments distinguish two otherwise identical setups.
         l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
         Files.writeString(console, l.commands, StandardOpenOption.APPEND);
@@ -1605,6 +1636,7 @@ enum Course {
             }
             if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
+            if (bucketLanding() && !p.getInventory().getItem(0).is(Items.WATER_BUCKET)) return false;
             if (Course.this == STAIRBEND) {
                 ItemStack first = p.getInventory().getItem(0);
                 ItemStack second = p.getInventory().getItem(1);

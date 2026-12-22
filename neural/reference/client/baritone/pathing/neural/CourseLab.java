@@ -110,6 +110,8 @@ public final class CourseLab implements AbstractGameEventListener {
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
     private boolean releaseAirClick;
     private boolean swamUp, priorInteractions, priorSwimming;
+    private int priorClickSpeed, pours;
+    private boolean emptyBucket;
     private boolean spentStone, airStone, landedStone, touchedRunoff, clearedFlow;
     private int priorHistory, priorCutoff;
     private double previousY;
@@ -158,6 +160,7 @@ public final class CourseLab implements AbstractGameEventListener {
             case "downhills" -> Arrays.stream(Course.values()).filter(Course::downhillRun).toList();
             case "drops" -> Arrays.stream(Course.values()).filter(c -> c.sprintDrop() || c.vines() && !c.tight()).toList();
             case "tight" -> Arrays.stream(Course.values()).filter(Course::tight).toList();
+            case "carry" -> Arrays.stream(Course.values()).filter(Course::momentumTrial).toList();
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
@@ -299,10 +302,17 @@ public final class CourseLab implements AbstractGameEventListener {
         settings.fastMode.value = FAST && course!=Course.RAVINEOFF && course!=Course.RUNUPONLY;
         settings.allowMomentumJumps.value = course==Course.RUNUPONLY;
         settings.allowBreak.value = course == Course.MINE;
-        settings.allowPlace.value = course == Course.BRIDGE || course.interaction() || course.stoneTrial();
+        settings.allowPlace.value = course == Course.BRIDGE || course.bucketLanding() || course.interaction() || course.stoneTrial();
+        if (course.bucketLanding()) {
+            priorClickSpeed=settings.rightClickSpeed.value;
+            if (course==Course.BUCKETDRIFT) settings.rightClickSpeed.value=7;
+            pours=0;
+            emptyBucket=false;
+        }
         settings.allowSprint.value = course.allowSprint;
         settings.allowWalkOnBottomSlab.value = true;
         settings.allowParkour.value = course.interaction() || course == Course.GAP || course == Course.LONGGAP
+                || course == Course.GAPCARRY || course == Course.GAPUP || course == Course.GAPBRAKE
                 || course == Course.SLIMEGAPS || course.gapControl() || course.parkour() || course.oblique()
                 || course.ravine() && course != Course.RAVINEOFF;
         settings.allowNeos.value = course.neo() || course.circuit() || course == Course.OFFSETNEO;
@@ -540,6 +550,21 @@ public final class CourseLab implements AbstractGameEventListener {
         behavior.getPath().ifPresent(current -> path = current.positions());
         if (firstPath.isEmpty() && path.size() >= 2) firstPath = List.copyOf(path);
         calcFailed |= events.contains(PathEvent.CALC_FAILED);
+        if (course.bucketLanding()) {
+            boolean empty=p.getInventory().getItem(0).is(net.minecraft.world.item.Items.BUCKET);
+            if (empty && !emptyBucket) pours++;
+            emptyBucket=empty;
+            // A one-time lateral position correction just before landing.
+            // Keep the velocity, item handling and survival physics intact.
+            if (course==Course.BUCKETDRIFT && requested==0 && !p.onGround() && p.getDeltaMovement().y<0
+                    && p.getY()<course.goal.getY()+.6) {
+                requested=tick;
+                p.setPos(p.getX()+.26,p.getY(),p.getZ());
+                mark("SHIFT",p," dx=0.26");
+            }
+            if (applied==0 && p.onGround() && p.isInWater()
+                    && Math.abs(p.getX()-course.start.getX()-.5)>.2) applied=tick;
+        }
         if (course.waterfall() && p.isSwimming() && p.isSprinting() && p.getY()>course.start.getY()+2
                 && p.getY()<course.goal.getY()-1 && p.getDeltaMovement().y>0) swamUp=true;
         if (course==Course.FLOWSKIP) {
@@ -589,6 +614,8 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (stopSwim) result = applied > requested && Math.abs(p.getY()-course.start.getY()) < 0.01
                     ? interaction.stopped(p) : "missed_stop";
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
+            else if (course.bucketLanding() && (pours!=1 || !p.getInventory().getItem(0).is(net.minecraft.world.item.Items.WATER_BUCKET))) result="bucket_cycle";
+            else if (course==Course.BUCKETDRIFT && (requested==0 || applied==0)) result="missed_drift";
             else if (course.vines() && !course.vinesIntact(mc.level)) result = "lost_vine";
             else if (course.waterfall() && !mc.level.getFluidState(course.streamSource()).isSource()) result="lost_source";
             else if (course.waterfall() && enabled && !swamUp) result="missed_climb";
@@ -629,6 +656,7 @@ public final class CourseLab implements AbstractGameEventListener {
             if (course==Course.PAUSEGAP && requested>0 && resumed==0) bot.getCommandManager().execute("resume");
             ticks.flush();
             mark("END", p, " result=" + result);
+            if (course.bucketLanding()) BaritoneAPI.getSettings().rightClickSpeed.value=priorClickSpeed;
             if (segmentLimit>0) {
                 BaritoneAPI.getSettings().maxPathHistoryLength.value=priorHistory;
                 BaritoneAPI.getSettings().pathHistoryCutoffAmount.value=priorCutoff;
