@@ -39,10 +39,10 @@
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.14 | Fabric | [Soprano v1.3.0-nightly.14](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.14) |
-| 26.3 | 1.1.8-nightly.8 | Fabric | [Soprano v1.1.8-nightly.8](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.8) |
+| 26.4 | 1.3.0-nightly.15 | Fabric | [Soprano v1.3.0-nightly.15](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.15) |
+| 26.3 | 1.1.8-nightly.9 | Fabric | [Soprano v1.1.8-nightly.9](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9) |
 | 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
-| Any Version | 1.1.8-nightly.8 | Fabric | [Soprano v1.1.8-nightly.8 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.8-anyversion) |
+| Any Version | 1.1.8-nightly.9 | Fabric | [Soprano v1.1.8-nightly.9 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9-anyversion) |
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
