@@ -21,7 +21,10 @@ import baritone.api.utils.BetterBlockPos;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -105,6 +108,30 @@ final class FlightRoute {
             }
         }
         return null;
+    }
+
+    // the air we're shut in with, null if we aren't: it goes on past maxCells, or somewhere in it there's a way out
+    static LongSet pocket(Open open, BetterBlockPos from, Open wayOut, int maxCells) {
+        LongSet cells = new LongOpenHashSet();
+        ArrayDeque<BetterBlockPos> todo = new ArrayDeque<>();
+        cells.add(key(from));
+        todo.add(from);
+        while (!todo.isEmpty()) {
+            BetterBlockPos at = todo.poll();
+            if (cells.size() > maxCells || wayOut.at(at.x, at.y, at.z)) {
+                return null;
+            }
+            for (int[] step : STEPS) {
+                if (step[0] != 0 && step[2] != 0) {
+                    continue;
+                }
+                BetterBlockPos next = new BetterBlockPos(at.x + step[0], at.y + step[1], at.z + step[2]);
+                if (open.at(next.x, next.y, next.z) && cells.add(key(next))) {
+                    todo.add(next);
+                }
+            }
+        }
+        return cells;
     }
 
     static double distance(BetterBlockPos a, BetterBlockPos b) {
@@ -207,7 +234,7 @@ final class FlightRoute {
         };
     }
 
-    private static long key(BetterBlockPos pos) {
+    static long key(BetterBlockPos pos) {
         return BetterBlockPos.serializeToLong(pos.x, pos.y, pos.z);
     }
 }
