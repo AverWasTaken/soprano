@@ -60,7 +60,7 @@ final class CreativeFlight {
     private static final double ARRIVED = 0.12;
     private static final double PASSED = 0.3;
     private static final double SLOW = 0.06;
-    // spots looked at properly per cell (a few raytraces each), and how many good ones the route may pick from
+    // spots per pass (a few raytraces each), and how many good ones the route may pick from
     private static final int MAX_LOOKED = 48;
     private static final int MAX_SPOTS = 5;
     private static final int MAX_NODES = 6000;
@@ -294,7 +294,7 @@ final class CreativeFlight {
     }
 
     // plans the way to somewhere a click on cell works from. works gets the feet of a player hovering there
-    Way goTo(BlockStateInterface bsi, BetterBlockPos cell, BlockState state, long tick, Predicate<Vec3> works) {
+    Way goTo(BlockStateInterface bsi, BetterBlockPos cell, BlockState state, long tick, List<BetterBlockPos> nearby, Predicate<Vec3> works) {
         BetterBlockPos from = ctx.playerFeet();
         FlightRoute.Open open = (x, y, z) -> open(bsi, x, y, z);
         if (pocketAt != tick) {
@@ -302,7 +302,7 @@ final class CreativeFlight {
             pocket = FlightRoute.pocket(open, from, (x, y, z) -> y >= ctx.world().getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), POCKET_CELLS);
         }
         boolean leg = !bsi.worldContainsLoadedChunk(cell.x, cell.z) || Math.hypot(cell.x - from.x, cell.z - from.z) > LEG;
-        Set<BetterBlockPos> goals = new HashSet<>(leg ? leg(bsi, from, cell) : spots(open, from, cell, works));
+        Set<BetterBlockPos> goals = new HashSet<>(leg ? leg(bsi, from, cell) : spots(open, from, cell, nearby, works));
         if (goals.isEmpty()) {
             return leg ? Way.NO_WAY : Way.NO_VIEW;
         }
@@ -325,7 +325,8 @@ final class CreativeFlight {
     }
 
     // near us and with a good view, but not so near that we're in the way of the next cell over
-    private List<BetterBlockPos> spots(FlightRoute.Open open, BetterBlockPos from, BetterBlockPos cell, Predicate<Vec3> works) {
+    private List<BetterBlockPos> spots(FlightRoute.Open open, BetterBlockPos from, BetterBlockPos cell,
+                                      List<BetterBlockPos> nearby, Predicate<Vec3> works) {
         double reach = ctx.playerController().getBlockReachDistance();
         double eyeHeight = HOVER + ctx.player().getEyeHeight(Pose.STANDING);
         int radius = Math.min((int) Math.ceil(reach), Baritone.settings().builderTickScanRadius.value);
@@ -342,11 +343,31 @@ final class CreativeFlight {
                     }
                     BetterBlockPos feet = new BetterBlockPos(x, y, z);
                     double score = FlightRoute.distance(from, feet) / 2 + Math.abs(eye - 3) + (y <= cell.y && y + 1 >= cell.y ? 3 : 0);
-                    candidates.add(new Spot(feet, score));
+                    candidates.add(new Spot(feet, score, coverage(feet, eyeHeight, reach, nearby)));
                 }
             }
         }
-        candidates.sort(Comparator.comparingDouble(Spot::score));
+        return views(candidates, works);
+    }
+
+    static List<BetterBlockPos> views(List<Spot> candidates, Predicate<Vec3> works) {
+        // A row of inward-facing stairs may require clicking from the side with
+        // fewer neighbours. Keep the original approach order for that case.
+        List<Spot> ranked = new ArrayList<>(candidates);
+        ranked.sort(Comparator.comparingDouble(s -> s.score - s.bonus));
+        List<BetterBlockPos> views = checkViews(ranked, works);
+        if (!views.isEmpty() || ranked.size() <= MAX_LOOKED || ranked.stream().noneMatch(s -> s.bonus > 0)) {
+            return views;
+        }
+        Set<Spot> tried = new HashSet<>(ranked.subList(0, MAX_LOOKED));
+        ranked = new ArrayList<>(candidates);
+        ranked.sort(Comparator.comparingDouble(Spot::score));
+        ranked = ranked.subList(0, MAX_LOOKED);
+        ranked.removeIf(tried::contains);
+        return checkViews(ranked, works);
+    }
+
+    private static List<BetterBlockPos> checkViews(List<Spot> candidates, Predicate<Vec3> works) {
         List<BetterBlockPos> out = new ArrayList<>();
         for (int i = 0; i < candidates.size() && i < MAX_LOOKED && out.size() < MAX_SPOTS; i++) {
             BetterBlockPos feet = candidates.get(i).feet;
@@ -357,7 +378,23 @@ final class CreativeFlight {
         return out;
     }
 
-    private record Spot(BetterBlockPos feet, double score) {
+    // Save a move and a full stop by keeping the next few blocks within easy reach.
+    // Count centres with room for vertical drift. Occlusion and placement state are
+    // checked by the actual click planner, never inferred from this estimate.
+    static int coverage(BetterBlockPos feet, double eyeHeight, double reach, List<BetterBlockPos> nearby) {
+        double rangeSq = square(reach - PlacementPlanner.REACH_MARGIN - HOVER_SLOP);
+        int count = 0;
+        for (BetterBlockPos pos : nearby) {
+            // Never reward finishing a roof from inside the room.
+            if (feet.y <= pos.y) continue;
+            if (square(feet.x - pos.x) + square(feet.z - pos.z) + square(feet.y + eyeHeight - pos.y - 0.5) <= rangeSq) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    record Spot(BetterBlockPos feet, double score, int bonus) {
     }
 
     // part of the way to something far off, over whatever is in between
@@ -451,6 +488,10 @@ final class CreativeFlight {
                 player.isSprinting() ? speed * 2 : speed, speed * FlightKeys.VERTICAL);
         InputOverrideHandler input = baritone.getInputOverrideHandler();
         input.steer(keys.left(), keys.forward());
+        // Ask vanilla for sprint flight on the approach. Leave the last few
+        // blocks to the braking controller, including turns through doorways.
+        input.setInputForceState(Input.SPRINT, away > 3 && keys.forward() > 0.8F && Baritone.settings().allowSprint.value
+                && !input.sprintLocked() && !input.settleActive());
         // up off the floor first, a tick of flying with both feet on it and vanilla calls it a landing
         input.setInputForceState(Input.JUMP, keys.up() || player.onGround());
         input.setInputForceState(Input.SNEAK, keys.down() && !player.onGround());

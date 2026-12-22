@@ -39,7 +39,9 @@ record FlightKeys(float left, float forward, boolean up, boolean down) {
     // adds sideways in a tick (0.05, twice that sprinting), upSpeed what jump adds
     static FlightKeys toward(double dx, double dy, double dz, double vx, double vy, double vz, double yawDegrees, double flySpeed, double upSpeed) {
         double away = Math.sqrt(dx * dx + dz * dz);
-        double want = wantedSpeed(away, flySpeed);
+        // The first reverse input can end a sprint. Allow for braking at normal
+        // flying speed even while the forward acceleration is still doubled.
+        double want = wantedSpeed(away, Math.min(flySpeed, upSpeed / VERTICAL));
         double ax = (away < 1.0E-6 ? 0 : dx / away * want) - vx;
         double az = (away < 1.0E-6 ? 0 : dz / away * want) - vz;
         double yaw = Math.toRadians(yawDegrees);
