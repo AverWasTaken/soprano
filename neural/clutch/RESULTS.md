@@ -1,5 +1,36 @@
 # Catch policy · 26.4 lab
 
+## Training with a tick to aim
+
+The current `Catch.bin` starts from `aim/Catch-base.bin` and learns to aim
+one tick before the click. The trainer labels both successful runs and the
+model's own mistakes. It adds difficult cases near the point where a block
+becomes necessary. The Java controller checks reach, inventory, permission
+and the actual hit face before spending a block.
+
+In 400,000 held-out straight launches, the teacher could rescue 175,711
+eligible, unsafe starts. The original model missed 179 of those saves.
+The new model missed zero. With braking weakened randomly by up to 6% per
+tick, the model still missed 15 saves the eager controller made across
+80,000 stress starts. On 20,000 safe starts it braked eight times and never
+requested a placement. These are direct policy calls. The watcher checks
+for a dangerous fall before calling the policy.
+
+This simulation uses centered motion, synthetic heights and velocities,
+and a full block at the lip. It omits lateral hits, partial blocks and
+server corrections. The counts describe decisions in this simulator.
+
+To reproduce on CPU, use NumPy and PyTorch and a new output filename.
+
+```sh
+cd neural/clutch/aim
+export OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=1
+python3 -B aimtrain.py rerun.bin
+python3 -B aimeval.py test Catch-base.bin ../Catch.bin rerun.bin
+```
+
+## Original instant-click model
+
 The actor makes a new choice each airborne tick. It can coast, sprint toward
 the lip, or sprint and request a block. The client supplies the actual face
 ray, controls aim, confirms inventory and ends the episode on ground contact.
@@ -80,10 +111,10 @@ This comparison uses the same simulated start and inventory for both
 controllers. It measures the learned policy with its spending limits.
 It does not isolate the effect of the network alone.
 
-## Reproduce
+## Reproduce the original model
 
 From the worktree root on hp, run the command below to evaluate the
-exported weights. Omit `--eval` to train and replace them first.
+original weights. Omit `--eval` to train and replace the baseline first.
 
 ```sh
 HEAVY_MEM=2G ~/OpenBot/Shared/bin/heavy-run bash -c '

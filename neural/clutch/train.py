@@ -11,7 +11,9 @@ from torch import nn
 
 torch.set_num_threads(1)
 torch.set_num_interop_threads(1)
-WEIGHTS = Path(__file__).with_name("Catch.bin")
+# This is the original, instant-click teacher. Keep its checkpoint for the
+# second training stage without overwriting the in-game policy.
+WEIGHTS = Path(__file__).parent / "aim" / "Catch-base.bin"
 BRAKE, AIR, GROUND = .02548, .91, .546
 HALF, DELAY, REACH, HORIZON = .30, 4, 4.5, 20
 T = np.arange(HORIZON)
