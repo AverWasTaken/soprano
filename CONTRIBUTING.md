@@ -27,7 +27,9 @@ On Windows use `gradlew` instead of `./gradlew`.
 
 ## License headers
 
-Files that came from Baritone keep their existing "This file is part of Baritone" header, untouched. Brand-new files get the same LGPL-3.0 header with Baritone swapped for Soprano:
+For new, independently licensed Soprano code, use `SPDX-License-Identifier: LicenseRef-MITNC-1.0` in a source comment and include [LICENSE-MITNC](LICENSE-MITNC) with copies. See the [license scope](README.md#license). Keep existing third-party notices intact.
+
+Files that came from Baritone keep their existing "This file is part of Baritone" header. New files that form part of the LGPL-covered mod use this header.
 
 ```java
 /*
