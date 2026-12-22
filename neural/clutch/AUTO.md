@@ -7,13 +7,18 @@ Use `#autoClutch false` to disable it. Neither Cadence movement setting is requi
 Keep rescue supplies in the hotbar. On a launch from a solid lip the watcher
 predicts the sideways drift and looks for a reachable support. The trained
 model chooses when to coast, steer back or extend the edge with up to two
-spare full blocks. Other rescues use collision and timing checks. The watcher can
+spare full blocks. While you steer toward a side platform, the watcher checks
+whether a turn can still reach it before taking over. A hit skips that delay.
+Other rescues use collision and timing checks. The watcher can
 pour and recover water, attach a ladder or vine, mount a boat or throw a pearl.
 The last two can also use the offhand. A pearl costs health. A late boat spawn,
 server lag, protected terrain or a changing trajectory can defeat a save.
 If a ledge placement is refused, a later rescue can still use the landing
 below. With full health the watcher normally leaves drops under eight blocks
-alone. A ledge catch can act earlier, on a projected drop of five blocks or
+alone. While falling beside a wall it can place one spare block underfoot,
+provided the predicted landing avoids fall damage. It tries the wall once
+per fall and requires a clear face in reach. A ledge catch can act earlier,
+on a projected drop of five blocks or
 more. Low health also lowers the intervention threshold.
 
 Movement, view, inventory shortcuts and actions belong to the rescue while
@@ -45,6 +50,9 @@ CADENCE_JAR=/path/to/unoptimized.jar CADENCE_RECORD=1 CADENCE_SIDE=1 \
 Use `autoclutch,advanced` for the boat, pearl and 40-block falls,
 `autoclutch,all` for everything or `autoclutch,stress` to repeat the boat
 catch ten times. A subset such as `autoclutch,water,ladder` also works.
+Run `autoclutch,wallblock,ravine,turnjump` separately to check wall saves
+and a manual jump onto an offset platform. The turn includes a control run
+with the watcher disabled.
 Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
 
 | Trials | Launch | Expected |
@@ -53,6 +61,8 @@ Set `CADENCE_AUTOCLUTCH=1` on ordinary courses to run with the watcher enabled.
 | `impulse` | airborne at .39 blocks/tick past the edge | 20 HP, two blocks |
 | `offset`, `angle15`, `angle30`, `angle45` | off-center or diagonal launch | land back at ledge height |
 | `knockback` | server deals one point of mob attack damage | no extra damage on landing |
+| `wallblock`, `ravine` | floor disappears beside a wall, or sprint off a ledge toward the opposite face | land on one new block, 20 HP |
+| `turnoff`, `turnjump` | steer in midair onto a platform to the side | no takeover or placement, 20 HP |
 | `fallback` | placement disabled after takeoff | use water below, spend no blocks |
 | `brake` | smaller impulse | 20 HP, no blocks used |
 | `jump` | keyboard sprint jump off the ledge | 20 HP |

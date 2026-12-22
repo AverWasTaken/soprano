@@ -32,8 +32,8 @@ import java.util.StringJoiner;
 
 /** Disposable server only. Launch the player, then watch what the production #autoClutch does about it. */
 public final class AutoClutchLab {
-    private enum Launch { IMPULSE, RUNUP, HOP, GAP, STEP, DROP }
-    private enum Group { CORE, ADVANCED }
+    private enum Launch { IMPULSE, RUNUP, HOP, GAP, STEP, DROP, WALKOFF, TURN }
+    private enum Group { CORE, ADVANCED, NAMED } // NAMED only runs when somebody asks for it by name
     private enum Phase { SETUP, STAND, LAUNCH, AIR, REST, PROBE, PROOF, DEAD }
 
     // The names are what goes after "autoclutch," in SOPRANO_COURSES. check_auto.py has the expectations.
@@ -78,7 +78,11 @@ public final class AutoClutchLab {
         PEARL(Group.ADVANCED, Launch.DROP, true, "ender_pearl", 1),
         HIGHWATER(Group.ADVANCED, Launch.DROP, true, "water_bucket", 1),
         HIGHLADDER(Group.ADVANCED, Launch.DROP, true, "ladder", 3),
-        HIGHVINE(Group.ADVANCED, Launch.DROP, true, "vine", 3);
+        HIGHVINE(Group.ADVANCED, Launch.DROP, true, "vine", 3),
+        WALLBLOCK(Group.NAMED, Launch.DROP, true, "cobblestone", 8),
+        RAVINE(Group.NAMED, Launch.WALKOFF, true, "cobblestone", 8),
+        TURNOFF(Group.NAMED, Launch.TURN, false, "cobblestone", 8),
+        TURNJUMP(Group.NAMED, Launch.TURN, true, "cobblestone", 8);
 
         private final Group group;
         private final Launch launch;
@@ -103,12 +107,12 @@ public final class AutoClutchLab {
         }
 
         boolean wall() {
-            return launch == Launch.DROP && ("ladder".equals(item) || "vine".equals(item));
+            return this == WALLBLOCK || launch == Launch.DROP && ("ladder".equals(item) || "vine".equals(item));
         }
 
         // Where the feet start. 22 blocks up costs 19 of 20 health, 40 would kill.
         int top() {
-            if (this == FALLBACK) return 297;
+            if (this == FALLBACK || this == RAVINE) return 297;
             return launch != Launch.DROP || this == LOW || this == KNOCKBACK ? 280 : high() ? 315 : this == PEARL ? 310 : 297;
         }
 
@@ -124,6 +128,8 @@ public final class AutoClutchLab {
     // The part of the arena a rescue can touch
     private static final int X0 = 309, X1 = 315, Y0 = 275, Y1 = 318, Z0 = 300, Z1 = 322;
     private static final int SLOT = 4; // Empty on purpose, the item is in slot 0
+    // Degrees. Nobody's wrist does this in one tick, and going straight misses the landing completely
+    private static final float TURN = 12, HEADING = -60;
     private static final Field SENT_YAW = sent("yRotLast"), SENT_PITCH = sent("xRotLast");
 
     private final IBaritone bot = BaritoneAPI.getProvider().getPrimaryBaritone();
@@ -175,14 +181,18 @@ public final class AutoClutchLab {
     private static List<Trial> select(String selection) {
         List<String> names = Arrays.asList(selection.split(",")).subList(1, selection.split(",").length);
         if (names.isEmpty()) return Arrays.stream(Trial.values()).filter(t -> t.group == Group.CORE).toList();
-        if (names.equals(List.of("all"))) return List.of(Trial.values());
+        List<Trial> usual = Arrays.stream(Trial.values()).filter(t -> t.group != Group.NAMED).toList();
+        if (names.equals(List.of("all"))) return usual;
         if (names.equals(List.of("stress"))) {
-            var many = new ArrayList<>(List.of(Trial.values()));
+            var many = new ArrayList<>(usual);
             many.addAll(java.util.Collections.nCopies(9, Trial.BOAT));
             return many;
         }
         if (names.equals(List.of("advanced"))) return Arrays.stream(Trial.values()).filter(t -> t.group == Group.ADVANCED).toList();
-        return names.stream().map(n -> Trial.valueOf(n.toUpperCase(Locale.ROOT))).distinct().toList();
+        // Not getting rescued only means something if the same jump lands by itself, so its control always comes along
+        return names.stream().map(n -> Trial.valueOf(n.toUpperCase(Locale.ROOT)))
+                .flatMap(t -> t == Trial.TURNJUMP ? java.util.stream.Stream.of(Trial.TURNOFF, t) : java.util.stream.Stream.of(t))
+                .distinct().toList();
     }
 
     private static Field sent(String name) {
@@ -235,6 +245,9 @@ public final class AutoClutchLab {
             case HOP -> "fill 310 279 302 314 279 316 minecraft:stone\n";
             case GAP -> "fill 310 279 302 314 279 306 minecraft:stone\nfill 310 279 309 314 279 316 minecraft:stone\n";
             case STEP -> "fill 310 279 302 314 279 306 minecraft:stone\nfill 310 276 307 314 276 313 minecraft:stone\n";
+            // One thick, so there is no face under the lip to extend. The only thing in reach is the far wall
+            case WALKOFF -> "fill 310 296 302 314 296 306 minecraft:stone\nfill 309 275 309 315 296 312 minecraft:stone\n";
+            case TURN -> "fill 310 279 302 314 279 306 minecraft:stone\nfill 313 279 309 314 279 310 minecraft:stone\n";
             case DROP -> (t.wall() ? "fill 309 275 307 315 " + (t.top() - 1) + " 307 minecraft:stone\n" : "")
                     + (t == Trial.PEARL ? "fill 307 302 312 317 302 322 minecraft:stone\n" : "")
                     + "fill 311 " + (t.top() - 1) + " 304 313 " + (t.top() - 1) + " 306 minecraft:stone\n";
@@ -515,6 +528,7 @@ public final class AutoClutchLab {
                     enter(Phase.PROOF);
                 } else {
                     fight(mc, t);
+                    if (t.launch == Launch.TURN && !active()) p.setYRot(Math.max(HEADING, p.getYRot() - TURN));
                 }
             }
             case REST -> {
@@ -593,7 +607,7 @@ public final class AutoClutchLab {
             if (!p.onGround() && (t != Trial.RESUME || toggled >= 0)) enter(Phase.AIR);
             return;
         }
-        if (t.launch == Launch.STEP) {
+        if (t.launch == Launch.STEP || t.launch == Launch.WALKOFF) {
             if (p.onGround()) return;
             release(mc);
             enter(Phase.AIR);

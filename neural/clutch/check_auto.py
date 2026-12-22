@@ -6,13 +6,15 @@ from pathlib import Path
 
 LEDGE = ("impulse", "jump", "fight", "force", "brake", "offset", "angle15", "angle30", "angle45", "knockback")
 SAFE = ("hop", "step", "gap")
+WALL = {"wallblock": 306, "ravine": 308}  # z of the only cells that touch the wall
+TURN = ("turnoff", "turnjump")
 STOCK = {"noitem": None, "pool": ("water_bucket", 1), "wateroff": ("water_bucket", 1), "water": ("water_bucket", 1), "highwater": ("water_bucket", 1),
          "ladder": ("ladder", 3), "plainladder": ("ladder", 3), "highladder": ("ladder", 3),
          "vine": ("vine", 3), "highvine": ("vine", 3), "boat": ("oak_boat", 1), "pearl": ("ender_pearl", 1)}
 STOCK.update({case: ("water_bucket", 1) for case in ("grass", "path", "resume", "slab", "snow", "fence", "table", "topstair")})
 STOCK.update(grassvine=("vine", 3), grassladder=("ladder", 3))
-TRIALS = {*LEDGE, *SAFE, *STOCK, "impulseoff", "jumpoff", "toggle", "menu", "low", "fallback"}
-OFF = ("impulseoff", "jumpoff", "wateroff")
+TRIALS = {*LEDGE, *SAFE, *STOCK, *WALL, *TURN, "impulseoff", "jumpoff", "toggle", "menu", "low", "fallback"}
+OFF = ("impulseoff", "jumpoff", "wateroff", "turnoff")
 FLOOR = 275
 
 
@@ -66,12 +68,13 @@ def common(name, rows):
         require(not yes(r, "active") or r["phase"] not in ("stand", "probe", "proof"), "active while standing still")
 
 
-def untouched(rows):
+def untouched(rows, turned=False):
     """Nothing took over, spent anything or moved the view."""
     require(not any(yes(r, "active") for r in rows), "took over")
     require(all(r["items"] == rows[0]["items"] and r["blocks"] == "-" and r["water"] == "0" and r["slot"] == "4"
                 for r in rows), "used an item")
-    require(len({(r["yaw"], r["pitch"]) for r in rows if r["phase"] not in ("probe", "proof")}) == 1, "moved the view")
+    if not turned:
+        require(len({(r["yaw"], r["pitch"]) for r in rows if r["phase"] not in ("probe", "proof")}) == 1, "moved the view")
 
 
 def handback(rows):
@@ -80,6 +83,34 @@ def handback(rows):
     require(all("Sneak" in r["input"] for r in probe[1:5]), "keyboard not handed back")
     require(len({(r["yaw"], r["pitch"]) for r in probe}) == 1, "view not handed back")
     require(all(r["slot"] == "4" for r in probe), "hotbar slot not restored")
+
+
+def turn(rows):
+    """The harness turns the player itself: straight run-up, then a steady 12 degrees a tick to -60 and not a bit more."""
+    require(len({r["pitch"] for r in rows}) == 1, "moved the view")
+    run = [r for r in rows if r["phase"] in ("stand", "launch")]
+    require(all(num(r, "yaw") == 0 for r in run), "turned before takeoff")
+    require(any("+Jump" in r["input"] and "+Sprint" in r["input"] for r in run), "not a sprint jump")
+    air = [r for r in rows if r["phase"] in ("air", "rest")]
+    require([num(r, "yaw") for r in air] == [max(-60, -12 * i) for i in range(len(air))], "moved the view")
+    flying = [r for r in air if r["phase"] == "air" and not yes(r, "ground")]
+    require(flying and all(r["input"].startswith("W") for r in flying), "let go of forward")
+
+
+def wall_block(name, rows, time, rest):
+    """One cobblestone on the wall, stood on, and everything given back."""
+    cells = {r["blocks"] for r in rows} - {"-"}
+    require(len(cells) == 1 and ";" not in min(cells) and rows[-1]["blocks"] in cells, "expected exactly one block")
+    at, kind = min(cells).split("=")
+    x, y, z = map(int, at.split(","))
+    require(kind == "cobblestone" and z == WALL[name] and x in ((312,) if name == "wallblock" else (311, 312, 313)) and y < 296, "block is not on the wall: " + min(cells))
+    require(time["techniques"] == "WALL", "techniques " + time["techniques"])
+    require(int(time["first_change"]) >= int(time["first_active"]) and int(time["released"]) >= 0, "never placed or never released")
+    require(held(rows[-1], "cobblestone") == 7, "placed blocks do not match the inventory")
+    for r in (rest, rows[-1]):
+        require(yes(r, "ground") and num(r, "y") == y + 1, "not standing on the block")
+        require(abs(num(r, "x") - x - .5) < .8 and abs(num(r, "z") - z - .5) < .8, "not standing on the block")
+    require((rest["yaw"], rest["pitch"], rest["slot"]) == (rows[0]["yaw"], rows[0]["pitch"], "4"), "view or slot not restored")
 
 
 def check_launch(name, rows):
@@ -99,6 +130,14 @@ def check_launch(name, rows):
         require(min(num(r, "z") for r in run) < 303 and max(num(r, "vz") for r in run) > .2, "no sprint run-up")
         require(num(run[-1], "z") >= 307.55 or yes(run[-1], "active"), "missed jump")
         require(not any(yes(r, "active") and yes(r, "ground") for r in run), "took over on the ground")
+    elif name == "ravine":
+        run = [r for r in rows if r["phase"] == "launch"]
+        require(min(num(r, "z") for r in run) < 303 and max(num(r, "vz") for r in run) > .14  # .153 sprinting, .118 walking
+                and any("+Sprint" in r["input"] for r in run), "no sprint run-up")
+        require(307.3 < num(run[-1], "z") < 308 and not yes(run[-1], "ground"), "did not run off the edge")
+        require(max(num(r, "y") for r in rows) == 297 and not any("+Jump" in r["input"] for r in rows), "jumped")
+        taken = next((i for i, r in enumerate(rows) if yes(r, "active")), len(rows))  # the keys are the rescue's from here
+        require(all(r["input"] == "-" for r in rows[:taken] if r["phase"] == "air"), "kept holding forward")
 
 
 def check(name, rows, time):
@@ -129,6 +168,12 @@ def check(name, rows, time):
         untouched(rows)
         require(low == 20 and num(rest, "y") == (277 if name == "step" else 280), "missed the safe landing")
         require(name != "gap" or num(rest, "z") > 308.7, "did not cross the gap")
+    elif name in TURN:
+        untouched(rows, turned=True)
+        turn(rows)
+        require(low == 20 and min(num(r, "y") for r in rows) >= 280 and yes(rest, "ground"), "missed the safe landing")
+        for r in (rest, end):
+            require(num(r, "y") == 280 and 312.7 < num(r, "x") < 315.3 and 308.7 < num(r, "z") < 311.3, "not on the 2x2")
     elif name == "pool":
         untouched(rows)
         require(low == 20 and yes(rest, "inwater"), "missed the existing water")
@@ -153,6 +198,8 @@ def check(name, rows, time):
         if name == "fallback":
             require("BLOCK" in used and "WATER" in used and held(end, "water_bucket") == 1, "missed fallback")
             require(end["blocks"] == "-" and end["water"] == "0" and held(end, "cobblestone") == count, "used forbidden block")
+        elif name in WALL:
+            wall_block(name, rows, time, rest)
         elif name in LEDGE:
             require(yes(rest, "ground") and num(rest, "y") >= 279, "fell to the lower floor")
             cells = placed(end)
@@ -200,21 +247,23 @@ def main(directory):
     require(trials and set(trials) <= TRIALS | {f"boat-{i}" for i in range(2, 11)}, "no known trials")
     require(len(set(trials)) == len(trials), "trial id repeated")
     rows, times = table("autoclutch.tsv"), {r["trial"]: r for r in table("autoclutch-timing.tsv")}
-    failures = 0
+    failed = set()
     print("ticks are counted from leaving the ground")
     for name in trials:
         time = times.get(name)
         try:
             low, rest = check(name.split("-")[0], [r for r in rows if r["trial"] == name], time)
+            require(name != "turnjump" or "turnoff" in trials[:trials.index(name)] and "turnoff" not in failed,
+                    "no passing turnoff control")
             verdict = "min_hp=%g y=%.2f z=%.2f" % (low, num(rest, "y"), num(rest, "z"))
         except ValueError as error:
-            failures += 1
+            failed.add(name)
             verdict = "FAILED " + str(error)
         clock = "" if time is None else "active %s change %s contact %s release %s  %s  " % (
             *(after(time, f) for f in ("first_active", "first_change", "contact", "released")), time["techniques"])
         print(f"{name:11} {clock}{verdict}")
-    if failures:
-        raise SystemExit(f"{failures} of {len(trials)} trials failed")
+    if failed:
+        raise SystemExit(f"{len(failed)} of {len(trials)} trials failed")
     print(f"all {len(trials)} trials passed")
 
 
