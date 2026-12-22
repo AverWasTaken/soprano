@@ -17,7 +17,9 @@
 
 package baritone.process;
 
+import adris.altoclef.util.helpers.ItemFixture;
 import baritone.api.utils.BetterBlockPos;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -30,6 +32,11 @@ import static org.junit.Assert.assertTrue;
 public class FlightCellsTest {
 
     private static final BetterBlockPos FEET = new BetterBlockPos(20, 12, 20);
+
+    @BeforeClass
+    public static void boot() {
+        ItemFixture.boot();
+    }
 
     @Test
     public void aSingleHoverCanCoverTheDeck() {
