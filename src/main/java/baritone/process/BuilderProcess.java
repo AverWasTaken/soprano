@@ -282,6 +282,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
     private static final int SIGN_TICKS = 40;
     // creative with flyInCreative on, see flyTick. made on first use, the tests build this without a constructor
     private CreativeFlight flight;
+    private boolean leftHovering;
     // assemble is working for flyTick: no spots to stand in, no waiting for the cell below to have something to stand on
     private boolean flyingPass;
     // the last game tick flyTick was the one at the keys
@@ -499,6 +500,25 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         movementOk = null;
         throwawaySlot = -1;
         throwawayAt = -1000;
+    }
+
+    // the build that just ended left us in the air and we haven't touched down since, see LandingProcess
+    boolean leftHovering() {
+        if (leftHovering && ctx.player().onGround()) {
+            leftHovering = false;
+        }
+        return leftHovering;
+    }
+
+    // true while on the way down. false once there, or with nothing under us to land on
+    boolean land() {
+        boolean flying = ctx.player().getAbilities().flying;
+        if (flying ? !flight().groundBelow(new BlockStateInterface(ctx)) : ctx.player().isInWater() || ctx.player().onClimbable()) {
+            leftHovering = false;
+            return false;
+        }
+        flight().setFlying(false);
+        return true;
     }
 
     private void forgetFlight() {
@@ -3906,6 +3926,9 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
             keysForced = false;
         }
         // still flying if we were, nobody wants to be dropped off a tower they just had built
+        if (schematic != null) {
+            leftHovering = flight != null && flight.able() && ctx.player().getAbilities().flying;
+        }
         forgetFlight();
         missingAtPause = Map.of();
         keep = null;
