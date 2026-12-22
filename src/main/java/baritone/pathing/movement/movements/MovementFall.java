@@ -47,6 +47,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
@@ -58,7 +59,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.WaterFluid;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -114,9 +114,10 @@ public class MovementFall extends Movement {
     // built by unplanned(), see updateUnplanned
     private boolean unplanned;
 
-    // we clicked the water bucket at dest this fall. only that water is ours to take back, a pool we landed in isn't
-    private boolean poured;
+    // The bucket ray can hit a plant and put the source above the landing.
+    private BlockPos pouredAt;
     private final BucketPour.Pickup pickup = new BucketPour.Pickup();
+    private int pickupRequested = -1;
 
     // the clutch ran out of things to try (nothing in reach in time, nothing to hang on), so it's the bucket or nothing
     private boolean clutchGaveUp;
@@ -153,8 +154,9 @@ public class MovementFall extends Movement {
         lowAtLedge = false;
         bucketRiskyAtLedge = false;
         hurt = false;
-        poured = false;
+        pouredAt = null;
         pickup.clear();
+        pickupRequested = -1;
         plannedDamage = -1;
         ladder = null;
         ladderIn = false;
@@ -241,7 +243,7 @@ public class MovementFall extends Movement {
             // nothing has happened yet, so the executor can just replan
             return state.setStatus(MovementStatus.UNREACHABLE);
         }
-        FallMode mode = isWater ? FallMode.NONE : fallMode();
+        FallMode mode = isWater || hasPouredSource() || pickupRequested >= 0 ? FallMode.NONE : fallMode();
         AltoClefSettings alto = AltoClefSettings.getInstance();
         if (mode == FallMode.BUCKET && alto.shouldNotPlaceBucketButStillFall() && !bucketOnHotbar()) {
             // altoclef does its own water bucket mlg for a bucket it keeps off the hotbar, we just fall and don't insist on
@@ -259,9 +261,18 @@ public class MovementFall extends Movement {
 
                 targetRotation = new Rotation(toDest.getYaw(), 90.0F);
 
-                if (ctx.isLookingAt(dest) || ctx.isLookingAt(dest.below())) {
-                    state.setInput(Input.CLICK_RIGHT, true);
-                    poured = true;
+                if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+                        && (hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below()))) {
+                    // A plant in the landing cell can move the hit point above the floor.
+                    LocalPlayer player = ctx.player();
+                    Vec3 standing = player.position().add(0, player.getEyeHeight(Pose.STANDING), 0);
+                    double distance = standing.distanceTo(hit.getLocation());
+                    boolean click = FallCover.pourFromStandingReach(player.getY() - dest.y, distance,
+                            player.blockInteractionRange(), player.getDeltaMovement().y);
+                    if (click && ((Baritone) baritone).getInputOverrideHandler().getBlockPlaceHelper().ready()) {
+                        pouredAt = BucketPour.landingSource(ctx.world(), dest, hit.getBlockPos(), hit.getDirection());
+                        state.setInput(Input.CLICK_RIGHT, true);
+                    }
                 }
             }
         }
@@ -275,9 +286,12 @@ public class MovementFall extends Movement {
         } else {
             state.setTarget(new MovementTarget(toDest, false));
         }
-        boolean canFetch = isWater && canFetch(paused);
+        boolean canFetch = canFetch(paused);
         if (canFetch && pickUpWater(state)) {
             return state; // not done until the bucket's full again, same as the ladder
+        }
+        if (ctx.player().onGround() && waitingForRunoff()) {
+            return state;
         }
         if (playerFeet.equals(dest) && (ctx.player().position().y - playerFeet.getY() < 0.094 || isWater)) { // 0.094 because lilypads
             if (isWater) {
@@ -582,16 +596,35 @@ public class MovementFall extends Movement {
         return Inventory.isHotbarSlot(slot) && (bag.getItem(slot).getCount() == 1 || bag.getFreeSlot() >= 0);
     }
 
-    private boolean destIsSource() {
-        return ctx.world().getFluidState(dest).getType() == Fluids.WATER;
+    private boolean hasPouredSource() {
+        return pouredAt != null && BucketPour.isWaterSource(ctx.world(), pouredAt);
     }
 
-    // there's water of ours at dest to take back. flowing water can't go in a bucket, and the click is eaten while paused
-    private boolean canFetch(boolean paused) {
-        if (poured && pickup.collected(ctx.player().getInventory().countItem(Items.WATER_BUCKET)) != null) {
-            poured = false;
+    @Override
+    protected boolean controlsSwimming() {
+        return waitingForRunoff() || hasPouredSource() && (ctx.playerFeet().equals(dest) || ctx.playerFeet().equals(pouredAt))
+                && emptyBucketOnHotbar() && !AltoClefSettings.getInstance().isInteractionPaused();
+    }
+
+    // While the water drains, starting a dry walk through the neighbouring flow
+    // invalidates the rest of the path. Never wait indefinitely for a natural current.
+    private boolean waitingForRunoff() {
+        if (!FallCover.settlingPickup(pickupRequested, ticks) || !ctx.playerFeet().equals(dest)
+                || !bucketOnHotbar() || BucketPour.isWaterSource(ctx.world(), dest) || hasPouredSource()) return false;
+        if (ctx.player().isInWater()) return true;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var fluid = ctx.world().getFluidState(dest.relative(side));
+            if (fluid.getType() instanceof WaterFluid && !fluid.isSource()) return true;
         }
-        return poured && !paused && destIsSource() && emptyBucketOnHotbar();
+        return false;
+    }
+
+    // Flowing water can't go in a bucket, and the click is eaten while paused.
+    private boolean canFetch(boolean paused) {
+        if (pouredAt != null && pickup.collected(ctx.player().getInventory().countItem(Items.WATER_BUCKET)) != null) {
+            pouredAt = null;
+        }
+        return !paused && hasPouredSource() && emptyBucketOnHotbar();
     }
 
     // take the water at dest back from wherever we ended up next to it. this used to want our feet exactly in dest and
@@ -600,11 +633,11 @@ public class MovementFall extends Movement {
     private boolean pickUpWater(MovementState state) {
         LocalPlayer player = ctx.player();
         BlockPos feet = ctx.playerFeet();
-        Vec3 water = VecUtils.getBlockPosCenter(dest);
+        Vec3 water = VecUtils.getBlockPosCenter(pouredAt);
         // the bucket's own reach, not baritone's setting, it's vanilla doing the ray
         double reach = player.blockInteractionRange();
         boolean near = FallCover.nextToDest(feet.getX(), feet.getY(), feet.getZ(), dest.x, dest.y, dest.z);
-        if (!FallCover.pickupReady(destIsSource(), near, ctx.playerHead().distanceTo(water), reach, player.onGround(), player.isInWater(), player.getDeltaMovement().y, emptyBucketOnHotbar())) {
+        if (!FallCover.pickupReady(hasPouredSource(), near, ctx.playerHead().distanceTo(water), reach, player.onGround(), player.isInWater(), player.getDeltaMovement().y, emptyBucketOnHotbar())) {
             return false;
         }
         if (pickup.waiting(player.tickCount)) return true;
@@ -612,18 +645,19 @@ public class MovementFall extends Movement {
         state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(), water, ctx.playerRotations()), true));
         // click once the crosshair is really on it, asked with the empty bucket's own ray (source water counts). isLookingAt
         // can't see water with fluidHandling at NONE, and an exact rotation never comes with randomLooking113 on
-        if (aimedAtDest(reach)) {
-            pickup.clicked(dest, player.getInventory().countItem(Items.WATER_BUCKET), player.tickCount, BucketPour.pingMs(player));
+        if (aimedAtSource(reach) && ((Baritone) baritone).getInputOverrideHandler().getBlockPlaceHelper().ready()) {
+            pickupRequested = ticks;
+            pickup.clicked(pouredAt, player.getInventory().countItem(Items.WATER_BUCKET), player.tickCount, BucketPour.pingMs(player));
             state.setInput(Input.CLICK_RIGHT, true);
         }
         return true;
     }
 
-    private boolean aimedAtDest(double reach) {
+    private boolean aimedAtSource(double reach) {
         Vec3 eye = ctx.playerHead();
         Vec3 dir = RotationUtils.calcLookDirectionFromRotation(ctx.playerRotations());
         HitResult res = ctx.world().clip(new ClipContext(eye, eye.add(dir.scale(reach)), ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, ctx.player()));
-        return res instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && b.getBlockPos().equals(dest);
+        return res instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && b.getBlockPos().equals(pouredAt);
     }
 
     // altoclef's mlg chain asks this before jumping in on a fall. true if this is the fall we planned, we're in it, and we
@@ -651,10 +685,9 @@ public class MovementFall extends Movement {
         if (unplanned) {
             return false;
         }
-        boolean at = placed.getX() == dest.x && placed.getY() == dest.y && placed.getZ() == dest.z;
-        // the same question updateState asks before pickUpWater, or the chain waits on a click nobody makes
+        // The chain must yield only for the actual source we can pick up.
         boolean ours = canFetch(AltoClefSettings.getInstance().isInteractionPaused());
-        return FallCover.pickupIsBaritones(at, ours, emptyBucketOnHotbar());
+        return FallCover.pickupIsBaritones(placed.equals(pouredAt), ours, emptyBucketOnHotbar());
     }
 
     // a fall nobody planned (knockback, a slip, a mob) for altoclef to clutch with a ladder or vine. landing is the cell

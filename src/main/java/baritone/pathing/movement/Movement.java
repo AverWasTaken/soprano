@@ -161,7 +161,8 @@ public abstract class Movement implements IMovement, MovementHelper {
         currentState = updateState(currentState);
         if (shoreBreakTarget != null) {
             holdForShoreBreak();
-        } else if (MovementHelper.isLiquid(ctx, ctx.playerFeet()) || ctx.player().isInWater()) {
+        } else if ((MovementHelper.isLiquid(ctx, ctx.playerFeet()) || ctx.player().isInWater())
+                && (!controlsSwimming() || Surfacing.wantsAir(ctx.player()))) {
             checkLowRoof();
             boolean sinking = sinkToEscape();
             // sinkToEscape starts every tick by clearing this. it's what stops PathExecutor arming sprint, and an armed sprint
@@ -320,6 +321,11 @@ public abstract class Movement implements IMovement, MovementHelper {
     // crouch pose, and sprint is what holds the swim pose. only MovementPillar says no, see its placing
     protected boolean swimAllowed() {
         return true;
+    }
+
+    // A bucket landing must not bob out of reach while it picks its water back up.
+    protected boolean controlsSwimming() {
+        return false;
     }
 
     /**

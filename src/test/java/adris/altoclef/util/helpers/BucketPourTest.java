@@ -205,6 +205,19 @@ public class BucketPourTest {
     }
 
     @Test
+    public void landingTracksTheClickedSourceOnlyInTheDryDropColumn() {
+        OneBlock w = new OneBlock(Blocks.SHORT_GRASS.defaultBlockState());
+        w.blocks.put(CELL.below(), Blocks.DIRT.defaultBlockState());
+        assertEquals(CELL.above(), BucketPour.landingSource(w, CELL, CELL, Direction.UP));
+        assertEquals(CELL, BucketPour.landingSource(w, CELL, CELL.below(), Direction.UP));
+        assertNull(BucketPour.landingSource(w, CELL, CELL, Direction.NORTH));
+        w.blocks.put(CELL.above(), Blocks.WATER.defaultBlockState());
+        assertNull(BucketPour.landingSource(w, CELL, CELL, Direction.UP));
+        w.blocks.put(CELL, Blocks.WATER.defaultBlockState());
+        assertNull(BucketPour.landingSource(w, CELL, CELL.below(), Direction.UP));
+    }
+
+    @Test
     public void grassOnTheFaceGetsWashedAway() {
         OneBlock w = new OneBlock(Blocks.STONE.defaultBlockState());
         w.blocks.put(CELL.above(), Blocks.SHORT_GRASS.defaultBlockState());
