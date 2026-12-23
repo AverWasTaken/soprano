@@ -639,6 +639,10 @@ public final class LPortalPlan {
         return new Step(Kind.STUCK, null, null, 0, 0, 0, null, why);
     }
 
+    private static Step abandon(String why) {
+        return new Step(Kind.ABANDON, null, null, 0, 0, 0, null, why);
+    }
+
     private static Step wait(String why) {
         return new Step(Kind.WAIT, null, null, 0, 0, 0, null, why);
     }
@@ -715,11 +719,10 @@ public final class LPortalPlan {
     // the work a rough site wants before the base: the rock behind the frame out, top down so nothing is dug from under
     // its own feet, then the holes in the backing plugged, then the notches in the shore (we stand on the backing for those).
     // nothing at d <= 0 is touched, that is the lava. null = ready.
-    // no supply check, the lava around does not change while we dig
     private static Step prep(Layout l, Terrain t, Inv inv) {
         Survey s = survey(l, t, false);
         if (!s.ok()) {
-            return new Step(Kind.ABANDON, null, null, 0, 0, 0, null, "the spot went bad");
+            return abandon("the spot went bad");
         }
         if (s.prepMines() > 0) {
             for (int y = 4; y >= 1; y--) {
@@ -817,9 +820,10 @@ public final class LPortalPlan {
     // what a build that gave up leaves behind that has to come back: water sources and lava that never cemented. null when
     // there is nothing, or no empty bucket to take it with
     public static Step cleanup(Layout l, Terrain t, int empty) {
-        if (empty < 1) {
-            return null;
-        }
+        return empty > 0 ? looseLiquid(l, t) : null;
+    }
+
+    static Step looseLiquid(Layout l, Terrain t) {
         // lava first, it is the one that runs and the one the cast fallback can't live next to
         for (Round r : ROUNDS) {
             for (Cast c : r.casts()) {
@@ -837,6 +841,31 @@ public final class LPortalPlan {
             }
         }
         return null;
+    }
+
+    // the survey's spare sources are nice to have at the start. halfway through, only the pours still owed matter.
+    static Step next(Layout l, Terrain t, Inv inv, List<P> lava, Set<P> skipped) {
+        Step step = next(l, t, inv);
+        if (step.kind() == Kind.DONE || step.kind() == Kind.LAVA_UNDO || step.kind() == Kind.WATER_SCOOP) {
+            return step;
+        }
+        int need = -inv.lava();
+        for (Round r : ROUNDS) {
+            for (Cast c : r.casts()) {
+                if (m(l, t, c.t()) != Mat.OBSIDIAN) {
+                    need++;
+                }
+            }
+        }
+        if (need > 0) {
+            for (P p : lava) {
+                if (!skipped.contains(p) && eligible(t, l, p) && --need == 0) {
+                    return step;
+                }
+            }
+            return abandon("not enough lava left for the frame");
+        }
+        return step;
     }
 
     public static Step next(Layout l, Terrain t, Inv inv) {
@@ -859,6 +888,12 @@ public final class LPortalPlan {
                         return click(l, Kind.LAVA_UNDO, c.t(), c.support(), c.stand(), c.name());
                     }
                 }
+            }
+        }
+        // a dunk can cement the two cells meant to be air. lighting that frame would never open a portal
+        for (int[] c : INTERIOR) {
+            if (m(l, t, c) == Mat.OBSIDIAN) {
+                return abandon("obsidian inside the frame");
             }
         }
         if (!allMade && scoopWanted(inv, casting || readyToPour(l, t))) {
@@ -957,7 +992,7 @@ public final class LPortalPlan {
                     continue;
                 }
                 if (inv.lava() < 1) {
-                    return stuck("out of lava and nowhere to scoop it");
+                    return inv.hasSpot() ? stuck("no empty bucket for lava") : abandon("no lava we can reach");
                 }
                 return click(l, Kind.LAVA_PLACE, c.t(), c.support(), c.stand(), c.name());
             }

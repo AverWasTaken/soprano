@@ -21,6 +21,7 @@ import baritone.Baritone;
 import adris.altoclef.AltoClef;
 import adris.altoclef.commands.CrossDimensionGoto;
 import adris.altoclef.tasksystem.Task;
+import adris.altoclef.ui.gui.mc.TaskActivity;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.IBaritone;
 import baritone.api.command.Command;
@@ -62,9 +63,11 @@ public class GotoCommand extends Command {
             while (args.hasAny()) {
                 args.get();
             }
-            logDirect(String.format("Going to: %s", String.join(" ", words)));
             altoClef.getButler().onOwnerTask();
             altoClef.runUserTask(task);
+            if (!TaskActivity.showOnPanel(task)) {
+                logDirect(String.format("Going to: %s", String.join(" ", words)));
+            }
             return;
         }
         // If we have a numeric first argument, then parse arguments as coordinates.
@@ -74,9 +77,11 @@ public class GotoCommand extends Command {
             args.requireMax(3);
             BetterBlockPos origin = ctx.playerFeet();
             Goal goal = args.getDatatypePost(RelativeGoal.INSTANCE, origin);
-            logDirect(String.format("Going to: %s", goal.toString()));
             ((Baritone) baritone).getTripBehavior().userTrip(goal);
             baritone.getCustomGoalProcess().setGoalAndPath(goal);
+            if (!TaskActivity.showOnPanel(goal)) {
+                logDirect(String.format("Going to: %s", goal.toString()));
+            }
             return;
         }
         args.requireMax(1);

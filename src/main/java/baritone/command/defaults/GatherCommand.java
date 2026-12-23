@@ -84,8 +84,8 @@ public class GatherCommand extends Command {
     public List<String> getLongDesc() {
         return Arrays.asList(
                 "When a trip you started can't be finished without blocks, or a much faster route needs blocks or a pickaxe,",
-                "Soprano asks in chat if it may go and collect them (see the askToGatherForPath setting).",
-                "Click [Yes] or [No] there, press Y or N while the corner toast asks, or answer with this command.",
+                "Soprano asks if it may go and collect them (see the askToGatherForPath setting).",
+                "Press Y or N, open chat to click an answer, or use this command.",
                 "The answer holds for the whole trip.",
                 "",
                 "Usage:",

@@ -35,6 +35,7 @@ import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.FailedMoves;
 import baritone.pathing.movement.SwimStalls;
+import baritone.pathing.path.BoatLaunch;
 import baritone.pathing.path.PathExecutor;
 import baritone.pathing.path.SprintTelemetry;
 import baritone.pathing.sim.AscendHop;
@@ -98,6 +99,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     private long tickCount;
 
     private final SwimStalls swimStalls = new SwimStalls();
+    private final BoatLaunch boatLaunch = new BoatLaunch();
     private final FailedMoves failedMoves = new FailedMoves();
 
     // the cancel-and-ask-again-every-tick guard (SearchHold). everything that touches it holds pathCalcLock
@@ -130,6 +132,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         return swimStalls;
     }
 
+    public BoatLaunch boatLaunch() {
+        return boatLaunch;
+    }
+
     public FailedMoves failedMoves() {
         return failedMoves;
     }
@@ -152,6 +158,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         tickCount++;
         dispatchEvents();
         if (event.getType() == TickEvent.Type.OUT) {
+            boatLaunch.clear();
             secretInternalSegmentCancel();
             // left the world: nothing is coming to ask for that search again, and no tickPath is going to settle it
             cancelSearchNow();
@@ -159,6 +166,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             return;
         }
 
+        boatLaunch.tick(ctx);
         expectedSegmentStart = pathStart();
         boolean telemetry = ExperimentalMovement.sprintTelemetry();
         if (telemetry) {
@@ -235,6 +243,15 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 safeToCancel = true;
                 return;
             }
+            boolean cutOverlap = next != null && Baritone.settings().splicePath.value && Baritone.settings().spliceAtOverlap.value;
+            if (cutOverlap && safeToCancel && ctx.player().onGround()) {
+                // let sprint jumps and ground shortcuts see the turn before either one commits to the old line
+                PathExecutor joined = current.trySpliceAtOverlap(next, ctx.playerFeet());
+                if (joined != current) {
+                    current = joined;
+                    next = null;
+                }
+            }
             safeToCancel = current.onTick();
             if (current.failed() || current.finished()) {
                 boolean hanging = current.bailedOverDrop();
@@ -299,7 +316,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 return;
             }
             // at this point, we know current is in progress
-            if (safeToCancel && next != null && next.snipsnapifpossible()) {
+            if (safeToCancel && next != null && (!cutOverlap || current.canSwitchPath()) && next.snipsnapifpossible()) {
                 // a movement just ended; jump directly onto the next path
                 logDebug("Splicing into planned next path early...");
                 queuePathEvent(PathEvent.SPLICING_ONTO_NEXT_EARLY);
@@ -327,8 +344,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     // and this path doesn't get us all the way there
                     return;
                 }
-                if (ticksRemainingInSegment(false).get() < Baritone.settings().planningTickLookahead.value) {
-                    // and this path has 7.5 seconds or less left
+                if (current.shouldPlanAhead(ticksRemainingInSegment(false).get(), Baritone.settings().planningTickLookahead.value,
+                        Baritone.settings().planAheadEarly.value && !deferredCancel.pending(),
+                        Baritone.settings().planAheadPrimaryTimeoutMS.value, context.bsi)) {
                     // don't include the current movement so a very long last movement (e.g. descend) doesn't trip it up
                     // if we actually included current, it wouldn't start planning ahead until the last movement was done, if the last movement took more than 7.5 seconds on its own
                     logDebug("Path almost over. Planning ahead...");

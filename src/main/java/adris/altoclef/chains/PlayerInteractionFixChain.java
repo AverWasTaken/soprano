@@ -12,6 +12,7 @@ import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.slots.Slot;
 import adris.altoclef.util.time.TimerGame;
 import baritone.api.utils.Rotation;
+import baritone.command.defaults.ExecutionControlCommands;
 import baritone.api.utils.input.Input;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -120,6 +121,19 @@ public class PlayerInteractionFixChain extends TaskChain {
             }
         }
 
+        // paused, or nothing of ours running: an open screen is the player's, and so is whatever they hold on its cursor.
+        // without this an inventory opened during #pause got shut the moment mob defense turned our head, and an item
+        // held over a slot for 3 s got put away for them. with no screen there's no player holding anything, so a stack
+        // a task left on the cursor still gets tidied
+        if (Minecraft.getInstance().gui.screen() != null && (ExecutionControlCommands.isPaused() || !mod.getUserTaskChain().isActive())) {
+            _stackHeldTimeout.reset();
+            _keptStackWatch.reset();
+            _mouseMovingButScreenOpenTimeout.reset();
+            _lastHandStack = null;
+            _lastLookRotation = null;
+            return Float.NEGATIVE_INFINITY;
+        }
+
         ItemStack currentStack = StorageHelper.getItemStackInCursorSlot();
 
         if (currentStack != null && !currentStack.isEmpty()) {
@@ -209,7 +223,11 @@ public class PlayerInteractionFixChain extends TaskChain {
         // (the credits too: closing them our way skips the respawn, and the player is left standing in the end with no world
         // under them. vanilla's own close sends it, so let them roll or let the player skip them. and the inventory
         // CraftScreenShow put up to watch a 2x2 craft: the craft looks around while it works, and that one closes itself)
-        if (openScreen == null || openScreen instanceof ChatScreen || openScreen instanceof PauseScreen || openScreen instanceof DeathScreen
+        // Only an inventory container gets closed this way (furnace, chest, crafting table...), which is what the bot can
+        // get stuck in. Any other screen (the Soprano gui, another mod's menu, a book) belongs to the user and must stay
+        // up: the bot looking around while a task runs is not a reason to shut it.
+        if (openScreen == null || !(openScreen instanceof AbstractContainerScreen<?>) || openScreen instanceof ChatScreen
+                || openScreen instanceof PauseScreen || openScreen instanceof DeathScreen
                 || openScreen instanceof WinScreen || mod.getCraftScreenShow().isOurs(openScreen)) {
             _mouseMovingButScreenOpenTimeout.reset();
             return false;

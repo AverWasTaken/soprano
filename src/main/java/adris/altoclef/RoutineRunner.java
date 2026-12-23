@@ -1,5 +1,7 @@
 package adris.altoclef;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import adris.altoclef.chains.UserTaskChain;
 import adris.altoclef.commands.RoutineStep;
 import adris.altoclef.commands.graph.GraphAction;
@@ -259,6 +261,9 @@ public final class RoutineRunner {
         Run r = new Run(++runs, id, name, program);
         r.onDone = onDone;
         run = r;
+        if (this == shared) {
+            TaskActivity.routine(r, name);
+        }
         // all of it before the first one runs, a typo in step 5 should not cost the four before it
         String why = program.precheck(host::check);
         if (why != null) {
@@ -323,11 +328,23 @@ public final class RoutineRunner {
     }
 
     private void end(Run r, State state, String message) {
+        boolean reported = this == shared && TaskActivity.tracked(r);
+        if (reported) {
+            switch (state) {
+                case DONE -> TaskActivity.completed(r);
+                case FAILED -> {
+                    Debug.logInternal("routine " + r.name + " failed: " + message);
+                    TaskActivity.failed(r, RoutineHost.looksLikeException(message) ? "See the game log for details." : message);
+                }
+                case REPLACED -> TaskActivity.replaced(r);
+                default -> TaskActivity.stopped(r);
+            }
+        }
         r.state = state;
         r.message = message;
         r.task = null;
         r.parked = false;
-        if (r.program.quiet()) {
+        if (r.program.quiet() && !reported) {
             host.quietRunEnded(r.name, state, message);
         }
         Runnable done = r.onDone;

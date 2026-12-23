@@ -17,8 +17,13 @@ public final class RoutineLines {
     public interface Checks {
         boolean commandExists(String label);
 
-        // null when the name is fine for that kind of step (GET: the catalogue, EQUIP: armor)
+        // null when the name is fine for that kind of step (GET: the catalogue, EQUIP: any item)
         String itemProblem(RoutineStep.Kind kind, String name);
+
+        // null when an equip line's items go together (things to wear, or one thing to hold), after each name passed
+        default String equipProblem(List<String> names) {
+            return null;
+        }
 
         String blockProblem(String name);
 
@@ -217,7 +222,15 @@ public final class RoutineLines {
         if (w.size() == 1 && AltoItem.ARMOR_SETS.contains(w.get(0).toLowerCase(Locale.ROOT))) {
             return null;
         }
-        return itemsProblem(RoutineStep.Kind.EQUIP, rest, checks);
+        String p = itemsProblem(RoutineStep.Kind.EQUIP, rest, checks);
+        if (p != null) {
+            return p;
+        }
+        try {
+            return checks.equipProblem(ItemArgs.parse(rest).stream().map(ItemArgs.Entry::name).toList());
+        } catch (ItemArgs.ParseException e) {
+            return e.getMessage();
+        }
     }
 
     private static String waitProblem(String rest) {

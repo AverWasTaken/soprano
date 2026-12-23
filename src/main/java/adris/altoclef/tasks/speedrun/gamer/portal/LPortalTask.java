@@ -84,6 +84,8 @@ public class LPortalTask extends Task {
     // why we are giving up, while the loose water and lava come back in the buckets first. failReason is set once that is done
     private String failing;
     private int failingSince;
+    private boolean changeSite;
+    private int badSiteTicks;
     // lava sources we could not scoop from where we stood, and how many times that happened
     private final Set<P> badSources = new HashSet<>();
     private int scoopMisses;
@@ -126,7 +128,7 @@ public class LPortalTask extends Task {
         BlockPos me = mod.getPlayer().blockPosition();
         Set<BlockPos> explored = new HashSet<>();
         P lake = LavaHunt.castLake(bandSeeds, me.getX(), me.getY(), me.getZ(), ConstructNetherPortalBucketTask.LAKE_MIN_SOURCES,
-                seed -> ConstructNetherPortalBucketTask.lakeSize(toPos(seed), ConstructNetherPortalBucketTask::isFullLavaSource, explored));
+                seed -> ConstructNetherPortalBucketTask.usableLakeSize(mod, toPos(seed), explored));
         return lake == null ? null : toPos(lake);
     }
 
@@ -281,7 +283,16 @@ public class LPortalTask extends Task {
         Inv inv = new Inv(mod.getItemStorage().getItemCount(Items.LAVA_BUCKET), mod.getItemStorage().hasItem(Items.WATER_BUCKET), empty,
                 blocksInBag(mod), spot != null);
         baseSet = LPortalPlan.baseDone(layout, terrain);
-        Step step = LPortalPlan.next(layout, terrain, inv);
+        Step step = LPortalPlan.next(layout, terrain, inv, lava, badSources);
+        // a scoop can disappear from the pool before it shows up in the bag. allow a fresh scan and the inventory update
+        if (step.kind() == Kind.ABANDON) {
+            if (++badSiteTicks >= 20) {
+                changeSite = true;
+                return giveUp(step.why());
+            }
+            return null;
+        }
+        badSiteTicks = 0;
         prepping = LPortalPlan.PREP_CLEAR.equals(step.why()) || LPortalPlan.PREP_FILL.equals(step.why());
         lastDebug = step.toString();
         watchdog(mod, step, spot);
@@ -320,7 +331,8 @@ public class LPortalTask extends Task {
                 for (int x = mid.x() - LPortalPlan.SCAN; x <= mid.x() + LPortalPlan.SCAN; x++) {
                     for (int z = mid.z() - LPortalPlan.SCAN; z <= mid.z() + LPortalPlan.SCAN; z++) {
                         BlockPos p = new BlockPos(x, mid.y(), z);
-                        if (mod.getWorld().isLoaded(p) && mod.getWorld().getBlockState(p).is(Blocks.LAVA)) {
+                        if (mod.getWorld().isLoaded(p) && mod.getWorld().getBlockState(p).is(Blocks.LAVA)
+                                && !mod.getBlockTracker().unreachable(p)) {
                             lavaScan.add(toP(p));
                         }
                     }
@@ -416,6 +428,8 @@ public class LPortalTask extends Task {
     private Task choose(Layout l) {
         layout = l;
         lavaScan = null;
+        badSiteTicks = 0;
+        scoopMisses = 0;
         clock = new BuildClock();
         prepping = false;
         baseSet = false;
@@ -507,9 +521,6 @@ public class LPortalTask extends Task {
             }
             case STUCK -> {
                 return giveUp(step.why());
-            }
-            case ABANDON -> {
-                return dropSite();
             }
             case SCOOP -> {
                 return scoopLava(mod, step, spot);
@@ -696,13 +707,28 @@ public class LPortalTask extends Task {
     }
 
     private Task cleanUp(AltoClef mod) {
-        if (layout == null || tick - failingSince > CLEANUP_TICKS) {
+        if (layout == null) {
             failReason = failing;
             return null;
         }
-        Step loose = LPortalPlan.cleanup(layout, new LiveTerrain(mod.getWorld()), mod.getItemStorage().getItemCount(Items.BUCKET));
-        if (loose == null) {
+        LiveTerrain terrain = new LiveTerrain(mod.getWorld());
+        int empty = mod.getItemStorage().getItemCount(Items.BUCKET);
+        // check the last click even on the deadline. an empty hand that hasn't updated doesn't mean the spill is gone
+        Step loose = changeSite ? LPortalPlan.looseLiquid(layout, terrain) : LPortalPlan.cleanup(layout, terrain, empty);
+        if (changeSite && loose == null) {
+            changeSite = false;
+            failing = null;
+            scanned = false;
+            lastKick = tick - SCAN_GAP;
+            return dropSite();
+        }
+        if (loose == null || tick - failingSince > CLEANUP_TICKS) {
+            // don't start another pool build with our lava still out or the only water left behind
+            if (changeSite) hunt.siteFailed(layout.cell(1, 0, 0));
             failReason = failing;
+            return null;
+        }
+        if (empty < 1) {
             return null;
         }
         setDebugState("taking the loose " + loose.why() + " back");

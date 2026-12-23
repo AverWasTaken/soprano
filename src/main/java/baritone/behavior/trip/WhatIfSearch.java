@@ -75,13 +75,20 @@ public final class WhatIfSearch {
         }
     }
 
-    private static Result search(CalculationContext context, BetterBlockPos start, Goal goal, long timeoutMs) {
+    // The Go to preview uses the same quiet, independent search with its own context and deadline.
+    public static AStarPathFinder finder(CalculationContext context, BetterBlockPos start, Goal goal) {
         Goal searched = searchGoal(goal, context);
-        double startH = searched.heuristic(start);
         // no favoring and no mob avoidance: both the real and the what-if search get the same nothing, so the comparison
         // is between bags and not between moods
         AStarPathFinder finder = new AStarPathFinder(start, start.x, start.y, start.z, searched, new Favoring(null, context), context);
         finder.quiet();
+        return finder;
+    }
+
+    private static Result search(CalculationContext context, BetterBlockPos start, Goal goal, long timeoutMs) {
+        AStarPathFinder finder = finder(context, start, goal);
+        Goal searched = finder.getGoal();
+        double startH = searched.heuristic(start);
         PathCalculationResult result = finder.calculate(timeoutMs, timeoutMs);
         // the finder resets the window on its way out, put it back for the end heuristic
         GoalYLevel.setDescentTicksPerBlock(context.descentTicksPerBlock());

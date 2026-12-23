@@ -17,6 +17,8 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskSounds;
+
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.IBaritone;
@@ -30,6 +32,7 @@ import baritone.api.process.PathingCommandType;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 /**
@@ -41,6 +44,10 @@ import java.util.stream.Stream;
  */
 public class ExecutionControlCommands {
 
+    // read-only window onto the flag below, so altoclef can keep its hands off the screen while we're paused. a getter,
+    // not the array, so the "reflection can't touch it" bit still holds
+    private static volatile BooleanSupplier pausedNow = () -> false;
+
     Command pauseCommand;
     Command resumeCommand;
     Command pausedCommand;
@@ -49,6 +56,7 @@ public class ExecutionControlCommands {
     public ExecutionControlCommands(IBaritone baritone) {
         // array for mutability, non-field so reflection can't touch it
         final boolean[] paused = {false};
+        pausedNow = () -> paused[0];
         baritone.getPathingControlManager().registerProcess(
                 new IBaritoneProcess() {
                     @Override
@@ -90,6 +98,7 @@ public class ExecutionControlCommands {
                     throw new CommandInvalidStateException("Already paused.");
                 }
                 paused[0] = true;
+                TaskSounds.pause(true);
                 logDirect("Paused. Use " + Baritone.settings().prefix.value + "resume to carry on.");
             }
 
@@ -124,6 +133,7 @@ public class ExecutionControlCommands {
                 }
                 baritone.getBuilderProcess().resume();
                 paused[0] = false;
+                TaskSounds.pause(false);
                 logDirect("Resumed.");
             }
 
@@ -211,5 +221,10 @@ public class ExecutionControlCommands {
                 );
             }
         };
+    }
+
+    // true between #pause and #resume (or #stop)
+    public static boolean isPaused() {
+        return pausedNow.getAsBoolean();
     }
 }

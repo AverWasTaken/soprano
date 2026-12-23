@@ -669,7 +669,9 @@ public final class KitPlanner {
 
     // what we own of this name, better tiers and filled buckets included
     public static int have(GamerFacts f, String name) {
-        return f.count(counted(name));
+        // Otherwise the wool hunt cancels its own crossing to craft the boat it just launched.
+        // held() stays the physical count the crafting task will actually see.
+        return f.count(counted(name)) + ("boat".equals(name) && f.boatInUse() ? 1 : 0);
     }
 
     // what we own of exactly the thing the catalogue would collect for this name. worn out picks are in here even though

@@ -8,7 +8,8 @@
 
 [![Release](https://img.shields.io/github/v/release/AverWasTaken/soprano?style=flat-square)](https://github.com/AverWasTaken/soprano/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/AverWasTaken/soprano/gradle_build.yml?branch=26.3&style=flat-square&label=build)](https://github.com/AverWasTaken/soprano/actions/workflows/gradle_build.yml)
-[![License](https://img.shields.io/badge/license-LGPL--3.0-blue?style=flat-square)](LICENSE)
+[![Mod license](https://img.shields.io/badge/mod-LGPL--3.0-blue?style=flat-square)](LICENSE)
+[![Standalone Soprano code license](https://img.shields.io/badge/standalone%20code-MITNC--1.0-blue?style=flat-square)](#license)
 
 <a href="https://github.com/AverWasTaken/soprano/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/badge/Download-latest%20release-2ea44f?style=for-the-badge&logo=github&logoColor=white"></a>
 <a href="https://discord.gg/ccjQaGSSkT"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
@@ -29,17 +30,21 @@
 
 | Minecraft | Latest Soprano | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.3 | 1.1.6 | Fabric, Forge, NeoForge | [Soprano v1.1.6](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.6) |
+| 26.3 | 1.1.7 | Fabric, Forge, NeoForge | [Soprano v1.1.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7) |
 | 1.21.11 | 1.2.0 | Fabric, Forge, NeoForge | [Soprano v1.2.0](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.2.0) |
 | 1.21.4 (2b2t) | 1.0.3 | Fabric, Forge, NeoForge | [Soprano v1.0.3](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.0.3) |
-| Any Version (beta, 26.3 client joins any server) | 1.1.6 | Fabric | [Soprano v1.1.6 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.6-anyversion) |
+| Any Version (beta, 26.3 client joins any server) | 1.1.7 | Fabric | [Soprano v1.1.7 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7-anyversion) |
 
 **Nightly builds** get new features and fixes first. They can be buggy and aren't confirmed stable releases.
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.3 | 1.1.7-nightly.18 | Fabric, Forge, NeoForge | [Soprano v1.1.7-nightly.18](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7-nightly.18) |
-| Any Version | 1.1.7-nightly.18 | Fabric | [Soprano v1.1.7-nightly.18 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7-nightly.18-anyversion) |
+| 26.4 | 1.3.0-nightly.15 | Fabric | [Soprano v1.3.0-nightly.15](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.15) |
+| 26.3 | 1.1.8-nightly.9 | Fabric | [Soprano v1.1.8-nightly.9](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9) |
+| 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
+| Any Version | 1.1.8-nightly.9 | Fabric | [Soprano v1.1.8-nightly.9 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9-anyversion) |
+
+Minecraft 26.2 requires Fabric Loader 0.20.1 or newer and Java 25. [Cadence-1 Distilled](https://soprano.jusjcb.xyz/models/cadence-1) is included and enabled by default on 26.2 and 26.4.
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
@@ -79,9 +84,13 @@ Don't want it? `#set checkForUpdates false`.
 </details>
 
 > [!NOTE]
-> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`). The newest version lives on `26.3`, the default branch. You're looking at **26.3**. To build it yourself, see [SETUP.md](SETUP.md).
+> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.2`, `26.3`, `26.4`). The newest Minecraft version lives on `26.4`. You're looking at **26.3**, the default branch. To build it yourself, see [SETUP.md](SETUP.md).
 
 ## Quick start
+
+Press **Right Shift** in a world to open Soprano. Choose **Get** for items or **Go to** to preview a route before you move. The bottom bar has **Pause**, **Resume** and **Stop**. Open **History** to see recent results and repeat a task.
+
+To use a local coding agent, open [AI Mode](USAGE.md#ai-mode), choose **Start AI Mode** and copy the private setup prompt into Codex or Claude Code on the same PC. Keep the prompt private. It gives your agent control of Soprano for this game session.
 
 Commands start with `#`.
 
@@ -123,7 +132,9 @@ The built-in AltoClef is [AltoClef](https://github.com/gaucho-matrero/altoclef) 
 
 ## License
 
-Soprano is licensed under the [LGPL-3.0](LICENSE), same as Baritone.
+All original Soprano code that AverWasTaken owns and can license independently is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE-MITNC). This includes the [GUI prototype and its tools](gui-mock/). MITNC excludes Anthropic and the other parties defined in section 2.
+
+Baritone, modifications to Baritone and the combined mod remain under the [LGPL-3.0](LICENSE). MITNC places no additional restrictions on that code or on rights already granted under the LGPL. File-specific license notices take precedence. Third-party code and assets retain their own licenses, including [AltoClef](LICENSE-AltoClef) and [Inter](LICENSE-Inter).
 
 ## Star history
 

@@ -18,6 +18,7 @@
 package baritone.launch.mixins;
 
 import adris.altoclef.ui.gui.mc.TripToastHud;
+import adris.altoclef.ui.gui.mc.WelcomeHud;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,7 +37,7 @@ public class MixinChatScreenToast {
             cancellable = true
     )
     private void soprano$clickToast(final MouseButtonEvent event, final boolean doubleClick, final CallbackInfoReturnable<Boolean> cir) {
-        if (TripToastHud.onChatClick(event)) {
+        if (TripToastHud.onChatClick(event) || WelcomeHud.onChatClick(event)) {
             cir.setReturnValue(true);
         }
     }

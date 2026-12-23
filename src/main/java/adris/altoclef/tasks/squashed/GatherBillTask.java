@@ -3,6 +3,7 @@ package adris.altoclef.tasks.squashed;
 import adris.altoclef.AltoClef;
 import adris.altoclef.AltoSettings;
 import adris.altoclef.BotBehaviour;
+import adris.altoclef.Debug;
 import adris.altoclef.TaskCatalogue;
 import adris.altoclef.tasks.resources.CollectIronIngotTask;
 import adris.altoclef.tasksystem.Task;
@@ -10,12 +11,14 @@ import adris.altoclef.ui.HudText;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.helpers.CatalogueBook;
 import adris.altoclef.util.helpers.ItemHelper;
+import adris.altoclef.util.helpers.PlankRules;
 import adris.altoclef.util.helpers.RecipeBill;
 import adris.altoclef.util.helpers.StationHook;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WalkCost;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.time.TimerGame;
+import baritone.Baritone;
 import baritone.api.utils.Dimension;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -53,6 +56,7 @@ public class GatherBillTask extends Task {
     // after the crafting, back out for whatever's still short (the bag cap cut it, a craft ate something), at most this often
     private static final int MAX_LOOPS = 2;
     private static final Block[] STATIONS = {Blocks.CRAFTING_TABLE, Blocks.FURNACE, Blocks.BLAST_FURNACE};
+    private static final Block[] LOG_BLOCKS = ItemHelper.itemsToBlocks(ItemHelper.LOG);
     // how long the first bill waits for the tracker's first look at the stations. before it, "no table around" only means
     // "haven't looked", and that bill would send us off for a pickaxe and 8 cobble for a furnace that's standing right there
     private static final double FIRST_SCAN_SECONDS = 3;
@@ -60,6 +64,8 @@ public class GatherBillTask extends Task {
     private enum Stage {LEAVES, LEVELS, FINAL}
 
     private final ItemTarget[] _targets;
+    // Read-only projection of the last planner pass. Never run the planner from a render callback.
+    private RecipeBill.Bill _hudBill;
     private final Map<String, Integer> _wanted = new LinkedHashMap<>();
     private final boolean _billable;
     private Stage _stage = Stage.LEAVES;
@@ -88,6 +94,8 @@ public class GatherBillTask extends Task {
     // the wood the first bill gave the sticks and the table, kept for every bill after (RecipeBill.of's latched says why)
     private String _mainWood;
     private final TimerGame _scanWait = new TimerGame(FIRST_SCAN_SECONDS);
+    // altoMinePlanksWithoutTrees was on when we started, so the logs get a look too (see leafName)
+    private boolean _logsTracked;
     private boolean _looked;
 
     public GatherBillTask(ItemTarget... targets) {
@@ -115,14 +123,23 @@ public class GatherBillTask extends Task {
             mod.getBehaviour().reserveProtectedItems(_level, _reserved);
         }
         mod.getBlockTracker().trackBlock(STATIONS);
+        _logsTracked = Baritone.settings().altoMinePlanksWithoutTrees.value;
+        if (_logsTracked) {
+            mod.getBlockTracker().trackBlock(LOG_BLOCKS);
+        }
         _scanWait.reset();
     }
 
     @Override
     protected Task onTick(AltoClef mod) {
         if (!_looked && _stage != Stage.FINAL) {
-            if (!mod.getBlockTracker().hasBeenScanned(STATIONS) && !_scanWait.elapsed()) {
-                setDebugState("Looking around for a table and a furnace");
+            if (_logsTracked) {
+                // the tracker only scans when somebody asks it something, trackBlock on its own never starts one
+                mod.getBlockTracker().anyFound(LOG_BLOCKS);
+            }
+            boolean scanned = mod.getBlockTracker().hasBeenScanned(STATIONS) && (!_logsTracked || mod.getBlockTracker().hasBeenScanned(LOG_BLOCKS));
+            if (!scanned && !_scanWait.elapsed()) {
+                setDebugState("Looking around for a table and a furnace", "Looking for workstations");
                 return null;
             }
             _looked = true;
@@ -154,6 +171,7 @@ public class GatherBillTask extends Task {
         settleTool(mod);
         RecipeBill.ToolBag bag = toolBag(mod);
         RecipeBill.Bill bill = bill(mod, bag);
+        _hudBill = bill;
         // every stage starts with the tool check, a tool that broke or wore out since the last one gets made again here
         Task tool = nextTool(mod, bill, bag);
         if (tool != null) return tool;
@@ -267,6 +285,18 @@ public class GatherBillTask extends Task {
         if (fetch.isEmpty()) {
             return null;
         }
+        // logs out of nowhere: the bill only ever asks for "log", and MineLogsTask walks off a few hundred blocks for a tree.
+        // asking for the planks instead hands it to CollectPlanksTask, which knows where planks are fair game
+        if (plankLeaves(mod) && logsOnlyForPlanks(bill)) {
+            List<RecipeBill.Fetch> swapped = new ArrayList<>(fetch.size());
+            for (RecipeBill.Fetch f : fetch) {
+                swapped.add(RecipeBill.LOG.equals(f.name()) ? new RecipeBill.Fetch(RecipeBill.PLANKS, f.target() * 4, f.tier()) : f);
+            }
+            if (!swapped.equals(fetch)) {
+                Debug.logMessage("planks: no tree within " + (int) PlankRules.LOG_NEAR + " blocks, fetching planks instead of logs");
+            }
+            fetch = swapped;
+        }
         _fetching = fetch;
         _steps++;
         _axeLeaves.clear();
@@ -283,6 +313,28 @@ public class GatherBillTask extends Task {
         // in one pass get mined together, nearest short one first (CataloguedResourceTask.oresTogether)
         _leafTask = new CataloguedResourceTask(false, targets.toArray(ItemTarget[]::new));
         return _leafTask;
+    }
+
+    // same call as CollectPlanksTask makes, minus the stickiness: a fresh fetch only happens between passes anyway
+    // campfires, smokers and charcoal eat the log itself, and no amount of planks turns back into one. swapping there just
+    // strips a shack for nothing and then goes tree hunting anyway
+    private static boolean logsOnlyForPlanks(RecipeBill.Bill bill) {
+        for (RecipeBill.Node n : bill.nodes()) {
+            RecipeBill.Way w = bill.way(n.name());
+            if (w != null && !RecipeBill.PLANKS.equals(n.name()) && w.inputs().containsKey(RecipeBill.LOG)) return false;
+        }
+        return true;
+    }
+
+    private boolean plankLeaves(AltoClef mod) {
+        if (!_logsTracked) {
+            return false;
+        }
+        double nearest = mod.getBlockTracker().getNearestTracking(mod.getPlayer().position(), LOG_BLOCKS)
+                .map(p -> Math.sqrt(p.distToCenterSqr(mod.getPlayer().position())))
+                .orElse(Double.MAX_VALUE);
+        return PlankRules.plankMode(Baritone.settings().altoMinePlanksWithoutTrees.value, mod.getBehaviour().exclusivelyMineLogs(),
+                false, mod.getBlockTracker().hasBeenScanned(LOG_BLOCKS), nearest, false);
     }
 
     // the fetch started with an axe (or shovel) in the bag, that one is gone or worn now, and there's still chopping to do
@@ -476,6 +528,10 @@ public class GatherBillTask extends Task {
     @Override
     protected void onStop(AltoClef mod, Task interruptTask) {
         mod.getBlockTracker().stopTracking(STATIONS);
+        if (_logsTracked) {
+            mod.getBlockTracker().stopTracking(LOG_BLOCKS);
+            _logsTracked = false;
+        }
         mod.getBehaviour().pop();
         _level = null;
     }
@@ -493,5 +549,28 @@ public class GatherBillTask extends Task {
     @Override
     protected String toHudString() {
         return "Getting " + HudText.items(_targets);
+    }
+
+    public ItemTarget[] hudTargets() {
+        return _targets.clone();
+    }
+
+    // These are plans, not promises about the order. The bag and nearby blocks can change the next pass.
+    public List<RecipeBill.Node> hudPlan() {
+        if (_hudBill == null || _stage == Stage.FINAL) {
+            return List.of();
+        }
+        List<RecipeBill.Node> plan = new ArrayList<>();
+        if (_stage == Stage.LEAVES) {
+            plan.addAll(_hudBill.leaves);
+        }
+        for (List<RecipeBill.Node> level : _hudBill.levels) {
+            for (RecipeBill.Node node : level) {
+                if (!_made.contains(node.name())) {
+                    plan.add(node);
+                }
+            }
+        }
+        return plan;
     }
 }

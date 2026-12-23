@@ -17,6 +17,8 @@
 
 package baritone.utils;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.api.BaritoneAPI;
 import baritone.api.pathing.goals.GoalBlock;
@@ -95,8 +97,10 @@ public class GuiClick extends Screen implements Helper {
     // click to go is a user trip, same as #goto (TripBehavior)
     private static void goTo(GoalBlock goal) {
         Baritone primary = (Baritone) BaritoneAPI.getProvider().getPrimaryBaritone();
-        primary.getTripBehavior().userTrip(goal);
-        primary.getCustomGoalProcess().setGoalAndPath(goal);
+        try (TaskActivity.Request ignored = TaskActivity.command("goto " + goal.x + " " + goal.y + " " + goal.z)) {
+            primary.getTripBehavior().userTrip(goal);
+            primary.getCustomGoalProcess().setGoalAndPath(goal);
+        }
     }
 
     @Override

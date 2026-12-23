@@ -3,7 +3,7 @@ package adris.altoclef.util.helpers;
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasks.speedrun.gamer.GamerPhase;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.function.Predicate;
@@ -61,12 +61,26 @@ public final class WaterUpkeep {
     // water we can scoop from above: a source with open air over it, and a way out again. a flooded cave with a one block gap
     // under its ceiling has both of the first two and is a trap anyway
     public static boolean pondSource(AltoClef mod, BlockPos p) {
-        Level world = mod.getWorld();
-        return BucketPour.isWaterSource(world, p)
+        return pondSource(mod.getWorld(), p) && WorldHelper.canReach(mod, p) && WorldHelper.canReach(mod, p.above());
+    }
+
+    static boolean pondSource(BlockGetter world, BlockPos p) {
+        // kelp and seagrass have source water in them, but an empty bucket can't take it
+        return BucketPour.isScoopableWater(world, p)
                 && !byEndPortal(p, q -> world.getBlockState(q).is(Blocks.END_PORTAL))
                 && FluidSources.exposedSource(world.getFluidState(p), world.getFluidState(p.above()))
                 && world.getBlockState(p.above()).getCollisionShape(world, p.above()).isEmpty()
                 && pondOpen(!world.getBlockState(p.above(2)).getCollisionShape(world, p.above(2)).isEmpty(), dryStandNearby(world, p));
+    }
+
+    // a source we can click without walking, even while the tracker is still scanning the shore
+    public static BlockPos inReach(BlockGetter world, BlockPos eye, Predicate<BlockPos> canScoop) {
+        for (BlockPos p : BlockPos.withinClippedManhattan(eye, 5, 5, 5)) {
+            if (p.distSqr(eye) > 36 || !world.getBlockState(p).is(Blocks.WATER)
+                    || !BucketPour.isWaterSource(world, p) || !world.getFluidState(p.above()).isEmpty()) continue;
+            if (canScoop.test(p)) return p.immutable();
+        }
+        return null;
     }
 
     // water poured into the portal room settles on the portal itself (and on the frame next to it). the scoop walks onto it
@@ -95,7 +109,7 @@ public final class WaterUpkeep {
         return floorSolid && !floorWet && feetClear && headClear && !wet;
     }
 
-    private static boolean dryStandNearby(Level world, BlockPos p) {
+    private static boolean dryStandNearby(BlockGetter world, BlockPos p) {
         BlockPos.MutableBlockPos c = new BlockPos.MutableBlockPos();
         for (int dx = -SHORE; dx <= SHORE; dx++) {
             for (int dz = -SHORE; dz <= SHORE; dz++) {
@@ -110,7 +124,7 @@ public final class WaterUpkeep {
         return false;
     }
 
-    private static boolean dryStand(Level world, BlockPos feet) {
+    private static boolean dryStand(BlockGetter world, BlockPos feet) {
         BlockPos below = feet.below();
         BlockPos head = feet.above();
         return standable(!world.getBlockState(below).getCollisionShape(world, below).isEmpty(), !world.getFluidState(below).isEmpty(),
@@ -133,7 +147,7 @@ public final class WaterUpkeep {
                         continue;
                     }
                     p.set(me.getX() + dx, me.getY() + dy, me.getZ() + dz);
-                    if (pondSource(mod, p) && !mod.getBlockTracker().unreachable(p) && !skip.test(p)) {
+                    if (pondSource(mod, p) && !skip.test(p)) {
                         best = p.immutable();
                         bestDist = d;
                     }

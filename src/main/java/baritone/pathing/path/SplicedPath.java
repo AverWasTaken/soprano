@@ -35,11 +35,15 @@ public class SplicedPath extends PathBase {
 
     private final Goal goal;
 
-    private SplicedPath(List<BetterBlockPos> path, List<IMovement> movements, int numNodesConsidered, Goal goal) {
+    // positions through this index and movements strictly before it still belong to the first path
+    final int joinIndex;
+
+    private SplicedPath(List<BetterBlockPos> path, List<IMovement> movements, int numNodesConsidered, Goal goal, int joinIndex) {
         this.path = path;
         this.movements = movements;
         this.numNodes = numNodesConsidered;
         this.goal = goal;
+        this.joinIndex = joinIndex;
         sanityCheck();
     }
 
@@ -94,13 +98,51 @@ public class SplicedPath extends PathBase {
         if (!allowOverlapCutoff && positionInSecond != 0) {
             throw new IllegalStateException("Paths to be spliced are overlapping incorrectly");
         }
-        List<BetterBlockPos> positions = new ArrayList<>();
-        List<IMovement> movements = new ArrayList<>();
-        positions.addAll(first.positions().subList(0, firstPositionInSecond + 1));
-        movements.addAll(first.movements().subList(0, firstPositionInSecond));
+        return Optional.of(join(first, second, firstPositionInSecond, positionInSecond));
+    }
 
+    static Optional<SplicedPath> trySpliceAtOverlap(IPath first, IPath second, int minIndex) {
+        if (second == null || first == null || !first.getDest().equals(second.getSrc())) {
+            return Optional.empty();
+        }
+        int cut = overlapCut(first.positions(), second.positions(), minIndex);
+        if (cut == -1) {
+            return Optional.empty();
+        }
+        return Optional.of(join(first, second, cut, second.positions().indexOf(first.positions().get(cut))));
+    }
+
+    private static SplicedPath join(IPath first, IPath second, int cut, int positionInSecond) {
+        List<BetterBlockPos> positions = new ArrayList<>(first.positions().subList(0, cut + 1));
+        List<IMovement> movements = new ArrayList<>(first.movements().subList(0, cut));
         positions.addAll(second.positions().subList(positionInSecond + 1, second.length()));
         movements.addAll(second.movements().subList(positionInSecond, second.length() - 1));
-        return Optional.of(new SplicedPath(positions, movements, first.getNumNodesConsidered() + second.getNumNodesConsidered(), first.getGoal()));
+        return new SplicedPath(positions, movements, first.getNumNodesConsidered() + second.getNumNodesConsidered(), first.getGoal(), cut);
+    }
+
+    // the first index of first, at or after from, where second (which starts at first's end) comes back onto first and the
+    // rest of second after it stays off first[..cut], so the splice can't loop. -1 if there's no such place. first's own
+    // end doesn't count, that's the plain splice
+    static int overlapCut(List<BetterBlockPos> first, List<BetterBlockPos> second, int from) {
+        int end = first.size() - 1;
+        if (from >= end || second.size() < 2) {
+            return -1;
+        }
+        Map<BetterBlockPos, Integer> inSecond = new HashMap<>();
+        for (int j = 1; j < second.size(); j++) {
+            inSecond.put(second.get(j), j);
+        }
+        // join after the last visit to a node we're keeping. a rejected junction is already before that visit,
+        // so keeping it too can't push the limit any further
+        int lastVisit = 0;
+        for (int i = 0; i < from; i++) {
+            lastVisit = Math.max(lastVisit, inSecond.getOrDefault(first.get(i), 0));
+        }
+        for (int cut = Math.max(0, from); cut < end; cut++) {
+            if (inSecond.getOrDefault(first.get(cut), 0) > lastVisit) {
+                return cut;
+            }
+        }
+        return -1;
     }
 }

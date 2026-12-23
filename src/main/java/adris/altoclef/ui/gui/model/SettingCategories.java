@@ -54,19 +54,21 @@ public final class SettingCategories {
             "elytraSmoothLook", "antiCheatCompatibility", "rightClickSpeed", "blockReachDistance", "blockBreakSpeed",
             "considerPotionEffects", "pauseMiningForFallingBlocks",
             "mineGoalUpdateInterval", "minYLevelWhileMining", "maxYLevelWhileMining", "legitMine", "legitMineYLevel",
+            "ignoreBasesWhenMining", "ignoreBasesWhenMiningRadius",
             "allowOnlyExposedOres", "allowOnlyExposedOresDistance", "exploreForBlocks", "replantCrops", "replantNetherWart",
             "farmWaitForGrowth", "mineScanDroppedItems", "itemSaver", "itemSaverThreshold", "preferSilkTouch",
             "buildInLayers", "layerOrder", "layerHeight", "startAtLayer", "buildRepeat", "buildRepeatCount",
-            "buildRepeatSneaky", "buildOnlySelection", "breakFromAbove", "mapArtMode", "schematicOrientationX",
+            "buildRepeatSneaky", "buildOnlySelection", "flyInCreative", "breakFromAbove", "mapArtMode", "schematicOrientationX",
             "schematicOrientationY", "schematicOrientationZ", "buildSchematicRotation", "buildSchematicMirror",
             "buildIgnoreExisting", "buildIgnoreDirection",
             "renderPath", "renderPathAsLine", "renderPathRibbon", "renderGoal", "renderSelection", "renderCachedChunks",
+            "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
             "cachedChunksOpacity", "pathRenderLineWidthPixels", "goalRenderLineWidthPixels", "selectionOpacity",
             "selectionLineWidth", "renderSelectionCorners", "renderGoalXZBeacon", "renderSelectionBoxes",
             "renderPathIgnoreDepth", "renderGoalIgnoreDepth", "renderSelectionBoxesIgnoreDepth",
             "prefix", "prefixControl", "shortBaritonePrefix", "chatControl", "chatControlAnyway", "logAsToast",
             "censorCoordinates", "censorRanCommands", "echoCommands", "desktopNotifications", "notificationOnPathComplete",
-            "guiKey", "guiKeyEnabled", "guiDarkMode", "guiAnimations", "guiMenus", "guiMenuMusic", "keepFpsWhileBotting", "doBedWaypoints", "doDeathWaypoints", "backfill", "autoTorch",
+            "guiKey", "guiKeyEnabled", "keyCommand1", "keyCommand2", "keyCommand3", "keyCommand4", "keyCommand5", "guiDarkMode", "guiAnimations", "guiMenus", "guiMenuMusic", "keepFpsWhileBotting", "doBedWaypoints", "doDeathWaypoints", "backfill", "autoTorch",
             "followRadius", "followOffsetDistance", "followOffsetDirection", "disconnectOnArrival", "enterPortal",
             "rightClickContainerOnArrival", "splicePath", "askToGatherForPath",
             "elytraAutoJump", "elytraAutoSwap", "elytraConserveFireworks", "elytraPitchRange", "elytraFireworkSpeed",
@@ -109,6 +111,11 @@ public final class SettingCategories {
         }
         if (isEffortless(name)) {
             return EFFORTLESS;
+        }
+        switch (name) {
+            case "fastMode", "fastModeMinHealth" -> { return MOVEMENT; }
+            case "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
+            case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }
         }
         List<String> words = words(name);
         // the first word is the subject (elytraRenderSimulation is an elytra thing that happens to render), so a

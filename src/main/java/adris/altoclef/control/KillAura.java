@@ -1,5 +1,7 @@
 package adris.altoclef.control;
 
+import adris.altoclef.Debug;
+
 import baritone.Baritone;
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasks.entity.AbstractKillEntityTask;
@@ -78,6 +80,14 @@ public class KillAura {
     // same pick as the kill tasks use. this loop used to equip a sword per inventory sword, every call
     public static void equipWeapon(AltoClef mod, Entity target) {
         AbstractKillEntityTask.equipWeapon(mod, false, target);
+    }
+
+    // the ghast ball MobDefenseChain chose to hit back, -1 for none. set every tick, read on the next one (the force field
+    // runs before the shield is decided). the aura must not put the shield up for that one, it would block our own swing
+    private int _deflectId = -1;
+
+    public void setDeflecting(int ballId) {
+        _deflectId = ballId;
     }
 
     public void tickStart() {
@@ -187,7 +197,7 @@ public class KillAura {
             Item offhandItem = StorageHelper.getItemStackInSlot(offhandSlot).getItem();
             // (the brain asks for the shield in every committed melee fight, see CombatRules.fightShield. a hoglin hit that is
             // blocked still throws us but costs nothing, and the throw comes either way, so they get it too)
-            if (!_shieldAllowed) {
+            if (!_shieldAllowed || (entities.get() instanceof LargeFireball && entities.get().getId() == _deflectId)) {
                 stopShielding(mod);
             } else if (entities.get().getClass() != Creeper.class && entities.get().getClass() != Warden.class &&
                     entities.get().getClass() != WitherBoss.class
@@ -329,7 +339,11 @@ public class KillAura {
             if (entity instanceof LargeFireball) {
                 // shield up for it already: it blocks the ball, a swing would only drop our guard for the swing
                 if (mod.getPlayer().isBlocking()) return;
-                mod.getControllerExtras().attack(entity);
+                if (mod.getControllerExtras().attack(entity)) {
+                    // one line per ball: it flies off the moment it is hit, so there is no second swing to log
+                    Debug.logInternal(String.format(java.util.Locale.ROOT, "deflect: swung at ghast ball, dist %.1f, chosen %s",
+                            entity.distanceTo(mod.getPlayer()), entity.getId() == _deflectId));
+                }
                 return;
             }
             boolean canAttack;
@@ -350,6 +364,10 @@ public class KillAura {
                 }
             }
         }
+    }
+
+    public boolean isShielding() {
+        return _shielding;
     }
 
     public void startShielding(AltoClef mod) {
@@ -407,7 +425,7 @@ public class KillAura {
                     mod.getSlotHandler().clickSlot(garbageSlot, 0, ContainerInput.PICKUP);
                 }
             }
-            // only our claims. a key somebody else still holds stays down, the food chain's plain hold for a bite included
+            // only our claims. a key somebody else still holds stays down, the food chain's bite included
             // jump isn't ours, the shield never holds it. letting it go anyway dropped whoever was swimming up for a tick
             mod.getInputControls().releaseOwnedBy(_owner);
             mod.getExtraBaritoneSettings().setInteractionPaused(false);

@@ -183,4 +183,128 @@ public final class NightShelter {
     public static boolean hurtWhileSealed(float before, float now) {
         return now < before - 0.01f;
     }
+
+    // ---- the far bed: the spawn bed past nightBedRadius. a bed skips the night in about a minute, the hole sits out all ten,
+    // so when the walk fits in the dusk we go and sleep in it instead of digging in. only after a death (the far bed is the one
+    // we just respawned at, a walk we know the way back on), everything else about the hole stays the same
+
+    // clear weather lets anybody into a bed from here (rain opens it earlier, at EARLIEST_WINDOW). the walk aims to get there
+    // about now, there is no point standing naked next to a bed that says no
+    public static final long BED_OPENS = 12542;
+    // surface monsters start spawning at 13188 in clear weather. be at the bed before that, a naked walk past it is the thing the
+    // hole exists for
+    public static final long LATEST_ARRIVAL = 13000;
+    // a path is not a straight line and sprinting stops at low hunger: 4 blocks a second all in, so 5 ticks a block
+    public static final double TICKS_PER_BLOCK = 5;
+    // on top of the guess, for the hill or the river the guess did not see
+    public static final long WALK_MARGIN_TICKS = 400;
+    // the game takes a bed click from 3 blocks across and 2 up or down of either half's bottom centre
+    // (ServerPlayer.isReachableBedBlock). half a block inside that across, up and down is whole blocks anyway
+    public static final double CLICK_ACROSS = 2.5;
+    public static final double CLICK_UPDOWN = 2;
+    // past LATEST_ARRIVAL the walk goes on only this close to the bed, the last few steps beat digging a hole
+    public static final double NEAR_ENOUGH = 20;
+    // this much health down from the best on the way and something is hitting us. a short drop is a heart, an arrow is more
+    public static final float WALK_HURT = 2;
+    // no closer by STUCK_BLOCKS in STUCK_TICKS and the path is not happening
+    public static final double STUCK_BLOCKS = 2;
+    public static final long STUCK_TICKS = 400;
+
+    public static long walkTicks(double blocks) {
+        return Math.round(blocks * TICKS_PER_BLOCK);
+    }
+
+    // how long before BED_OPENS the walk sets off
+    public static long farBedLead(double blocks) {
+        return walkTicks(blocks) + WALK_MARGIN_TICKS;
+    }
+
+    public enum FarBed {
+        // NEAR: inside nightBedRadius, the ordinary night trip has it. FAR: past the cap. LATE: we would get there after LATEST_ARRIVAL
+        NEAR, FAR, NOT_YET, LATE, GO
+    }
+
+    // tod is the time of day. a day trip that ran late or a busy evening can push the start past the point it still makes it,
+    // then it is the hole like before
+    public static FarBed farBed(double blocks, int nearRadius, int farRadius, long tod) {
+        if (blocks <= nearRadius) {
+            return FarBed.NEAR;
+        }
+        if (blocks > farRadius) {
+            return FarBed.FAR;
+        }
+        if (tod < BED_OPENS - farBedLead(blocks)) {
+            return FarBed.NOT_YET;
+        }
+        return tod + walkTicks(blocks) > LATEST_ARRIVAL ? FarBed.LATE : FarBed.GO;
+    }
+
+    // the hole's own trigger, asked as of the moment the bed opens, and only for a death (a hurt one with nothing to eat or a
+    // nether leg home stays with the hole: the bed is not the one we just respawned at, and hurt is not the state to walk in).
+    // the trigger passed in has the death age the hole would see then (ticksSinceDeath + the ticks left to BED_OPENS)
+    public static boolean farBedWanted(Trigger t) {
+        return wanted(t) && recentDeath(t.ticksSinceDeath());
+    }
+
+    // the death age the hole would ask about once the bed opens
+    public static long deathAgeAtOpen(long ticksSinceDeath, long tod) {
+        return ticksSinceDeath < 0 ? ticksSinceDeath : ticksSinceDeath + Math.max(0, BED_OPENS - tod);
+    }
+
+    // standing at px py pz, can the bed half at bx by bz be clicked
+    public static boolean inBedReach(double px, double py, double pz, int bx, int by, int bz) {
+        return Math.abs(px - (bx + 0.5)) <= CLICK_ACROSS && Math.abs(py - by) <= CLICK_UPDOWN && Math.abs(pz - (bz + 0.5)) <= CLICK_ACROSS;
+    }
+
+    // the evening's own bed (NightPrep) goes first: a wool hunt that found sheep or a craft that is going can still end in a bed
+    // close by and no walk at all. only once it has nothing going (no sheep, no wood, gave up) is the far bed worth it
+    public static boolean prepAllowsWalk(NightSleep.Prep last, boolean prepRunning) {
+        return !prepRunning && last != NightSleep.Prep.WOOL && last != NightSleep.Prep.CRAFT;
+    }
+
+    public enum WalkEnd {
+        ON, ARRIVED, HURT, STUCK, SLOW, LATE
+    }
+
+    // the walk, every tick. inReach = the bed can be clicked from here. walked and sinceBest are ticks, startBlocks is how far the
+    // bed was when we set off. hurt first: a hit at the bed is still a hit
+    public static WalkEnd walkEnd(boolean inReach, double blocks, float health, float bestHealth, long walked, long sinceBest, double startBlocks,
+                                  long tod) {
+        if (bestHealth - health >= WALK_HURT) {
+            return WalkEnd.HURT;
+        }
+        if (inReach) {
+            return WalkEnd.ARRIVED;
+        }
+        if (sinceBest > STUCK_TICKS) {
+            return WalkEnd.STUCK;
+        }
+        if (walked > 2 * walkTicks(startBlocks) + WALK_MARGIN_TICKS) {
+            return WalkEnd.SLOW;
+        }
+        return late(blocks, tod) ? WalkEnd.LATE : WalkEnd.ON;
+    }
+
+    // monsters are about from 13188: past LATEST_ARRIVAL only a bed in sight is worth going on for, and not for long
+    public static boolean late(double blocks, long tod) {
+        return tod >= LATEST_ARRIVAL + WALK_MARGIN_TICKS || (tod >= LATEST_ARRIVAL && blocks > NEAR_ENOUGH);
+    }
+
+    public enum AtBed {
+        WAIT, SLEEP, GIVE_UP
+    }
+
+    // at the bed early: wait for it to open. a window that still says no well after BED_OPENS is a clock we read wrong, not a
+    // reason to stand there all night
+    public static AtBed atBed(boolean windowOpen, long tod) {
+        if (windowOpen) {
+            return AtBed.SLEEP;
+        }
+        return tod >= BED_OPENS + WALK_MARGIN_TICKS ? AtBed.GIVE_UP : AtBed.WAIT;
+    }
+
+    // the bed the trip is handed has to be the spawn bed itself: anything else moves the respawn off it
+    public static boolean sameBed(RunState.Pos spawn, RunState.Pos found) {
+        return spawn != null && found != null && BedRules.touches(spawn, found);
+    }
 }

@@ -52,7 +52,7 @@ public class SettingCategoriesTest {
     @Test
     public void rendering() {
         is(SettingCategories.RENDERING, "renderPath", "renderGoal", "colorCurrentPath", "fadePath", "selectionOpacity",
-                "renderCachedChunks");
+                "renderCachedChunks", "smoothLook", "smoothLookTicks", "smoothLookCorrection");
     }
 
     @Test
@@ -84,7 +84,7 @@ public class SettingCategoriesTest {
 
     @Test
     public void everythingElseIsGeneral() {
-        is(SettingCategories.GENERAL, "keepFpsWhileBotting", "blockReachDistance", "freeLook", "smoothLook", "itemSaver", "axisHeight");
+        is(SettingCategories.GENERAL, "keepFpsWhileBotting", "blockReachDistance", "freeLook", "itemSaver", "axisHeight");
         is(SettingCategories.GENERAL, "", "x");
         assertEquals(SettingCategories.GENERAL, SettingCategories.categoryOf(null));
     }

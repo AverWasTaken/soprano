@@ -21,6 +21,7 @@ import baritone.api.utils.BlockRange;
 import baritone.api.utils.EffortlessMaterials;
 import baritone.api.utils.EffortlessStorageFull;
 import baritone.api.utils.ForceFieldStrategy;
+import baritone.api.utils.RottenFleshPolicy;
 import baritone.api.utils.Helper;
 import baritone.api.utils.NotificationHelper;
 import baritone.api.utils.OverworldToNetherBehaviour;
@@ -149,7 +150,7 @@ public final class Settings {
     public final Setting<Double> waterBreakCostMultiplier = new Setting<>(5D);
 
     /**
-     * Additional penalty for hitting the space bar (ascend, pillar, or parkour) because it uses hunger
+     * Additional penalty for hitting the space bar (ascend, diagonal ascend, pillar, or parkour) because it uses hunger
      */
     public final Setting<Double> jumpPenalty = new Setting<>(2D);
 
@@ -967,10 +968,11 @@ public final class Settings {
     public final Setting<Boolean> chatDebug = new Setting<>(false);
 
     /**
-     * Allow chat based control of Baritone. Most likely should be disabled when Baritone is imported for use in
-     * something else
+     * Run commands typed in chat without the {@link #prefix}, so {@code goto 100 100} works as well as
+     * {@code #goto 100 100}. Off by default, because then plain chat that happens to start with a command name (like
+     * {@code get}) would run that command instead of reaching the server.
      */
-    public final Setting<Boolean> chatControl = new Setting<>(true);
+    public final Setting<Boolean> chatControl = new Setting<>(false);
 
     /**
      * Some clients like Impact try to force chatControl to off, so here's a second setting to do it anyway
@@ -1151,19 +1153,24 @@ public final class Settings {
     public final Setting<Boolean> elytraFreeLook = new Setting<>(true);
 
     /**
-     * Forces the client-sided yaw rotation to an average of the last {@link #smoothLookTicks} of server-sided rotations.
+     * Ease the camera through travel turns with a small correction. Turn freeLook off to follow the path.
      */
     public final Setting<Boolean> smoothLook = new Setting<>(false);
 
     /**
-     * Same as {@link #smoothLook} but for elytra flying.
+     * Smooth the camera in elytra flight when elytraFreeLook is off.
      */
     public final Setting<Boolean> elytraSmoothLook = new Setting<>(false);
 
     /**
-     * The number of ticks to average across for {@link #smoothLook};
+     * Approximate duration of a ninety-degree Smooth Look turn in ticks, from 1 to 12.
      */
     public final Setting<Integer> smoothLookTicks = new Setting<>(5);
+
+    /**
+     * Size of Smooth Look corrections after large turns. 0 for none, 1 for normal, 2 for exaggerated.
+     */
+    public final Setting<Float> smoothLookCorrection = new Setting<>(1.0F);
 
     /**
      * When true, the player will remain with its existing look direction as often as possible.
@@ -1342,6 +1349,24 @@ public final class Settings {
      * @see #planningTickLookahead
      */
     public final Setting<Boolean> splicePath = new Setting<>(true);
+
+    /**
+     * When the next segment doubles back to a junction ahead, join the paths there before choosing a sprint jump or
+     * ground shortcut. Wait for a safe step on the ground. Requires {@link #splicePath}.
+     */
+    public final Setting<Boolean> spliceAtOverlap = new Setting<>(true);
+
+    /**
+     * Also pause when the route being planned heads straight back across the current step or cuts around it by one
+     * block. The usual pause when the route passes through your feet applies either way.
+     */
+    public final Setting<Boolean> pauseOnPlannedBacktrack = new Setting<>(true);
+
+    /**
+     * Try planning once earlier for a partial path whose end is loaded. Add up to one {@link #planAheadPrimaryTimeoutMS}
+     * to the usual {@link #planningTickLookahead}, at most doubling it. Off by default.
+     */
+    public final Setting<Boolean> planAheadEarly = new Setting<>(false);
 
     /**
      * If we are more than 300 movements into the current path, discard the oldest segments, as they are no longer useful
@@ -1632,6 +1657,17 @@ public final class Settings {
     public final Setting<Boolean> breakFromAbove = new Setting<>(false);
 
     /**
+     * Fly while building in creative instead of walking, pillaring and bridging.
+     * <p>
+     * The builder hovers to wherever it can reach and see the next block, so it never puts up scaffold blocks. A block
+     * with nothing next to it to click on goes straight into the air, vanilla servers are fine with that in creative.
+     * <p>
+     * Only does something in creative and when you're allowed to fly, survival builds are the same either way. Turn it
+     * off to walk and scaffold in creative too.
+     */
+    public final Setting<Boolean> flyInCreative = new Setting<>(true);
+
+    /**
      * As well as breaking from above, set a goal to up and to the side of all blocks to break.
      * <p>
      * Never turn this on without also turning on breakFromAbove.
@@ -1725,9 +1761,14 @@ public final class Settings {
     public final Setting<Integer> builderTickScanRadius = new Setting<>(5);
 
     /**
-     * While mining, should it also consider dropped items of the correct type as a pathing destination (as well as ore blocks)?
+     * While mining, should it also consider dropped items of the correct type as a pathing destination.
      */
     public final Setting<Boolean> mineScanDroppedItems = new Setting<>(true);
+
+    /**
+     * While mining, should it also consider dropped items of the correct type as if they were broken with silk touch as a pathing destination.
+     */
+    public final Setting<Boolean> mineDropsConsiderSilkTouch = new Setting<>(true);
 
     /**
      * While mining, wait this number of milliseconds after mining an ore to see if it will drop an item
@@ -1773,7 +1814,7 @@ public final class Settings {
      * placing blocks you don't have, or when a path that needs blocks (or a stone pickaxe) is a lot faster, see
      * {@link #fasterPathMinPercent} and {@link #fasterPathMinSeconds}.
      * <p>
-     * The question has clickable Yes and No buttons in chat (typing {@code #gather yes} or {@code #gather no} works
+     * Press Y or N on the question card, or open chat to click (typing {@code #gather yes} or {@code #gather no} works
      * too) and is asked at most once per trip. The answer holds until the trip ends: arriving, {@code stop}, a new
      * trip, dying or changing dimension. Yes collects about what the path needs (through Soprano) and carries on to the
      * goal.
@@ -2269,6 +2310,41 @@ public final class Settings {
     public final Setting<Integer> guiKey = new Setting<>(344);
 
     /**
+     * The command the "Run command 1" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand1 = new Setting<>("");
+
+    /**
+     * The command the "Run command 2" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand2 = new Setting<>("");
+
+    /**
+     * The command the "Run command 3" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand3 = new Setting<>("");
+
+    /**
+     * The command the "Run command 4" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand4 = new Setting<>("");
+
+    /**
+     * The command the "Run command 5" key runs. The key itself is set in Minecraft's Controls screen under Soprano, and
+     * starts unbound. Anything you could type in chat works, with or without the prefix, and several commands can be
+     * chained with {@code ;}, for example {@code #stop} or {@code #goto 100 64 100}. Empty does nothing.
+     */
+    public final Setting<String> keyCommand5 = new Setting<>("");
+
+    /**
      * Use the dark appearance in the click gui. The sidebar's Light and Dark buttons save this preference.
      */
     public final Setting<Boolean> guiDarkMode = new Setting<>(true);
@@ -2277,6 +2353,21 @@ public final class Settings {
      * Animate click gui transitions and scrolling. Disable to reduce motion and make changes immediate.
      */
     public final Setting<Boolean> guiAnimations = new Setting<>(true);
+
+    /** Mark jumps, placements, drops and the destination on the route. */
+    public final Setting<Boolean> pathCues = new Setting<>(true);
+
+    /** Follow an active task in third person. Use the perspective key to leave the camera. */
+    public final Setting<Boolean> cinematicCamera = new Setting<>(false);
+
+    /** Show the first-use controls and preset picker until dismissed. */
+    public final Setting<Boolean> showWelcome = new Setting<>(true);
+
+    /** Show task results on the HUD. Turn off to keep status messages in chat. */
+    public final Setting<Boolean> taskNotifications = new Setting<>(true);
+
+    /** Task and question chimes, from 0 (silent) to 1, relative to the game's interface volume. */
+    public final Setting<Float> taskSoundVolume = new Setting<>(0.7f);
 
     /**
      * Draw Soprano's own boot screen and title screen instead of the vanilla ones. Turn this off if another mod
@@ -2338,7 +2429,7 @@ public final class Settings {
     /**
      * Show how long the current task has been running in the task list. Needs {@link #altoShowTaskChains}.
      */
-    public final Setting<Boolean> altoShowTimer = new Setting<>(false);
+    public final Setting<Boolean> altoShowTimer = new Setting<>(true);
 
     /**
      * Show the task list the way the developers see it: class names, item id lists and the raw task states, the same
@@ -2392,6 +2483,21 @@ public final class Settings {
     public final Setting<Integer> altoFoodUnitsToCollect = new Setting<>(0);
 
     /**
+     * While a task runs (anything but #gamer) and you have no food left and are getting hungry, ask whether to
+     * go and get food for you. Yes gets some food and then carries on with the task, no leaves you alone. It asks once
+     * each time you run out, and never more than once in ten minutes.
+     */
+    public final Setting<Boolean> altoOfferFoodWhenHungry = new Setting<>(true);
+
+    /**
+     * What to do when rotten flesh is the only food in the inventory (#gamer is left alone, it decides for itself).
+     * ASK shows a question card the first time it comes up and saves the answer here. YES eats it whenever the bot would
+     * normally eat and there is nothing better. NO never eats it, not even when starving. Until it is answered, rotten
+     * flesh is only eaten when nearly starving.
+     */
+    public final Setting<RottenFleshPolicy> altoRottenFleshPolicy = new Setting<>(RottenFleshPolicy.ASK);
+
+    /**
      * Chests are remembered along with what is in them. If the bot is collecting a resource and there is a chest with
      * it within this many blocks, it takes it from the chest. 0 disables chest pickups. Don't set this too high, the
      * bot will go for a chest even when the resource is lying right there.
@@ -2410,6 +2516,15 @@ public final class Settings {
      * around each chest first to make sure it is not in one.
      */
     public final Setting<Boolean> altoAvoidSearchingDungeonChests = new Setting<>(true);
+
+    /**
+     * When a task needs planks and there is no tree within 128 blocks (badlands, deserts), mine planks out of the world
+     * instead. Only planks on top of the ground with something solid under them count, so the bot takes the exposed bits
+     * of a mineshaft and never digs or follows one down into the corridors under it. Planks within 5 blocks of a door,
+     * bed, chest, crafting table, furnace, glass, torch, lantern, sign, bell or bookshelf are left alone, since that's
+     * somebody's house. Off by default: a bare plank shack with none of those still looks exactly like loot.
+     */
+    public final Setting<Boolean> altoMinePlanksWithoutTrees = new Setting<>(false);
 
     /**
      * Ignore mining and interacting with blocks below an ocean (in an ocean biome and below y 64). AltoClef does not
@@ -2451,6 +2566,14 @@ public final class Settings {
      * Dodge incoming projectiles. Needs {@link #altoMobDefense}.
      */
     public final Setting<Boolean> altoDodgeProjectiles = new Setting<>(true);
+
+    /**
+     * Hit ghast fireballs back instead of blocking them with the shield. When a fireball is coming with enough time to
+     * turn, the bot faces the ghast that shot it and swings at the ball as it comes into reach, which sends it back at
+     * the ghast. The shield still goes up for one that is already too close to turn for, and for arrows. Needs
+     * {@link #altoDodgeProjectiles}.
+     */
+    public final Setting<Boolean> altoDeflectFireballs = new Setting<>(true);
 
     /**
      * Skeletons and big groups of mobs are a pain. With this on the bot may fight or run from mobs that really need
@@ -2729,6 +2852,19 @@ public final class Settings {
      * Off means every swing is a plain one the moment the cooldown is full.
      */
     public final Setting<Boolean> altoJumpCrits = new Setting<>(true);
+
+    /**
+     * Skip logs that look like part of somebody's base when gathering wood: a log with a build block nearby (a crafting
+     * table, furnace, chest, door, wool, glass and the like), or a vertical log with no natural leaves near its trunk
+     * top. Logs placed by us never count as a base. Off means every log is fair game as before.
+     */
+    public final Setting<Boolean> ignoreBasesWhenMining = new Setting<>(true);
+
+    /**
+     * How many blocks around a log are checked for build blocks and natural leaves by ignoreBasesWhenMining. The
+     * default is 4 and values are clamped at 8 so one log check stays cheap.
+     */
+    public final Setting<Integer> ignoreBasesWhenMiningRadius = new Setting<>(4);
 
     /**
      * A map of lowercase setting field names to their respective setting

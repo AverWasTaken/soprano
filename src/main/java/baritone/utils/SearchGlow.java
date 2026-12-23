@@ -115,7 +115,7 @@ final class SearchGlow implements IRenderer {
             quads = IRenderer.startQuads();
         }
         // fadePath, except the fade sits on the tip of what's shown so far
-        PathRibbon.drawInto(quads, stack, positions, null, from, color, true, shown - tip - from, shown - from, 0.5D, 0, opacity, width, false, true, false);
+        PathRibbon.drawInto(quads, stack, positions, null, from, color, true, shown - tip - from, shown - from, 0.5D, 0, opacity, width, false, true, false, PathCues.NONE);
     }
 
     private void follow(List<BetterBlockPos> newBest, long now) {

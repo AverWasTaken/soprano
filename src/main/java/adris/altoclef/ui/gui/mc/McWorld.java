@@ -203,6 +203,9 @@ public final class McWorld implements WorldAccess {
             Predicate<Entity> filter = other -> other.getId() == id;
             String name = e.getName().getString();
             baritone().getFollowProcess().follow(filter);
+            try (TaskActivity.Request ignored = TaskActivity.command(null)) {
+                TaskActivity.requested(filter, "Follow " + name);
+            }
             remember(filter, name, false);
             return Result.ok("Following " + name);
         } catch (Throwable t) {
@@ -372,6 +375,14 @@ public final class McWorld implements WorldAccess {
             Safe.report("gui deleteWaypoint", t);
             return Result.fail("Could not delete that.");
         }
+    }
+
+    @Override
+    public Preview previewRoute(Integer x, Integer y, Integer z) {
+        if (coords(x, y, z) == null) {
+            return () -> Route.note("Give x and z, y alone, or all three.");
+        }
+        return McRoutePreview.start(baritone(), x, y, z);
     }
 
     @Override

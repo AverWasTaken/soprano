@@ -13,6 +13,8 @@ import baritone.api.utils.BlockRange;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.helpers.ItemHelper;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -28,9 +30,9 @@ public class StoreInStashTask extends Task {
     private final boolean _getIfNotPresent;
     private final BlockRange _stashRange;
     private ContainerStoredTracker _storedItems;
-    // when this run started. only containers read since then count as full: one the cache remembers full from an
+    // the containers we had open during this run. only these count as full: one the cache remembers full from an
     // earlier visit may have been emptied since (a hopper under it, a sorter), so it gets another look first
-    private long _runStart;
+    private final Set<BlockPos> _lookedInto = new HashSet<>();
     // set once every container in the stash was looked into this run and none had room. null while there's hope
     private String _failure;
 
@@ -47,9 +49,6 @@ public class StoreInStashTask extends Task {
 
     @Override
     protected void onStart(AltoClef mod) {
-        if (_runStart == 0) {
-            _runStart = System.nanoTime();
-        }
         mod.getBlockTracker().trackBlock(TO_SCAN);
         if (_storedItems == null) {
             _storedItems = new ContainerStoredTracker(slot -> {
@@ -72,13 +71,19 @@ public class StoreInStashTask extends Task {
             }
         }
 
+        // the last interaction is only there while the screen is open, so it gets caught every tick
+        mod.getItemStorage().getLastBlockPosInteraction().ifPresent(pos -> {
+            if (_stashRange.contains(pos, WorldHelper.getCurrentDimension())) {
+                _lookedInto.add(pos.immutable());
+            }
+        });
+
         Predicate<BlockPos> inStash = blockPos -> _stashRange.contains(blockPos, WorldHelper.getCurrentDimension());
         Predicate<BlockPos> validContainer = blockPos -> {
             if (!inStash.test(blockPos))
                 return false;
             Optional<ContainerCache> container = mod.getItemStorage().getContainerAtPosition(blockPos);
-            boolean seenThisRun = container.isPresent() && container.get().seenAt() >= _runStart;
-            return hasRoom(seenThisRun, container.map(ContainerCache::isFull).orElse(null));
+            return hasRoom(_lookedInto.contains(blockPos), container.map(ContainerCache::isFull).orElse(null));
         };
 
         // Store in valid container

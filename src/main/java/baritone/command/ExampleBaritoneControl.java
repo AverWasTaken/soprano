@@ -17,6 +17,8 @@
 
 package baritone.command;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.api.BaritoneAPI;
 import baritone.api.Settings;
@@ -135,7 +137,9 @@ public class ExampleBaritoneControl extends Behavior implements Helper {
             logRanCommand(command, rest);
         }
 
-        return this.manager.execute(pair);
+        try (TaskActivity.Request ignored = TaskActivity.command(msg)) {
+            return this.manager.execute(pair);
+        }
     }
 
     @Override

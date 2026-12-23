@@ -17,6 +17,8 @@
 
 package baritone.process;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
 import baritone.Baritone;
 import baritone.api.pathing.goals.*;
 import baritone.api.process.IGetToBlockProcess;
@@ -60,6 +62,7 @@ public final class GetToBlockProcess extends BaritoneProcessHelper implements IG
         blacklist = new ArrayList<>();
         arrivalTickCount = 0;
         rescan(new ArrayList<>(), new GetToBlockCalculationContext(false));
+        TaskActivity.requested(block, "Find " + block.getBlock().getName().getString());
     }
 
     @Override
@@ -86,8 +89,11 @@ public final class GetToBlockProcess extends BaritoneProcessHelper implements IG
                     }
                 }, PathingCommandType.FORCE_REVALIDATE_GOAL_AND_PATH);
             }
-            logDirect("No known locations of " + gettingTo + ", canceling GetToBlock");
+            if (!TaskActivity.tracked(gettingTo)) {
+                logDirect("No known locations of " + gettingTo + ", canceling GetToBlock");
+            }
             if (isSafeToCancel) {
+                TaskActivity.failed(gettingTo, "No matching blocks found nearby.");
                 onLostControl();
             }
             return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
@@ -99,8 +105,11 @@ public final class GetToBlockProcess extends BaritoneProcessHelper implements IG
                 blacklistClosest();
                 return onTick(false, isSafeToCancel); // gamer moment
             } else {
-                logDirect("Unable to find any path to " + gettingTo + ", canceling GetToBlock");
+                if (!TaskActivity.tracked(gettingTo)) {
+                    logDirect("Unable to find any path to " + gettingTo + ", canceling GetToBlock");
+                }
                 if (isSafeToCancel) {
+                    TaskActivity.failed(gettingTo, "Can't reach any matching blocks.");
                     onLostControl();
                 }
                 return new PathingCommand(goal, PathingCommandType.CANCEL_AND_SET_GOAL);
@@ -116,10 +125,12 @@ public final class GetToBlockProcess extends BaritoneProcessHelper implements IG
             // we're there
             if (rightClickOnArrival(gettingTo.getBlock())) {
                 if (rightClick()) {
+                    TaskActivity.completed(gettingTo);
                     onLostControl();
                     return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
                 }
             } else {
+                TaskActivity.completed(gettingTo);
                 onLostControl();
                 return new PathingCommand(null, PathingCommandType.CANCEL_AND_SET_GOAL);
             }
@@ -178,6 +189,7 @@ public final class GetToBlockProcess extends BaritoneProcessHelper implements IG
 
     @Override
     public synchronized void onLostControl() {
+        TaskActivity.stopped(gettingTo);
         gettingTo = null;
         knownLocations = null;
         start = null;
@@ -238,13 +250,17 @@ public final class GetToBlockProcess extends BaritoneProcessHelper implements IG
                     }
                 }
                 if (arrivalTickCount++ > 20) {
-                    logDirect("Right click timed out");
+                        if (!TaskActivity.failed(gettingTo, "Arrived, but opening the block timed out.")) {
+                            logDirect("Right click timed out");
+                        }
                     return true;
                 }
                 return false; // trying to right click, will do it next tick or so
             }
         }
-        logDirect("Arrived but failed to right click open");
+        if (!TaskActivity.failed(gettingTo, "Arrived, but couldn't open the block.")) {
+            logDirect("Arrived but failed to right click open");
+        }
         return true;
     }
 

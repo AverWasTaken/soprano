@@ -48,17 +48,16 @@ public class CommandStatusOverlayTest {
     @Test
     public void timerOnlyWhenAskedFor() {
         CommandStatusOverlay o = new CommandStatusOverlay();
+        Baritone.settings().altoShowTimer.value = false;
         o.layoutLines("GetChain", "Getting blocks for the path", LINES, 1000);
         assertNull(o.timer());
         Baritone.settings().altoShowTimer.value = true;
         o.layoutLines("GetChain", "Getting blocks for the path", LINES, 66_000);
-        assertNotNull(o.timer());
-        assertTrue(o.timer(), o.timer().matches("\\d\\d:\\d\\d"));
-        // nothing running clears it, and a 10 s gap starts it over
+        assertEquals("01:06", o.timer());
+        // nothing running clears it. A new command has its own elapsed time even when it starts immediately.
         o.layoutLines(null, null, List.of(), 67_000);
         assertNull(o.timer());
-        o.layoutLines(null, null, List.of(), 90_000);
-        o.layoutLines("GetChain", "Getting blocks for the path", LINES, 95_000);
+        o.layoutLines("GetChain", "Getting blocks for the path", LINES, 5_000);
         assertEquals("00:05", o.timer());
     }
 

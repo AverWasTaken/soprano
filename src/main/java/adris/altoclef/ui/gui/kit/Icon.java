@@ -60,6 +60,7 @@ public enum Icon {
     FIT,            // four corners, fit to view
     EQUIP,          // a sword, point up right
     NODES,          // two boxes and a wire
+    SPARKLES,       // AI Mode
     // Effortless Soprano's radial, one per shape
     SHAPE_SINGLE,   // one square block
     SHAPE_LINE,     // a straight line with a dot at each end

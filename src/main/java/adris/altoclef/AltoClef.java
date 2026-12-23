@@ -8,6 +8,9 @@ import adris.altoclef.control.EdgeBrake;
 import adris.altoclef.control.InputControls;
 import adris.altoclef.control.PlayerExtraController;
 import adris.altoclef.control.SlotHandler;
+import adris.altoclef.eventbus.EventBus;
+import adris.altoclef.eventbus.events.GameOverlayEvent;
+import adris.altoclef.eventbus.events.SystemChatEvent;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskRunner;
 import adris.altoclef.trackers.*;
@@ -15,10 +18,16 @@ import adris.altoclef.trackers.storage.ContainerSubTracker;
 import adris.altoclef.trackers.storage.ItemStorageTracker;
 import adris.altoclef.ui.CommandStatusOverlay;
 import adris.altoclef.ui.gui.mc.StatusPanelHud;
+import adris.altoclef.ui.gui.kit.Safe;
+import adris.altoclef.ui.gui.mc.CinematicCamera;
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.ui.gui.mc.WelcomeHud;
 import adris.altoclef.ui.GamerHudOverlay;
 import adris.altoclef.ui.MessagePriority;
 import adris.altoclef.ui.MessageSender;
 import adris.altoclef.util.helpers.InputHelper;
+import adris.altoclef.util.helpers.LogProtectionWatch;
+import adris.altoclef.util.helpers.OwnPlacementGate;
 import adris.altoclef.util.helpers.SeenFilter;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WorldHelper;
@@ -69,6 +78,7 @@ public class AltoClef {
     private FoodChain _foodChain;
     private MobDefenseChain _mobDefenseChain;
     private MLGBucketFallChain _mlgBucketChain;
+    private WorldSurvivalChain _worldSurvivalChain;
     // Trackers
     private ItemStorageTracker _storageTracker;
     private ContainerSubTracker _containerSubTracker;
@@ -94,6 +104,12 @@ public class AltoClef {
     private SlotHandler _slotHandler;
     // Butler
     private Butler _butler;
+    // last protection-looking chat line, matched against log swings by MineAndCollectTask (see LogProtection)
+    private final LogProtectionWatch _protectionWatch = new LogProtectionWatch();
+    // asks the player whether to get food when they run out mid task (altoOfferFoodWhenHungry)
+    private final FoodOffer _foodOffer = new FoodOffer();
+    // asks once whether to eat rotten flesh when it is the only food left (altoRottenFleshPolicy)
+    private final RottenFleshOffer _rottenFleshOffer = new RottenFleshOffer();
 
     // Are we in game (playing in a server/world)
     public static boolean inGame() {
@@ -120,6 +136,18 @@ public class AltoClef {
         _instance = this;
         // baritone's quiet debug lines go to the log from here on
         Monitors.tapBaritone();
+        EventBus.subscribe(SystemChatEvent.class, evt -> {
+            ClientLevel level = Minecraft.getInstance().level;
+            if (level != null) {
+                _protectionWatch.noteMessage(evt.message, level.getGameTime());
+            }
+        });
+        EventBus.subscribe(GameOverlayEvent.class, evt -> {
+            ClientLevel level = Minecraft.getInstance().level;
+            if (level != null) {
+                _protectionWatch.noteMessage(evt.message, level.getGameTime());
+            }
+        });
 
         // Central Managers
         _taskRunner = new TaskRunner(this);
@@ -133,7 +161,7 @@ public class AltoClef {
         new DeathMenuChain(_taskRunner);
         new PlayerInteractionFixChain(_taskRunner);
         _mlgBucketChain = new MLGBucketFallChain(_taskRunner);
-        new WorldSurvivalChain(_taskRunner);
+        _worldSurvivalChain = new WorldSurvivalChain(_taskRunner);
         _foodChain = new FoodChain(_taskRunner);
 
         // Trackers
@@ -173,7 +201,10 @@ public class AltoClef {
     // Client tick. Soprano calls this at the top of its own tick (ahead of baritone's behaviors and processes), the
     // same spot the old Minecraft.tick HEAD mixin ran from.
     public void onClientTick() {
+        OwnPlacementGate.reset();
         runEnqueuedPostInits();
+        Safe.run("task history", TaskActivity::tick);
+        Safe.run("welcome", WelcomeHud::tick);
         // its watchdog and the death cancel, before anything else gets to start or drop a task this tick
         RoutineRunner.get().tick();
         _userTaskChain.runOwedIdle();
@@ -229,6 +260,9 @@ public class AltoClef {
 
         _monitors.onTick(this);
         _butler.tick();
+        // the rotten flesh question first: when both could go up on the same check only that one does
+        boolean rottenAsked = _rottenFleshOffer.tick(this);
+        _foodOffer.tick(this, rottenAsked);
         _messageSender.tick();
         // outside the runner block above: a gate going false (task over, runner idle) has to let go of the sneak too
         // (an idle command counts: that can be a whole #gamer game and its ledges are just as tall. a human on the keys still
@@ -260,8 +294,15 @@ public class AltoClef {
 
     /// GETTERS AND SETTERS
 
+    public LogProtectionWatch getProtectionWatch() {
+        return _protectionWatch;
+    }
+
     // Called from Soprano's hud extract mixin at the end of every frame
     public void onClientRenderOverlay(GuiGraphicsExtractor graphics) {
+        if (CinematicCamera.active()) {
+            return;
+        }
         // not behind the check: after a win the runner is idle and the card is still up for a while. it works out for itself when
         // there is nothing to draw. first, so the status panel knows where it went (HudObstacles)
         _gamerHudOverlay.render(this, graphics);
@@ -286,6 +327,8 @@ public class AltoClef {
         // the pop in TaskRunner#disable takes them back out of the global AltoClefSettings.
         _botBehaviour.avoidBlockBreaking(AltoSettings::isPositionExplicitlyProtected);
         _botBehaviour.avoidBlockPlacing(AltoSettings::isPositionExplicitlyProtected);
+        // A chase can otherwise bridge straight through the water we need to take back after the fight.
+        _botBehaviour.avoidBlockPlacing(_worldSurvivalChain::protectsWater);
     }
 
     // the way out. every step has its own try, because this is the thing that has to work when something else just
@@ -317,6 +360,10 @@ public class AltoClef {
     // world comes next, and its overrides would sit on the title screen, so it is cancelled and everything is put back.
     // the trackers go too: what they know belongs to a world that is gone
     public void onWorldLeft() {
+        TaskActivity.clear();
+        _gamerHudOverlay.clear();
+        _foodOffer.reset();
+        _rottenFleshOffer.reset();
         try {
             if (_taskRunner.isActive()) {
                 _userTaskChain.cancel(this);
@@ -553,6 +600,14 @@ public class AltoClef {
     /**
      * Takes control away to eat food
      */
+    public FoodOffer getFoodOffer() {
+        return _foodOffer;
+    }
+
+    public RottenFleshOffer getRottenFleshOffer() {
+        return _rottenFleshOffer;
+    }
+
     public FoodChain getFoodChain() {
         return _foodChain;
     }

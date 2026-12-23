@@ -153,6 +153,7 @@ public class Baritone implements IBaritone {
             this.registerProcess(BackfillProcess::new);
             this.registerProcess(SelfDefenseProcess::new);
             this.registerProcess(TorchProcess::new);
+            this.registerProcess(LandingProcess::new);
         }
 
         this.worldProvider = new WorldProvider(this);

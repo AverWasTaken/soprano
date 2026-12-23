@@ -120,8 +120,8 @@ public class AltoSettingsTest {
         List<Settings.Setting<?>> alto = altoSettings(a);
         // (54 since the engage zone settings went: altoHostileEngageRange, altoHostileEngageHeight, altoPassByGraceTicks;
         // 55 with altoIronArbiter, 54 again since crowds stopped being a reason to run: altoSwarmThreshold,
-        // 55 with altoFoodKeepUnits, 56 with altoSleepAtNight, 57 with altoPearlNook, 58 with altoShowInventoryWhenCrafting)
-        assertEquals(58, alto.size());
+        // 55 with altoFoodKeepUnits, 56 with altoSleepAtNight, 57 with altoPearlNook, 58 with altoShowInventoryWhenCrafting, 59 with altoOfferFoodWhenHungry, 60 with altoRottenFleshPolicy, 61 with altoMinePlanksWithoutTrees, 62 with altoDeflectFireballs)
+        assertEquals(62, alto.size());
         for (Settings.Setting<?> setting : alto) {
             String text = SettingsUtil.settingDefaultToString(setting);
             SettingsUtil.parseAndApply(b, setting.getName().toLowerCase(), text);
@@ -276,6 +276,7 @@ public class AltoSettingsTest {
         int moved = AltoSettingsMigration.migrate(json, s);
 
         assertFalse(s.altoShowTaskChains.value);
+        assertFalse(s.altoShowTimer.value);
         assertEquals(0.75f, s.altoHudScale.value, 0f);
         assertEquals(6f, s.altoEntityReachRange.value, 0f);
         assertFalse(s.replantCrops.value);
@@ -290,7 +291,7 @@ public class AltoSettingsTest {
         assertEquals(OverworldToNetherBehaviour.BUILD_PORTAL_VANILLA, s.altoOverworldToNetherBehaviour.value);
         assertSame(s.altoSupportedFuels.defaultValue, s.altoSupportedFuels.value);
         assertEquals(0, (int) s.altoMinimumFoodAllowed.value);
-        assertEquals(9, moved);
+        assertEquals(10, moved);
         // what did not carry over is exactly what was dropped, none of them has a setting to land on
         assertNull(s.byLowerName.get("altocommandprefix"));
         assertNull(s.byLowerName.get("altochatlogprefix"));

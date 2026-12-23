@@ -29,6 +29,7 @@ import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.time.TimerGame;
 import baritone.api.utils.Dimension;
+import baritone.api.pathing.goals.GoalNear;
 import baritone.api.utils.Rotation;
 import baritone.api.utils.input.Input;
 import java.util.ArrayList;
@@ -77,7 +78,10 @@ public class WorldSurvivalChain extends SingleTaskChain {
     static final Object MAGMA_SNEAK = new Object();
     private InputControls _magmaKeys;
 
-    private BlockPos _extinguishWaterPosition;
+    // Read by Baritone's path planner. Publish only the confirmed source, never a pending click.
+    private volatile BlockPos _extinguishWaterPosition;
+    private DunkRules.Pour _pendingPour;
+    private final BucketPour.Pickup _waterPickup = new BucketPour.Pickup();
     // the block and face the dunk clicked, the pickup clicks the same ones
     private BlockPos _extinguishHit;
     private Direction _extinguishFace = Direction.UP;
@@ -112,8 +116,18 @@ public class WorldSurvivalChain extends SingleTaskChain {
     @Override
     public float getPriority(AltoClef mod) {
         if (!AltoClef.inGame()) {
+            forgetDunk();
             letGoOfMagmaSneak();
             return Float.NEGATIVE_INFINITY;
+        }
+
+        if (_pendingPour != null) {
+            DunkRules.Face actual = _pendingPour.locate(mod.getWorld());
+            if (actual != null) {
+                rememberDunk(actual);
+            } else if (!_pendingPour.waiting(mod.getPlayer().tickCount)) {
+                forgetDunk();
+            }
         }
 
         // Drowning
@@ -138,6 +152,16 @@ public class WorldSurvivalChain extends SingleTaskChain {
             return 100;
         }
         if (lava) {
+            // The escape timer runs for another second on shore. A second hit can push us back in
+            // before it expires. Take a reachable pour from solid ground, otherwise keep escaping.
+            if (!mod.getPlayer().isInLava() && mod.getPlayer().onGround()
+                    && Baritone.settings().altoExtinguishSelfWithWater.value
+                    && !mod.getPlayer().hasEffect(MobEffects.FIRE_RESISTANCE)
+                    && !WorldHelper.waterEvaporates(mod.getWorld()) && mod.getItemStorage().hasItem(Items.WATER_BUCKET)
+                    && DunkRules.dryBank(mod.getWorld(), mod.getPlayer().blockPosition())) {
+                float dunk = dunkOrWalk(mod, false);
+                if (dunk != Float.NEGATIVE_INFINITY) return dunk;
+            }
             setTask(new EscapeFromLavaTask());
             return 100;
         }
@@ -186,20 +210,23 @@ public class WorldSurvivalChain extends SingleTaskChain {
                 if (dunk != Float.NEGATIVE_INFINITY) {
                     return dunk;
                 }
-            } else if (EndermanWater.keepWater(angryEnderman) && _extinguishWaterPosition != null) {
+            } else if (_pendingPour != null || (EndermanWater.keepWater(angryEnderman) && _extinguishWaterPosition != null)) {
                 // the water stays up while an angry enderman is about, it is the thing it is afraid of. the pickup clock
                 // starts when it leaves, or a long enderman fight used up the whole pickup window before it ever opened
                 _pickupTicks = 0;
-            } else if (mod.getItemStorage().hasItem(Items.BUCKET) && _extinguishWaterPosition != null && mod.getBlockTracker().blockIsValid(_extinguishWaterPosition, Blocks.WATER) && !pickupGaveUp(mod)) {
-                // Pick up the water
-                InteractWithBlockTask pickup = new InteractWithBlockTask(new ItemTarget(Items.BUCKET, 1), _extinguishFace, _extinguishHit, true);
+            } else if (_extinguishWaterPosition != null && _waterPickup.collected(mod.getPlayer().getInventory().countItem(Items.WATER_BUCKET)) == null
+                    && mod.getPlayer().getInventory().countItem(Items.BUCKET) > 0
+                    && BucketPour.isScoopableWater(mod.getWorld(), _extinguishWaterPosition) && !pickupGaveUp(mod)) {
+                // Approach from the bank. A goal inside the source may have no path through the current.
+                InteractWithBlockTask pickup = new InteractWithBlockTask(new ItemTarget(Items.BUCKET, 1), _extinguishFace, _extinguishHit, true)
+                        .walkTo(hit -> new GoalNear(hit, 2))
+                        .waterPickup(_waterPickup);
                 // in the End the water is only worth a click from here, never a walk. unless it was the last bucket: that
                 // one is the fall bucket for every fling the dragon has left in it
                 setTask(WorldHelper.getCurrentDimension() == Dimension.END && !lastBucket(mod) ? pickup.stayPut() : pickup);
                 return 60;
             } else {
-                _extinguishWaterPosition = null;
-                _pickupTicks = 0;
+                forgetDunk();
             }
         }
 
@@ -324,11 +351,15 @@ public class WorldSurvivalChain extends SingleTaskChain {
                 setTask(null);
                 mod.getClientBaritone().getPathingBehavior().cancelEverything();
                 mod.getClientBaritone().getLookBehavior().updateTarget(reach.get(), true);
+                // Give the cancelled walk two ticks to slow down. Never wait out the burn for a perfect stop.
+                if (_dunkAimTicks <= 2 && mod.getPlayer().getDeltaMovement().horizontalDistanceSqr() > 0.0025) {
+                    return 90;
+                }
                 if (aimedAt(mod, face) && mod.getSlotHandler().forceEquipItem(Items.WATER_BUCKET)) {
-                    _extinguishWaterPosition = face.lands();
+                    _pendingPour = DunkRules.Pour.start(mod.getWorld(), face, mod.getPlayer().tickCount, BucketPour.pingMs(mod.getPlayer()));
+                    _extinguishWaterPosition = null;
+                    _waterPickup.clear();
                     _pickupTicks = 0;
-                    _extinguishHit = face.hit();
-                    _extinguishFace = face.face();
                     mod.getInputControls().tryPress(Input.CLICK_RIGHT);
                 }
                 return 90;
@@ -344,9 +375,32 @@ public class WorldSurvivalChain extends SingleTaskChain {
         return Float.NEGATIVE_INFINITY;
     }
 
+    public boolean protectsWater(BlockPos pos) {
+        return pos.equals(_extinguishWaterPosition);
+    }
+
+    void rememberDunk(DunkRules.Face actual) {
+        _extinguishHit = actual.hit();
+        _extinguishFace = actual.face();
+        _extinguishWaterPosition = actual.lands();
+        _pendingPour = null;
+    }
+
+    private void forgetDunk() {
+        _pendingPour = null;
+        _extinguishWaterPosition = null;
+        _waterPickup.clear();
+        _pickupTicks = 0;
+    }
+
     // the End has no water to refill from, so there the bucket only comes back when the water is a step away
     private boolean pickupGaveUp(AltoClef mod) {
-        _pickupTicks++;
+        // only the ticks the pickup really had the wheel. a fight that takes over right after the dunk (the run away, the heal)
+        // used to spend the whole window, so the water was left running where we burned. on a lava portal's stand that's the
+        // build stuck: baritone won't walk into a source with flowing water round it
+        if (_mainTask instanceof InteractWithBlockTask && isCurrentlyRunning(mod)) {
+            _pickupTicks++;
+        }
         double distance = mod.getPlayer().position().distanceTo(WorldHelper.toVec3d(_extinguishWaterPosition));
         return BreathDodge.pickupExpired(WorldHelper.getCurrentDimension() == Dimension.END, lastBucket(mod), _pickupTicks / 20.0, distance);
     }
@@ -661,6 +715,7 @@ public class WorldSurvivalChain extends SingleTaskChain {
 
     @Override
     protected void onStop(AltoClef mod) {
+        forgetDunk();
         letGoOfMagmaSneak();
         super.onStop(mod);
     }

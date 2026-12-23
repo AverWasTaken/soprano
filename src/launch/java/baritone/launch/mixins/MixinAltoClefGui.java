@@ -18,7 +18,9 @@
 package baritone.launch.mixins;
 
 import adris.altoclef.eventbus.events.GameOverlayEvent;
+import adris.altoclef.ui.gui.kit.Safe;
 import adris.altoclef.ui.gui.mc.TripToastHud;
+import adris.altoclef.ui.gui.mc.WelcomeHud;
 import baritone.altoclef.AltoClefBridge;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -51,6 +53,8 @@ public class MixinAltoClefGui {
         // its own call and its own guard, after altoclef's so it lands on top: a trip question comes up when altoclef's
         // hud isn't drawing at all, and altoclef's hud giving up must not take the question with it
         TripToastHud.render(graphics, TripToastHud.subtitleRows(subtitleOverlay));
+        // An idle first join has no task panel. Let the welcome card see any other HUD cards first.
+        Safe.run("welcome", () -> WelcomeHud.render(graphics));
     }
 
     @Inject(

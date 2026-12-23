@@ -125,6 +125,27 @@ public class StatusPanelTest {
     }
 
     @Test
+    public void plannedRowsNeverDisplaceTheActiveCountOrCompactHeadline() {
+        StatusPanel p = panel(1f);
+        p.update(List.of(
+                new StatusPanel.Row("Iron Pickaxe", "0/1", StatusPanel.Role.ROOT, Icon.GET),
+                new StatusPanel.Row("Oak Log", "", StatusPanel.Role.DONE, Icon.CHECK),
+                new StatusPanel.Row("Mining", "2/3", StatusPanel.Role.CURRENT, Icon.DOT),
+                new StatusPanel.Row("Smelt", "Planned", StatusPanel.Role.PLANNED, Icon.RING)
+        ), 1, "01:24", 1000);
+        assertEquals(StatusPanel.Mode.TREE, p.layout(BIG));
+        assertEquals(2f / 3, p.progressShown(), 1e-6);
+        assertEquals("0/1  01:24", p.laid().get(0).meta());
+        assertEquals(StatusPanel.Mode.TREE, p.layout(new PanelPlacement.Room(0, 0, 260, 110)));
+        assertEquals(3, p.laid().size());
+        assertTrue(p.laid().stream().anyMatch(r -> r.role() == StatusPanel.Role.CURRENT && r.meta().equals("2/3")));
+        assertEquals(StatusPanel.Mode.COMPACT, p.layout(new PanelPlacement.Room(0, 0, 260, 60)));
+        assertEquals("Mining", p.laid().get(0).name());
+        assertEquals("2/3", p.laid().get(0).meta());
+        assertEquals("Iron Pickaxe", p.sub());
+    }
+
+    @Test
     public void progressBarOnlyUnderACount() {
         StatusPanel p = panel(1f);
         p.update(chain(2, "12/24"), 1, null, 0);

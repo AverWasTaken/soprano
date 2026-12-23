@@ -125,6 +125,8 @@ public class PlaceBedAndSetSpawnTask extends Task {
     private boolean _noBedInHand;
     // a fresh tracker needs a scan or two before it knows the bed that's right next to us
     private static final int NO_BED_WAIT_TICKS = 100;
+    // the bed to click, from a caller that already found it standing (PortalBedStep). null = the nearest the tracker knows
+    private BlockPos _bedAt;
 
     public PlaceBedAndSetSpawnTask() {
 
@@ -148,6 +150,14 @@ public class PlaceBedAndSetSpawnTask extends Task {
     // only ever a bed we hold or one standing close, see _noFetch
     public PlaceBedAndSetSpawnTask noFetch() {
         this._noFetch = true;
+        return this;
+    }
+
+    // click this bed while it stands, never the tracker's nearest and never a placed one. the portal bed is the reason: the
+    // tracker finds blocks through baritone's world search, which drops anything we said not to break, so the bed standing
+    // right by the portal never showed up and a second one got placed next to it
+    public PlaceBedAndSetSpawnTask bedAt(BlockPos bed) {
+        this._bedAt = bed;
         return this;
     }
 
@@ -359,7 +369,11 @@ public class PlaceBedAndSetSpawnTask extends Task {
             }
         }
         Block[] copperBlocks = ItemHelper.itemsToBlocks(ItemHelper.COPPER_BLOCKS);
-        Optional<BlockPos> nearestBed = mod.getBlockTracker().getNearestTracking(ItemHelper.itemsToBlocks(ItemHelper.BED));
+        Optional<BlockPos> nearestBed = preferredBed(mod);
+        boolean preferred = nearestBed.isPresent();
+        if (!preferred) {
+            nearestBed = mod.getBlockTracker().getNearestTracking(ItemHelper.itemsToBlocks(ItemHelper.BED));
+        }
         if (nearestBed.isPresent() && !WorldHelper.isAir(mod, nearestBed.get())) {
             Block bed = mod.getWorld().getBlockState(nearestBed.get()).getBlock();
             for (Block CopperBlock : copperBlocks) {
@@ -369,7 +383,8 @@ public class PlaceBedAndSetSpawnTask extends Task {
                     return null;
                 }
             }
-            if (nearestBed.get().closerToCenterThan(mod.getPlayer().position(), 40)) {
+            // (a told bed is walked to from any distance, giving up on it here would place a second one next to it)
+            if (preferred || nearestBed.get().closerToCenterThan(mod.getPlayer().position(), 40)) {
                 // Check if there are monsters nearby
                 Vec3 vec3d = Vec3.atBottomCenterOf(nearestBed.get());
                 // 1.21.2 made isPreventingPlayerRest want a ServerLevel we do not have. every monster says true except zombified piglins, who want to be angry at us
@@ -383,48 +398,12 @@ public class PlaceBedAndSetSpawnTask extends Task {
                 }
                 // Sleep in the nearest bed
                 setDebugState("Going to bed to sleep...");
-                return new DoToClosestBlockTask(toSleepIn -> {
-                    boolean closeEnough = toSleepIn.closerToCenterThan(mod.getPlayer().position(), 3);
-                    if (closeEnough) {
-                        // why 0.2? I'm tired.
-                        Vec3 centerBed = new Vec3(toSleepIn.getX() + 0.5, toSleepIn.getY() + 0.2, toSleepIn.getZ() + 0.5);
-                        BlockHitResult hit = LookHelper.raycast(mod.getPlayer(), centerBed, 6);
-                        // TODO: Kinda ugly, but I'm tired and fixing for the 2nd attempt speedrun so I will fix this block later
-                        closeEnough = false;
-                        if (hit.getType() != HitResult.Type.MISS) {
-                            // At this poinAt, if we miss, we probably are close enough.
-                            BlockPos p = hit.getBlockPos();
-                            if (ArrayUtils.contains(new Block[]{bed}, mod.getWorld().getBlockState(p).getBlock())) {
-                                // We have a bed!
-                                closeEnough = true;
-                            }
-                        }
-                    }
-                    _bedForSpawnPoint = WorldHelper.getBedHead(mod, toSleepIn);
-                    if (_bedForSpawnPoint == null) {
-                        _bedForSpawnPoint = toSleepIn;
-                    }
-                    if (!closeEnough) {
-                        try {
-                            Direction face = mod.getWorld().getBlockState(toSleepIn).getValue(BedBlock.FACING);
-                            Direction side = face.getClockWise();
-                    /*
-                    BlockPos targetMove = toSleepIn.offset(side).offset(side); // Twice, juust to make sure...
-                     */
-                            return new GetToBlockTask(_bedForSpawnPoint.offset(side.getUnitVec3i()));
-                        } catch (IllegalArgumentException e) {
-                            // If bed is not loaded, this will happen. In that case just get to the bed first.
-                        }
-                    } else {
-                        _inBedTimer.reset();
-                    }
-                    if (closeEnough) {
-                        _inBedTimer.reset();
-                    }
-                    // Keep track of where our spawn point is
-                    _progressChecker.reset();
-                    return new InteractWithBlockTask(_bedForSpawnPoint);
-                }, bed);
+                // the bed we were told to use (PortalBedStep's standing one): straight to it, the closest-block search goes through
+                // the tracker again and the tracker never lists a bed nobody may break
+                if (preferred) {
+                    return goSleepIn(mod, nearestBed.get(), bed);
+                }
+                return new DoToClosestBlockTask(toSleepIn -> goSleepIn(mod, toSleepIn, bed), bed);
             }
         }
         if (_currentBedRegion != null) {
@@ -632,6 +611,58 @@ public class PlaceBedAndSetSpawnTask extends Task {
             e.printStackTrace();
             return "Error generating debug string";
         }
+    }
+
+    // the bedAt bed while the world shows it standing. an unloaded chunk reads as air, and then the tracker's nearest is all we have
+    private Optional<BlockPos> preferredBed(AltoClef mod) {
+        if (_bedAt == null || !mod.getWorld().hasChunkAt(_bedAt) || !(mod.getWorld().getBlockState(_bedAt).getBlock() instanceof BedBlock)) {
+            return Optional.empty();
+        }
+        return Optional.of(_bedAt);
+    }
+
+    // walk next to the bed and click it, see onTick
+    private Task goSleepIn(AltoClef mod, BlockPos toSleepIn, Block bed) {
+        boolean closeEnough = toSleepIn.closerToCenterThan(mod.getPlayer().position(), 3);
+        if (closeEnough) {
+            // why 0.2? I'm tired.
+            Vec3 centerBed = new Vec3(toSleepIn.getX() + 0.5, toSleepIn.getY() + 0.2, toSleepIn.getZ() + 0.5);
+            BlockHitResult hit = LookHelper.raycast(mod.getPlayer(), centerBed, 6);
+            // TODO: Kinda ugly, but I'm tired and fixing for the 2nd attempt speedrun so I will fix this block later
+            closeEnough = false;
+            if (hit.getType() != HitResult.Type.MISS) {
+                // At this poinAt, if we miss, we probably are close enough.
+                BlockPos p = hit.getBlockPos();
+                if (ArrayUtils.contains(new Block[]{bed}, mod.getWorld().getBlockState(p).getBlock())) {
+                    // We have a bed!
+                    closeEnough = true;
+                }
+            }
+        }
+        _bedForSpawnPoint = WorldHelper.getBedHead(mod, toSleepIn);
+        if (_bedForSpawnPoint == null) {
+            _bedForSpawnPoint = toSleepIn;
+        }
+        if (!closeEnough) {
+            try {
+                Direction face = mod.getWorld().getBlockState(toSleepIn).getValue(BedBlock.FACING);
+                Direction side = face.getClockWise();
+        /*
+        BlockPos targetMove = toSleepIn.offset(side).offset(side); // Twice, juust to make sure...
+         */
+                return new GetToBlockTask(_bedForSpawnPoint.offset(side.getUnitVec3i()));
+            } catch (IllegalArgumentException e) {
+                // If bed is not loaded, this will happen. In that case just get to the bed first.
+            }
+        } else {
+            _inBedTimer.reset();
+        }
+        if (closeEnough) {
+            _inBedTimer.reset();
+        }
+        // Keep track of where our spawn point is
+        _progressChecker.reset();
+        return new InteractWithBlockTask(_bedForSpawnPoint);
     }
 
     /**

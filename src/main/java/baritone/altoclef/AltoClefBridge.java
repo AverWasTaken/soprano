@@ -24,11 +24,15 @@ import adris.altoclef.commands.AltoClefCommands;
 import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.ChunkLoadEvent;
 import adris.altoclef.eventbus.events.ChunkUnloadEvent;
+import adris.altoclef.ui.gui.mc.McAiMode;
 import adris.altoclef.ui.gui.mc.ghost.EffortlessGhosts;
 import adris.altoclef.ui.gui.mc.ghost.SchematicGhostRenderer;
 import adris.altoclef.ui.gui.mc.move.MoveGizmo;
 import adris.altoclef.util.helpers.DeathStash;
 import baritone.Baritone;
+import baritone.api.BaritoneAPI;
+import baritone.api.IBaritone;
+import baritone.api.process.IBaritoneProcess;
 import baritone.api.Settings;
 import baritone.api.command.exception.CommandException;
 import baritone.api.command.exception.CommandInvalidStateException;
@@ -84,6 +88,7 @@ public final class AltoClefBridge implements AbstractGameEventListener {
             // the commands go in now, long before altoclef itself exists, so #help and tab completion know about them from
             // the title screen on. running one is what creates altoclef, see require
             AltoClefCommands.register(primary);
+            McAiMode.registered(primary.getCommandManager());
             // the ghost of the schematic picked in the gui, it draws whatever McSchematics.ghost() says
             SchematicGhostRenderer.attach(primary);
             // Effortless Soprano's preview: the same machinery, its own source. a broken preview shouldn't stop the rest
@@ -148,6 +153,23 @@ public final class AltoClefBridge implements AbstractGameEventListener {
     // true while an altoclef task (or the idle gate) has the bot. mixins that change vanilla behaviour check this
     public static boolean isRunning() {
         return altoClef != null && !gaveUp && AltoClef.isRunning();
+    }
+
+    // a user/idle task is actually driving, or a Baritone process is in control. false while the human plays alone,
+    // even with the idle gate on (its background chains always look active).
+    public static boolean botInControl() {
+        AltoClef ac = instanceOrNull();
+        if (ac != null && ac.getUserTaskChain() != null && ac.getUserTaskChain().isActive()
+                && !ac.getUserTaskChain().isRunningIdleTask()) {
+            return true;
+        }
+        try {
+            IBaritone primary = BaritoneAPI.getProvider().getPrimaryBaritone();
+            return primary != null && (primary.getPathingBehavior().isPathing()
+                    || primary.getPathingControlManager().mostRecentInControl().filter(IBaritoneProcess::isActive).isPresent());
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     // the instance if it's up and hasn't given up, never creates it
@@ -221,7 +243,9 @@ public final class AltoClefBridge implements AbstractGameEventListener {
 
     // called from MixinAltoClefGui at the end of the hud extract, every frame
     public static void renderHud(GuiGraphicsExtractor graphics) {
-        if (hudBroken || !isRunning()) {
+        // The runner stops as soon as the task finishes. Its win card and the
+        // task panel's closing transition still need the next few HUD frames.
+        if (hudBroken || !isAlive()) {
             return;
         }
         try {
@@ -320,6 +344,7 @@ public final class AltoClefBridge implements AbstractGameEventListener {
     // task that wants to go back for the pile is a user task. (the same packet is what saves baritone's death waypoint)
     @Override
     public void onPlayerDeath() {
+        McAiMode.death();
         if (!isAlive()) {
             return;
         }

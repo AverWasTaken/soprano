@@ -17,6 +17,8 @@
 
 package baritone.behavior.trip;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.ui.gui.mc.TripToastHud;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.Settings;
@@ -78,12 +80,16 @@ public final class TripBehavior extends Behavior {
         endTrip();
         if (ctx.world() != null && goal != null) {
             book.start(goal, ctx.world().dimension());
+            TaskActivity.trip(goal);
         }
     }
 
     // stop, cancel, forcecancel, death, a dimension change, leaving the world, arriving, a new trip
     public void endTrip() {
         Trip ended = book.end();
+        if (ended != null) {
+            TaskActivity.stopped(ended.goal);
+        }
         stuck = null;
         pathOut = false;
         // the question and the gather go with the trip. "got them" times out on its own, arriving 2 s later is no
@@ -107,6 +113,7 @@ public final class TripBehavior extends Behavior {
     // CustomGoalProcess, we're there
     public void onArrived(Goal goal) {
         if (book.forGoal(goal) != null) {
+            TaskActivity.completed(goal);
             endTrip();
         }
     }
@@ -118,6 +125,15 @@ public final class TripBehavior extends Behavior {
     // the corner toast's state. the hud reads it every frame, same thread as us
     public TripToast toast() {
         return toast;
+    }
+
+    // The HUD can disappear after a question opened. Only repeat the live question in chat.
+    public void askInChat() {
+        Trip trip = book.current();
+        TripToast.View view = toast.view(System.currentTimeMillis());
+        if (trip != null && trip.decision == Trip.Decision.PENDING && view.asking() && view.tripId() == trip.id) {
+            TripPrompt.ask(trip.id, trip.plan, view.savedTicks());
+        }
     }
 
     @Override
@@ -136,6 +152,7 @@ public final class TripBehavior extends Behavior {
     public void onTick(TickEvent event) {
         tickTrip(event);
         syncToast();
+        TripToastHud.tick(this, event.getType() == TickEvent.Type.IN);
     }
 
     private void tickTrip(TickEvent event) {
@@ -157,8 +174,25 @@ public final class TripBehavior extends Behavior {
             endTrip();
             return;
         }
+        // A different explicit goal retires an ordinary trip as well. A failed search
+        // temporarily has no goal, and a gather owns its own intermediate destinations.
+        Goal live = baritone.getCustomGoalProcess().getGoal();
+        if (!trip.gathering && live != null && live != trip.goal) {
+            TaskActivity.replaced(trip.goal);
+            endTrip();
+            return;
+        }
+        // Once a new task takes over, the old question must stay gone even after that task
+        // finishes. Waiting for a Yes here would allow a stale prompt to resume the old route.
+        if (trip.decision == Trip.Decision.PENDING && movedOn(trip)) {
+            endTrip();
+            return;
+        }
         tickGather(trip);
         if (!Baritone.settings().askToGatherForPath.value) {
+            if (stuck != null) {
+                TaskActivity.failed(stuck, "No route found. Try another destination or allow collecting blocks.");
+            }
             stuck = null;
             pathOut = false;
             return;
@@ -185,7 +219,7 @@ public final class TripBehavior extends Behavior {
         }
     }
 
-    // the toast's Stop, or #gather stop. the gather goes, the trip treats it like any other gather that didn't work out
+    // Stop ends the detour. If the original path is still running, let it finish normally.
     public String stopGather(Long id) {
         Trip trip = book.current();
         if (trip == null || (id != null && id != trip.id) || !trip.gathering) {
@@ -195,7 +229,11 @@ public final class TripBehavior extends Behavior {
         if (gatherer != null) {
             gatherer.cancel(trip.id);
         }
-        failGather(trip, "Ok, stopped collecting.");
+        book.refuse(trip.id);
+        book.tellNo(trip.id);
+        boolean stillWalking = baritone.getCustomGoalProcess().getGoal() == trip.goal;
+        if (!stillWalking) TaskActivity.stopped(trip.goal);
+        TripPrompt.say(stillWalking ? "Stopped collecting. Sticking to the normal route." : "Stopped collecting.");
         return null;
     }
 
@@ -208,7 +246,7 @@ public final class TripBehavior extends Behavior {
         if (trip.decision != Trip.Decision.PENDING) {
             return trip.asked == null ? "Nothing to answer right now." : "Already answered for this trip.";
         }
-        if (yes && movedOn(trip)) {
+        if (movedOn(trip)) {
             endTrip();
             return "You've moved on to something else, so I'm dropping that trip.";
         }
@@ -222,9 +260,10 @@ public final class TripBehavior extends Behavior {
         }
         if (next.asked == Trip.Ask.STUCK) {
             book.tellNo(next.id);
+            TaskActivity.stopped(next.goal);
             return "Ok, I won't collect anything this trip. Staying put.";
         }
-        return "Ok, sticking to the normal route.";
+        return TripToastHud.answering() ? null : "Ok, sticking to the normal route.";
     }
 
     // the user typed something else since we asked. a stuck question leaves nothing running, so any real process running
@@ -240,7 +279,9 @@ public final class TripBehavior extends Behavior {
         if (goal != null) {
             return goal != trip.goal;
         }
-        return baritone.getPathingControlManager().nonTemporaryActive();
+        // The process snapshot is taken before onCalcFailed drops our own goal. That one
+        // stale entry must not retire the still-pending offer for a faster route.
+        return baritone.getPathingControlManager().otherNonTemporaryActive(baritone.getCustomGoalProcess());
     }
 
     private void tickStuck() {
@@ -259,7 +300,9 @@ public final class TripBehavior extends Behavior {
             case NO -> {
                 stuck = null;
                 if (book.tellNo(trip.id) != null) {
-                    TripPrompt.say("I can't get there without blocks, and you said no to collecting them. Stopping here.");
+                    if (!TaskActivity.failed(trip.goal, "This route needs more blocks.")) {
+                        TripPrompt.say("I can't get there without blocks, and you said no to collecting them. Stopping here.");
+                    }
                 }
             }
             // the question is already up, the bot just stands there like it always did. stuck stays set: if the faster
@@ -293,6 +336,9 @@ public final class TripBehavior extends Behavior {
     private boolean launch(Trip trip, Trip.Ask kind) {
         Settings s = Baritone.settings();
         if (!s.allowPlace.value) {
+            if (kind == Trip.Ask.STUCK) {
+                TaskActivity.failed(trip.goal, "No route found with block placement turned off.");
+            }
             return true; // no placing at all, no bag is going to change that
         }
         boolean hasBlocks = baritone.getInventoryBehavior().hasGenericThrowaway();
@@ -376,7 +422,6 @@ public final class TripBehavior extends Behavior {
         } else if (trip.decision == Trip.Decision.UNASKED) {
             Trip asked = book.ask(trip.id, Trip.Ask.STUCK, plan);
             if (asked != null) {
-                TripPrompt.ask(asked.id, plan, 0);
                 toast.ask(asked.id, plan, 0);
             }
         }
@@ -407,7 +452,6 @@ public final class TripBehavior extends Behavior {
         Trip asked = book.ask(trip.id, Trip.Ask.FASTER, plan);
         if (asked != null) {
             double saved = r.estTicks() - w.estTicks() - gather;
-            TripPrompt.ask(asked.id, plan, saved);
             toast.ask(asked.id, plan, saved);
         }
     }
@@ -420,7 +464,7 @@ public final class TripBehavior extends Behavior {
             return;
         }
         book.refuse(trip.id);
-        if (book.tellNo(trip.id) != null) {
+        if (book.tellNo(trip.id) != null && !TaskActivity.failed(trip.goal, message)) {
             TripPrompt.say(message);
         }
     }
@@ -453,7 +497,7 @@ public final class TripBehavior extends Behavior {
         }
         double estimate = TripMath.gatherTicks(plan.blocks(), plan.pickaxe(), s.gatherTicksPerBlock.value, s.gatherPickaxeTicks.value);
         gatherDeadline = ticks + (long) Math.max(MIN_GATHER_TICKS, 3 * estimate);
-        TripPrompt.say("Collecting " + plan.describe() + ", then I'll carry on.");
+        if (TripToastHud.useChat()) TripPrompt.say("Collecting " + plan.describe() + ", then I'll carry on.");
     }
 
     private void tickGather(Trip trip) {
@@ -465,7 +509,7 @@ public final class TripBehavior extends Behavior {
         switch (status) {
             case DONE -> {
                 if (book.gatherDone(trip.id) != null) {
-                    TripPrompt.say("Got them, carrying on.");
+                    if (TripToastHud.useChat()) TripPrompt.say("Got them, carrying on.");
                     toast.done(trip.id, trip.plan != null && trip.plan.pickaxe(), trip.plan == null ? 0 : trip.plan.blocks(), System.currentTimeMillis());
                     // straight to the custom goal process, not userTrip: this is the same trip carrying on
                     baritone.getCustomGoalProcess().setGoalAndPath(trip.goal);
@@ -487,6 +531,8 @@ public final class TripBehavior extends Behavior {
         book.refuse(trip.id);
         book.tellNo(trip.id);
         boolean stillWalking = baritone.getCustomGoalProcess().getGoal() == trip.goal;
-        TripPrompt.say(message + (stillWalking ? " Sticking to the normal route." : " Stopping here."));
+        if (stillWalking || !TaskActivity.failed(trip.goal, message)) {
+            TripPrompt.say(message + (stillWalking ? " Sticking to the normal route." : " Stopping here."));
+        }
     }
 }

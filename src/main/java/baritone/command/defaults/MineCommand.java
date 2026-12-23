@@ -17,6 +17,9 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+
+import baritone.Baritone;
 import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.command.Command;
@@ -24,6 +27,7 @@ import baritone.api.command.argument.IArgConsumer;
 import baritone.api.command.datatypes.ForBlockOptionalMeta;
 import baritone.api.command.exception.CommandException;
 import baritone.api.utils.BlockOptionalMeta;
+import baritone.api.utils.BlockOptionalMetaLookup;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,8 +49,22 @@ public class MineCommand extends Command {
             boms.add(args.getDatatypeFor(ForBlockOptionalMeta.INSTANCE));
         }
         BaritoneAPI.getProvider().getWorldScanner().repack(ctx);
-        logDirect(String.format("Mining %s", boms.toString()));
-        baritone.getMineProcess().mine(quantity, boms.toArray(new BlockOptionalMeta[0]));
+        BlockOptionalMetaLookup targets = new BlockOptionalMetaLookup(boms, Baritone.settings().mineDropsConsiderSilkTouch.value);
+        String name = boms.get(0).getBlock().getName().getString();
+        TaskActivity.requested(targets, "Mine " + (quantity > 0 ? quantity + " " : "") + name
+                + (boms.size() == 1 ? "" : " and " + (boms.size() - 1) + " more"));
+        if (!TaskActivity.showOnPanel(targets)) {
+            logDirect(String.format("Mining %s", boms.toString()));
+        }
+        try {
+            baritone.getMineProcess().mine(quantity, targets);
+        } catch (RuntimeException e) {
+            TaskActivity.failed(targets, "Could not start mining.");
+            throw e;
+        }
+        if (!baritone.getMineProcess().isActive()) {
+            TaskActivity.failed(targets, "No usable targets. Check your block breaking settings.");
+        }
     }
 
     @Override

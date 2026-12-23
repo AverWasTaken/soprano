@@ -61,8 +61,6 @@ final class TripPrompt {
         msg.append(Component.literal(" "));
         // grey, not red: saying no isn't dangerous, the toast's No is a plain button too
         msg.append(button("[No]", ChatFormatting.GRAY, "gather no " + tripId, "Skip it for this whole trip"));
-        // chat as well as the corner toast (TripToast, drawn by TripToastHud): the toast goes when the hud is hidden or
-        // broke, the chat line is still there to click. the toast replaced vanilla's "answer in chat" one
         Helper.HELPER.logDirect(false, msg);
     }
 

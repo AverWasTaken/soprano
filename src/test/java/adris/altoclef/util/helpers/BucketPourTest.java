@@ -3,7 +3,9 @@ package adris.altoclef.util.helpers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -27,6 +29,36 @@ public class BucketPourTest {
     private static final BlockPos CELL = new BlockPos(10, 64, 10);
     private static final BlockPos FRAME = CELL.east();
     private static final BlockPos LEDGE = CELL.offset(-1, 1, 0);
+
+    @Test
+    public void aDelayedFillWithSpareBucketsCompletesJustTheClickedCell() {
+        BucketPour.Pickup pickup = new BucketPour.Pickup();
+        assertNull(pickup.collected(1));
+        pickup.clicked(CELL, 1, 100, 300);
+        for (int tick = 101; tick < 114; tick++) {
+            assertTrue(pickup.waiting(tick));
+            assertNull(pickup.collected(1));
+        }
+        assertEquals(CELL, pickup.collected(2));
+        assertFalse(pickup.waiting(114));
+        assertNull(pickup.collected(2));
+        pickup.clicked(FRAME, 2, 115, 0);
+        assertNull(pickup.collected(2));
+        assertEquals(FRAME, pickup.collected(3));
+    }
+
+    @Test
+    public void aRejectedClickCanRetryAfterTheServerHadTimeToAnswer() {
+        BucketPour.Pickup pickup = new BucketPour.Pickup();
+        pickup.clicked(CELL, 0, 5, 0);
+        assertTrue(pickup.waiting(14));
+        assertFalse(pickup.waiting(15));
+        assertNull(pickup.collected(0));
+        pickup.clicked(CELL, 0, 15, 0);
+        pickup.clear();
+        assertFalse(pickup.waiting(16));
+        assertNull(pickup.collected(1));
+    }
 
     @BeforeClass
     public static void boot() {
@@ -141,10 +173,48 @@ public class BucketPourTest {
     }
 
     @Test
+    public void waterInOceanPlantsCannotFillABucketButTheNextCellCan() {
+        for (Block plant : new Block[]{Blocks.KELP, Blocks.SEAGRASS}) {
+            OneBlock world = new OneBlock(plant.defaultBlockState());
+            world.blocks.put(LEDGE.below(), Blocks.STONE.defaultBlockState());
+            world.blocks.put(FRAME, Blocks.WATER.defaultBlockState());
+            assertTrue(BucketPour.isWaterSource(world, CELL));
+            assertFalse(WaterUpkeep.pondSource(world, CELL));
+            assertTrue(WaterUpkeep.pondSource(world, FRAME));
+            assertEquals(FRAME, WaterUpkeep.inReach(world, LEDGE.above(), p -> true));
+        }
+    }
+
+    @Test
+    public void aVisibleOceanSurfaceWinsWithoutUsingBannedOccludedOrSubmergedCells() {
+        OneBlock world = new OneBlock(Blocks.WATER.defaultBlockState());
+        world.blocks.put(CELL.below(), Blocks.WATER.defaultBlockState());
+        world.blocks.put(CELL.north(), Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 8));
+        world.blocks.put(FRAME, Blocks.WATER.defaultBlockState());
+        assertEquals(FRAME, WaterUpkeep.inReach(world, LEDGE.above(), p -> !p.equals(CELL)));
+        assertNull(WaterUpkeep.inReach(world, LEDGE.above(), p -> !p.equals(CELL) && !p.equals(FRAME)));
+        world.blocks.put(FRAME, Blocks.LAVA.defaultBlockState());
+        assertNull(WaterUpkeep.inReach(world, LEDGE.above(), p -> !p.equals(CELL)));
+    }
+
+    @Test
     public void grassWeHitGetsWaterOnTopNotInside() {
         // the ray stops on the grass outline, the bucket goes to the face after that
         OneBlock w = new OneBlock(Blocks.SHORT_GRASS.defaultBlockState());
         assertEquals(CELL.above(), BucketPour.waterGoesTo(w, CELL, Direction.UP));
+    }
+
+    @Test
+    public void landingTracksTheClickedSourceOnlyInTheDryDropColumn() {
+        OneBlock w = new OneBlock(Blocks.SHORT_GRASS.defaultBlockState());
+        w.blocks.put(CELL.below(), Blocks.DIRT.defaultBlockState());
+        assertEquals(CELL.above(), BucketPour.landingSource(w, CELL, CELL, Direction.UP));
+        assertEquals(CELL, BucketPour.landingSource(w, CELL, CELL.below(), Direction.UP));
+        assertNull(BucketPour.landingSource(w, CELL, CELL, Direction.NORTH));
+        w.blocks.put(CELL.above(), Blocks.WATER.defaultBlockState());
+        assertNull(BucketPour.landingSource(w, CELL, CELL, Direction.UP));
+        w.blocks.put(CELL, Blocks.WATER.defaultBlockState());
+        assertNull(BucketPour.landingSource(w, CELL, CELL.below(), Direction.UP));
     }
 
     @Test
@@ -172,6 +242,18 @@ public class BucketPourTest {
         assertTrue(BucketPour.isWaterSource(new OneBlock(Blocks.WATER.defaultBlockState()), CELL));
         assertFalse(BucketPour.isWaterSource(new OneBlock(Blocks.WATER.defaultBlockState().setValue(BlockStateProperties.LEVEL, 3)), CELL));
         assertFalse(BucketPour.isWaterSource(new OneBlock(Blocks.OAK_STAIRS.defaultBlockState()), CELL));
+    }
+
+    @Test
+    public void kelpIsWaterButNotScoopable() {
+        // the kelp top at the sea surface is a water source with air over it, the pond pick took it and the bucket never filled
+        assertTrue(BucketPour.isWaterSource(new OneBlock(Blocks.KELP.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.KELP.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.KELP_PLANT.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.SEAGRASS.defaultBlockState()), CELL));
+        assertTrue(BucketPour.isScoopableWater(new OneBlock(Blocks.WATER.defaultBlockState()), CELL));
+        assertTrue(BucketPour.isScoopableWater(new OneBlock(Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true)), CELL));
+        assertFalse(BucketPour.isScoopableWater(new OneBlock(Blocks.WATER.defaultBlockState().setValue(BlockStateProperties.LEVEL, 3)), CELL));
     }
 
     @Test

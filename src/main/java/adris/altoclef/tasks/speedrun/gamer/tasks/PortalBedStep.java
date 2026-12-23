@@ -112,6 +112,11 @@ public class PortalBedStep {
                     // ticking the old child and we'd be watching one that never starts
                     Debug.logInternal("portal bed: try " + tries + " did not take (" + why + "), once more");
                     last.resetSleep();
+                    if (source == PortalBedRules.Source.STANDING && mod.getItemStorage().getItemCount(ItemHelper.BED) > 0) {
+                        // the standing bed would not take the click (walled in, out of reach): the bag's bed gets its turn, the
+                        // way it went before the click was told where to go
+                        last.bedAt(null);
+                    }
                     task = last;
                     tries++;
                     startedTick = now;
@@ -166,6 +171,11 @@ public class PortalBedStep {
         startedTick = now;
         this.portal = portal;
         task = new PlaceBedAndSetSpawnTask().spawnOnly().noFetch().awayFrom(portal, 4);
+        if (source == PortalBedRules.Source.STANDING) {
+            // the click goes to the bed we just found. the task's own pick is the tracker's nearest, and the tracker never lists
+            // the guarded portal bed, so it used to place a second bed right next to the standing one
+            task.bedAt(standing);
+        }
         Debug.logInternal("portal bed: try " + tries + ", bed from " + source + (standing == null ? "" : " at " + standing.toShortString())
                 + ", portal at " + portal.toShortString() + ", spawn now " + (Respawn.bed(state) == null ? "world spawn" : Respawn.bed(state)));
         return task;

@@ -5,6 +5,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Blocks;
 
 // putting ourselves out with a water bucket. pure, the chain hands in the world and what it can reach
 public final class DunkRules {
@@ -13,12 +14,50 @@ public final class DunkRules {
     public record Face(BlockPos hit, Direction face, BlockPos lands) {
     }
 
+    // Knockback can move the player across a block boundary between aiming and the server's bucket ray.
+    // Remember which nearby cells could gain water so we never take the portal's existing water instead.
+    public record Pour(Face aim, List<BlockPos> dry, int tick, int settleTicks) {
+        public static Pour start(BlockGetter world, Face aim, int tick, int pingMs) {
+            List<BlockPos> dry = new ArrayList<>();
+            BlockPos at = aim.lands();
+            for (BlockPos p : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
+                if (world.getFluidState(p).isEmpty()) dry.add(p.immutable());
+            }
+            return new Pour(aim, dry, tick, BucketPour.settleTicks(pingMs));
+        }
+
+        public boolean waiting(int now) {
+            return GameClock.since(tick, now) < settleTicks;
+        }
+
+        public Face locate(BlockGetter world) {
+            if (source(world, aim.lands())) return aim;
+            BlockPos found = null;
+            for (BlockPos p : dry) {
+                if (!source(world, p)) continue;
+                if (found != null) return null;
+                found = p;
+            }
+            return found == null ? null : new Face(found.below(), Direction.UP, found);
+        }
+
+        private static boolean source(BlockGetter world, BlockPos p) {
+            return world.getBlockState(p).is(Blocks.WATER) && BucketPour.isWaterSource(world, p);
+        }
+    }
+
     // a look that never lands must not hold the wheel for the whole burn. about half a second is plenty for the camera
     public static final int MAX_AIM_TICKS = 10;
     // walking to a pond is for ponds we can see from here. past this the burn runs out faster than the walk does
     public static final double FAR_WATER_BLOCKS = 8;
 
     private DunkRules() {
+    }
+
+    public static boolean dryBank(BlockGetter world, BlockPos feet) {
+        BlockPos below = feet.below();
+        return world.getFluidState(feet).isEmpty() && world.getFluidState(below).isEmpty()
+                && world.getBlockState(below).isFaceSturdy(world, below, Direction.UP);
     }
 
     // a dunk that gave up gets another go when something changed: we stand in a different cell, or we left the ground and came

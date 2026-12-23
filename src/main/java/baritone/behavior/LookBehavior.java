@@ -27,12 +27,12 @@ import baritone.api.event.events.type.EventState;
 import baritone.api.utils.IPlayerContext;
 import baritone.api.utils.Rotation;
 import baritone.behavior.look.ForkableRandom;
+import baritone.behavior.look.SmoothLook;
+import baritone.utils.ExperimentalMovement;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.Optional;
-import baritone.utils.ExperimentalMovement;
+import java.util.Random;
 
 public final class LookBehavior extends Behavior implements ILookBehavior {
 
@@ -60,8 +60,7 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
     private float moveYaw;
     private int moveCount;
 
-    private final Deque<Float> smoothYawBuffer;
-    private final Deque<Float> smoothPitchBuffer;
+    private final SmoothLook smoothView = new SmoothLook(new Random());
 
     // who set this tick's target, and the last target that really got put on the player and who set that one. only the
     // bridge stall dump reads them (BridgeStallLog), a stuck aim with no name on it is a guess
@@ -74,13 +73,11 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
         super(baritone);
         this.processor = new AimProcessor(baritone.getPlayerContext());
         this.combatAim = new CombatAim(baritone.getPlayerContext(), this);
-        this.smoothYawBuffer = new ArrayDeque<>();
-        this.smoothPitchBuffer = new ArrayDeque<>();
     }
 
     @Override
     public void updateTarget(Rotation rotation, boolean blockInteract) {
-        this.target = new Target(rotation, Target.Mode.resolve(ctx, blockInteract), false);
+        this.target = new Target(rotation, Target.Mode.resolve(ctx, blockInteract), blockInteract, false);
         this.targetBy = caller();
     }
 
@@ -107,6 +104,10 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
         return this.processor;
     }
 
+    public SmoothLook smoothView() {
+        return smoothView;
+    }
+
     @Override
     public void onTick(TickEvent event) {
         if (event.getType() == TickEvent.Type.IN) {
@@ -127,6 +128,7 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
         switch (event.getState()) {
             case PRE: {
                 if (this.target.mode == Target.Mode.NONE) {
+                    smoothView.reset();
                     // Just return for PRE, we still want to set target to null on POST
                     return;
                 }
@@ -140,27 +142,22 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
                 break;
             }
             case POST: {
-                // Reset the player's rotations back to their original values
+                // Only free look restores the player's rotation. Smooth Look moves
+                // the rendered camera and never feeds a delayed angle into steering.
                 if (this.prevRotation != null) {
-                    this.smoothYawBuffer.addLast(this.target.rotation.getYaw());
-                    while (this.smoothYawBuffer.size() > Baritone.settings().smoothLookTicks.value) {
-                        this.smoothYawBuffer.removeFirst();
-                    }
-                    this.smoothPitchBuffer.addLast(this.target.rotation.getPitch());
-                    while (this.smoothPitchBuffer.size() > Baritone.settings().smoothLookTicks.value) {
-                        this.smoothPitchBuffer.removeFirst();
-                    }
+                    Settings settings = Baritone.settings();
                     if (this.target.mode == Target.Mode.SERVER) {
                         ctx.player().setYRot(this.prevRotation.getYaw());
                         ctx.player().setXRot(this.prevRotation.getPitch());
-                    } else if (ctx.player().isFallFlying() ? Baritone.settings().elytraSmoothLook.value : Baritone.settings().smoothLook.value) {
-                        ctx.player().setYRot((float) this.smoothYawBuffer.stream().mapToDouble(d -> d).average().orElse(this.prevRotation.getYaw()));
-                        if (ctx.player().isFallFlying()) {
-                            ctx.player().setXRot((float) this.smoothPitchBuffer.stream().mapToDouble(d -> d).average().orElse(this.prevRotation.getPitch()));
-                        }
                     }
-                    //ctx.player().xRotO = prevRotation.getPitch();
-                    //ctx.player().yRotO = prevRotation.getYaw();
+                    boolean smooth = ctx.player().isFallFlying() ? settings.elytraSmoothLook.value : settings.smoothLook.value;
+                    if (smooth && this.target.mode == Target.Mode.CLIENT && !this.target.blockInteract && !this.target.combat) {
+                        smoothView.aim(prevRotation.getYaw(), prevRotation.getPitch(), ctx.player().getYRot(),
+                                ctx.player().getXRot(), settings.smoothLookTicks.value, settings.smoothLookCorrection.value,
+                                System.nanoTime());
+                    } else {
+                        smoothView.reset();
+                    }
                     this.prevRotation = null;
                 }
                 // The target is done being used for this game tick, so it can be invalidated
@@ -189,6 +186,8 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
     public void onWorldEvent(WorldEvent event) {
         this.serverRotation = null;
         this.target = null;
+        this.prevRotation = null;
+        this.smoothView.reset();
         this.combatAim.reset();
     }
 
@@ -204,7 +203,7 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
         if (rotation != null) {
             // always the visible camera, like a block interact. the smoothing steps from the camera's rotation every tick,
             // a SERVER target would put the camera back at POST and the next step would start from the wrong place
-            this.target = new Target(rotation, Target.Mode.CLIENT, true);
+            this.target = new Target(rotation, Target.Mode.CLIENT, false, true);
             this.targetBy = "combat";
         }
     }
@@ -407,12 +406,14 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
 
         public final Rotation rotation;
         public final Mode mode;
+        public final boolean blockInteract;
         // came from CombatAim, see peek()
         public final boolean combat;
 
-        public Target(Rotation rotation, Mode mode, boolean combat) {
+        public Target(Rotation rotation, Mode mode, boolean blockInteract, boolean combat) {
             this.rotation = rotation;
             this.mode = mode;
+            this.blockInteract = blockInteract;
             this.combat = combat;
         }
 

@@ -1,15 +1,31 @@
 package adris.altoclef.chains;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import adris.altoclef.tasksystem.TaskRunner;
+import adris.altoclef.util.helpers.DunkRules;
 import java.util.List;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import org.junit.Test;
 
 // every fire we touch gets hit, not just the first one, or we stand in the second one and burn anyway
 public class FireWeTouchTest {
+
+    @Test
+    public void aChaseCannotBridgeOverOurConfirmedSource() {
+        WorldSurvivalChain chain = new WorldSurvivalChain(new TaskRunner(null));
+        BlockPos source = new BlockPos(635, 201, 2);
+        assertFalse(chain.protectsWater(source));
+        chain.rememberDunk(new DunkRules.Face(source.below(), Direction.UP, source));
+        assertTrue(chain.protectsWater(new BlockPos(635, 201, 2)));
+        assertFalse(chain.protectsWater(source.east()));
+        chain.onStop(null);
+        assertFalse(chain.protectsWater(source));
+    }
 
     @Test
     public void picksEveryFireAndCopiesThem() {

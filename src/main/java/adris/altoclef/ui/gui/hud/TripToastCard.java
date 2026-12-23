@@ -11,13 +11,11 @@ import adris.altoclef.ui.gui.kit.TextStyle;
 import adris.altoclef.ui.gui.kit.TextWrap;
 import adris.altoclef.ui.gui.kit.Theme;
 import adris.altoclef.ui.gui.kit.Weight;
-import baritone.behavior.trip.Trip;
-import baritone.behavior.trip.TripToast;
 
 import java.util.ArrayList;
 import java.util.List;
 
-// the "may i collect some blocks?" toast in the bottom right corner, and the collecting / done ones after it. sizes are
+// The bottom-right card for questions, trip progress and task results. Sizes are
 // gui-mock/hud's (design px, hud.css .toast). no minecraft in here, the hud glue in mc/TripToastHud feeds it a view, the
 // keys' names and where the corner is, and the previews feed it the same things on a Java2dCanvas
 public final class TripToastCard {
@@ -25,7 +23,8 @@ public final class TripToastCard {
     public enum Hit {
         YES,
         NO,
-        STOP
+        STOP,
+        RETRY
     }
 
     // design px, hud.css
@@ -55,8 +54,8 @@ public final class TripToastCard {
     private final FadeCanvas dim = new FadeCanvas();
 
     // what is on screen. a view going away keeps drawing for a short fade so it doesn't just blink out
-    private TripToast.View view;
-    private TripToast.View leaving;
+    private ToastView view;
+    private ToastView leaving;
     private long shownAt = -1;
     private long leftAt = -1;
     private String yesKey = "Y";
@@ -68,8 +67,10 @@ public final class TripToastCard {
     private float y;
     private float w;
     private float h;
+    private float slide;
     private final List<Btn> buttons = new ArrayList<>();
     private Hit hover;
+    private boolean chatOpen;
 
     private record Btn(Hit hit, String label, String key, boolean primary, float x, float y, float w, float h) {
         boolean contains(float px, float py) {
@@ -112,10 +113,8 @@ public final class TripToastCard {
         return buttonsLive;
     }
 
-    // a new id is a new toast (slides in), the same id is the same toast with new numbers. true when a new one showed,
-    // that's when the hud plays its sound
-    public boolean show(TripToast.View next, long nowNanos) {
-        TripToast.View v = next != null && next.kind() != TripToast.Kind.NONE ? next : null;
+    // Changing sources slides a fresh card in even if both sources numbered their question 1.
+    public boolean show(ToastView v, long nowNanos) {
         if (v == null) {
             if (view != null) {
                 leaving = view;
@@ -126,11 +125,14 @@ public final class TripToastCard {
             }
             return false;
         }
-        boolean fresh = view == null || view.id() != v.id();
+        boolean fresh = view == null || !view.key().equals(v.key());
         view = v;
         if (fresh) {
             shownAt = nowNanos;
             leaving = null;
+            slide = 0;
+            hover = null;
+            buttons.clear();
         }
         return fresh;
     }
@@ -149,22 +151,32 @@ public final class TripToastCard {
         y = old.y;
         w = old.w;
         h = old.h;
+        slide = old.slide;
+        buttons.addAll(old.buttons);
     }
 
     public boolean visible() {
         return view != null || leaving != null;
     }
 
-    public TripToast.View view() {
+    public ToastView view() {
         return view;
+    }
+
+    // Disconnects drop even the fading card.
+    public void clear() {
+        view = null;
+        leaving = null;
+        buttons.clear();
+        hover = null;
     }
 
     // ----- layout
 
     // the card's height for a view, design px turned device px
-    public float heightFor(TripToast.View v) {
+    public float heightFor(ToastView v) {
         float top = Math.max(theme.pxf(TILE), textHeight(v));
-        float acts = v.kind() == TripToast.Kind.DONE ? 0f : theme.pxf(GAP) + theme.pxf(BTN_H);
+        float acts = v.hasButtons() ? theme.pxf(GAP) + theme.pxf(BTN_H) : 0f;
         return theme.pxf(PAD) + top + acts + theme.pxf(PAD);
     }
 
@@ -172,9 +184,9 @@ public final class TripToastCard {
         return theme.pxf(WIDTH);
     }
 
-    private float textHeight(TripToast.View v) {
+    private float textHeight(ToastView v) {
         float hgt = theme.pxf(1) + theme.pxf(LINE) + theme.pxf(3) + bodyLines(v).size() * theme.pxf(LINE);
-        if (v.kind() == TripToast.Kind.COLLECTING && v.need() > 0) {
+        if (v.collecting() && v.need() > 0) {
             hgt += theme.pxf(10) + theme.pxf(4);
         }
         return hgt;
@@ -186,8 +198,8 @@ public final class TripToastCard {
 
     // three lines and no more. whatever didn't fit gets glued onto the third and ellipsised like the title, so a cut
     // sentence says it was cut instead of just stopping
-    List<String> bodyLines(TripToast.View v) {
-        List<String> lines = TextWrap.wrap(theme.measurer, body(v), bodyStyle, textWidth());
+    List<String> bodyLines(ToastView v) {
+        List<String> lines = TextWrap.wrap(theme.measurer, v.body(), bodyStyle, textWidth());
         if (lines.size() <= 3) {
             return lines;
         }
@@ -198,22 +210,25 @@ public final class TripToastCard {
 
     // bottom right, `right` and `bottom` px in from the window's edges (the hud glue lifts it over the hotbar or the
     // subtitles). whole px so the hairlines stay one pixel
-    public void place(TripToast.View v, float winW, float winH, float right, float bottom) {
+    public void place(ToastView v, float winW, float winH, float right, float bottom) {
         w = Math.round(width());
         h = Math.round(heightFor(v));
         x = Math.round(winW - right - w);
         y = Math.round(winH - bottom - h);
         buttons.clear();
-        if (v.kind() == TripToast.Kind.DONE) {
+        if (!v.hasButtons()) {
             return;
         }
         float by = y + h - theme.pxf(PAD) - theme.pxf(BTN_H);
         float right0 = x + w - theme.pxf(PAD);
-        if (v.kind() == TripToast.Kind.ASK) {
+        if (v.asking()) {
             float yw = buttonWidth("Yes", yesKey);
             buttons.add(new Btn(Hit.YES, "Yes", yesKey, true, right0 - yw, by, yw, theme.pxf(BTN_H)));
             float nw = buttonWidth("No", noKey);
             buttons.add(new Btn(Hit.NO, "No", noKey, false, right0 - yw - theme.pxf(8) - nw, by, nw, theme.pxf(BTN_H)));
+        } else if (v.retryable()) {
+            float rw = buttonWidth("Retry", null);
+            buttons.add(new Btn(Hit.RETRY, "Retry", null, true, right0 - rw, by, rw, theme.pxf(BTN_H)));
         } else {
             float sw = buttonWidth("Stop", noKey);
             buttons.add(new Btn(Hit.STOP, "Stop", noKey, false, right0 - sw, by, sw, theme.pxf(BTN_H)));
@@ -261,7 +276,7 @@ public final class TripToastCard {
             return null;
         }
         for (Btn b : buttons) {
-            if (b.contains(px, py)) {
+            if (b.contains(px - slide, py)) {
                 return b.hit;
             }
         }
@@ -272,21 +287,23 @@ public final class TripToastCard {
     public float[] bounds(Hit which) {
         for (Btn b : buttons) {
             if (b.hit == which) {
-                return new float[]{b.x, b.y, b.w, b.h};
+                return new float[]{b.x + slide, b.y, b.w, b.h};
             }
         }
         return null;
     }
 
     public boolean contains(float px, float py) {
-        return view != null && px >= x && px < x + w && py >= y && py < y + h;
+        return view != null && px >= x + slide && px < x + slide + w && py >= y && py < y + h;
     }
 
     public void mouseMove(float px, float py) {
+        chatOpen = true;
         hover = hit(px, py);
     }
 
     public void clearHover() {
+        chatOpen = false;
         hover = null;
     }
 
@@ -294,7 +311,7 @@ public final class TripToastCard {
 
     public void draw(Canvas c, Frame f) {
         long now = f.nowNanos();
-        TripToast.View v = view != null ? view : leaving;
+        ToastView v = view != null ? view : leaving;
         if (v == null) {
             return;
         }
@@ -317,14 +334,25 @@ public final class TripToastCard {
             a = 1f - p;
         }
         Canvas g = a < 1f ? fade.reset(c, a, 0f) : c;
-        float ox = x + Math.round(dx);
+        slide = Math.round(dx);
+        float ox = x + slide;
         glass(g, ox, y, w, h);
         drawTile(g, v, ox + theme.pxf(PAD), y + theme.pxf(PAD));
         drawText(g, v, ox + theme.pxf(PAD) + theme.pxf(TILE) + theme.pxf(GAP), y + theme.pxf(PAD));
         if (view != null) {
             Canvas bg = buttonsLive ? g : dim.reset(g, DIM, 0f);
             for (Btn b : buttons) {
-                drawButton(bg, b, Math.round(dx));
+                drawButton(bg, b, slide);
+            }
+            if (!chatOpen && !buttons.isEmpty()) {
+                Btn first = buttons.getLast();
+                String hint = v.retryable() ? "Open chat to click Retry" : "Open chat to click";
+                float room = first.x - x - theme.pxf(PAD + 8);
+                float base = first.y + (first.h - (theme.measurer.ascent(metaStyle) + theme.measurer.descent(metaStyle))) / 2f
+                        + theme.measurer.ascent(metaStyle);
+                if (theme.measurer.measure(hint, metaStyle) <= room) {
+                    bg.text(hint, ox + theme.pxf(PAD), base, metaStyle, theme.color(Theme.TEXT_2));
+                }
             }
         }
     }
@@ -334,40 +362,43 @@ public final class TripToastCard {
         HudGlass.draw(g, theme, gx, gy, gw, gh, theme.pxf(Theme.CARD_RADIUS));
     }
 
-    private void drawTile(Canvas g, TripToast.View v, float tx, float ty) {
+    private void drawTile(Canvas g, ToastView v, float tx, float ty) {
         float s = theme.pxf(TILE);
         float r = theme.pxf(TILE_RADIUS);
-        if (v.kind() == TripToast.Kind.DONE) {
-            g.fillRoundRect(tx, ty, s, s, r, theme.color(Theme.ACCENT));
+        if (v.kind() == ToastView.Kind.SUCCESS || v.kind() == ToastView.Kind.FAILURE || v.kind() == ToastView.Kind.DONE) {
+            boolean failed = v.kind() == ToastView.Kind.FAILURE;
+            int ink = failed ? theme.color(Theme.DANGER) : theme.dark() ? 0xFF66DEA0 : 0xFF087744;
+            g.fillRoundRect(tx, ty, s, s, r, theme.color(Theme.RAISED));
+            g.fillRoundRect(tx, ty, s, s, r, Theme.fade(ink, 0.13f));
             float is = theme.pxf(18);
-            g.icon(Icon.CHECK, tx + (s - is) / 2f, ty + (s - is) / 2f, is, theme.color(Theme.ON_ACCENT));
+            g.icon(failed ? Icon.WARNING : Icon.CHECK, tx + (s - is) / 2f, ty + (s - is) / 2f, is, ink);
             return;
         }
         g.fillRoundRect(tx, ty, s, s, r, theme.color(Theme.RAISED));
         g.strokeRoundRect(tx, ty, s, s, r, theme.color(Theme.HAIRLINE));
         float is = Math.round(theme.pxf(ITEM));
-        g.itemIcon(itemFor(v), Math.round(tx + (s - is) / 2f), Math.round(ty + (s - is) / 2f), is);
+        g.itemIcon(v.item(), Math.round(tx + (s - is) / 2f), Math.round(ty + (s - is) / 2f), is);
     }
 
-    private void drawText(Canvas g, TripToast.View v, float tx, float ty) {
+    private void drawText(Canvas g, ToastView v, float tx, float ty) {
         TextMeasurer m = theme.measurer;
         float tw = textWidth();
         float top = ty + theme.pxf(1);
         float base = baseline(top, titleStyle);
-        String meta = meta(v);
+        String meta = v.meta();
         float metaW = meta == null ? 0f : m.measure(meta, metaStyle);
         float titleRoom = meta == null ? tw : tw - metaW - theme.pxf(8);
-        g.text(m.ellipsize(title(v), titleStyle, titleRoom), tx, base, titleStyle, theme.color(Theme.TEXT));
+        g.text(m.ellipsize(v.title(), titleStyle, titleRoom), tx, base, titleStyle, theme.color(Theme.TEXT));
         if (meta != null) {
             // baseline aligned with the title, like align-items: baseline
-            g.text(meta, tx + tw - metaW, base, metaStyle, theme.color(Theme.TEXT_3));
+            g.text(meta, tx + tw - metaW, base, metaStyle, theme.color(v.kind() == ToastView.Kind.FAILURE ? Theme.DANGER : Theme.TEXT_3));
         }
         float ly = top + theme.pxf(LINE) + theme.pxf(3);
         for (String line : bodyLines(v)) {
             g.text(line, tx, baseline(ly, bodyStyle), bodyStyle, theme.color(Theme.TEXT_2));
             ly += theme.pxf(LINE);
         }
-        if (v.kind() == TripToast.Kind.COLLECTING && v.need() > 0) {
+        if (v.collecting() && v.need() > 0) {
             float py = ly + theme.pxf(10);
             float ph = theme.pxf(4);
             float pr = theme.pxf(2);
@@ -415,70 +446,5 @@ public final class TripToastCard {
         float kb = ky + (kh - (m.ascent(keyStyle) + m.descent(keyStyle))) / 2f + m.ascent(keyStyle);
         // .key { opacity: 0.9 } on top of the button's own ink
         g.text(b.key, kx + (kw - kt) / 2f, kb, keyStyle, Theme.fade(ink, 0.9f));
-    }
-
-    // ----- words. plain and from the player's side, same voice as the chat line
-
-    static String itemFor(TripToast.View v) {
-        boolean pick = switch (v.kind()) {
-            case ASK -> v.ask() == Trip.Ask.FASTER && v.pickaxe();
-            case COLLECTING -> v.phase() == TripToast.Phase.PICKAXE;
-            default -> false;
-        };
-        return pick ? "minecraft:stone_pickaxe" : "minecraft:dirt";
-    }
-
-    static String title(TripToast.View v) {
-        return switch (v.kind()) {
-            case ASK -> v.ask() == Trip.Ask.FASTER ? "Faster path found" : "Path needs blocks";
-            case COLLECTING -> v.need() > 0 ? "Collecting blocks" : "Making a stone pickaxe";
-            case DONE -> v.need() > 0 ? "Got " + blocks(v.need()) + (v.pickaxe() ? " and a stone pickaxe" : "") : "Got a stone pickaxe";
-            default -> "";
-        };
-    }
-
-    static String meta(TripToast.View v) {
-        if (v.kind() == TripToast.Kind.ASK && v.ask() == Trip.Ask.FASTER && v.savedTicks() >= 20) {
-            return "saves " + TripToast.duration(v.savedTicks());
-        }
-        if (v.kind() == TripToast.Kind.COLLECTING && v.need() > 0) {
-            // no spaces, the status panel's "12/24" and this one are the same number
-            return v.have() + "/" + v.need();
-        }
-        return null;
-    }
-
-    static String body(TripToast.View v) {
-        return switch (v.kind()) {
-            // "24 blocks", the same words as the chat line next to it
-            case ASK -> v.ask() == Trip.Ask.FASTER ? fasterBody(v) : "I need " + blocks(v.blocks()) + " for this path.\nCollect them?";
-            case COLLECTING -> collectingBody(v);
-            case DONE -> "Carrying on with the path.";
-            default -> "";
-        };
-    }
-
-    private static String fasterBody(TripToast.View v) {
-        if (v.blocks() > 0 && v.pickaxe()) {
-            return "It needs " + blocks(v.blocks()) + " and a stone pickaxe.\nGet them first?";
-        }
-        if (v.pickaxe()) {
-            return "It needs a stone pickaxe.\nMake one first?";
-        }
-        return "It needs " + blocks(v.blocks()) + ".\nGet them first?";
-    }
-
-    private static String collectingBody(TripToast.View v) {
-        TripToast.Phase phase = v.phase() == null ? TripToast.Phase.BY_HAND : v.phase();
-        return switch (phase) {
-            case PICKAXE -> v.need() > 0 ? "Making a stone pickaxe first, then blocks." : "Then back on the path.";
-            // by hand is anything that comes out without a pickaxe, not only dirt
-            case BY_HAND -> "Digging nearby, then back on the path.";
-            case MINING -> "Mining nearby, then back on the path.";
-        };
-    }
-
-    private static String blocks(int n) {
-        return n + (n == 1 ? " block" : " blocks");
     }
 }

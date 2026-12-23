@@ -9,8 +9,7 @@ public final class WoolHunt {
     private WoolHunt() {
     }
 
-    // the chase's clock, only on ticks the kit runner ran it with no sheep in view (same shape as GoldHunt.tick). walking up to a sheep is
-    // the chase working, it's the looking around for one that needs a limit
+    // Only charge the time spent searching. Approaching a nearby sheep is still useful work.
     public static DiamondHunt.Step tick(RunState s, double lastAge, boolean chased, double age, double minutes) {
         if (!chased || s.woolHuntGaveUp) {
             return new DiamondHunt.Step(-1, false);

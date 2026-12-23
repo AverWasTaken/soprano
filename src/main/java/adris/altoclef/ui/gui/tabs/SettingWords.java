@@ -30,6 +30,12 @@ public final class SettingWords {
     // nothing about what it does, so it goes on screen only (altoMobDefense -> Mob Defense). #set still wants the
     // real name, the tooltip says it
     public static String label(String name) {
+        if ("taskNotifications".equals(name)) {
+            return "Task Result Cards";
+        }
+        if ("showWelcome".equals(name)) {
+            return "Show Welcome Card";
+        }
         if (name != null && name.length() > 4 && name.startsWith("alto") && Character.isUpperCase(name.charAt(4))) {
             return split(name.substring(4));
         }

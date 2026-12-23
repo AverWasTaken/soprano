@@ -1,7 +1,9 @@
 package adris.altoclef.ui.gui.tabs;
 
+import adris.altoclef.ui.gui.facade.WorldAccess;
 import adris.altoclef.ui.gui.kit.Keys;
 import adris.altoclef.ui.gui.kit.TextField;
+import adris.altoclef.ui.gui.kit.Theme;
 import adris.altoclef.ui.gui.preview.FakeFacade;
 import adris.altoclef.ui.gui.preview.Preview;
 import org.junit.After;
@@ -97,6 +99,75 @@ public class GotoTabTest {
         fillIn("1", "2", "3");
         clickButton(tab.setGoalButton());
         assertEquals(List.of("goal 1 2 3"), facade.actions);
+    }
+
+    @Test
+    public void previewNeverStartsOrRemembersTravelAndDiscardsLateResults() throws Exception {
+        class Request implements WorldAccess.Preview {
+            boolean cancelled;
+            WorldAccess.Route result;
+
+            @Override
+            public WorldAccess.Route snapshot() {
+                return result;
+            }
+
+            @Override
+            public void cancel() {
+                cancelled = true;
+            }
+        }
+        Request request = new Request();
+        tabWithWorld((proxy, m, args) -> {
+            if (m.getName().equals("previewRoute")) {
+                assertEquals(130, args[0]);
+                assertNull(args[1]);
+                assertEquals(-36, args[2]);
+                return request;
+            }
+            return m.invoke(facade.world, args);
+        });
+        assertFalse(tab.previewButton().enabled());
+        fillIn("~10", "", "~-5");
+        clickButton(tab.previewButton());
+        assertTrue(tab.statusLine().startsWith("Finding a route"));
+        assertTrue(facade.actions.isEmpty());
+        assertTrue(GotoRecent.snapshot().isEmpty());
+        tab.fieldAt(2).setValue("-37");
+        p.tick();
+        assertTrue(request.cancelled);
+        request.result = WorldAccess.Route.note("Old destination");
+        p.tick();
+        assertTrue(tab.statusLine().startsWith("Straight line"));
+        clickButton(tab.goButton());
+        assertEquals(List.of("goto 130 -37"), facade.actions);
+    }
+
+    @Test
+    public void previewMapCanBeDismissedWithoutChangingTheGoal() throws Exception {
+        WorldAccess.Preview request = () -> new WorldAccess.Route("Partial preview", List.of(
+                new WorldAccess.Position(120, 64, -31), new WorldAccess.Position(122, 64, -31)));
+        tabWithWorld((proxy, m, args) -> m.getName().equals("previewRoute") ? request : m.invoke(facade.world, args));
+        fillIn("130", "", "-31");
+        clickButton(tab.previewButton());
+        p.settle();
+        assertEquals("Partial preview", tab.statusLine());
+        p.shell.setBounds(p.shell.x(), p.shell.y(), p.theme.px(560), p.theme.px(400));
+        var image = p.render().image();
+        boolean endpoint = false;
+        for (int y = tab.clearButton().y() + tab.clearButton().h(); y < tab.content().y() + tab.content().h(); y++) {
+            for (int x = tab.content().x(); x < tab.content().x() + tab.content().w(); x++) {
+                endpoint |= image.getRGB(x, y) == p.theme.color(Theme.PATH_END);
+            }
+        }
+        assertTrue("The map must fit below the buttons at the smallest panel size", endpoint);
+        clickButton(tab.previewButton());
+        assertTrue(tab.statusLine().startsWith("Straight line"));
+        clickButton(tab.previewButton());
+        tab.onHidden();
+        assertTrue(tab.statusLine().startsWith("Straight line"));
+        assertTrue(facade.actions.isEmpty());
+        assertTrue(GotoRecent.snapshot().isEmpty());
     }
 
     @Test
@@ -423,19 +494,23 @@ public class GotoTabTest {
 
     // a facade whose goTo says no, or blows up, and everything else is the fake
     private GotoTab tabWithBrokenGoTo(boolean throwing) throws Exception {
-        adris.altoclef.ui.gui.facade.WorldAccess broken = (adris.altoclef.ui.gui.facade.WorldAccess) java.lang.reflect.Proxy.newProxyInstance(
-                getClass().getClassLoader(), new Class<?>[]{adris.altoclef.ui.gui.facade.WorldAccess.class}, (proxy, m, args) -> {
-                    if (m.getName().equals("goTo")) {
-                        if (throwing) {
-                            throw new IllegalStateException("boom");
-                        }
-                        return adris.altoclef.ui.gui.facade.Result.fail("Baritone said no", "goto 1 2");
-                    }
-                    return m.invoke(facade.world, args);
-                });
+        return tabWithWorld((proxy, m, args) -> {
+            if (m.getName().equals("goTo")) {
+                if (throwing) {
+                    throw new IllegalStateException("boom");
+                }
+                return adris.altoclef.ui.gui.facade.Result.fail("Baritone said no", "goto 1 2");
+            }
+            return m.invoke(facade.world, args);
+        });
+    }
+
+    private GotoTab tabWithWorld(java.lang.reflect.InvocationHandler handler) throws Exception {
+        WorldAccess world = (WorldAccess) java.lang.reflect.Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{WorldAccess.class}, handler);
         adris.altoclef.ui.gui.facade.BotFacade wrapped = (adris.altoclef.ui.gui.facade.BotFacade) java.lang.reflect.Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{adris.altoclef.ui.gui.facade.BotFacade.class}, (proxy, m, args) ->
-                        m.getName().equals("world") ? broken : m.invoke(facade, args));
+                        m.getName().equals("world") ? world : m.invoke(facade, args));
         GotoTab[] holder = new GotoTab[1];
         p = new Preview(facade, pv -> {
             holder[0] = new GotoTab(pv.theme, wrapped, pv.ctx);

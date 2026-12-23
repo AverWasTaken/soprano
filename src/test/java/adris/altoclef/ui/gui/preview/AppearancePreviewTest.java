@@ -62,14 +62,20 @@ public class AppearancePreviewTest {
             tabs.addAll(Tabs.create(pv.facade, pv.theme, pv.ctx));
             return tabs;
         });
-        int tabsBottom = p.shell.tabRowY(tabs.size() - 1) + p.shell.tabRowH();
-        assertTrue(tabsBottom < p.shell.appearance().y() - p.theme.px(20));
+        checkSidebar(p, tabs);
+        assertTrue(p.shell.tabRowH() >= p.theme.px(22));
         assertTrue(p.shell.appearance().y() + p.shell.appearance().h() < p.shell.keyCapture().y());
         p.settle();
         p.savePanel("gui_dark_small");
         p.shell.setDarkMode(false);
         p.advance(500);
         p.savePanel("gui_light_small");
+        // Dragging can shrink the panel below the default viewport minimum.
+        p.shell.setBounds(p.shell.x(), p.shell.y(), p.theme.px(560), p.theme.px(400));
+        checkSidebar(p, tabs);
+        int y = p.shell.tabRowY(tabs.stream().map(Tab::id).toList().indexOf("ai"));
+        p.click(p.shell.x() + p.shell.sidebarW() / 2f, y + p.shell.tabRowH() / 2f);
+        assertEquals("ai", tabs.get(p.shell.activeIndex()).id());
     }
 
     @Test
@@ -81,10 +87,20 @@ public class AppearancePreviewTest {
         });
         // the smallest a drag can make it (Shell.resizePanel)
         p.shell.setBounds(p.shell.x(), p.shell.y(), p.theme.px(560), p.theme.px(400));
-        int bottom = p.shell.tabRowY(tabs.size() - 1) + p.shell.tabRowH();
-        assertTrue(bottom < p.shell.appearance().y() - p.theme.px(20));
+        checkSidebar(p, tabs);
         p.settle();
         p.savePanel("gui_minimum_size");
+    }
+
+    private static void checkSidebar(Preview p, List<Tab> tabs) {
+        int ai = tabs.stream().map(Tab::id).toList().indexOf("ai");
+        int bottom = p.shell.tabRowY(ai) + p.shell.tabRowH();
+        for (int i = 0; i < tabs.size(); i++) {
+            if (i == ai) continue;
+            assertTrue(tabs.get(i).title(), p.shell.tabRowY(i) > bottom);
+            bottom = p.shell.tabRowY(i) + p.shell.tabRowH();
+        }
+        assertTrue(bottom < p.shell.appearance().y() - p.theme.px(20));
     }
 
     @Test
@@ -94,8 +110,7 @@ public class AppearancePreviewTest {
             tabs.addAll(Tabs.create(pv.facade, pv.theme, pv.ctx));
             return tabs;
         });
-        // settings, the last tab
-        p.shell.switchTab(tabs.size() - 1);
+        p.shell.switchTab(tabs.stream().map(Tab::id).toList().indexOf("settings"));
         p.settle();
         p.advance(500);
         p.settle();

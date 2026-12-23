@@ -3,27 +3,39 @@ package adris.altoclef.ui.gui.mc;
 import adris.altoclef.ui.gui.facade.Result;
 import adris.altoclef.ui.gui.facade.SettingsAccess;
 import adris.altoclef.ui.gui.kit.Safe;
+import adris.altoclef.ui.gui.model.MovementProfiles;
+import adris.altoclef.ui.gui.model.MovementProfiles.Profile;
 import adris.altoclef.ui.gui.model.Wording;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
+import baritone.altoclef.SettingsOverrides;
 import baritone.api.Settings;
 import baritone.api.utils.SettingsUtil;
+import net.minecraft.client.Minecraft;
 
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 
 // SettingsAccess over the real Settings. every change takes the road #set takes: parse and apply, tell AltoClef the
 // user just touched it (so a running task does not hand the old value back), save settings.txt
 final class McSettings implements SettingsAccess {
 
     private static final String DESCRIPTIONS = "/adris/altoclef/ui/gui/settings-descriptions.properties";
+
+    // BaritoneSettingsScope applies these even when AltoClef is configured to run while idle.
+    // Matching values do not create a SettingsOverrides hold, but the runner still needs them.
+    private static final Set<String> RUNNER_SWITCHES = Set.of("allowDownward", "allowParkour", "allowParkourAscend",
+            "allowParkourPlace", "allowDiagonalAscend", "allowDiagonalDescend");
 
     private Properties descriptions;
 
@@ -63,14 +75,24 @@ final class McSettings implements SettingsAccess {
     public List<SettingView> all() {
         List<SettingView> out = new ArrayList<>();
         try {
+            List<Settings.Setting<?>> held = new ArrayList<>();
             for (Settings.Setting<?> s : Baritone.settings().allSettings) {
                 if (s.isJavaOnly()) {
                     continue;
                 }
-                SettingView v = view(s);
-                if (v != null) {
-                    out.add(v);
+                if (MovementProfiles.KEYS.contains(s.getName()) && SettingsOverrides.isHeld(s)) {
+                    held.add(s);
+                } else {
+                    SettingView v = view(s);
+                    if (v != null) {
+                        out.add(v);
+                    }
                 }
+            }
+            // Only swap out a running task's overrides for the handful of values it holds.
+            if (!held.isEmpty()) {
+                SettingsOverrides.saveWithoutOverrides(() ->
+                        held.stream().map(McSettings::view).filter(Objects::nonNull).forEach(out::add));
             }
             out.sort(Comparator.comparing(v -> v.name().toLowerCase(Locale.ROOT)));
         } catch (Throwable t) {
@@ -83,6 +105,11 @@ final class McSettings implements SettingsAccess {
     public SettingView get(String name) {
         try {
             Settings.Setting<?> s = find(name);
+            if (s != null && MovementProfiles.KEYS.contains(s.getName()) && SettingsOverrides.isHeld(s)) {
+                SettingView[] saved = new SettingView[1];
+                SettingsOverrides.saveWithoutOverrides(() -> saved[0] = view(s));
+                return saved[0];
+            }
             return s == null || s.isJavaOnly() ? null : view(s);
         } catch (Throwable t) {
             Safe.report("settings get", t);
@@ -118,6 +145,106 @@ final class McSettings implements SettingsAccess {
         return name == null ? null : Baritone.settings().findByLowerName(name.toLowerCase(Locale.US));
     }
 
+    private static MovementProfileStore profiles() {
+        return new MovementProfileStore(Minecraft.getInstance().gameDirectory.toPath()
+                .resolve("baritone").resolve("movement-profiles.json"));
+    }
+
+    @Override
+    public boolean temporarilyOverridden(String name) {
+        return SettingsOverrides.isHeld(find(name));
+    }
+
+    @Override
+    public List<Profile> customProfiles() {
+        try {
+            return profiles().read();
+        } catch (Throwable t) {
+            Safe.report("movement profiles", t);
+            return List.of();
+        }
+    }
+
+    @Override
+    public Result saveProfile(String name, boolean replace) {
+        try {
+            Map<String, String> values = new LinkedHashMap<>();
+            SettingsOverrides.saveWithoutOverrides(() -> {
+                for (String key : MovementProfiles.KEYS) {
+                    values.put(key, valueOf(find(key)));
+                }
+            });
+            return profiles().save(name, values, replace);
+        } catch (Throwable t) {
+            Safe.report("save movement profile", t);
+            return Result.fail("Could not save the profile. Check movement-profiles.json.");
+        }
+    }
+
+    @Override
+    public Result deleteProfile(String name) {
+        try {
+            return profiles().delete(name);
+        } catch (Throwable t) {
+            Safe.report("delete movement profile", t);
+            return Result.fail("Could not delete the profile. Check movement-profiles.json.");
+        }
+    }
+
+    @Override
+    public Result applyProfile(Profile profile) {
+        try {
+            Settings settings = Baritone.settings();
+            return applyProfile(settings, profile, () -> AltoClefBridge.saveSettings(settings),
+                    AltoClefBridge.isRunning(), AltoClefBridge.userTaskActive());
+        } catch (Throwable t) {
+            Safe.report("apply movement profile", t);
+            return Result.fail("Could not apply the movement profile.");
+        }
+    }
+
+    // Parse the entire profile before touching a live setting. A task may have its own temporary
+    // safety limits. Change the value it will hand back, keeping its current limits in effect.
+    static Result applyProfile(Settings settings, Profile profile, Runnable save, boolean running, boolean userTask) {
+        if (!profile.values().keySet().equals(MovementProfiles.KEYS)) {
+            return Result.fail("The movement profile has missing or unknown settings.");
+        }
+        List<Runnable> changes = new ArrayList<>();
+        for (var entry : profile.values().entrySet()) {
+            Settings.Setting<?> setting = settings.findByLowerName(entry.getKey().toLowerCase(Locale.ROOT));
+            try {
+                boolean preserve = userTask || running && RUNNER_SWITCHES.contains(entry.getKey());
+                changes.add(change(setting, entry.getValue(), preserve));
+            } catch (RuntimeException e) {
+                return Result.fail("Invalid profile value for " + entry.getKey() + ".");
+            }
+        }
+        changes.forEach(Runnable::run);
+        save.run();
+        return Result.ok(userTask ? "Saved " + profile.name() + ". The active task keeps its movement settings."
+                : "Applied " + profile.name() + " movement");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Runnable change(Settings.Setting<T> setting, String text, boolean preserve) {
+        if (Boolean.class.equals(setting.getValueClass()) && !("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text))) {
+            throw new IllegalArgumentException();
+        }
+        T parsed = (T) SettingsUtil.parseValue(setting, text);
+        if (parsed instanceof Number n && !Double.isFinite(n.doubleValue())) {
+            throw new IllegalArgumentException();
+        }
+        return () -> {
+            boolean held = SettingsOverrides.isHeld(setting);
+            T temporary = setting.value;
+            setting.value = Objects.equals(parsed, setting.defaultValue) ? setting.defaultValue : parsed;
+            AltoClefBridge.userChanged(setting);
+            if (held || preserve) {
+                SettingsOverrides.put(setting, temporary);
+            }
+        };
+    }
+
     @Override
     public Result set(String name, String text) {
         try {
@@ -127,6 +254,7 @@ final class McSettings implements SettingsAccess {
             }
             String command = "set " + s.getName() + " " + text;
             try {
+                checkRange(s, text);
                 SettingsUtil.parseAndApply(Baritone.settings(), s.getName().toLowerCase(Locale.US), text);
             } catch (Throwable t) {
                 return Result.fail(cleanError(t, s), command);
@@ -207,6 +335,7 @@ final class McSettings implements SettingsAccess {
                 return "There is no setting called " + name + ".";
             }
             try {
+                checkRange(s, text);
                 SettingsUtil.parseValue(s, text);
                 return null;
             } catch (Throwable t) {
@@ -215,6 +344,27 @@ final class McSettings implements SettingsAccess {
         } catch (Throwable t) {
             Safe.report("settings check", t);
             return null;
+        }
+    }
+
+    private static void checkRange(Settings.Setting<?> setting, String text) {
+        if (setting.getName().equals("smoothLookTicks")) {
+            int ticks = Integer.parseInt(text);
+            if (ticks < 1 || ticks > 12) {
+                throw new IllegalArgumentException("Use a turn length from 1 to 12 ticks.");
+            }
+        }
+        if (setting.getName().equals("smoothLookCorrection")) {
+            float amount = Float.parseFloat(text);
+            if (!Float.isFinite(amount) || amount < 0 || amount > 2) {
+                throw new IllegalArgumentException("Use a correction between 0 and 2.");
+            }
+        }
+        if (setting.getName().equals("taskSoundVolume")) {
+            float volume = Float.parseFloat(text);
+            if (!Float.isFinite(volume) || volume < 0 || volume > 1) {
+                throw new IllegalArgumentException("Use a volume between 0 and 1.");
+            }
         }
     }
 

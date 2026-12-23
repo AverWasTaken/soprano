@@ -69,6 +69,7 @@ public class InteractWithBlockTask extends Task {
     private final boolean _shiftClick;
     // scooping a liquid with a bucket. set by scoop(), see the notes there
     private boolean _scoop;
+    private BucketPour.Pickup _waterPickup;
     private final TimerGame _clickTimer = new TimerGame(5);
     private final TimeoutWanderTask _wanderTask = new TimeoutWanderTask(5, true);
     private Task _unstuckTask = null;
@@ -162,6 +163,12 @@ public class InteractWithBlockTask extends Task {
         InteractWithBlockTask task = new InteractWithBlockTask(bucket, null, source, Input.CLICK_RIGHT, walkInto, Vec3i.ZERO, false);
         task._scoop = true;
         return task;
+    }
+
+    // a second source can come into reach before the first bucket shows up. the caller keeps the click across targets
+    public InteractWithBlockTask waterPickup(BucketPour.Pickup pickup) {
+        _waterPickup = pickup;
+        return this;
     }
 
     // the sneak after a click is for plain interactions only (see scoop)
@@ -338,6 +345,11 @@ public class InteractWithBlockTask extends Task {
 
         _cachedClickStatus = ClickResponse.CANT_REACH;
 
+        if (_waterPickup != null && _waterPickup.waiting(mod.getPlayer().tickCount)) {
+            _moveChecker.reset();
+            return null;
+        }
+
         // Get our use item first
         if (!ItemTarget.nullOrEmpty(_toUse) && !StorageHelper.itemTargetsMet(mod, _toUse)) {
             _moveChecker.reset();
@@ -510,7 +522,7 @@ public class InteractWithBlockTask extends Task {
                     boolean equipped = mod.getSlotHandler().forceEquipItem(_toUse, false);
                     if (ItemTarget.nullOrEmpty(_toUse) || equipped) {
                         _equipMisses = 0;
-                    } else if (_equipMisses++ < EQUIP_PATIENCE) {
+                    } else if (_waterPickup != null || _equipMisses++ < EQUIP_PATIENCE) {
                         // a seed click with an empty hand is a click that plants nothing and still counts as an attempt.
                         // wait for the swap to show, but not forever: the old behaviour (click anyway) is the fallback
                         return ClickResponse.WAIT_FOR_CLICK;
@@ -524,6 +536,10 @@ public class InteractWithBlockTask extends Task {
                         mod.getInputControls().hold(Input.SNEAK);
                     }
                     mod.getInputControls().release(_interactInput);
+                    if (_waterPickup != null) {
+                        _waterPickup.clicked(_target, mod.getPlayer().getInventory().countItem(Items.WATER_BUCKET),
+                                mod.getPlayer().tickCount, BucketPour.pingMs(mod.getPlayer()));
+                    }
                     if (_scoop) {
                         watchScoop(mod);
                     }

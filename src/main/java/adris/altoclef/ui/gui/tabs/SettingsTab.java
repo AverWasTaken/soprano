@@ -18,6 +18,7 @@ import adris.altoclef.ui.gui.kit.Tile;
 import adris.altoclef.ui.gui.kit.TileGrid;
 import adris.altoclef.ui.gui.kit.Tooltip;
 import adris.altoclef.ui.gui.kit.Widget;
+import adris.altoclef.ui.gui.model.MovementProfiles;
 import adris.altoclef.ui.gui.model.NumberRules;
 import adris.altoclef.ui.gui.model.SettingCategories;
 
@@ -29,7 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-// every setting as a tile. the first page is the 41 people touch (SettingsHome), Show all is everything grouped by
+// every setting as a tile. the first page is the common ones (SettingsHome), Show all is everything grouped by
 // category, the header search looks through all of it. a switch tile flips on click, anything else opens a popover
 // that commits live. every change goes the #set road (McSettings.set: parse, userChanged, save) and then the one
 // setting is read back and pushed into its tile, the list is never rebuilt for a single edit
@@ -51,6 +52,7 @@ public final class SettingsTab implements Tab {
     private final Theme theme;
     private final TileGrid grid;
     private final SettingsBar bar;
+    private final MovementProfileBar profiles;
     private final ShowAllRow showAll;
     // one Tile per setting for the life of the tab: the grid keeps focus on a tile across rebuilds by identity
     private final Map<String, Tile> tiles = new HashMap<>();
@@ -69,6 +71,7 @@ public final class SettingsTab implements Tab {
         // a popover closes itself when its tile scrolls or the grid resizes, TileGrid sees to that
         grid = new TileGrid(theme);
         bar = new SettingsBar(theme, () -> go(Page.HOME), this::resetAll);
+        profiles = new MovementProfileBar(theme, ctx, facade.settings(), this::reload);
         showAll = new ShowAllRow(theme, () -> go(Page.ALL));
         reload();
     }
@@ -138,6 +141,7 @@ public final class SettingsTab implements Tab {
         for (SettingView v : byName.values()) {
             bind(tile(v.name()), v);
         }
+        profiles.reload(byName);
         render(false);
     }
 
@@ -165,7 +169,9 @@ public final class SettingsTab implements Tab {
         }
         bar.setChanged(changedCount());
         // results are their own page: a Back over them would flip the page underneath and change nothing on screen
-        grid.setTop(page == Page.ALL && !searching ? bar : null, SettingsBar.HEIGHT);
+        boolean showProfiles = !searching && page == Page.HOME && byName.containsKey("fastMode");
+        grid.setTop(showProfiles ? profiles : !searching && page == Page.ALL ? bar : null,
+                showProfiles ? MovementProfileBar.HEIGHT : SettingsBar.HEIGHT);
         grid.setBottom(page == Page.HOME && !searching ? showAll : null, SHOW_ALL_H);
         grid.setSections(sections);
         grid.setEmptyText(emptyText());
@@ -277,20 +283,47 @@ public final class SettingsTab implements Tab {
     // ----- tiles
 
     private Tile tile(String name) {
-        return tiles.computeIfAbsent(name, n -> new Tile(theme).setOnClick(() -> clicked(n)));
+        return tiles.computeIfAbsent(name, n -> new Tile(theme) {
+            @Override
+            public String valueText() {
+                return forced(n) ? "On (Fast)" : super.valueText();
+            }
+        }.setOnClick(() -> clicked(n)));
+    }
+
+    private boolean fastMode() {
+        SettingView fast = byName.get("fastMode");
+        return fast != null && Boolean.parseBoolean(fast.value());
+    }
+
+    private boolean forced(String name) {
+        return MovementProfiles.FAST_SWITCHES.contains(name) && fastMode();
     }
 
     private void bind(Tile t, SettingView v) {
         SettingsHome.Entry e = SettingsHome.entry(v.name());
         t.setName(SettingWords.label(v.name()));
-        t.setIcon(e != null ? e.icon() : Icon.GEAR);
+        boolean forced = forced(v.name());
+        t.setIcon(forced ? Icon.BOLT : e != null ? e.icon() : Icon.GEAR);
         if (v.kind() == Kind.BOOLEAN) {
-            t.setSwitch(Boolean.parseBoolean(v.value().trim()));
+            t.setSwitch(forced || Boolean.parseBoolean(v.value().trim()));
         } else {
             t.setPick(SettingWords.shown(v, this::keyName));
         }
         t.setSwatch(v.kind() == Kind.COLOR ? rgbOf(v.value()) : null);
-        t.setTooltip(new Tooltip(SettingWords.label(v.name()), sentence(v.name()),
+        String body = sentence(v.name());
+        if (forced) {
+            body = "Fast Mode keeps this on. Turn it off to edit the saved value ("
+                    + SettingWords.shown(v, this::keyName) + "). " + body;
+        } else if (fastMode() && v.name().equals("maxFallHeightNoWater")) {
+            body = "Fast Mode can exceed this limit and take damage if enough health remains. " + body;
+        } else if (fastMode() && v.name().equals("blockPlacementPenalty")) {
+            body = "Fast Mode caps this at the Experimental Block Placement Penalty. " + body;
+        }
+        if (!forced && MovementProfiles.KEYS.contains(v.name()) && facade.settings().temporarilyOverridden(v.name())) {
+            body = "A running task temporarily changes this setting. The tile shows your saved preference. " + body;
+        }
+        t.setTooltip(new Tooltip(SettingWords.label(v.name()), body,
                 List.of("#set " + v.name(), "Default: " + SettingWords.shownDefault(v, this::keyName))));
     }
 
@@ -298,6 +331,11 @@ public final class SettingsTab implements Tab {
         SettingView v = byName.get(name);
         Tile t = tiles.get(name);
         if (v == null || t == null) {
+            return;
+        }
+        if (forced(name)) {
+            ctx.toast(Result.ok("Turn off Fast Mode to change " + SettingWords.label(name)
+                    + ". Saved value is " + SettingWords.shown(v, this::keyName) + "."));
             return;
         }
         if (v.kind() == Kind.BOOLEAN) {
@@ -389,10 +427,14 @@ public final class SettingsTab implements Tab {
         if (r == null) {
             r = Result.fail("Could not change " + name + ".");
         }
-        // the tile already shows a change that worked, so only a failure speaks up. a popover checked the text with the
-        // real parser first, so that is rare and always gets its toast
+        // The tile shows the saved choice. Explain when another setting still owns the camera.
         if (!r.ok()) {
             ctx.toast(r);
+        } else if (Boolean.parseBoolean(text) && name.equals("smoothLook")) {
+            SettingView free = byName.get("freeLook");
+            if (free != null && Boolean.parseBoolean(free.value())) {
+                ctx.toast(Result.ok("Turn off Free Look in Movement to see Smooth Look."));
+            }
         }
         if (r.ok()) {
             refreshOne(name);
@@ -436,6 +478,17 @@ public final class SettingsTab implements Tab {
         }
         byName.put(v.name(), v);
         bind(tile(v.name()), v);
+        if (name.equals("fastMode")) {
+            for (SettingView other : byName.values()) {
+                if (MovementProfiles.FAST_SWITCHES.contains(other.name()) || other.name().equals("maxFallHeightNoWater")
+                        || other.name().equals("blockPlacementPenalty")) {
+                    bind(tile(other.name()), other);
+                }
+            }
+        }
+        if (MovementProfiles.KEYS.contains(name)) {
+            profiles.sync(byName);
+        }
         bar.setChanged(changedCount());
     }
 
