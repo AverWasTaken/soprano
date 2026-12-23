@@ -262,9 +262,7 @@ public class MovementFall extends Movement {
 
                 targetRotation = new Rotation(toDest.getYaw(), 90.0F);
 
-                if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                        && (hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below())
-                        && hit.getDirection() == Direction.UP && MovementDescend.bucketFloor(ctx.world().getBlockState(dest.below())))) {
+                if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && poursIntoDest(hit)) {
                     // A plant in the landing cell can move the hit point above the floor.
                     LocalPlayer player = ctx.player();
                     Vec3 standing = player.position().add(0, player.getEyeHeight(Pose.STANDING), 0);
@@ -590,6 +588,12 @@ public class MovementFall extends Movement {
             }
         }
         return null;
+    }
+
+    // either something in the landing cell itself, or the top of a floor that won't keep the water for itself
+    private boolean poursIntoDest(BlockHitResult hit) {
+        return hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below())
+                && hit.getDirection() == Direction.UP && MovementDescend.bucketFloor(ctx.world().getBlockState(dest.below()));
     }
 
     protected boolean bucketOnHotbar() {

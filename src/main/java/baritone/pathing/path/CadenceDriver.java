@@ -979,16 +979,17 @@ final class CadenceDriver {
     }
 
     private boolean riseAhead(Body b) {
-        for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+4);i++) {
-            if (route.y(i)>b.y+0.05) return true;
-        }
-        return false;
+        return rises(4,b.y+0.05);
     }
 
     // the line can climb where A* walks around, and then the jump at its face isn't optional
     private boolean stepNext(Body b) {
-        for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+2);i++) {
-            if (route.y(i)>b.y+b.step) return true;
+        return rises(2,b.y+b.step);
+    }
+
+    private boolean rises(int nodes,double above) {
+        for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+nodes);i++) {
+            if (route.y(i)>above) return true;
         }
         return false;
     }

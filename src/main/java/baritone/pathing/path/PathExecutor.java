@@ -316,9 +316,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         Movement movement = (Movement) path.movements().get(pathPosition);
         BetterBlockPos whereAmI = ctx.playerFeet();
-        boolean ownsWater = (movement instanceof MovementCadenceWater || movement instanceof MovementCliffJump)
+        // halfway up its own stream or in the air over a cliff, it has to finish no matter where our feet are
+        boolean committed = (movement instanceof MovementCadenceWater || movement instanceof MovementCliffJump)
                 && !movement.safeToCancel();
-        if (!ownsWater && !movement.getValidPositions().contains(whereAmI)) {
+        if (!committed && !movement.getValidPositions().contains(whereAmI)) {
             for (int i = 0; i < pathPosition && i < path.length(); i++) {//this happens for example when you lag out and get teleported back a couple blocks
                 if (((Movement) path.movements().get(i)).getValidPositions().contains(whereAmI)) {
                     int previousPos = pathPosition;
@@ -402,7 +403,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (end - start > 0) {
             System.out.println("Recalculating break and place took " + (end - start) + "ms");
         }*/
-        if (!ownsWater && pathPosition < path.movements().size() - 1) {
+        if (!committed && pathPosition < path.movements().size() - 1) {
             IMovement next = path.movements().get(pathPosition + 1);
             if (!behavior.baritone.bsi.worldContainsLoadedChunk(next.getDest().x, next.getDest().z)) {
                 logDebug("Pausing since destination is at edge of loaded chunks");
@@ -440,7 +441,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             cancel();
             return true;
         }
-        if (!ownsWater && shouldPause()) {
+        if (!committed && shouldPause()) {
             logDebug("Pausing since current best path is a backtrack");
             pauseKeys("best path is a backtrack");
             return true;

@@ -26,7 +26,8 @@ public final class RacingLine {
     private final double x,z,ux,uz,span;
     private final int base,end;
     private static final int BLOCKED=-99, CLIMB_LOOK=6;
-    private final Map<Long,Integer> around=new HashMap<>();
+    // columns next to a bend, and the level the line has to stay on there
+    private final Map<Long,Integer> bendLevels=new HashMap<>();
     private final boolean hills;
     private int proposals;
     private double originalTicks,bestTicks,peak;
@@ -46,7 +47,7 @@ public final class RacingLine {
         span=Math.hypot(dx,dz);
         ux=dx/Math.max(1e-6,span);
         uz=dz/Math.max(1e-6,span);
-        bends();
+        markBends();
     }
 
     public int proposals() { return proposals; }
@@ -156,7 +157,7 @@ public final class RacingLine {
     // for its neighbours, or we just hop over the block next to it. If it's
     // part of the hill the route climbs right after the bend, it's a step. A
     // lone block in front of that hill is still only in the way.
-    private void bends() {
+    private void markBends() {
         for (int i=1;i<=end;i++) {
             double y=original.y(i-1),sx=original.x(i-1),sz=original.z(i-1),tx=original.x(i),tz=original.z(i);
             if (original.y(i)!=y || Math.abs(tx-sx)!=1 || Math.abs(tz-sz)!=1) continue;
@@ -164,17 +165,17 @@ public final class RacingLine {
             for (int j=i+1;j<=Math.min(end,i+CLIMB_LOOK) && hill.isEmpty();j++) {
                 if (original.y(j)>y) hill=hill((int)Math.floor(original.x(j)),(int)y,(int)Math.floor(original.z(j)));
             }
-            corner(tx,(int)y,sz,hill);
-            corner(sx,(int)y,tz,hill);
+            markCorner(tx,(int)y,sz,hill);
+            markCorner(sx,(int)y,tz,hill);
         }
     }
 
-    private void corner(double px,int y,double pz,Set<Long> hill) {
+    private void markCorner(double px,int y,double pz,Set<Long> hill) {
         int ix=(int)Math.floor(px),iz=(int)Math.floor(pz);
         if (world.at(ix,y,iz)!=STONE || hill.contains(column(ix,iz))) return;
         for (int i=-2;i<=2;i++) for (int j=-2;j<=2;j++) {
             long c=column(ix+i,iz+j);
-            if (!hill.contains(c)) around.put(c,y);
+            if (!hill.contains(c)) bendLevels.put(c,y);
         }
     }
 
@@ -201,8 +202,8 @@ public final class RacingLine {
 
     private int height(int ix,int iz,boolean steps) {
         int h=climb(ix,iz,steps);
-        if (h==BLOCKED || around.isEmpty()) return h;
-        Integer level=around.get(column(ix,iz));
+        if (h==BLOCKED || bendLevels.isEmpty()) return h;
+        Integer level=bendLevels.get(column(ix,iz));
         return level!=null && base+h>level ? BLOCKED : h;
     }
 

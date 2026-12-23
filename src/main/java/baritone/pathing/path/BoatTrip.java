@@ -601,10 +601,10 @@ public final class BoatTrip implements Helper {
             // end - 1 rather than end so the level water check covers the hop onto positions[end + 1]
             end = Math.max(end, runEnd(new BlockStateInterface(ctx), path, end - 1));
         }
-        // a longer run is a different line to pull, so the next tick draws the lane again from the boat
         if (Boolean.getBoolean("soprano.cadence.trace")) {
             System.out.println("CADENCE boat splice phase="+phase+" end="+priorEnd+"->"+end);
         }
+        // a longer run is a different line to pull, so the next tick draws the lane again from the boat
         lane = null;
         laneSeg = -1;
     }

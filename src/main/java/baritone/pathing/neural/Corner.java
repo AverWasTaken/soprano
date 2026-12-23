@@ -99,14 +99,10 @@ public final class Corner {
     // ahead still gets its jump, one further out can wait for us to land.
     public boolean hopsBeside(Body actual,Keys hop,Guide advice,int index,float cameraYaw) {
         if (!actual.ground || actual.water || actual.climbing) return false;
-        int end=Math.min(advice.last(),index+HOP_LOOK);
-        for (int i=index+1;i<=end;i++) {
-            boolean gap=Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5;
-            if (!gap && advice.y(i)<=actual.y+actual.step) continue;
-            if (i<=index+2) return false;
-            end=i-1;
-        }
-        if (!bends(actual.y,advice,index-2,end)) return false;
+        int end=beforeJump(actual,advice,index);
+        if (end<Math.min(advice.last(),index+2)) return false;
+        // most hops aren't near a bend at all, so ask that before flying anything
+        if (!rubs(null,actual.y,advice,index-2,end)) return false;
         Body b=actual.copy();
         sim.reset(b);
         Keys carry=new Keys(hop.forward(),hop.left(),false,hop.sprint(),false,hop.yaw(),0);
@@ -126,13 +122,17 @@ public final class Corner {
                 Frame.angle(t.x()-b.x,t.z()-b.z,0,1),0),advice,index,cameraYaw);
     }
 
-    private boolean bends(double feet,Guide advice,int from,int to) {
-        for (int p=Math.max(1,from);p<=Math.min(advice.last(),to);p++) {
-            if (bend(null,feet,advice,p)) return true;
+    // the last node we can run to before a gap or a step that has to be jumped
+    private static int beforeJump(Body b,Guide advice,int index) {
+        int end=Math.min(advice.last(),index+HOP_LOOK);
+        for (int i=index+1;i<=end;i++) {
+            boolean gap=Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5;
+            if (gap || advice.y(i)>b.y+b.step) return i-1;
         }
-        return false;
+        return end;
     }
 
+    // without a body this only asks if there is a bend at all
     private boolean rubs(Body b,double feet,Guide advice,int from,int to) {
         for (int p=Math.max(1,from);p<=Math.min(advice.last(),to);p++) {
             if (bend(b,feet,advice,p)) return true;
@@ -140,7 +140,6 @@ public final class Corner {
         return false;
     }
 
-    // without a body this only asks if there is a bend at all
     private boolean bend(Body b,double feet,Guide advice,int p) {
         // paths, carpets and slabs still count as level, nobody jumps for those
         if (Math.abs(advice.y(p-1)-feet)>.6 || Math.abs(advice.y(p)-feet)>.6 || advice.shallow(p)) return false;

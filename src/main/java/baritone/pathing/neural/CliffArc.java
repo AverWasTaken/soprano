@@ -52,26 +52,29 @@ public record CliffArc(int landing, int ticks) {
         return b;
     }
 
-    /** Recheck at takeoff. Coast into the pour, allowing a real change of view without steering away. */
+    /**
+     * Recheck at takeoff. Coast into the pour, allowing a real change of view without steering away.
+     * Returns the tick to let go of the keys, or -1 if no choice lands on the block with time to pour.
+     */
     public int release(int depth, double start, double speed) {
         MotionSim sim = new MotionSim(new Cliff(depth));
         int best = -1;
-        double error = 0.34;
+        double bestMiss = 0.34;
         for (int release=ticks-3; release>=ticks-13; release--) {
             Body b = launch(start,speed);
             sim.reset(b);
             sim.step(JUMP);
-            int reach = 0;
+            int pourTicks = 0;
             for (int t=1; t<ticks; t++) {
-                if (b.vy<0 && Math.hypot(landing+0.5-b.z, b.y+depth+1.62)<4.45) reach++;
+                if (b.vy<0 && Math.hypot(landing+0.5-b.z, b.y+depth+1.62)<4.45) pourTicks++;
                 sim.step(t<release ? RUN : Keys.NONE);
             }
             double miss = b.z-landing-0.5;
-            if (b.ground && b.y == -depth && reach >= 2 && Math.abs(miss)<error) {
-                error = Math.abs(miss);
+            if (b.ground && b.y == -depth && pourTicks >= 2 && Math.abs(miss)<bestMiss) {
+                bestMiss = Math.abs(miss);
                 best = release;
             }
-            if (miss<0) break;
+            if (miss<0) break; // letting go even earlier only lands shorter
         }
         return best;
     }
