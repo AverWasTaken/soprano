@@ -571,8 +571,8 @@ public class PathPerfTest {
                 }
             }
         }
-        // No parkour, landing probes, wades, steps, walls, waterfalls or runoff hops.
-        assertEquals(24 + 32 + 4 + 4 * 4, dropped);
+        // No parkour, landing probes, wades, steps, walls, waterfalls, runoff hops or cliff jumps.
+        assertEquals(24 + 32 + 4 + 5 * 4, dropped);
     }
 
     // a rule that doesn't change gets the same path with or without the memo, and the memo is what makes it cheap
