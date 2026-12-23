@@ -173,8 +173,8 @@ public final class Settings {
     public final Setting<Boolean> strictLiquidCheck = new Setting<>(false);
 
     /**
-     * Allow Baritone to fall up to {@link #maxFallHeightBucket} blocks and place a water bucket beneath it.
-     * Reliability: questionable, and a miss is the whole fall, so the planner only offers a drop while you would survive that.
+     * Allow water bucket landings up to {@link #maxFallHeightBucket} blocks. With allowSprint and allowPlace,
+     * Soprano can take a running jump from a clear ledge. The planner checks that you could survive a missed pour.
      */
     public final Setting<Boolean> allowWaterBucketFall = new Setting<>(true);
 

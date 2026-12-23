@@ -17,6 +17,8 @@
 
 package baritone.pathing.path;
 
+import baritone.api.utils.BetterBlockPos;
+import net.minecraft.world.phys.Vec3;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
@@ -156,5 +158,16 @@ public class SprintJumpTest {
         assertEquals(12, l.ticks());
         assertEquals(0, l.y(), 1e-9);
         assertEquals(1.25, l.apex(), 0.01); // the 0.42 jump tops out at 1.2522
+    }
+
+    // the diagonal from (0,0) to (1,1) has its block at (1,0) or (0,1)
+    @Test
+    public void theNextHopWaitsUntilOurBackIsPastTheBend() {
+        BetterBlockPos from = new BetterBlockPos(0, 64, 0), to = new BetterBlockPos(1, 64, 1);
+        assertTrue(SprintJump.besideBend(from, to, new Vec3(1.1, 64, 1.5)));
+        assertTrue(SprintJump.besideBend(from, to, new Vec3(1.5, 64, 1.2)));
+        assertFalse(SprintJump.besideBend(from, to, new Vec3(1.5, 64, 1.5)));
+        assertFalse(SprintJump.besideBend(to, from, new Vec3(0.5, 64, 0.5)));
+        assertTrue(SprintJump.besideBend(to, from, new Vec3(0.9, 64, 0.5)));
     }
 }

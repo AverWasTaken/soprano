@@ -145,6 +145,8 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     // the boat crossing we're in the middle of, if any. it owns the tick while it's alive
     private BoatTrip boat;
+    // Each executor keeps its own snapshot. The old one can still be fading out after a splice.
+    private BoatTrip.RideLane rideLane;
     // the last node of a run a trip gave up on, so we don't try again at every node while swimming it
     private int boatRefusedUntil = -1;
     // the stretches the renderer paints in the boat color, refreshed now and then since they depend on the world
@@ -274,7 +276,13 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (boat != null) {
             // everything below assumes feet on the path. in a boat the feet are wherever the boat says, so
             // the trip does all the steering and we only come back here once it's over
-            switch (boat.tick()) {
+            BoatTrip.Result result = boat.tick();
+            BoatTrip.RideLane line = result == BoatTrip.Result.CONTINUE ? boat.rideLane() : null;
+            if (rideLane != line) {
+                rideLane = line;
+                boatRuns = null;
+            }
+            switch (result) {
                 case CONTINUE:
                     sprintNextTick = false; // nobody's sprinting in a boat
                     // keep the position moving with the boat: plan ahead measures the ticks left in this
@@ -308,7 +316,8 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         Movement movement = (Movement) path.movements().get(pathPosition);
         BetterBlockPos whereAmI = ctx.playerFeet();
-        boolean ownsWater = movement instanceof MovementCadenceWater && !movement.safeToCancel();
+        boolean ownsWater = (movement instanceof MovementCadenceWater || movement instanceof MovementCliffJump)
+                && !movement.safeToCancel();
         if (!ownsWater && !movement.getValidPositions().contains(whereAmI)) {
             for (int i = 0; i < pathPosition && i < path.length(); i++) {//this happens for example when you lag out and get teleported back a couple blocks
                 if (((Movement) path.movements().get(i)).getValidPositions().contains(whereAmI)) {
@@ -521,13 +530,14 @@ public class PathExecutor implements IPathExecutor, Helper {
                 return true;
             }
         }
-        return canCancel && flight == null; // movement is in progress, but if it reports cancellable, PathingBehavior is good to cut onto the next path
+        // A running bucket jump commits inside update() on the launch tick.
+        return canCancel && flight == null && (!(movement instanceof MovementCliffJump) || movement.safeToCancel());
     }
 
     private static boolean interaction(IMovement movement) {
         return movement instanceof MovementCadenceWater || movement instanceof MovementWaterfall || movement instanceof MovementCadenceStep
                 || movement instanceof MovementCadenceStack || movement instanceof MovementCadenceStair
-                || movement instanceof MovementCurrentHop;
+                || movement instanceof MovementCurrentHop || movement instanceof MovementCliffJump;
     }
 
     private void smoothSteering(Movement movement, BlockStateInterface bsi) {
@@ -1801,7 +1811,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         // Reaching a target Y while swimming is not a landing. With a
         // temporary stream we also have to finish recovering the bucket.
         IMovement current = path.movements().get(pathPosition);
-        return (current instanceof MovementCadenceWater || current instanceof MovementWaterfall)
+        return (current instanceof MovementCadenceWater || current instanceof MovementWaterfall || current instanceof MovementCliffJump)
                 && !current.safeToCancel();
     }
 
@@ -1914,6 +1924,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (boat != null) {
             boat.rebase(joined);
             ret.boat = boat;
+            ret.rideLane = rideLane;
         }
         ret.boatRefusedUntil = boatRefusedUntil;
         ret.shortcutCooldownEnd = shortcutCooldownEnd;
@@ -1928,7 +1939,7 @@ public class PathExecutor implements IPathExecutor, Helper {
                 return boatLanes.get(i);
             }
         }
-        return BoatTrip.smoothLane(new BlockStateInterface(behavior.baritone.getPlayerContext()), path.positions(), run[0], run[1]);
+        return BoatTrip.displayLane(new BlockStateInterface(behavior.baritone.getPlayerContext()), path.positions(), run, rideLane);
     }
 
     // the stretches of this path that will be crossed by boat, as [first land index, last water index] pairs.
@@ -1936,12 +1947,16 @@ public class PathExecutor implements IPathExecutor, Helper {
     public List<int[]> boatRuns() {
         long now = System.currentTimeMillis();
         if (boatRuns == null || now - boatRunsComputedAt > 500) {
-            boatRuns = BoatTrip.runs(behavior.baritone, path);
+            boatRuns = BoatTrip.runs(behavior.baritone, path, rideLane);
             // the drawn lanes too, the renderer was rebuilding them every frame
             boatLanes = new ArrayList<>();
             BlockStateInterface bsi = boatRuns.isEmpty() ? null : new BlockStateInterface(behavior.baritone.getPlayerContext());
             for (int[] run : boatRuns) {
-                boatLanes.add(BoatTrip.smoothLane(bsi, path.positions(), run[0], run[1]));
+                List<Vec3> line = BoatTrip.displayLane(bsi, path.positions(), run, rideLane);
+                boatLanes.add(line);
+                if (rideLane != null && line == rideLane.points() && Boolean.getBoolean("soprano.cadence.trace")) {
+                    System.out.println("CADENCE boat drawing ride end="+run[1]+" origin="+line.getFirst()+" target="+line.getLast());
+                }
             }
             boatRunsComputedAt = now;
         }

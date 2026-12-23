@@ -73,6 +73,7 @@ public class CalculationContext {
     public final BlockStateInterface bsi;
     public final ToolSet toolSet;
     public final boolean hasWaterBucket;
+    public final boolean canJumpWithBucket;
     // a ladder or vine on the hotbar and allowLadderClutch on, see MovementDescend.dynamicFallCost
     // (not final so a test can hand one over without a hotbar)
     public boolean hasClutchItem;
@@ -358,6 +359,14 @@ public class CalculationContext {
                 && (baritone == null || !baritone.getPlayerContext().player().isOnFire()
                     && !baritone.getPlayerContext().player().hasInfiniteMaterials()
                     && !baritone.getPlayerContext().player().isPassenger());
+        // This is a planned bucket fall, including when Cadence is off. Only
+        // launch with a usable hotbar bucket and an unobstructed bucket ray.
+        this.canJumpWithBucket = active && hasWaterBucket && frostWalker == 0 && !assumeWalkOnWater
+                && Baritone.settings().allowWaterBucketFall.value && Baritone.settings().allowPlace.value
+                && !Baritone.settings().blocksToAvoid.value.contains(Blocks.WATER)
+                && !Baritone.settings().pathThroughCachedOnly.value && !Baritone.settings().smoothLook.value
+                && !(Baritone.settings().freeLook.value && Baritone.settings().blockFreeLook.value)
+                && (baritone == null || standardLaunch(baritone.getPlayerContext().player()));
         boolean interactions = active && ExperimentalMovement.interactionGoal(baritone);
         // A missed click on a Cadence climb has a verified floor underneath.
         // The separate gap-jump and mid-gap placement permissions stay untouched.
@@ -674,6 +683,17 @@ public class CalculationContext {
     // parkour, neo and climb all run their cost through this where it's produced, so the planner and calculateCost agree
     public double biasJump(double cost) {
         return cost * jumpBias;
+    }
+
+    // The arc table assumes a normal Survival jump, including its air time
+    // and acceleration. Reject unsupported effects before choosing a runway.
+    private static boolean standardLaunch(LocalPlayer player) {
+        return !player.hasEffect(MobEffects.JUMP_BOOST) && !player.hasEffect(MobEffects.SLOW_FALLING)
+                && !player.hasEffect(MobEffects.LEVITATION) && !player.hasEffect(MobEffects.BLINDNESS)
+                && player.getBbWidth()==0.6f && player.blockInteractionRange()>=4.45
+                && Math.abs(player.getAttributeValue(Attributes.GRAVITY)-0.08)<1e-6
+                && Math.abs(player.getAttributeValue(Attributes.JUMP_STRENGTH)-0.42)<1e-6
+                && Math.abs(player.getAttributeValue(Attributes.MOVEMENT_SPEED)/(player.isSprinting()?1.3:1)-0.1)<0.0001;
     }
 
     public double placeBucketCost() {

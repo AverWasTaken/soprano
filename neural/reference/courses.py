@@ -10,7 +10,8 @@ import sys
 CHANGES = {'barrier', 'sinkhole', 'surge', 'slowzone', 'sprintlock', 'pausegap', 'cancelgap'}
 DROPS = {'drop1', 'drop2', 'drop3', 'dropchain'}
 VINES = {'vinegraze', 'vinebrush'}
-TIGHT = {'tightl', 'tightvine', 'tighthead', 'tightfoot', 'tightstep', 'tightdiag', 'tightpillars'}
+OPEN_BENDS = {'purplelow', 'purplehigh', 'purplerise'}
+TIGHT = {'tightl', 'tightvine', 'tighthead', 'tightfoot', 'tightstep', 'tightdiag', 'tightpillars'} | OPEN_BENDS
 TURNS = {'cliffturn', 'snowturn', 'snowbend', 'snowlip'} | VINES
 CONTACTS = {'graze', 'wallrub', 'wallslide', 'bankrun', 'ledgerun', 'bankturn', 'edgeturn'}
 CARRY = {'gapcarry', 'gapup', 'brusharc', 'brushback'}
@@ -248,8 +249,16 @@ def landing_report(rows):
                 or abs(float(r['pitch']) - float(rows[0]['pitch'])) > .1 for r in rows)
     touches = [b for a, b in zip(rows, rows[1:]) if a['ground'] == 'false' and b['ground'] == 'true'
                and float(b['z']) < float(b['goal_z']) - 2.5]
-    return dict(view_change_ticks=moved, through_landings=len(touches),
-                landing_sprint_gaps=sum(r['sprint'] != 'true' for r in touches))
+    report = dict(view_change_ticks=moved, through_landings=len(touches),
+                  landing_sprint_gaps=sum(r['sprint'] != 'true' for r in touches))
+    if course in BUCKET_LANDINGS:
+        # The platform ends 10.5 blocks from the start. Walking off and
+        # pouring straight down must not pass the running-jump test.
+        edge = float(rows[0]['z']) + 10.5
+        report['cliff_launch'] = any(r['jump'] == 'true' and r['sprint'] == 'true'
+                                     and abs(float(r['z']) - edge) < .6 and float(r['vy']) > 0 for r in rows)
+        report['cliff_reach'] = next((float(r['z']) - edge for r in rows if r['in_water'] == 'true'), 0)
+    return report
 
 
 def contact_report(rows):
@@ -312,7 +321,17 @@ def tight_report(rows, points, arrival):
     def longest(ticks):
         return max((len(list(g)) for _, g in groupby(enumerate(ticks), lambda t: t[1]-t[0])), default=0)
 
-    return dict(walk_into_ticks=highlighted, walk_into_near_ticks=near, walk_into_blocks=';'.join(sorted(blocks)),
+    # A diagonal can leave the overlay while the player's back is still passing the corner.
+    airborne_near = 0
+    if rows[0]['course'] in OPEN_BENDS:
+        corners = {(bx+.5, bz+.5) for bx, _, bz in (map(int, b.split(',')) for b in blocks)}
+        x0, _, z0 = points[0]
+        if (math.floor(x0)+1.5, math.floor(z0)+5.5) not in corners:
+            raise ValueError(f"Missing the inside corner on {rows[0]['course']} {rows[0]['mode']}")
+        airborne_near = sum(row['ground'] != 'true' and any(max(abs(x-bx), abs(z-bz)) < 1.15 for bx, bz in corners)
+                            for row, (x, _, z) in zip(rows, points))
+    return dict(walk_into_ticks=highlighted, walk_into_near_ticks=near, walk_into_air_ticks=airborne_near,
+                walk_into_blocks=';'.join(sorted(blocks)),
                 backward_ticks=len(back), backward_input_ticks=','.join(map(str, back)),
                 hard_contacts=len(hard), longest_hard=longest(hard),
                 slow_ticks=len(slow), longest_slow=longest(slow), reversals=len(reversals), flip_flops=len(flips),
@@ -468,6 +487,8 @@ def analyze(run):
         on = pairs[course]['on']
         if course == 'tightvine' and not all(t['vines_intact'] and t['vine_ticks'] for t in pairs[course].values()):
             raise ValueError('Missing, detached or bypassed vine on tightvine')
+        if course in OPEN_BENDS and on['walk_into_air_ticks']:
+            raise ValueError(f'Cadence jumped beside the highlighted corner on {course}')
         if on['result'] != 'success' or not on['cadence_actions'] or on['min_health'] < 20:
             raise ValueError(f'Cadence did not complete {course} at full health')
         if on['stalls'] or on['flip_flops'] or on['longest_hard'] >= 5 or on['longest_slow'] >= 10:
@@ -476,9 +497,9 @@ def analyze(run):
         on = pairs[course]['on']
         if on['result'] != 'success' or not on['cadence_actions'] or on['min_health'] < 20 or on['view_change_ticks']:
             raise ValueError(f'Failed to finish {course} with free look and full health')
-        if course in BUCKET_LANDINGS and any(not t['water_ticks'] or t['replans'] or t['view_change_ticks']
-                                            for t in pairs[course].values()):
-            raise ValueError(f'Missed landing, replan or view change on {course}')
+        if course in BUCKET_LANDINGS and any(t['result'] != 'success' or not t['cliff_launch'] or t['cliff_reach'] < 4
+                                             or t['replans'] or t['view_change_ticks'] for t in pairs[course].values()):
+            raise ValueError(f'Missed running bucket jump, replan or view change on {course}')
         if course in {'gapcarry', 'gapup'} and (on['through_landings'] < (3 if course == 'gapcarry' else 1)
                                                or on['landing_sprint_gaps']):
             raise ValueError(f'Missing sprint landing on {course}')

@@ -114,7 +114,7 @@ public class MovementFall extends Movement {
     private boolean unplanned;
 
     // we clicked the water bucket at dest this fall. only that water is ours to take back, a pool we landed in isn't
-    private boolean poured;
+    protected boolean poured;
     private int pickupRequested = -1;
 
     // the clutch ran out of things to try (nothing in reach in time, nothing to hang on), so it's the bucket or nothing
@@ -212,6 +212,10 @@ public class MovementFall extends Movement {
             return state;
         }
         ticks++;
+        return updateRunningFall(state);
+    }
+
+    protected MovementState updateRunningFall(MovementState state) {
         BlockPos playerFeet = ctx.playerFeet();
         boolean atLedge = playerFeet.equals(src) && ctx.player().onGround();
         // the first tick counts as the ledge too: a fall that starts with us already in the air never stands on src, and
@@ -259,7 +263,8 @@ public class MovementFall extends Movement {
                 targetRotation = new Rotation(toDest.getYaw(), 90.0F);
 
                 if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                        && (hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below()))) {
+                        && (hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below())
+                        && hit.getDirection() == Direction.UP && MovementDescend.bucketFloor(ctx.world().getBlockState(dest.below())))) {
                     // A plant in the landing cell can move the hit point above the floor.
                     LocalPlayer player = ctx.player();
                     Vec3 standing = player.position().add(0, player.getEyeHeight(Pose.STANDING), 0);
@@ -587,7 +592,7 @@ public class MovementFall extends Movement {
         return null;
     }
 
-    private boolean bucketOnHotbar() {
+    protected boolean bucketOnHotbar() {
         return Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_WATER));
     }
 
@@ -595,7 +600,7 @@ public class MovementFall extends Movement {
         return Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY));
     }
 
-    private boolean destIsSource() {
+    protected boolean destIsSource() {
         // WATER was only the still kind before 26.4, now it's every water cell
         return ctx.world().getFluidState(dest).isSourceOfType(Fluids.WATER);
     }
@@ -608,7 +613,7 @@ public class MovementFall extends Movement {
                 && emptyBucketOnHotbar() && !AltoClefSettings.getInstance().isInteractionPaused();
     }
 
-    private boolean waitingForRunoff() {
+    protected boolean waitingForRunoff() {
         if (pickupRequested < 0 || ticks - pickupRequested >= 15 || !ctx.playerFeet().equals(dest)
                 || !bucketOnHotbar() || destIsSource()) return false;
         // The source may vanish one tick before vanilla refreshes the
@@ -622,14 +627,14 @@ public class MovementFall extends Movement {
     }
 
     // there's water of ours at dest to take back. flowing water can't go in a bucket, and the click is eaten while paused
-    private boolean canFetch(boolean paused) {
+    protected boolean canFetch(boolean paused) {
         return poured && !paused && destIsSource() && emptyBucketOnHotbar();
     }
 
     // take the water at dest back from wherever we ended up next to it. this used to want our feet exactly in dest and
     // y >= 0, and standing still in water is never y >= 0 (FallCover.NOT_FALLING_Y), so a block of drift or just standing
     // there never clicked and the movement timed out with the water left behind. returns true while it has the inputs
-    private boolean pickUpWater(MovementState state) {
+    protected boolean pickUpWater(MovementState state) {
         LocalPlayer player = ctx.player();
         BlockPos feet = ctx.playerFeet();
         Vec3 water = VecUtils.getBlockPosCenter(dest);

@@ -84,10 +84,11 @@ such as `#gamer`. They only run while the custom goal process has control.
   and jumps again on landing. A seven-cell approach is only offered when
   the second jump leads directly into a verified waterfall climb.
   Placement requires `allowPlaceInFluidsFlow` and never replaces a source.
-* An existing stream can carry the player up a solid face two to 24
-  blocks tall, with a supported exit. It needs no bucket or blocks.
-  With an empty inventory, Soprano can approach through shallow runoff.
-  The existing source stays in place. A [separate model](WATER_EXIT.md)
+* Soprano can follow an existing stream through shallow runoff, around
+  bends and up ledges, up to 64 blocks of rise in one move. It looks for
+  a supported exit and room to clear the lip. It can choose the swim even
+  with a stack of blocks available. It leaves the source in place and needs
+  no bucket or building materials. A [separate model](WATER_EXIT.md)
   adjusts the last stroke when the route continues straight onto a dry lip.
 
 A* compares these moves with normal routes. Its prices include a larger
@@ -102,6 +103,21 @@ After a confirmed pour, `#stop` ends the climb. Soprano tries to get
 grounded, retrieve the source and restore the previous slot. This cleanup
 has a time limit. Moving out of reach, taking over the hand, changing
 worlds or losing the source can still leave water behind.
+
+## Running bucket jumps
+
+Ordinary pathfinding can plan a sprint jump off a cliff with a water
+bucket in the hotbar. Leave `allowWaterBucketFall`, `allowPlace` and
+`allowSprint` on. This works with Cadence and AutoClutch turned off.
+For a test, use a straight three-block runway, a drop of 5 to 18 blocks
+and a broad, clear landing. Set a goal beyond the landing.
+
+The planner counts two extra blocks for the jump when checking
+`maxFallHeightBucket` and whether a missed pour would be survivable.
+Soprano checks its speed and position at takeoff, coasts into reach,
+then aims at the floor, pours and picks up the water. Leaves and blocks
+that open menus are unsuitable targets. A late or rejected click can
+still cause fall damage.
 
 ## Reproducing the training
 

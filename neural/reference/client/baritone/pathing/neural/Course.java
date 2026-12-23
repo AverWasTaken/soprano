@@ -158,6 +158,7 @@ enum Course {
     VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32),
     TIGHTL(12,0,16), TIGHTVINE(12,0,16), TIGHTHEAD(12,0,16), TIGHTFOOT(12,0,16),
     TIGHTSTEP(-12,1,16), TIGHTDIAG(7,0,29,-7), TIGHTPILLARS(0,0,36),
+    PURPLELOW(10,0,6), PURPLEHIGH(10,0,6), PURPLERISE(10,1,6),
     STUMP(0,3,20), STUMP4(0,3,20), SHELFRUN(0,3,20), TERRACE(0,3,20), HILLSIDE(0,3,20),
     GAPCARRY(0,0,50), GAPUP(0,1,29), GAPBRAKE(0,0,13), BRUSHARC(0,0,32), BRUSHBACK(0,0,32),
     BUCKETDROP(0,-5,23), BUCKETDRIFT(0,-5,23);
@@ -287,7 +288,7 @@ enum Course {
     }
 
     boolean tight() {
-        return ordinal() >= TIGHTL.ordinal() && ordinal() <= TIGHTPILLARS.ordinal();
+        return ordinal() >= TIGHTL.ordinal() && ordinal() <= PURPLERISE.ordinal();
     }
 
     private int vineStart() {
@@ -1138,6 +1139,17 @@ enum Course {
         }
 
         private void tightMap() {
+            if (Course.this == PURPLELOW || Course.this == PURPLEHIGH || Course.this == PURPLERISE) {
+                // Open sky. The inside corner is the only change between low and high.
+                fill(-6,-1,-3,16,-1,21,Blocks.STONE);
+                fill(1,0,-3,Course.this == PURPLERISE ? 2 : 16,1,5,Blocks.STONE);
+                if (Course.this != PURPLEHIGH) fill(1,1,5,1,1,5,Blocks.AIR);
+                if (Course.this == PURPLERISE) {
+                    // Keep the real rise separate from the low inside block.
+                    fill(5,0,-3,16,0,21,Blocks.STONE);
+                }
+                return;
+            }
             // Carve enclosed lanes so the planner cannot go around the outside.
             if (Course.this == TIGHTDIAG) {
                 fill(-9,-1,-3,1,3,32,Blocks.STONE);

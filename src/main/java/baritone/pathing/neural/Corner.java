@@ -16,6 +16,8 @@ import static baritone.pathing.neural.Material.*;
 public final class Corner {
     public static final int SCHEMA=44, INPUTS=25, ACTIONS=128;
     private static final double INVALID=Double.POSITIVE_INFINITY;
+    // a sprint hop covers about four and a half blocks
+    private static final int HOP_LOOK=6;
     private final MotionWorld world;
     private final MotionSim sim;
     private final MotionGuard guard;
@@ -89,30 +91,85 @@ public final class Corner {
     // trailing side is past that block. A straight wall is not a bend, and
     // steps and gaps have to jump here no matter what.
     public boolean rubbing(Body b,Guide advice,int index) {
-        if (!b.ground || b.water || b.climbing || b.y!=Math.floor(b.y)) return false;
-        for (int p=Math.max(1,index-2);p<=Math.min(advice.last(),index+2);p++) {
-            if (advice.y(p-1)!=b.y || advice.y(p)!=b.y || advice.shallow(p)) continue;
-            double x=advice.x(p-1),z=advice.z(p-1),dx=advice.x(p)-x,dz=advice.z(p)-z;
-            double vx=dx,vz=dz;
-            if (p<advice.last()) {
-                if (advice.y(p+1)!=b.y || advice.shallow(p+1)) continue;
-                vx=advice.x(p+1)-advice.x(p);
-                vz=advice.z(p+1)-advice.z(p);
-            }
-            if (Math.abs(dx)==1 && Math.abs(dz)==1) {
-                // the same two cells a diagonal paints purple
-                if (beside(b,x+dx,z,vx,vz) || beside(b,x,z+dz,vx,vz)) return true;
-            } else if (Math.abs(dx)+Math.abs(dz)==1 && Math.abs(vx)+Math.abs(vz)==1 && dx*vx+dz*vz==0
-                    && beside(b,x+vx,z+vz,vx,vz)) return true;
+        return b.ground && !b.water && !b.climbing && rubs(b,b.y,advice,index-2,index+2);
+    }
+
+    // The takeoff can be clear of the block and the arc still go right past
+    // it, or over it when it's one high. Fly the hop first. A step up right
+    // ahead still gets its jump, one further out can wait for us to land.
+    public boolean hopsBeside(Body actual,Keys hop,Guide advice,int index,float cameraYaw) {
+        if (!actual.ground || actual.water || actual.climbing) return false;
+        int end=Math.min(advice.last(),index+HOP_LOOK);
+        for (int i=index+1;i<=end;i++) {
+            boolean gap=Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5;
+            if (!gap && advice.y(i)<=actual.y+actual.step) continue;
+            if (i<=index+2) return false;
+            end=i-1;
+        }
+        if (!bends(actual.y,advice,index-2,end)) return false;
+        Body b=actual.copy();
+        sim.reset(b);
+        Keys carry=new Keys(hop.forward(),hop.left(),false,hop.sprint(),false,hop.yaw(),0);
+        for (int t=0;t<20;t++) {
+            if (rubs(b,actual.y,advice,index-2,end)) return true;
+            if (t>0 && b.ground) return false;
+            if (!hop.sprint()) b.sprint=false;
+            sim.step(t==0 ? hop : carry,cameraYaw);
         }
         return false;
     }
 
+    // Sprinting off a hill is optional too. That jump lands on the lower
+    // ground, so it never counts as a level hop.
+    public boolean dropsBeside(Body b,Flight.Target t,Guide advice,int index,float cameraYaw) {
+        return !t.precise() && t.runout() && t.y()<b.y && hopsBeside(b,new Keys(1,0,true,b.canSprint(),false,
+                Frame.angle(t.x()-b.x,t.z()-b.z,0,1),0),advice,index,cameraYaw);
+    }
+
+    private boolean bends(double feet,Guide advice,int from,int to) {
+        for (int p=Math.max(1,from);p<=Math.min(advice.last(),to);p++) {
+            if (bend(null,feet,advice,p)) return true;
+        }
+        return false;
+    }
+
+    private boolean rubs(Body b,double feet,Guide advice,int from,int to) {
+        for (int p=Math.max(1,from);p<=Math.min(advice.last(),to);p++) {
+            if (bend(b,feet,advice,p)) return true;
+        }
+        return false;
+    }
+
+    // without a body this only asks if there is a bend at all
+    private boolean bend(Body b,double feet,Guide advice,int p) {
+        // paths, carpets and slabs still count as level, nobody jumps for those
+        if (Math.abs(advice.y(p-1)-feet)>.6 || Math.abs(advice.y(p)-feet)>.6 || advice.shallow(p)) return false;
+        double x=advice.x(p-1),z=advice.z(p-1),dx=advice.x(p)-x,dz=advice.z(p)-z;
+        double vx=dx,vz=dz;
+        if (p<advice.last()) {
+            if (advice.y(p+1)>feet+.6 || advice.shallow(p+1)) return false;
+            vx=advice.x(p+1)-advice.x(p);
+            vz=advice.z(p+1)-advice.z(p);
+        }
+        int y=cell(advice.y(p-1));
+        // the same two cells a diagonal paints purple
+        if (Math.abs(dx)==1 && Math.abs(dz)==1) return beside(b,x+dx,y,z,vx,vz) || beside(b,x,y,z+dz,vx,vz);
+        return Math.abs(dx)+Math.abs(dz)==1 && Math.abs(vx)+Math.abs(vz)==1 && dx*vx+dz*vz==0
+                && beside(b,x+vx,y,z+vz,vx,vz);
+    }
+
+    // the path's feet cell. a slab or a dirt path is under it, a carpet is in it
+    static int cell(double feet) {
+        return (int)Math.ceil(feet-.13);
+    }
+
     // .8 is half a block plus half a player. V points out of the bend.
-    private boolean beside(Body b,double x,double z,double vx,double vz) {
-        double dx=b.x-x,dz=b.z-z;
-        return Math.max(Math.abs(dx),Math.abs(dz))<1.25 && Math.max(dx*vx,dz*vz)<.8
-                && blocked((int)Math.floor(x),(int)b.y,(int)Math.floor(z));
+    private boolean beside(Body b,double x,int y,double z,double vx,double vz) {
+        if (b!=null) {
+            double dx=b.x-x,dz=b.z-z;
+            if (Math.max(Math.abs(dx),Math.abs(dz))>=1.25 || Math.max(dx*vx,dz*vz)>=.8) return false;
+        }
+        return blocked((int)Math.floor(x),y,(int)Math.floor(z));
     }
 
     private boolean blocked(int x,int y,int z) {

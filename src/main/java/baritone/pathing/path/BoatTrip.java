@@ -139,7 +139,7 @@ public final class BoatTrip implements Helper {
     private int waypoint;
     private double bestWaypointDist;
     private Lane lane;
-    private List<Vec3> laneLine; // lane.points, the controller only wants the points
+    private RideLane rideLane;
     private int laneSeg = -1; // last lane segment we were on, -1 means search the whole thing
     private int lastPullTick;
     // per trip numbers for the sprintTelemetry line
@@ -265,7 +265,15 @@ public final class BoatTrip implements Helper {
     // every stretch of the path a boat would be used on, as [first land index, last water index] pairs, for
     // the renderer. Same rules as plan minus the "are we standing there right now" ones
     public static List<int[]> runs(Baritone baritone, IPath path) {
+        return runs(baritone, path, null);
+    }
+
+    // The current crossing has already been pulled from the boat. Only look for previews beyond it.
+    static List<int[]> runs(Baritone baritone, IPath path, RideLane active) {
         List<int[]> runs = new ArrayList<>();
+        if (active != null) {
+            runs.add(new int[]{active.start, active.end});
+        }
         if (!ExperimentalMovement.allowBoats() || path == null) {
             return runs;
         }
@@ -275,7 +283,7 @@ public final class BoatTrip implements Helper {
         }
         BlockStateInterface bsi = new BlockStateInterface(ctx);
         int min = Baritone.settings().boatMinWaterLength.value;
-        for (int i = 0; i + 1 < path.length(); i++) {
+        for (int i = active == null ? 0 : active.end; i + 1 < path.length(); i++) {
             int end = runEnd(bsi, path, i);
             if (end - i >= min) {
                 runs.add(new int[]{i, end});
@@ -384,6 +392,20 @@ public final class BoatTrip implements Helper {
     // for the renderer: the lane over positions[from..to]
     public static List<Vec3> smoothLane(BlockStateInterface bsi, List<BetterBlockPos> positions, int from, int to) {
         return buildLane(cellsAt(bsi, positions.get(to).y), positions, from, to, null, from).points;
+    }
+
+    // Keep the last steering line while a rebase is waiting for the next ride tick.
+    record RideLane(int start, int end, List<Vec3> points) {}
+
+    RideLane rideLane() {
+        return rideLane;
+    }
+
+    static List<Vec3> displayLane(BlockStateInterface bsi, List<BetterBlockPos> positions, int[] run, RideLane active) {
+        if (active != null && run[0] == active.start && run[1] == active.end) {
+            return active.points;
+        }
+        return smoothLane(bsi, positions, run[0], run[1]);
     }
 
     // boat cells at one water level, asked a lot by the pull so each answer is kept
@@ -573,12 +595,16 @@ public final class BoatTrip implements Helper {
     // the run might now carry on past where it used to end, and if we didn't notice we'd scuttle the boat in
     // the middle of the lake and swim the rest. (history cuts wait for the trip to finish, see cutIfTooLong)
     public void rebase(IPath newPath) {
+        int priorEnd = end;
         path = newPath;
         if (end > start && (phase == Phase.PLACE || phase == Phase.WAIT || phase == Phase.BOARD || phase == Phase.RIDE)) {
             // end - 1 rather than end so the level water check covers the hop onto positions[end + 1]
             end = Math.max(end, runEnd(new BlockStateInterface(ctx), path, end - 1));
         }
         // a longer run is a different line to pull, so the next tick draws the lane again from the boat
+        if (Boolean.getBoolean("soprano.cadence.trace")) {
+            System.out.println("CADENCE boat splice phase="+phase+" end="+priorEnd+"->"+end);
+        }
         lane = null;
         laneSeg = -1;
     }
@@ -818,6 +844,7 @@ public final class BoatTrip implements Helper {
         }
         // where are we on the lane: project onto the segments around the last one (boats don't teleport),
         // all of them the first time. closest one gives how far along and how far off the middle we are
+        List<Vec3> laneLine = rideLane.points;
         double[] proj = project(laneLine, laneSeg, at.x, at.z);
         int bestSeg = (int) proj[0];
         double bestT = proj[1];
@@ -923,7 +950,7 @@ public final class BoatTrip implements Helper {
     // draw the lane from where the boat is now to the end of the run
     private void pullLane(BlockStateInterface bsi, List<BetterBlockPos> positions, Vec3 at, int waterY) {
         lane = buildLane(cellsAt(bsi, waterY), positions, start, end, at, nearestNode(positions, start, end, waypoint, at.x, at.z));
-        laneLine = lane.points;
+        rideLane = new RideLane(start, end, lane.points);
         laneSeg = -1;
         bestWaypointDist = Double.MAX_VALUE; // progress is counted in lane segments and these are new ones
         lastPullTick = ticksInPhase;
@@ -949,7 +976,7 @@ public final class BoatTrip implements Helper {
         for (int i = start; i < end; i++) {
             pathLen += Math.sqrt(Math.pow(positions.get(i + 1).x - positions.get(i).x, 2) + Math.pow(positions.get(i + 1).z - positions.get(i).z, 2));
         }
-        double straight = flat(rideStart, laneLine.get(laneLine.size() - 1));
+        double straight = flat(rideStart, rideLane.points.getLast());
         String text = String.format(java.util.Locale.ROOT,
                 "[sprintTelemetry] boat %s: %d nodes of water, %d ticks, %.3f blocks/tick (0.40 is the cap), path %.1f, first lane %.1f, straight %.1f, rowed %.1f, "
                         + "turn key switches %d (%.1f per 100 ticks), throttle switches %d, worst off the lane %.2f, lanes drawn %d",

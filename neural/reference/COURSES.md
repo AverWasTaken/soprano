@@ -113,6 +113,8 @@ ordinary planner with `cadenceMovement` off and on. Sprint is optional.
 | `tightstep` | Step up one block two cells before a mirrored turn to the west. |
 | `tightdiag` | Start seven blocks west of the exit lane. Pass the end of a wall diagonally beside a one-block recess. |
 | `tightpillars` | Make three detours around pillars with consecutive right-angle turns on a solid floor. |
+| `purplelow`, `purplehigh` | Turn past the same inside corner under open sky with a one-block or two-block obstacle. Check that the turn stays grounded. |
+| `purplerise` | Pass a one-block corner and then jump onto the higher ground four cells farther along. |
 
 In `course-ticks.tsv`, `walk_into` records the executor's actual
 `toWalkInto()` set each tick as semicolon-separated world X,Y,Z triples.
@@ -740,9 +742,9 @@ For these four courses the enabled run must maintain sprint with no wall
 contacts between the acceleration and braking zones.
 
 `gapbrake` ends on a single block. Running past it or leaving the goal
-fails the trial. `bucketdrop` uses the normal planned fall from five blocks
-up. The player must touch water, recover the bucket and finish at full
-health. `bucketdrift` adds a 0.26-block lateral position correction before
+fails the trial. On `bucketdrop`, both modes must sprint jump off a five-block
+cliff, reach water at least four blocks past the edge, recover the bucket
+and finish at full health. `bucketdrift` adds a 0.26-block lateral position correction before
 impact and seven ticks between clicks. It checks for an off-center wet
 landing, one pour and one recovery. Both bucket trials reject replans.
 All seven courses check for changes in the player's view at tick

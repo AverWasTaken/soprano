@@ -3,6 +3,11 @@
  */
 package baritone.pathing.neural;
 
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import static baritone.pathing.neural.Material.*;
 
 /**
@@ -20,7 +25,8 @@ public final class RacingLine {
     private final LineTime clock=new LineTime();
     private final double x,z,ux,uz,span;
     private final int base,end;
-    private static final int BLOCKED=-99;
+    private static final int BLOCKED=-99, CLIMB_LOOK=6;
+    private final Map<Long,Integer> around=new HashMap<>();
     private final boolean hills;
     private int proposals;
     private double originalTicks,bestTicks,peak;
@@ -40,6 +46,7 @@ public final class RacingLine {
         span=Math.hypot(dx,dz);
         ux=dx/Math.max(1e-6,span);
         uz=dz/Math.max(1e-6,span);
+        bends();
     }
 
     public int proposals() { return proposals; }
@@ -144,7 +151,62 @@ public final class RacingLine {
         return Integer.MAX_VALUE;
     }
 
+    // A* already went around this block. One high is low enough to climb, and
+    // then the line hopped over the very corner it was asked to turn at. Same
+    // for its neighbours, or we just hop over the block next to it. If it's
+    // part of the hill the route climbs right after the bend, it's a step. A
+    // lone block in front of that hill is still only in the way.
+    private void bends() {
+        for (int i=1;i<=end;i++) {
+            double y=original.y(i-1),sx=original.x(i-1),sz=original.z(i-1),tx=original.x(i),tz=original.z(i);
+            if (original.y(i)!=y || Math.abs(tx-sx)!=1 || Math.abs(tz-sz)!=1) continue;
+            Set<Long> hill=Set.of();
+            for (int j=i+1;j<=Math.min(end,i+CLIMB_LOOK) && hill.isEmpty();j++) {
+                if (original.y(j)>y) hill=hill((int)Math.floor(original.x(j)),(int)y,(int)Math.floor(original.z(j)));
+            }
+            corner(tx,(int)y,sz,hill);
+            corner(sx,(int)y,tz,hill);
+        }
+    }
+
+    private void corner(double px,int y,double pz,Set<Long> hill) {
+        int ix=(int)Math.floor(px),iz=(int)Math.floor(pz);
+        if (world.at(ix,y,iz)!=STONE || hill.contains(column(ix,iz))) return;
+        for (int i=-2;i<=2;i++) for (int j=-2;j<=2;j++) {
+            long c=column(ix+i,iz+j);
+            if (!hill.contains(c)) around.put(c,y);
+        }
+    }
+
+    // everything that sticks out of the floor and touches this step
+    private Set<Long> hill(int sx,int y,int sz) {
+        Set<Long> found=new HashSet<>();
+        ArrayDeque<int[]> todo=new ArrayDeque<>();
+        todo.add(new int[]{sx,sz});
+        while (!todo.isEmpty()) {
+            int[] at=todo.poll();
+            int ix=at[0],iz=at[1];
+            if (Math.max(Math.abs(ix-sx),Math.abs(iz-sz))>CLIMB_LOOK+2 || world.at(ix,y,iz)!=STONE || !found.add(column(ix,iz))) continue;
+            for (int side=-1;side<=1;side+=2) {
+                todo.add(new int[]{ix+side,iz});
+                todo.add(new int[]{ix,iz+side});
+            }
+        }
+        return found;
+    }
+
+    private static long column(int ix,int iz) {
+        return (long)ix<<32 | iz&0xffffffffL;
+    }
+
     private int height(int ix,int iz,boolean steps) {
+        int h=climb(ix,iz,steps);
+        if (h==BLOCKED || around.isEmpty()) return h;
+        Integer level=around.get(column(ix,iz));
+        return level!=null && base+h>level ? BLOCKED : h;
+    }
+
+    private int climb(int ix,int iz,boolean steps) {
         int h=0;
         if (steps && hills) {
             if (world.at(ix,base,iz)==STONE) {

@@ -118,7 +118,7 @@ public class WaterfallTest {
         assertTrue(price(w,-8)<COST_INF);
         w.set(2,88,0,Blocks.WITHER_ROSE.defaultBlockState());
         assertEquals(COST_INF,price(w,-8),0);
-        assertEquals(COST_INF,price(stream(1,0,25),-8),0);
+        assertEquals(COST_INF,price(stream(1,0,65),-8),0);
     }
 
     @Test public void allowsSpillOnEitherSideOfTheLip() {
@@ -137,6 +137,33 @@ public class WaterfallTest {
         assertTrue(price(w,-8) < COST_INF);
     }
 
+    @Test public void beatsBuildingUpTheCliffWithAPocketFullOfDirt() {
+        // swimming allowed, interactions left alone. that's most people
+        settings.cadenceInteractions.value = false;
+        settings.allowSwimming.value = true;
+        settings.allowPlace.value = true;
+        settings.allowBreak.value = true;
+        for (int height : new int[]{8,24,40}) {
+            for (Goal goal : List.of(new GoalYLevel(64+height),new GoalBlock(4,64+height,0))) {
+                // out in front, and already standing in the runoff
+                for (var start : List.of(new BetterBlockPos(-11,64,0),new BetterBlockPos(-4,64,0))) {
+                    var c = new VineLogPathTest.Ctx(stream(1,0,height),true);
+                    var finder = new AStarPathFinder(start,start.x,start.y,start.z,goal,new Favoring(null,c),c);
+                    IPath path;
+                    try {
+                        c.claimSearchCaches();
+                        path = finder.calculate0(3000,3000).orElseThrow().postProcess();
+                    } finally {
+                        c.releaseSearchCaches();
+                    }
+                    assertTrue(height+" "+goal+" "+start+" "+path.movements(),
+                            path.movements().stream().anyMatch(MovementWaterfall.class::isInstance));
+                    assertTrue(goal.isInGoal(path.getDest().x,path.getDest().y,path.getDest().z));
+                }
+            }
+        }
+    }
+
     private static double price(VineLogPathTest.MapWorld world, int x) {
         var out = new MutableMoveResult();
         Moves.WATERFALL_EAST.apply(new VineLogPathTest.Ctx(world),x,64,0,out);
@@ -145,16 +172,22 @@ public class WaterfallTest {
 
     @Test public void requiresSwimOrCadencePermissionAndAContinuousSafeLane() {
         var w = stream(1,0,8);
+        settings.cadenceInteractions.value = false;
+        settings.allowSwimming.value = true;
+        assertTrue(price(w,-8) < COST_INF);
+        settings.allowSwimming.value = false;
+        assertEquals(COST_INF,price(w,-8),0);
+        settings.cadenceInteractions.value = true;
         for (var option : List.of(settings.cadenceMovement,settings.sprintInWater,settings.cadenceInteractions)) {
             option.value = false;
             assertEquals(COST_INF,price(w,-8),0);
             option.value = true;
         }
-        for (var block : List.of(Blocks.BUBBLE_COLUMN,Blocks.LAVA,Blocks.WATER,Blocks.AIR,Blocks.STONE)) {
+        for (var block : List.of(Blocks.BUBBLE_COLUMN,Blocks.LAVA,Blocks.AIR,Blocks.STONE)) {
             w.set(0,68,0,block.defaultBlockState());
             assertEquals(COST_INF,price(w,-8),0);
         }
-        for (int[] pos : new int[][]{{-3,63},{1,68},{2,71}}) {
+        for (int[] pos : new int[][]{{-3,63},{1,71},{2,71}}) {
             w = stream(1,0,8);
             w.set(pos[0],pos[1],0,Blocks.AIR.defaultBlockState());
             assertEquals(COST_INF,price(w,-8),0);
@@ -170,6 +203,6 @@ public class WaterfallTest {
             w.set(pos[0],pos[1],0,Blocks.LAVA.defaultBlockState());
             assertEquals(COST_INF,price(w,-8),0);
         }
-        assertEquals(COST_INF,price(stream(1,0,25),-8),0);
+        assertEquals(COST_INF,price(stream(1,0,65),-8),0);
     }
 }

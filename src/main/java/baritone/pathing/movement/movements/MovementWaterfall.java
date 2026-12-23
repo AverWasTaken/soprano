@@ -23,22 +23,35 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.Predicate;
 
-/** Follow an existing stream from its shallow runoff to a supported exit. */
+/** Follow an existing stream from its runoff, over any ledges, to a dry exit. */
 public final class MovementWaterfall extends Movement {
     private static final BetterBlockPos[] EMPTY = new BetterBlockPos[0];
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
     // A source over air can spill one cell sideways before spreading seven
     // more on the ground. Include the first dry cell in the approach.
     private static final int MAX_RUN = 9;
-    // Budget seven submerged ticks per block plus entry and an air reserve.
-    private static final int MAX_RISE = 24;
-    private final int dx, dz, run;
+    // a full breath is 300 ticks and a block of column takes about 3, so this surfaces with a third of it left
+    private static final int MAX_RISE = 64;
+    // nobody's bucket makes more stream than this. an ocean does, and it can wait
+    private static final int MAX_CELLS = 1000;
+    private static final double UP = 3.5, SIDE = 5;
+    private static final int[][] SIDES = {{1,0},{-1,0},{0,1},{0,-1}};
+    private final int fromX, fromZ;
+    private Route route;
     private boolean ascending;
+    private int at;
     private int stroke = -1, strokeTicks;
     private boolean decided;
 
@@ -55,11 +68,68 @@ public final class MovementWaterfall extends Movement {
         }
     }
 
+    /** Every cell from the approach to the exit, one step apart. dx,dz is the way out. */
+    record Route(List<BetterBlockPos> cells, int dx, int dz, double cost) {
+        BetterBlockPos dest() {
+            return cells.get(cells.size()-1);
+        }
+
+        boolean up(int i) {
+            return cells.get(i+1).y > cells.get(i).y;
+        }
+
+        int firstRise() {
+            int i = 0;
+            while (i < cells.size()-2 && !up(i)) i++;
+            return i;
+        }
+
+        // the highest cell we are in. being washed back down the stream moves us back along it too
+        int locate(double x, double y, double z, int last) {
+            int a = (int)Math.floor(x), h = (int)Math.floor(y+0.2), b = (int)Math.floor(z);
+            int under = -1;
+            for (int i = cells.size()-1; i >= 0; i--) {
+                BetterBlockPos c = cells.get(i);
+                if (c.x != a || c.z != b) continue;
+                if (c.y == h) return i;
+                if (c.y < h && (under < 0 || c.y > cells.get(under).y)) under = i;
+            }
+            // floating over a cell still counts as being in it. a source hanging off the edge makes a second
+            // column in front of the real one, and losing our place in there means riding it all the way up
+            return under < 0 ? last : under;
+        }
+    }
+
+    private static final class Step {
+        final int x, y, z, flat;
+        final boolean fell;
+        final double cost;
+        final Step from;
+
+        Step(int x, int y, int z, int flat, boolean fell, double cost, Step from) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.flat = flat;
+            this.fell = fell;
+            this.cost = cost;
+            this.from = from;
+        }
+    }
+
     public MovementWaterfall(CalculationContext context, BetterBlockPos src, BetterBlockPos dest) {
         super(context.getBaritone(), src, dest, EMPTY);
-        dx = Integer.signum(dest.x - src.x);
-        dz = Integer.signum(dest.z - src.z);
-        run = Math.abs(dest.x - src.x) + Math.abs(dest.z - src.z) - 1;
+        // a stream can turn on its way down, so the ends alone don't say which side we were offered from
+        int[] side = SIDES[0];
+        for (int[] d : SIDES) {
+            Route r = find(context,src.x,src.y,src.z,d[0],d[1]);
+            if (r != null && r.dest().equals(dest) && (route == null || r.cost < route.cost)) {
+                route = r;
+                side = d;
+            }
+        }
+        fromX = side[0];
+        fromZ = side[1];
     }
 
     private static boolean known(CalculationContext c, int x, int z) {
@@ -94,85 +164,162 @@ public final class MovementWaterfall extends Movement {
                 && !c.altoAvoidsWalkThrough(x,y,z) && open(c,x,y+1,z) && open(c,x,y+2,z);
     }
 
+    private static boolean wet(CalculationContext c, int x, int y, int z) {
+        return c.get(x,y,z).is(Blocks.WATER);
+    }
+
+    private static boolean clear(CalculationContext c, int x, int y, int z) {
+        return wet(c,x,y,z) || open(c,x,y,z);
+    }
+
+    // somewhere the stream can hold us: on its bed, or at the top of a drop
+    private static boolean held(CalculationContext c, int x, int y, int z) {
+        return solid(c,x,y-1,z) || falling(c.get(x,y-1,z)) && !falling(c.get(x,y,z));
+    }
+
+    // two columns side by side cost the same. the one on the wall wins, treading water in the open one is wobbly
+    private static boolean leans(CalculationContext c, int x, int y, int z) {
+        for (int[] d : SIDES) if (solid(c,x+d[0],y,z+d[1])) return true;
+        return false;
+    }
+
+    // coming out of the water we slide most of a block. either there is floor for that or something to bump into
+    private static boolean runout(CalculationContext c, int x, int y, int z) {
+        return known(c,x,z) && (solid(c,x,y,z) || solid(c,x,y-1,z) && landing(c,x,y,z));
+    }
+
+    // every cell of every beach asks this, so no lists until there is a current to look at
+    private static boolean flows(CalculationContext c, int x, int y, int z, int dx, int dz) {
+        for (int i = 0; i <= MAX_RUN; i++) {
+            BlockState s = c.get(x+i*dx,y,z+i*dz);
+            if (!s.is(Blocks.WATER)) {
+                if (i == 0) continue;
+                return false;
+            }
+            if (s.getValue(LiquidBlock.LEVEL) != 0 || falling(c.get(x+i*dx,y+1,z+i*dz))) return true;
+        }
+        return false;
+    }
+
     // Keep the current out of the ordinary traverse and ford rules. Only
-    // enter it if the full swim, wall and landing are already present.
+    // enter it if the full swim and landing are already present.
     public static void price(CalculationContext c, int x, int y, int z, int dx, int dz, MutableMoveResult out) {
-        if (!c.cadenceWaterfall || Math.abs(dx) + Math.abs(dz) != 1 || y <= c.minY
-                || !c.get(x+dx,y,z+dz).is(Blocks.WATER) && !c.get(x,y,z).is(Blocks.WATER)) return;
-        int run = 0;
-        while (c.get(x+dx,y,z+dz).is(Blocks.WATER)) {
-            if (++run > MAX_RUN || !known(c,x,z) || !solid(c,x,y-1,z) || c.altoAvoidsWalkThrough(x,y,z)) return;
-            BlockState feet = c.get(x,y,z);
-            if (!feet.is(Blocks.WATER) && !feet.isAir()) return;
-            // The source sometimes feeds a second falling column one
-            // cell before the wall. All other approach cells need air.
-            if (falling(c.get(x,y+1,z))) {
-                if (!feet.is(Blocks.WATER) || c.get(x+2*dx,y,z+2*dz).is(Blocks.WATER)) return;
-            } else if (falling(feet) || !open(c,x,y+1,z) || !open(c,x,y+2,z)) return;
-            x += dx;
-            z += dz;
-        }
-        int wallX = x+dx, wallZ = z+dz;
-        BlockState base = c.get(x,y,z);
-        if (TRACE && run > 0 && base.is(Blocks.WATER) && c.get(x,y+1,z).is(Blocks.WATER)) {
-            System.out.println("CADENCE waterfall probe x=" + x + " y=" + y + " z=" + z
-                    + " run=" + run + " base=" + base + " head=" + c.get(x,y+1,z));
-        }
-        // Flow may already have turned horizontal on the bed. Demand
-        // falling water overhead in that case, so a pool never qualifies.
-        if (!known(c,x,z) || !known(c,wallX,wallZ)
-                || !base.is(Blocks.WATER) || !falling(base) && !falling(c.get(x,y+1,z))
-                || !(run == 0 && falling(c.get(x,y-1,z))) && !solid(c,x,y-1,z)) return;
+        Route r = find(c,x,y,z,dx,dz);
+        if (r == null) return;
+        BetterBlockPos dest = r.dest();
+        out.x = dest.x;
+        out.y = dest.y;
+        out.z = dest.z;
+        out.cost = r.cost;
+        if (TRACE) System.out.println("CADENCE waterfall offer x=" + dest.x + " y=" + dest.y + " z=" + dest.z
+                + " cells=" + r.cells.size() + " cost=" + out.cost);
+    }
 
-        int top = y;
-        while (solid(c,wallX,top,wallZ)) {
-            if (top-y >= MAX_RISE || top+3 > c.maxY || c.altoAvoidsWalkThrough(x,top,z)) return;
-            BlockState stream = c.get(x,top,z);
-            if (!stream.is(Blocks.WATER) || top > y+1 && !falling(c.get(x,top-1,z))) return;
-            top++;
+    // From dry land dx,dz is the way in. From inside the water it is the way
+    // out, so the four copies of this move can offer four different banks.
+    // a cliff is never flat, so this follows the water over every ledge it
+    // lands on instead of asking for one perfect wall
+    static Route find(CalculationContext c, int x, int y, int z, int dx, int dz) {
+        if (!c.cadenceWaterfall || Math.abs(dx) + Math.abs(dz) != 1 || y <= c.minY) return null;
+        boolean inside = wet(c,x,y,z);
+        // walking in one side leaves the copy facing the other way with nothing to do, so it offers the first
+        // ledge instead of the top. somebody who wants a ledge in the middle can hop between them
+        boolean ledge = false;
+        if (!inside) {
+            if (!wet(c,x+dx,y,z+dz)) {
+                if (!wet(c,x-dx,y,z-dz)) return null;
+                ledge = true;
+                dx = -dx;
+                dz = -dz;
+            }
+            if (!c.get(x,y,z).isAir()) return null;
         }
-        // The source may sit beside the top block or level with the exit.
-        // A natural stream can also run over the lip onto the face.
-        BlockState crest = c.get(x,top,z);
-        // Falling cells linger while a removed source drains. The last
-        // water at the crest must still have a source or horizontal feed.
-        if (top-y < 2 || !open(c,x,top,z) && !crest.is(Blocks.WATER)
-                || falling(!crest.is(Blocks.WATER) ? c.get(x,top-1,z) : crest)
-                || c.altoAvoidsWalkThrough(x,top,z) || !open(c,x,top+1,z) || !open(c,x,top+2,z)
-                || !landing(c,wallX,top,wallZ)
-                || !known(c,wallX+dx,wallZ+dz) || !solid(c,wallX+dx,top-1,wallZ+dz)
-                || !landing(c,wallX+dx,top,wallZ+dz)) return;
+        boolean bed = solid(c,x,y-1,z);
+        if (!known(c,x,z) || c.altoAvoidsWalkThrough(x,y,z) || !clear(c,x,y+1,z) || !clear(c,x,y+2,z)
+                || !bed && !(inside && falling(c.get(x,y-1,z)))) return null;
 
-        out.x = wallX;
-        out.y = top;
-        out.z = wallZ;
-        // Sprint into the shallow end, then swim. The upward stroke
-        // carries about 0.24 blocks/tick once pressed against the face.
-        out.cost = 6 + 5 * run + 4.25 * (top-y);
-        if (TRACE) System.out.println("CADENCE waterfall offer x=" + wallX + " y=" + top + " z=" + wallZ
-                + " run=" + run + " cost=" + out.cost);
+        if (bed && !flows(c,x,y,z,dx,dz)) return null;
+
+        // already hanging in the column, any way out will do
+        int least = bed ? 2 : 0;
+        PriorityQueue<Step> open = new PriorityQueue<>(Comparator.comparingDouble((Step s) -> s.cost));
+        Set<Long> done = new HashSet<>();
+        open.add(new Step(x,y,z,0,!bed,6,null));
+        Step best = null;
+        boolean bestDry = false;
+        while (!open.isEmpty() && done.size() < MAX_CELLS) {
+            Step s = open.poll();
+            if (!done.add(BlockPos.asLong(s.x,s.y,s.z))) continue;
+            BlockState here = c.get(s.x,s.y,s.z);
+            boolean water = here.is(Blocks.WATER);
+            boolean floor = solid(c,s.x,s.y-1,s.z);
+
+            // Falling cells linger while a removed source drains. The last
+            // water at the crest must still have a source or horizontal feed.
+            if (s.y-y >= least && s.fell && (s.from != null || inside) && (floor || !falling(water ? here : c.get(s.x,s.y-1,s.z)))
+                    && open(c,s.x,s.y+1,s.z) && open(c,s.x,s.y+2,s.z)) {
+                for (int[] d : SIDES) {
+                    int a = s.x+d[0], b = s.z+d[1];
+                    if (inside && (d[0] != dx || d[1] != dz) || !known(c,a,b) || !solid(c,a,s.y-1,b)
+                            || !landing(c,a,s.y,b) || !runout(c,a+d[0],s.y,b+d[1])) continue;
+                    // A wet landing washes us straight back off the lip. Only
+                    // take one if the water up there never ends, like a lake.
+                    boolean dry = !wet(c,a,s.y,b);
+                    if (ledge && !dry) continue;
+                    double cost = s.cost + SIDE + (s.from != null && s.from.y == s.y
+                            && (s.from.x+d[0] != s.x || s.from.z+d[1] != s.z) ? 2 : 0);
+                    if (best == null || (ledge ? s.y < best.y : s.y > best.y) || s.y == best.y && (dry && !bestDry || dry == bestDry && cost < best.cost)) {
+                        best = new Step(a,s.y,b,0,true,cost,s);
+                        bestDry = dry;
+                    }
+                }
+            }
+            if (!water && s.from != null) continue; // out of the top of the stream, the only way on is off it
+
+            BlockState above = c.get(s.x,s.y+1,s.z);
+            if (water && s.y-y < MAX_RISE && s.y+4 <= c.maxY && !c.altoAvoidsWalkThrough(s.x,s.y+1,s.z)) {
+                boolean fell = falling(here) || falling(above);
+                // Flow may already have turned horizontal on the bed. Demand
+                // falling water on one side of the step, so a pool never qualifies.
+                if (above.is(Blocks.WATER) ? fell : s.fell && !falling(here) && open(c,s.x,s.y+1,s.z)) {
+                    open.add(new Step(s.x,s.y+1,s.z,0,s.fell || fell,
+                            s.cost+UP+(leans(c,s.x,s.y+1,s.z) ? 0 : 0.1),s));
+                }
+            }
+            if (s.flat >= MAX_RUN || water && falling(here) && !floor) continue;
+            for (int[] d : SIDES) {
+                int a = s.x+d[0], b = s.z+d[1];
+                if (s.from == null && !inside && (d[0] != dx || d[1] != dz)) continue;
+                if (done.contains(BlockPos.asLong(a,s.y,b)) || !wet(c,a,s.y,b)) continue;
+                // at the bottom only wade still water in a straight line. searching a
+                // whole ocean from every cell of it is how you get a very slow ocean
+                if (!s.fell && c.get(a,s.y,b).getValue(LiquidBlock.LEVEL) == 0
+                        && (a-x != dx*(s.flat+1) || b-z != dz*(s.flat+1))) continue;
+                if (!known(c,a,b) || c.altoAvoidsWalkThrough(a,s.y,b) || !held(c,a,s.y,b)
+                        || !clear(c,a,s.y+1,b) || !clear(c,a,s.y+2,b)) continue;
+                open.add(new Step(a,s.y,b,s.flat+1,s.fell,s.cost+SIDE,s));
+            }
+        }
+        if (best == null) return null;
+        ArrayList<BetterBlockPos> cells = new ArrayList<>();
+        for (Step s = best; s != null; s = s.from) cells.add(new BetterBlockPos(s.x,s.y,s.z));
+        Collections.reverse(cells);
+        return new Route(cells,best.x-best.from.x,best.z-best.from.z,best.cost);
     }
 
     @Override
     public double calculateCost(CalculationContext c) {
-        MutableMoveResult out = new MutableMoveResult();
-        price(c,src.x,src.y,src.z,dx,dz,out);
-        return out.x == dest.x && out.y == dest.y && out.z == dest.z ? out.cost : COST_INF;
+        Route r = find(c,src.x,src.y,src.z,fromX,fromZ);
+        return r != null && r.dest().equals(dest) ? r.cost : COST_INF;
     }
 
     @Override
     protected Set<BetterBlockPos> calculateValidPositions() {
         Set<BetterBlockPos> positions = new HashSet<>();
-        for (int i = 0; i <= run; i++) {
-            BetterBlockPos cell = new BetterBlockPos(src.x+i*dx,src.y,src.z+i*dz);
-            positions.add(cell);
-            positions.add(cell.above());
-        }
-        for (int y = src.y; y <= dest.y+1; y++) {
-            positions.add(new BetterBlockPos(dest.x-dx,y,dest.z-dz));
-        }
+        positions.add(src);
         positions.add(dest);
-        positions.add(dest.above());
+        if (route != null) positions.addAll(route.cells);
+        for (BetterBlockPos cell : List.copyOf(positions)) positions.add(cell.above());
         return positions;
     }
 
@@ -191,6 +338,7 @@ public final class MovementWaterfall extends Movement {
     public void reset() {
         super.reset();
         ascending = false;
+        at = 0;
         stroke = -1;
         strokeTicks = 0;
         decided = false;
@@ -204,6 +352,7 @@ public final class MovementWaterfall extends Movement {
     // Match the current used by WaterExit. A higher source, a stream over
     // the lip, or a channel with different side flow keeps its old controls.
     private boolean dryExit(BetterBlockPos exit) {
+        int dx = route.dx, dz = route.dz;
         BlockPos source = dest.offset(-dx, -1, -dz);
         return ctx.world().getBlockState(dest).isAir() && ctx.world().getBlockState(exit).isAir()
                 && ctx.world().getBlockState(dest.below()).getBlock().getFriction() == 0.6f
@@ -215,6 +364,7 @@ public final class MovementWaterfall extends Movement {
     }
 
     private int streamStroke(LocalPlayer p, double depth, double pastLip, boolean straight, BetterBlockPos exit) {
+        int dx = route.dx, dz = route.dz;
         if (decided ? stroke < 0 : depth < 0.8 || depth > 1.6) return -1;
         var motion = p.getDeltaMovement();
         double side = (p.getX() - dest.x - 0.5) * dz - (p.getZ() - dest.z - 0.5) * dx;
@@ -239,33 +389,71 @@ public final class MovementWaterfall extends Movement {
         return stroke;
     }
 
+    /** Where to point and what to hold for one tick of the climb. */
+    record Stroke(double x, double z, boolean climb, boolean jump, boolean wet) {}
+
+    // pressed against a wall we go straight up. with nothing to press on, holding
+    // forward swims us out of the column, so chase the middle of it instead
+    static Stroke steer(Route r, int i, double y, Predicate<BlockPos> wall, Predicate<BlockPos> water) {
+        int end = r.cells.size()-1;
+        i = Math.min(i,end-1);
+        BetterBlockPos here = r.cells.get(i), next = r.cells.get(i+1);
+        boolean wet = water.test(here);
+        if (!r.up(i)) {
+            // off the bed the current is at its strongest. floating over it is three times
+            // faster than walking through it, but don't bounce out onto the bank
+            return new Stroke(next.x+0.5,next.z+0.5,i > 0 && y < next.y && !water.test(next),
+                    y < next.y || i+1 < end,wet);
+        }
+        int j = i;
+        while (j < end && r.up(j)) j++;
+        BetterBlockPos off = r.cells.get(j), out = r.cells.get(j+1);
+        int ox = out.x-off.x, oz = out.z-off.z;
+        for (int k = -1; k < SIDES.length; k++) {
+            int sx = k < 0 ? ox : SIDES[k][0], sz = k < 0 ? oz : SIDES[k][1];
+            BlockPos side = new BlockPos(here.x+sx,(int)Math.floor(y),here.z+sz);
+            if (wall.test(side) && wall.test(side.above())) return new Stroke(here.x+sx+0.5,here.z+sz+0.5,true,true,wet);
+        }
+        // the last block before the exit has nothing above it to lean on, that's the point of an exit
+        BlockPos lip = new BlockPos(here.x+ox,(int)Math.floor(y),here.z+oz);
+        boolean lean = wall.test(lip) && off.y-y <= 1.2;
+        return new Stroke(here.x+(lean ? ox : 0)+0.5,here.z+(lean ? oz : 0)+0.5,true,true,wet);
+    }
+
     @Override
     public MovementState updateState(MovementState state) {
         super.updateState(state);
         if (state.getStatus() != MovementStatus.RUNNING) return state;
         LocalPlayer player = ctx.player();
         BetterBlockPos feet = ctx.playerFeet();
-        if (player.onGround() && (feet.equals(dest) || feet.equals(dest.offset(dx,0,dz)))) {
+        CalculationContext context = new CalculationContext(baritone);
+        Route now = find(context,src.x,src.y,src.z,fromX,fromZ);
+        if (route != null && player.onGround()
+                && (feet.equals(dest) || feet.equals(dest.offset(route.dx,0,route.dz)))) {
             return state.setStatus(MovementStatus.SUCCESS);
         }
         if (player.isInLava() || player.isUsingItem() || player.hasEffect(MobEffects.LEVITATION)
                 || ((Baritone) baritone).getInputOverrideHandler().sprintLocked()
-                || calculateCost(new CalculationContext(baritone)) >= COST_INF) {
+                || now == null || !now.dest().equals(dest)) {
             return state.setStatus(MovementStatus.UNREACHABLE);
         }
+        route = now;
+        int dx = route.dx, dz = route.dz;
+        at = route.locate(player.getX(),player.getY(),player.getZ(),Math.min(at,route.cells.size()-1));
 
         double depth = dest.y - player.getY();
         // Don't commit a new submerged retry that can't reach the surface
         // with air to spare. Release it to the normal drowning response.
-        if (!ascending && player.isUnderWater() && player.getAirSupply()<30+7*depth)
+        if (!ascending && player.isUnderWater() && player.getAirSupply() < 30+3.5*depth)
             return state.setStatus(MovementStatus.UNREACHABLE);
         double pastLip = (player.getX()-dest.x-0.5)*dx + (player.getZ()-dest.z-0.5)*dz + 0.5;
-        boolean climbing = pastLip >= -1.1 && depth > 0;
+        int foot = route.firstRise();
         // Stand up in the shallows to refill before entering. Once in
         // the column the fastest route back to air is straight up.
-        boolean refill = !ascending && pastLip < -1 && player.getAirSupply() < 100 + 7 * (dest.y-src.y)
+        boolean refill = !ascending && at < foot
+                && player.getAirSupply() < Math.min(player.getMaxAirSupply(),60 + 3.5 * (dest.y-src.y))
                 && !ctx.world().getBlockState(feet.above()).is(Blocks.WATER);
-        if (player.isInWater() && pastLip >= -2 && !refill) ascending = true;
+        if (player.isInWater() && at >= foot-1 && !refill) ascending = true;
         // A stream over the lip pushes us backwards. If the route keeps
         // going straight, aim through the first wet cell. Braking at its
         // center can wash us back into the column on the very next jump.
@@ -274,17 +462,25 @@ public final class MovementWaterfall extends Movement {
         int next = executor == null ? -1 : executor.getPosition()+1;
         boolean straight = next>=0 && next<executor.getPath().movements().size()
                 && executor.getPath().movements().get(next).getDest().equals(exit);
-        int action = streamStroke(player, depth, pastLip, straight && !refill, exit);
-        boolean through = depth <= 0 && straight && (action >= 0 || ctx.world().getBlockState(dest).is(Blocks.WATER));
-        boolean sprint = (depth > 0 || through && pastLip < .7) && !refill;
-        if (TRACE) System.out.println("CADENCE waterfall at=" + player.position() + " climbing=" + climbing
-                + " sprint=" + sprint + " swimming=" + player.isSwimming() + " air=" + player.getAirSupply());
+        boolean wall = pastLip > -1.1 && pastLip < 1;
+        int action = wall ? streamStroke(player, depth, pastLip, straight && !refill, exit) : -1;
+        boolean through = wall && depth <= 0 && straight && (action >= 0 || ctx.world().getBlockState(dest).is(Blocks.WATER));
+        boolean landed = at >= route.cells.size()-1;
+        Stroke swim = steer(route,at,player.getY(),p -> solid(context,p.getX(),p.getY(),p.getZ()),
+                p -> ctx.world().getBlockState(p).is(Blocks.WATER));
+        boolean sprint = (depth > 0 || through && pastLip < .7 || !landed && swim.wet) && !refill;
+        if (TRACE) System.out.println("CADENCE waterfall at=" + player.position() + " cell=" + at + "/" + (route.cells.size()-1)
+                + " climbing=" + swim.climb + " sprint=" + sprint + " swimming=" + player.isSwimming() + " air=" + player.getAirSupply());
         if (player.isInWater()) player.setSprinting(sprint);
-        var aim = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), VecUtils.getBlockPosCenter(through ? exit : dest), ctx.playerRotations());
-        state.setTarget(new MovementState.MovementTarget(aim.withPitch(climbing ? WaterExit.pitch(action, depth) : 0),false));
+        Vec3 look = through ? VecUtils.getBlockPosCenter(exit) : landed ? VecUtils.getBlockPosCenter(dest)
+                : new Vec3(swim.x,player.getEyeY(),swim.z);
+        var aim = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), look, ctx.playerRotations());
+        float pitch = action >= 0 ? WaterExit.pitch(action, depth) : swim.climb && !landed ? -80 : 0;
+        state.setTarget(new MovementState.MovementTarget(aim.withPitch(pitch),false));
         state.setInput(Input.SPRINT,sprint);
-        state.setInput(Input.MOVE_FORWARD,!refill && pastLip < (through ? 1.1 : .25));
-        state.setInput(Input.JUMP,player.isInWater() && WaterExit.jump(action, depth));
+        // standing up here without having succeeded means the current put us down next to the exit, so walk over
+        state.setInput(Input.MOVE_FORWARD,!refill && (pastLip < (through ? 1.1 : .25) || !landed || player.onGround()));
+        state.setInput(Input.JUMP,player.isInWater() && (action >= 0 ? WaterExit.jump(action, depth) : !landed && swim.jump));
         return state;
     }
 }

@@ -100,7 +100,8 @@ final class SprintJump {
                 || player.hasEffect(MobEffects.JUMP_BOOST) || player.hasEffect(MobEffects.SLOW_FALLING) || player.hasEffect(MobEffects.LEVITATION)
                 || Math.abs(player.getAttributeValue(Attributes.JUMP_STRENGTH) - JUMP) > EPS || player.getAttributeValue(Attributes.GRAVITY) != GRAVITY
                 || player.getAttributeValue(Attributes.SAFE_FALL_DISTANCE) < SAFE_FALL
-                || !solidFloor(ctx, start.below()) || !clear(ctx, start.x, start.y, start.z, start.y + 3)) {
+                || !solidFloor(ctx, start.below()) || !clear(ctx, start.x, start.y, start.z, start.y + 3)
+                || !hop && pathPosition > 0 && edges(path, pathPosition - 1) && besideBend(path.positions().get(pathPosition - 1), start, player.position())) {
             return null;
         }
         double[] floors = new double[MAX_RUNWAY + 1];
@@ -133,6 +134,11 @@ final class SprintJump {
                 floors[n++] = NO_FLOOR;
             }
             floors[n++] = dest.y - start.y;
+            // the next move squeezes round a purple block, so be back on the ground a cell before it and run that part
+            if (!hop && edges(path, i + 1)) {
+                n--;
+                break;
+            }
         }
         double spacing = diagonal ? Math.sqrt(2) : 1;
         // solidFloor pins friction to 0.6, so the 0.216 / f^3 in the ground acceleration is 1
@@ -166,6 +172,19 @@ final class SprintJump {
         return Baritone.settings().allowSprint.value && player.getFoodData().getFoodLevel() > 6
                 && !(player.horizontalCollision && !player.minorHorizontalCollision)
                 && !player.hasEffect(MobEffects.BLINDNESS) && !player.isCrouching() && !player.isUsingItem() && !player.isFallFlying();
+    }
+
+    // a level diagonal with a block on the inside, the one the renderer paints purple
+    private static boolean edges(IPath path, int i) {
+        return i < path.movements().size() && path.movements().get(i) instanceof MovementDiagonal d && d.getSrc().y == d.getDest().y
+                && d.toWalkIntoCached != null && !d.toWalkIntoCached.isEmpty();
+    }
+
+    // the diagonal is done as soon as our feet are in its last cell, but our back half is still next to the block. same .8
+    // as Corner.beside, half a block plus half a player. both axes, so it doesn't matter which side the block was on
+    static boolean besideBend(BetterBlockPos from, BetterBlockPos to, Vec3 pos) {
+        double x = (pos.x - from.x - 0.5) * (to.x - from.x), z = (pos.z - from.z - 0.5) * (to.z - from.z);
+        return x < 0.8 || z < 0.8;
     }
 
     // is the column beside the first cells of the run, on the side we lean to, free of anything solid. the lane is narrower

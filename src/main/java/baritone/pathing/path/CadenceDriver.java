@@ -784,6 +784,7 @@ final class CadenceDriver {
             if (gap!=null && momentum(b,gap)) return true;
         }
         return jump.targets(b,route,parkour,target -> {
+            if (corner.dropsBeside(b,target,advice,adviceIndex,behavior.ctx.player().getYRot())) return false;
             if (target.terminal() && end<path.movements().size()
                     && path.movements().get(end) instanceof MovementCadenceStair next
                     && jump.runningRise(b,target.x(),target.y(),target.z(),
@@ -879,7 +880,7 @@ final class CadenceDriver {
         // live guide here so the last airborne stride keeps its sprint.
         if (rolling || !b.canSprint() || b.water || b.climbing || !frame.finalEdge() && advice.last()-adviceIndex!=2
                 || end>=path.movements().size() || !(path.movements().get(end) instanceof Movement stair)
-                || !(stair instanceof MovementCadenceStair || stair instanceof MovementCurrentHop || stair instanceof MovementCadenceWater
+                || !(stair instanceof MovementCadenceStair || stair instanceof MovementCurrentHop || stair instanceof MovementCliffJump || stair instanceof MovementCadenceWater
                 && Math.abs(stair.getDest().x-stair.getSrc().x)+Math.abs(stair.getDest().z-stair.getSrc().z)>1)
                 || !(path.movements().get(end-1) instanceof MovementTraverse last)) return false;
         int dx=last.getDest().x-last.getSrc().x, dz=last.getDest().z-last.getSrc().z;
@@ -902,8 +903,8 @@ final class CadenceDriver {
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
         if (keys.jump() && corner.approach(b,route)) return false;
-        // the purple block at a bend is something to run around, not hop beside
-        if (keys.jump() && !riseAhead(b) && corner.rubbing(b,advice,adviceIndex)) return false;
+        // the purple block at a bend is something to run around, not hop beside or over
+        if (keys.jump() && !stepNext(b) && corner.hopsBeside(b,keys,advice,adviceIndex,behavior.ctx.player().getYRot())) return false;
         if (first && !needsStroke) {
             Keys steady=guard.steadyRun(b,frame,route,lastFloor,action,behavior.ctx.player().getYRot());
             if (steady!=null && apply(b,steady,"steady-run")) return true;
@@ -980,6 +981,14 @@ final class CadenceDriver {
     private boolean riseAhead(Body b) {
         for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+4);i++) {
             if (route.y(i)>b.y+0.05) return true;
+        }
+        return false;
+    }
+
+    // the line can climb where A* walks around, and then the jump at its face isn't optional
+    private boolean stepNext(Body b) {
+        for (int i=route.index()+1;i<=Math.min(route.last(),route.index()+2);i++) {
+            if (route.y(i)>b.y+b.step) return true;
         }
         return false;
     }
