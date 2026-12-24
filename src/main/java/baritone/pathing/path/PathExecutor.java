@@ -583,9 +583,23 @@ public class PathExecutor implements IPathExecutor, Helper {
         int end = cadence.end;
         int start = cadence.from;
         int landed = cadence.position();
+        CadenceDriver last = cadence;
         cadence = null;
         sprintNextTick = false;
         List<? extends IMovement> moves = path.movements();
+        if (result == CadenceDriver.Result.REBASE && last.flowing()) {
+            // mid run and a few blocks off the line. going through the regular tick would call that lost
+            CadenceDriver next = CadenceDriver.follow(last,path,landed,behavior.baritone.bsi);
+            if (next != null) {
+                for (int i=start; i<=landed && i<moves.size(); i++) moves.get(i).reset();
+                recalcBP = true;
+                pathPosition = landed;
+                onChangeInPathPosition();
+                cadence = next;
+                return tickCadence();
+            }
+            if (!path.positions().get(landed).equals(ctx.playerFeet())) result = CadenceDriver.Result.RESUME;
+        }
         int resume = end;
         if (result != CadenceDriver.Result.ARRIVED) {
             resume = result == CadenceDriver.Result.REBASE ? landed

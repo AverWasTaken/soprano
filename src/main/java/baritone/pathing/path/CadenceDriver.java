@@ -4,6 +4,7 @@
 package baritone.pathing.path;
 
 import baritone.Baritone;
+import baritone.behavior.look.CombatAimMath;
 import baritone.altoclef.AltoClefSettings;
 import baritone.api.Settings.CadenceModelChoice;
 import baritone.api.pathing.calc.IPath;
@@ -52,6 +53,7 @@ final class CadenceDriver {
     private static final boolean PROFILE = Boolean.getBoolean("soprano.cadence.profile");
     private static final boolean RECORD_LINE = Boolean.getBoolean("soprano.cadence.recordLine");
     private static final int WINDOW = 72;
+    private static final double ASTRAY = 6;
     private static final Action[] ACTIONS = Action.values();
 
     private static final class Weights {
@@ -177,6 +179,7 @@ final class CadenceDriver {
                 Frame sample = new Frame();
                 for (int i=0; i<3; i++) warmup.choose(sample);
                 Trajectory.warmup(model,jumpModel,lineModel);
+                Flow.warmup();
                 if (fallback) mc.execute(() -> Baritone.settings().logger.value.accept(Component.literal(
                         "Cadence-1 could not load "+requested+". Using the bundled model. Check the game log.")));
                 if (TRACE) System.out.println("CADENCE loaded parameters=" + model.parameters()
@@ -230,6 +233,8 @@ final class CadenceDriver {
     private final Neo neo;
     private final CadenceModel.Session neoActor;
     private Neo.Edge wrap;
+    // outlives the driver, so a new window is just more map and not a new idea
+    private Flow flow;
     private int jumpTick=-1, adviceIndex, launchFrom;
     private double takeoffFloor;
     private boolean committed;
@@ -239,7 +244,7 @@ final class CadenceDriver {
     private final int reconsiderAt;
     private double lastFloor, high;
     private double previousX=Double.NaN,previousY,previousZ;
-    private int ticks, stalled, contacts, airborne, settled, reached;
+    private int ticks, flowIndex, stalled, contacts, airborne, settled, reached;
     private boolean safe, sprint, stopping, settlingGoal, changedAhead;
     private boolean needsStroke;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
@@ -283,12 +288,26 @@ final class CadenceDriver {
     }
 
     static CadenceDriver begin(PathingBehavior behavior, IPath path, int from, BlockStateInterface bsi) {
+        return begin(behavior,path,from,bsi,null);
+    }
+
+    /** Same run, next window. The flow cuts corners, so the feet only have to be near the node. */
+    static CadenceDriver follow(CadenceDriver last, IPath path, int from, BlockStateInterface bsi) {
+        Vec3 feet=last.behavior.ctx.player().position();
+        BetterBlockPos node=path.positions().get(from);
+        if (Math.hypot(feet.x-node.x-.5,feet.z-node.z-.5)>ASTRAY || Math.abs(feet.y-node.y)>3) return null;
+        return begin(last.behavior,path,from,bsi,last.flow);
+    }
+
+    boolean flowing() { return flow!=null && flow.active(); }
+
+    private static CadenceDriver begin(PathingBehavior behavior, IPath path, int from, BlockStateInterface bsi, Flow flow) {
         long started=PROFILE ? System.nanoTime() : 0;
         LocalPlayer player = behavior.ctx.player();
         CadenceModel model = readyModel();
         if (model == null || !player.onGround() || !eligible(behavior) || busy(behavior)
                 || behavior.wantsMovementHandoff()
-                || !path.positions().get(from).equals(behavior.ctx.playerFeet())) return null;
+                || flow==null && !path.positions().get(from).equals(behavior.ctx.playerFeet())) return null;
         CadenceTerrain terrain = new CadenceTerrain();
         terrain.refresh(bsi);
         Guide route = new Guide(WINDOW+1);
@@ -296,7 +315,7 @@ final class CadenceDriver {
         boolean ford=false;
         int lastBank=0;
         double base = terrain.feet(start,from<path.movements().size() && path.movements().get(from) instanceof MovementCadenceWade);
-        if (!Double.isFinite(base) || Math.abs(player.getY()-base) > 0.51) return null;
+        if (!Double.isFinite(base) || flow==null && Math.abs(player.getY()-base) > 0.51) return null;
         route.start(start.x+0.5,base,start.z+0.5);
         for (int i=from; i<Math.min(from+WINDOW,path.movements().size()); i++) {
             Movement movement=(Movement)path.movements().get(i);
@@ -336,6 +355,11 @@ final class CadenceDriver {
             route=dry;
         }
         CadenceDriver driver=new CadenceDriver(behavior,path,from,terrain,route,model,ford);
+        if (flow!=null) {
+            flow.world(terrain);
+            driver.flow=flow;
+            driver.lastFloor=player.getY();
+        }
         if (PROFILE) driver.setupNs=System.nanoTime()-started;
         return driver;
     }
@@ -460,6 +484,13 @@ final class CadenceDriver {
     // next tick, including through jumps, vetoes and coast corrections.
     private void predict(Body actual, Keys effective) {
         if (!Baritone.settings().renderPath.value || !Baritone.settings().cadencePreview.value) return;
+        if (flowing()) {
+            List<Vec3> line=new ArrayList<>();
+            for (double[] p:flow.ahead(30)) line.add(new Vec3(p[0],p[1],p[2]));
+            projection=List.copyOf(line);
+            drawnAt=behavior.ctx.player().tickCount;
+            return;
+        }
         forecast.predict(actual,effective,behavior.ctx.player().getYRot(),lastFloor,route,!rolling,plan,jumpTick,
                 jumpsAllowed(behavior),ExperimentalMovement.allowParkour(),Baritone.settings().sprintJumpingDiagonals.value);
         List<Vec3> line=new ArrayList<>(forecast.size());
@@ -518,6 +549,8 @@ final class CadenceDriver {
             return stopAtLip(b);
         }
         if (busy(behavior)) {
+            // an airborne hop of ours is an ordinary carry from here on
+            if (flow!=null) flow.drop();
             boolean planned = committed && jumpTick>=0;
             // An ordinary hop can also depend on holding forward to reach
             // support, or crouching to avoid bouncing off a slime landing.
@@ -559,12 +592,21 @@ final class CadenceDriver {
             high=route.progress();
             stalled=0;
         } else stalled++;
+        // the guide's cursor waits for us at steps we went around, so count nodes instead
+        if (flowing()) {
+            stalled=adviceIndex==flowIndex && stalled<40 ? Math.min(stalled,18) : 0;
+        }
+        flowIndex=adviceIndex;
         // Sliding along a face can still make full progress down the path.
         contacts = stalled>0 && b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
         // Expose real grounded progress for lookahead and the path renderer.
         // A projected cursor alone can be several nodes ahead of a landing.
         boolean onRoute = b.ground && behavior.ctx.playerFeet().equals(path.positions().get(from+adviceIndex));
-        if (onRoute) reached = adviceIndex;
+        boolean near=flowing() && b.ground && Math.hypot(b.x-advice.x(adviceIndex),b.z-advice.z(adviceIndex))<ASTRAY
+                && Math.abs(b.y-advice.y(adviceIndex))<=3;
+        if (onRoute || near) reached = adviceIndex;
+        if (near && reached>0 && !behavior.wantsMovementHandoff() && !stopping && eligible(behavior)
+                && (extended || rolling && reached>=WINDOW/2)) return done(Result.REBASE,"next-window");
         if (onRoute && !b.water && !guard.wading(b) && !behavior.wantsMovementHandoff()
                 && (extended && !stopping && exit==MotionGuard.Exit.RELEASE || rolling && reached>=WINDOW/2
                 || reached>=reconsiderAt && reached+5<=advice.last() && !busy(behavior) && eligible(behavior))) {
@@ -612,6 +654,7 @@ final class CadenceDriver {
         if (!stopping && settled==0) {
             // The segment ends at the start of a runway. Treating it as a
             // stopping point makes the ordinary policy walk the last block.
+            if (flow(b)) return Result.ACTIVE;
             if (carryIntoRun(b)) return Result.ACTIVE;
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
@@ -659,6 +702,32 @@ final class CadenceDriver {
             return done(Result.RESUME,"veto");
         }
         return completeLanding(b);
+    }
+
+    private boolean flow(Body b) {
+        if (!Baritone.settings().cadenceFlow.value || !jumpsAllowed(behavior) || !Baritone.settings().sprintJumpingDiagonals.value
+                || fallLimit(behavior.ctx.player())<3) {
+            flow=null;
+            return false;
+        }
+        if (flow==null) flow=new Flow(terrain,Baritone.getExecutor(),
+                CombatAimMath.mouseQuantum(Minecraft.getInstance().options.sensitivity().get()));
+        if (!b.ground && !flow.flying()) return false;
+        long start=PROFILE ? System.nanoTime() : 0;
+        Rotation current=behavior.ctx.playerRotations();
+        Keys keys=flow.next(b,current.getYaw(),Baritone.settings().freeLook.value ? behavior.ctx.player().getYRot() : Float.NaN,
+                advice,guard,this::copyAim);
+        if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
+        if (keys==null) {
+            if (TRACE) System.out.println("CADENCE flow off reason="+flow.why());
+            return false;
+        }
+        Rotation desired=turnTarget(current,keys.yaw());
+        Rotation actual=behavior.baritone.getLookBehavior().getAimProcessor().peekRotation(desired);
+        exit=keys.jump() || !b.ground ? MotionGuard.Exit.CARRY : MotionGuard.Exit.RELEASE;
+        safe=b.ground && !keys.jump();
+        settlingGoal=false;
+        return send(b,keys,new Keys(1,0,keys.jump(),true,false,actual.getYaw(),actual.getPitch()),desired,"FLOW");
     }
 
     // During a setup hop, braking on the runway is still possible. After

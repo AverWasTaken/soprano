@@ -31,8 +31,10 @@ case "${1:-verify}" in
     profiles) class=Profiles ;;
     pace) class=Pace ;;
     inference) class=InferenceCheck ;;
+    # JAVA_TOOL_OPTIONS="-Dflow=true -Dkind=2 -Dn=20" picks the controller, the ground and how many maps
+    flow) class=FlowLab ;;
     eval|replay|bench) class=Lab ;;
-    *) echo "Usage: neural/run {compile|verify|safety|steps|stairs|flight|corners|neos|lines|guard|locate|latency|profiles|pace|inference|eval|replay|bench}" >&2; exit 2 ;;
+    *) echo "Usage: neural/run {compile|verify|safety|steps|stairs|flight|corners|neos|lines|guard|locate|latency|profiles|pace|inference|flow|eval|replay|bench}" >&2; exit 2 ;;
 esac
 if [ "$class" != Lab ] && [ "$#" -gt 0 ]; then shift; fi
 compile

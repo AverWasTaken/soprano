@@ -554,6 +554,14 @@ public final class Settings {
     public final Setting<Boolean> cadenceMovement = new Setting<>(true);
 
     /**
+     * On ordinary dry ground, plan the next second and a half of sprint jumps by trying them out in a physics
+     * simulation, instead of asking the Cadence-1 network for one step at a time. Keeps sprint through hills
+     * and corners. Needs {@link #cadenceMovement}, {@link #sprintJumpingDiagonals} and a
+     * {@link #maxFallHeightNoWater} of at least 3. Experimental.
+     */
+    public final Setting<Boolean> cadenceFlow = new Setting<>(true);
+
+    /**
      * Let Cadence-3 use stepping stones, running climbs and existing waterfalls for
      * custom goals such as #goto. May leave one block in a current or up to three
      * per wall. Block moves need allowPlace and allowParkourAscend. Pouring a new
