@@ -57,6 +57,8 @@ public final class Flow {
         final Body[] before;
         // true where the player is standing and may change their mind
         final boolean[] stop;
+        // already over the edge and steering back. the way home may cross the drop, that's rather the point
+        boolean rescue;
 
         Plan(List<Keys> keys,List<Body> before,List<Boolean> stop) {
             this.keys=keys.toArray(new Keys[0]);
@@ -266,6 +268,7 @@ public final class Flow {
             states.add(p.copy());
             stops.add(true);
             plan=new Plan(keys,states,stops);
+            plan.rescue=true;
             at=0;
             afloat=true;
             Body landing=check(b,camera,guard,mouse);
@@ -353,7 +356,7 @@ public final class Flow {
             apex=Math.max(apex,b.y);
             // a bump in the air is just ugly. one from standing means there's still time to do better
             why=b.water || b.lava || b.climbing ? "wet" : !mid && t<end && b.horizontal && !b.minor && !plan.scrapes(t) ? "hit"
-                    : !b.safeFall(apex-b.y,t-at+1) ? "fall" : !guard.clear(x,y,z,b,Math.min(floor,b.y)) ? "guard" : !shallow(b,floor) ? "deep" : "";
+                    : !b.safeFall(apex-b.y,t-at+1) ? "fall" : !guard.clear(x,y,z,b,Math.min(floor,b.y)) ? "guard" : !plan.rescue && !shallow(b,floor) ? "deep" : "";
             if (!why.isEmpty()) { why+=landing!=null ? " stopping" : mid ? " midair" : ""; return null; }
             if (b.ground) floor=apex=b.y;
             if (landing==null && t>=end-1) {

@@ -124,6 +124,33 @@ public class FlowTest {
     }
 
     @Test
+    public void knockedOffARidgeItSteersBack() {
+        MotionWorld w=world((x,y,z) -> y<0 && (x>=-1 && x<=1 || y<-20) ? STONE : AIR);
+        Guide g=straight(60,z -> 0);
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        MotionSim sim=new MotionSim(w);
+        Body b=standing();
+        sim.reset(b);
+        float yaw=0;
+        boolean shoved=false;
+        for (int t=0;t<60;t++) {
+            // straight after a takeoff, past the edge before anybody can do anything about it
+            if (!shoved && t>15 && !b.ground && b.vy>.2) {
+                b.vx=.45;
+                shoved=true;
+            }
+            float now=yaw;
+            Keys k=flow.next(b,yaw,Float.NaN,g,guard,() -> q -> q.yaw());
+            assertNotNull("gave up at "+t+" x="+b.x+" "+flow.why()+now,k);
+            yaw=k.yaw();
+            sim.step(k,yaw);
+            assertTrue("fell at "+t,b.y>-1);
+        }
+        assertTrue(shoved);
+    }
+
+    @Test
     public void slowThinkingIsNotStopping() {
         // nobody ever answers. it should still only hand back with both feet on the floor
         MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
