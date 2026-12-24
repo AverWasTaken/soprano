@@ -94,6 +94,19 @@ public class FlowTest {
     }
 
     @Test
+    public void handsOverOnTheLine() {
+        // along and then diagonally, onto a floor we don't do. cutting the bend is fine, ending beside it isn't
+        MotionWorld w=world((x,y,z) -> y<0 ? z>=30 ? ICE : STONE : AIR);
+        Guide g=new Guide(40);
+        g.start(.5,0,.5);
+        for (int z=1;z<=14;z++) g.add(.5,0,z+.5);
+        for (int i=1;i<=20;i++) g.add(i+.5,0,14+i+.5);
+        Step end=last(run(w,g,Runnable::run));
+        assertTrue("got to "+end,end.z>24 && end.z<31);
+        assertTrue("left us at "+end,Math.sqrt(g.lateralSquared(end.x,end.z))<1.2);
+    }
+
+    @Test
     public void neverHopsOverARavine() {
         // the path walks around the end of it. the straight line would not
         MotionWorld w=world((x,y,z) -> y<0 && !(z>=12 && z<=13 && x<6) ? STONE : AIR);

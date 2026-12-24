@@ -58,6 +58,8 @@ final class FlowLab {
                 found=path(sx,sz,gx,gz);
             }
             route=found;
+            // full blocks the flow won't touch, so somebody else has to take over at a run
+            if (Boolean.getBoolean("strips")) for (int x=0;x<SIZE;x++) for (int z=30;z<SIZE;z++) if ((z-30)%24<3) world.put(x,h(x,z)-1,z,SOUL_SOIL);
         }
 
         // caves and towns. four wide rooms, four wide doors in some of the walls, right angles everywhere
@@ -206,6 +208,14 @@ final class FlowLab {
             exit=MotionGuard.Exit.RELEASE;
         }
 
+        int tick;
+        // randomLooking113 is two degrees of noise by default, and it's the same noise for the fork
+        static final double SHAKE=Double.parseDouble(System.getProperty("shake","2"));
+        static float shaky(float cur,float want,int t) {
+            double r=new SplittableRandom(t*77L).nextDouble()-.5;
+            if (Math.abs(r)<.1) r*=4;
+            return mouse(cur,want+(float)(r*SHAKE));
+        }
         static float mouse(float cur,float want) {
             double d=Math.IEEEremainder(want-cur,360);
             return cur+(float)(Math.rint(d/.15)*.15);
@@ -213,12 +223,13 @@ final class FlowLab {
         private java.util.function.Supplier<Flight.Aim> aim() {
             return () -> {
                 float[] y={yaw};
-                return k -> { if (k.forward()!=0) y[0]=mouse(y[0],k.yaw()); return y[0]; };
+                int[] t={tick};
+                return k -> { if (k.forward()!=0) y[0]=shaky(y[0],k.yaw(),t[0]++); return y[0]; };
             };
         }
 
         private boolean apply(Body b,Keys k,String name) {
-            Keys e=new Keys(k.forward(),k.left(),k.jump(),k.sprint(),k.sneak(),k.forward()==0 ? yaw : mouse(yaw,k.yaw()),0);
+            Keys e=new Keys(k.forward(),k.left(),k.jump(),k.sprint(),k.sneak(),k.forward()==0 ? yaw : shaky(yaw,k.yaw(),tick),0);
             if (jumpTick>=0 && (name.equals("FLIGHT") || name.equals("CORNER"))) {
                 if (!(turn!=null ? corner.safe(b,turn,plan,jumpTick,e,yaw) : jump.safe(b,plan,jumpTick,e,yaw,takeoffFloor))) return false;
                 exit=MotionGuard.Exit.RELEASE;
@@ -268,11 +279,11 @@ final class FlowLab {
 
         @Override
         public Keys next(Body b,float camera) {
-            yaw=camera; want=veto=""; act="";
+            tick++; yaw=camera; want=veto=""; act="";
             if (b.ground) lastFloor=b.y;
             if (flow!=null && flow.flying()) {
                 Keys k=flow.next(b,yaw,Float.NaN,advice,guard,aim());
-                if (k!=null) { if (k.jump()) whys.merge(corner.hopsBeside(b,k,advice,adviceIndex,yaw) ? "hop purple" : "hop",1,Integer::sum); exit=MotionGuard.Exit.CARRY; send(new Keys(1,0,k.jump(),true,false,mouse(yaw,k.yaw()),0),"FLOW"); return sent; }
+                if (k!=null) { if (k.jump()) whys.merge(corner.hopsBeside(b,k,advice,adviceIndex,yaw) ? "hop purple" : "hop",1,Integer::sum); exit=MotionGuard.Exit.CARRY; send(new Keys(1,0,k.jump(),true,false,shaky(yaw,k.yaw(),tick),0),"FLOW"); return sent; }
                 lost++;
                 whys.merge(flow.why(),1,Integer::sum);
             }
@@ -281,7 +292,8 @@ final class FlowLab {
                 jumpTick=-1; turn=null;
             }
             route.update(b,world,frame,from+advice.last()==whole.last());
-            adviceIndex=route==advice ? route.index() : advice.nearestNode(b);
+            boolean flowed=flow!=null && flow.active();
+            adviceIndex=route==advice && !flowed ? route.index() : advice.nearestNode(b);
             boolean on=b.ground && (int)Math.floor(b.x)==(int)Math.floor(advice.x(adviceIndex))
                     && (int)Math.floor(b.z)==(int)Math.floor(advice.z(adviceIndex)) && Math.abs(b.y-advice.y(adviceIndex))<.1;
             if (flow!=null && flow.active() && b.ground) on=true;
@@ -293,8 +305,12 @@ final class FlowLab {
             }
             if (flow!=null && b.ground) {
                 Keys k=flow.next(b,yaw,Float.NaN,advice,guard,aim());
-                if (k!=null) { if (k.jump()) whys.merge(corner.hopsBeside(b,k,advice,adviceIndex,yaw) ? "hop purple" : "hop",1,Integer::sum); exit=MotionGuard.Exit.CARRY; send(new Keys(1,0,k.jump(),true,false,mouse(yaw,k.yaw()),0),"FLOW"); return sent; }
+                if (k!=null) { if (k.jump()) whys.merge(corner.hopsBeside(b,k,advice,adviceIndex,yaw) ? "hop purple" : "hop",1,Integer::sum); exit=MotionGuard.Exit.CARRY; send(new Keys(1,0,k.jump(),true,false,shaky(yaw,k.yaw(),tick),0),"FLOW"); return sent; }
                 whys.merge(flow.why(),1,Integer::sum);
+                if (flowed && adviceIndex>0 && adviceIndex<advice.last()) {
+                    begin(from+adviceIndex,b);
+                    return next(b,camera);
+                }
             }
             turn=corner.next(b,route);
             if (turn!=null) {
@@ -333,6 +349,8 @@ final class FlowLab {
     }
 
     /** Stops ten blocks early. Braking at the goal is somebody else's problem. */
+    static final boolean SHOVE=Boolean.getBoolean("shove");
+    static final java.util.concurrent.atomic.AtomicInteger hurt=new java.util.concurrent.atomic.AtomicInteger(),backwards=new java.util.concurrent.atomic.AtomicInteger();
     static List<Row> lose(String why,Land land,Player p,Body b,List<Row> rows) {
         StringBuilder o=new StringBuilder("LOST "+why+" t="+rows.size());
         if (p instanceof Driver d) o.append(String.format(" node %d/%d lost=%d",d.from+d.adviceIndex,d.whole.last(),lost));
@@ -347,7 +365,7 @@ final class FlowLab {
         }
         for (Row r:rows.stream().filter(r -> r.speed<.05).limit(1).toList()) {
             int at=rows.indexOf(r);
-            o.append("\n   first stuck t="+at);
+            o.append(String.format("\n   first stuck t=%d field ",at));
             for (Row q:rows.subList(Math.max(0,at-14),Math.min(rows.size(),at+30))) o.append(String.format("\n   %.2f %.2f %.2f v%.2f %s%s%s%s yaw %.1f %s",q.x,q.y,q.z,q.speed,q.ground?"G":"-",q.jump?"J":".",q.sprint?"S":".",q.hit?"H":".",q.yaw,q.act));
         }
         System.err.println(o);
@@ -362,12 +380,23 @@ final class FlowLab {
         double ex=g.x(g.last()),ez=g.z(g.last());
         float yaw=Frame.angle(g.x(1)-g.x(0),g.z(1)-g.z(0),0,1);
         for (int t=0;t<limit && Math.hypot(b.x-ex,b.z-ez)>10;t++) {
+            if (SHOVE && rows.size()%60==40) {
+                double way=new SplittableRandom(rows.size()*31L+(long)(b.x*1e3)).nextDouble(6.28);
+                b.vx=b.vx/2+.4*Math.cos(way); b.vz=b.vz/2+.4*Math.sin(way);
+                if (b.ground) { b.vy=.36; b.ground=false; }
+            }
+            double falling=b.y+b.fallDistance;
             Keys k=p.next(b,yaw);
             if (k==null) return lose("no input",land,p,b,rows);
             boolean ground=b.ground;
             if (!k.sprint()) b.sprint=false;
             sim.step(k,yaw);
             if (k.forward()!=0) yaw=k.yaw();
+            if (b.ground && !ground && falling-b.y>3.01) hurt.incrementAndGet();
+            if (rows.size()>12) {
+                Row r=rows.get(rows.size()-12),q=rows.get(rows.size()-6);
+                if (!SHOVE && (q.x-r.x)*(b.x-q.x)+(q.z-r.z)*(b.z-q.z)<-.05) backwards.incrementAndGet();
+            }
             rows.add(new Row(b.x,b.y,b.z,Math.hypot(b.vx,b.vz),ground,k.sprint(),ground && k.jump(),b.horizontal && !b.minor,yaw,p.act(),p.want(),p.veto()));
             if (b.y<BASE-19) return lose("fell",land,p,b,rows);
         }
@@ -443,7 +472,7 @@ final class FlowLab {
                 Player p=new Driver(land.world,land.route,models,land.start());
                 return Map.entry(land,Optional.ofNullable(ride(land,p,1500)));
             }).toList().forEach(e -> t.add(e.getValue().orElse(null),e.getKey()));
-            System.out.printf("%-7s %s%s%n",KINDS[kind],t,Driver.FLOW ? " | "+whys : "");
+            System.out.printf("%-7s %s%s%n",KINDS[kind],t," | backwards="+backwards+" hurt="+hurt+" "+whys);
         }
     }
 }

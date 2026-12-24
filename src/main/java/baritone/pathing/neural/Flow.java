@@ -38,6 +38,8 @@ public final class Flow {
     private MotionSim sim;
     private Plan plan;
     private int at, join=-1, wait, here;
+    // clipped an edge and the floor is a tick or two later than promised
+    private boolean afloat;
     // one pixel of mouse, in degrees. aim off the grid and the hop lands next to where we said
     private final float pixel;
     private CompletableFuture<Plan> pending;
@@ -69,6 +71,10 @@ public final class Flow {
             return false;
         }
 
+        boolean astray(int t,Body b) {
+            return Math.hypot(before[t].x-b.x,before[t].z-b.z)>.35 || Math.abs(before[t].y-b.y)>.1;
+        }
+
         int next(int from) {
             for (int i=from+1;i<stop.length;i++) if (stop[i]) return i;
             return stop.length-1;
@@ -87,11 +93,12 @@ public final class Flow {
     }
 
     public String why() { return why; }
-    public boolean flying() { return plan!=null && at>0 && !plan.stop[at]; }
+    public boolean flying() { return plan!=null && (afloat || at>0 && !plan.stop[at]); }
     public boolean active() { return plan!=null; }
 
     public void drop() {
         plan=null;
+        afloat=false;
         pending=null;
         join=-1;
     }
@@ -152,7 +159,8 @@ public final class Flow {
         view=look;
         if (!suited(b)) { why="body"; drop(); return null; }
         int end=0;
-        if (!flying()) {
+        boolean standing=!flying();
+        if (standing) {
             if (!b.ground || b.vy>0) { why="air"; drop(); return null; }
             // the route's own cursor waits at the bottom of a step even when we took another way up
             here=route.nearestNode(b);
@@ -161,7 +169,7 @@ public final class Flow {
             for (int i=here+1;i<=end;i++) left+=Math.hypot(route.x(i)-route.x(i-1),route.z(i)-route.z(i-1));
             // whoever is next expects to find us on the route, so walk back onto it first
             boolean astray=Math.hypot(b.x-route.x(here),b.z-route.z(here))>.9 || Math.abs(b.y-route.y(here))>.1;
-            if (left<(plan!=null && astray ? 3 : MIN_LEFT)) { why="reach"; drop(); return null; }
+            if (left<(plan==null ? MIN_LEFT : astray ? 2 : 5)) { why="reach"; drop(); return null; }
         }
         if (plan!=null && at==join) {
             Plan fresh=pending.getNow(null);
@@ -172,18 +180,24 @@ public final class Flow {
                 at=0;
             }
         }
-        if (plan!=null && at>=plan.keys.length) { why="ran out"; drop(); }
+        if (standing && plan!=null && (at>=plan.keys.length || plan.astray(at,b))) quick(b,camera,route,end);
         if (plan==null) {
             if (wait>0) { why="wait"; return null; }
             if (!runIn(b,camera,route,end)) { why="run in"; return null; }
         }
         Body landing=check(b,camera,guard,mouse);
+        // the world, or our own shaky mouse, had other ideas. we're standing, so have a new one
+        if (landing==null && standing) {
+            quick(b,camera,route,end);
+            if (plan!=null) landing=check(b,camera,guard,mouse);
+        }
+        if (landing==null && !standing) landing=save(b,camera,guard,mouse);
         if (landing==null) {
             drop();
             wait=3;
             return null;
         }
-        if (pending==null && !flying()) {
+        if (pending==null && standing) {
             // far enough ahead for the other thread to finish, but not so far that we plan around old news
             int from=at;
             do from=plan.next(from); while (from<at+LEAD && from<plan.stop.length-1);
@@ -196,6 +210,7 @@ public final class Flow {
                 pending=CompletableFuture.supplyAsync(() -> new Search(copy,pixel,eyes,false).run(start,yaw,HORIZON,BEAM,BUDGET),worker).exceptionally(e -> null);
             }
         }
+        if (at>=plan.keys.length || plan.stop[at] && !b.ground) return new Keys(1,0,false,true,false,camera,0);
         return plan.keys[at++];
     }
 
@@ -225,12 +240,47 @@ public final class Flow {
         }
         at=0;
         // wedged in some corner. a tiny search costs a few ms once, standing there costs forever
-        if (plan==null) {
-            plan=new Search(new Ground(world,route,here,end),pixel,view,true).run(b,camera,12,4,15_000_000L);
-            if (plan==null) wait=5;
-        }
+        if (plan==null) quick(b,camera,route,end);
+        if (plan==null) wait=5;
         return plan!=null;
     }
+
+    // somebody hit us off the arc. any direction with a floor at the end of it is a good direction
+    private Body save(Body b,float camera,MotionGuard guard,Supplier<Flight.Aim> mouse) {
+        String first=why;
+        for (int turn:new int[]{0,30,-30,60,-60,90,-90,135,-135,180}) {
+            drop();
+            List<Keys> keys=new ArrayList<>();
+            List<Body> states=new ArrayList<>();
+            List<Boolean> stops=new ArrayList<>();
+            Body p=b.copy();
+            sim.reset(p);
+            for (int t=0;t<24 && !p.ground;t++) {
+                states.add(p.copy());
+                stops.add(false);
+                Keys k=new Keys(1,0,false,true,false,camera+turn,0);
+                keys.add(k);
+                sim.step(k,seen(view,camera+turn));
+            }
+            if (!p.ground || keys.isEmpty()) continue;
+            states.add(p.copy());
+            stops.add(true);
+            plan=new Plan(keys,states,stops);
+            at=0;
+            afloat=true;
+            Body landing=check(b,camera,guard,mouse);
+            if (landing!=null) return landing;
+        }
+        why=first;
+        return null;
+    }
+
+    private void quick(Body b,float camera,Guide route,int end) {
+        drop();
+        at=0;
+        plan=new Search(new Ground(world,route,here,end),pixel,view,true).run(b,camera,12,4,15_000_000L);
+    }
+
 
     private Plan start(Body b,float camera,float want,boolean hop) {
         List<Keys> keys=new ArrayList<>();
@@ -283,30 +333,37 @@ public final class Flow {
         Body b=actual.copy();
         sim.reset(b);
         Flight.Aim aim=mouse.get();
-        int end=plan.next(at);
+        boolean late=plan.stop[at] && !b.ground,mid=flying(),next=false;
+        int end=late ? at : plan.next(at);
         double floor=plan.before[at].y,apex=b.y+Math.max(0,b.fallDistance);
-        for (int i=at;i>=0;i--) if (plan.stop[i]) { floor=plan.before[i].y; break; }
+        for (int i=at-(late ? 1 : 0);i>=0;i--) if (plan.stop[i]) { floor=plan.before[i].y; break; }
         Body landing=null;
         lastYaw=camera;
-        for (int t=at;t<end+24;t++) {
+        for (int t=at;t<end+30;t++) {
             double x=b.x,y=b.y,z=b.z;
             Keys k=Keys.NONE;
             if (t<end) {
                 k=plan.keys[t];
                 lastYaw=aim.turn(k);
                 k=new Keys(1,0,k.jump(),true,false,lastYaw,0);
-            } else b.sprint=false;
+            } else if (landing==null) k=new Keys(1,0,false,true,false,lastYaw=aim.turn(new Keys(1,0,false,true,false,lastYaw,0)),0);
+            else b.sprint=false;
             sim.step(k,seen(view,lastYaw));
+            if (t==at) next=!b.ground;
             apex=Math.max(apex,b.y);
-            why=b.water || b.lava || b.climbing ? "wet" : t<end && b.horizontal && !b.minor && !plan.scrapes(t) ? "hit" : !b.safeFall(apex-b.y,t-at+1) ? "fall"
-                    : !guard.clear(x,y,z,b,Math.min(floor,b.y)) ? "guard" : !shallow(b,floor) ? "deep" : "";
-            if (!why.isEmpty()) { why+=t>=end ? " stopping" : flying() ? " midair" : ""; return null; }
+            // a bump in the air is just ugly. one from standing means there's still time to do better
+            why=b.water || b.lava || b.climbing ? "wet" : !mid && t<end && b.horizontal && !b.minor && !plan.scrapes(t) ? "hit"
+                    : !b.safeFall(apex-b.y,t-at+1) ? "fall" : !guard.clear(x,y,z,b,Math.min(floor,b.y)) ? "guard" : !shallow(b,floor) ? "deep" : "";
+            if (!why.isEmpty()) { why+=landing!=null ? " stopping" : mid ? " midair" : ""; return null; }
             if (b.ground) floor=apex=b.y;
-            if (t==end-1) {
-                if (!b.ground) { why="short"; return null; }
-                landing=b.copy();
+            if (landing==null && t>=end-1) {
+                if (b.ground) landing=b.copy();
+                else if (t>end+8) { why="short"; return null; }
             }
-            if (t>=end && b.ground && b.vx*b.vx+b.vz*b.vz<9e-6) return landing;
+            if (landing!=null && t>=end && b.ground && b.vx*b.vx+b.vz*b.vz<9e-6) {
+                afloat=next;
+                return landing;
+            }
         }
         why="slides";
         return null;
@@ -317,7 +374,7 @@ public final class Flow {
         int x=(int)Math.floor(b.x),z=(int)Math.floor(b.z);
         for (int y=(int)Math.floor(Math.max(b.y,floor)+.01);y>=floor-4;y--) {
             Material m=world.at(x,y,z);
-            if (m!=AIR && m!=CARPET && m!=SNOW_1) return m==STONE || m==DIRT_PATH || m==SLAB || m==STAIRS;
+            if (m!=AIR && m!=CARPET && m!=SNOW_1) return m!=UNKNOWN && !m.liquid();
         }
         return false;
     }
@@ -326,11 +383,14 @@ public final class Flow {
     static final class Ground implements MotionWorld {
         final int x0,y0,z0,width,height,depth,first,count;
         final byte[] cells;
+        // somebody else runs from the last node on
+        final boolean handover;
         final double[] rx,ry,rz;
         private static final byte UNREAD=-1;
         private static final Material[] TYPES=Material.values();
 
         Ground(MotionWorld live,Guide route,int here,int end) {
+            handover=end<here+REACH;
             first=Math.max(0,here-2);
             count=end-first+1;
             rx=new double[count]; ry=new double[count]; rz=new double[count];
@@ -380,7 +440,7 @@ public final class Flow {
         Body b;
         Node parent;
         float yaw,want;
-        boolean jump;
+        boolean jump,done;
         int ticks;
         double cost,floor,score;
     }
@@ -441,13 +501,22 @@ public final class Flow {
                     }
                     double a=Math.min(via(t,t+d),via(t,t-d)),b=Math.min(via(t,t+1),via(t,t-1));
                     if (a>b) { double swap=a; a=b; b=swap; }
-                    double far=b-a>=1 ? a+1 : (a+b+Math.sqrt(2-(a-b)*(a-b)))/2;
+                    double slow=1;
+                    // cut whatever you like, but be back on the line when it ends. the next one can only read the line
+                    if (world.handover) slow+=Math.min(3,Math.max(0,offLine(tx,tz)-Math.max(.5,top[0]/3-1.5)));
+                    double far=b-a>=slow ? a+slow : (a+b+Math.sqrt(2*slow*slow-(a-b)*(a-b)))/2;
                     if (far<left[t]-1e-6) {
                         left[t]=far;
                         open.add(new double[]{far,t});
                     }
                 }
             }
+        }
+
+        private double offLine(int cx,int cz) {
+            double x=cx+world.x0+.5,z=cz+world.z0+.5,best=FAR;
+            for (int i=0;i<world.count;i++) best=Math.min(best,(world.rx[i]-x)*(world.rx[i]-x)+(world.rz[i]-z)*(world.rz[i]-z));
+            return Math.sqrt(best);
         }
 
         private double via(int from,int to) {
@@ -539,6 +608,14 @@ public final class Flow {
                 }
                 for (int i=0;i<Math.min(beam,here.size());i++) {
                     Node n=here.get(i);
+                    // the end of our ground. past it is nothing we know, so arriving is as good as a full horizon
+                    if (n.done) {
+                        if (n.score+t*.33<record) {
+                            record=n.score+t*.33;
+                            best=n;
+                        }
+                        continue;
+                    }
                     float aim=bearing(n.b,n.floor);
                     for (int turn:TURNS) {
                         grow(line,n,aim+turn,true);
@@ -546,7 +623,8 @@ public final class Flow {
                     }
                 }
             }
-            return best==null ? null : unroll(best);
+            // running into a wall is also a plan. not one of ours
+            return best==null || !best.done && left(best.b.x,best.b.z,best.b.y)>left(start.x,start.z,start.y)-.7 ? null : unroll(best);
         }
 
         private void grow(List<List<Node>> line,Node from,float want,boolean jump) {
@@ -574,6 +652,7 @@ public final class Flow {
             n.cost=cost+(near ? 3 : 0)+bend*bend*.00006;
             double here=left(b.x,b.z,b.y);
             if (here>=FAR) return;
+            n.done=here<1.2;
             n.score=Math.min(left(b.x+b.vx*3,b.z+b.vz*3,b.y),here+.5)+n.cost;
             line.get(n.ticks).add(n);
         }

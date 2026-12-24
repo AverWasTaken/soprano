@@ -235,6 +235,7 @@ final class CadenceDriver {
     private Neo.Edge wrap;
     // outlives the driver, so a new window is just more map and not a new idea
     private Flow flow;
+    private boolean handover;
     private int jumpTick=-1, adviceIndex, launchFrom;
     private double takeoffFloor;
     private boolean committed;
@@ -244,7 +245,7 @@ final class CadenceDriver {
     private final int reconsiderAt;
     private double lastFloor, high;
     private double previousX=Double.NaN,previousY,previousZ;
-    private int ticks, flowIndex, stalled, contacts, airborne, settled, reached;
+    private int ticks, flowIndex, flowStuck, stalled, contacts, airborne, settled, reached;
     private boolean safe, sprint, stopping, settlingGoal, changedAhead;
     private boolean needsStroke;
     private MotionGuard.Exit exit = MotionGuard.Exit.RELEASE;
@@ -300,6 +301,8 @@ final class CadenceDriver {
     }
 
     boolean flowing() { return flow!=null && flow.active(); }
+    /** Still running, or let go of the keys this very tick. */
+    boolean flowed() { return flowing() || handover; }
 
     private static CadenceDriver begin(PathingBehavior behavior, IPath path, int from, BlockStateInterface bsi, Flow flow) {
         long started=PROFILE ? System.nanoTime() : 0;
@@ -587,16 +590,17 @@ final class CadenceDriver {
             committed=false;
         }
         route.update(b,terrain,frame,!rolling);
-        adviceIndex=route==advice ? route.index() : advice.nearestNode(b);
+        // the guide's cursor waits for us at steps we went around
+        boolean flowed=flowing();
+        adviceIndex=route==advice && !flowed ? route.index() : advice.nearestNode(b);
         if (route.progress()>high+0.06) {
             high=route.progress();
             stalled=0;
         } else stalled++;
-        // the guide's cursor waits for us at steps we went around, so count nodes instead
-        if (flowing()) {
-            stalled=adviceIndex==flowIndex && stalled<40 ? Math.min(stalled,18) : 0;
-        }
+        // so count nodes instead
+        flowStuck=adviceIndex==flowIndex ? flowStuck+1 : 0;
         flowIndex=adviceIndex;
+        if (flowed) stalled=flowStuck>40 ? 19 : 0;
         // Sliding along a face can still make full progress down the path.
         contacts = stalled>0 && b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
         // Expose real grounded progress for lookahead and the path renderer.
@@ -655,6 +659,12 @@ final class CadenceDriver {
             // The segment ends at the start of a runway. Treating it as a
             // stopping point makes the ordinary policy walk the last block.
             if (flow(b)) return Result.ACTIVE;
+            // whoever is next steers by the guide's cursor, and that can be a hill behind us. they'd turn around for it
+            if (flowed && b.ground && adviceIndex>0 && adviceIndex<advice.last()) {
+                reached=adviceIndex;
+                handover=true;
+                return done(Result.REBASE,"flow-handover");
+            }
             if (carryIntoRun(b)) return Result.ACTIVE;
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;

@@ -587,7 +587,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         cadence = null;
         sprintNextTick = false;
         List<? extends IMovement> moves = path.movements();
-        if (result == CadenceDriver.Result.REBASE && last.flowing()) {
+        if (result == CadenceDriver.Result.REBASE && last.flowed()) {
             // mid run and a few blocks off the line. going through the regular tick would call that lost
             CadenceDriver next = CadenceDriver.follow(last,path,landed,behavior.baritone.bsi);
             if (next != null) {
