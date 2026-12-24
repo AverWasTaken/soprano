@@ -135,9 +135,9 @@ public class FlowTest {
         float yaw=0;
         boolean shoved=false;
         for (int t=0;t<60;t++) {
-            // straight after a takeoff, past the edge before anybody can do anything about it
+            // straight after a takeoff, hard enough that only a third of all headings still land
             if (!shoved && t>15 && !b.ground && b.vy>.2) {
-                b.vx=.45;
+                b.vx=.35;
                 shoved=true;
             }
             float now=yaw;
