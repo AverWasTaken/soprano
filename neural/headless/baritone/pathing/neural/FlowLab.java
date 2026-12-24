@@ -17,12 +17,15 @@ import static baritone.pathing.neural.Material.*;
  */
 final class FlowLab {
     static final int SIZE=112, BASE=20;
-    static final String[] KINDS={"flat","plains","hills","forest","rough","lanes"};
+    static final String[] KINDS={"flat","plains","hills","forest","rough","lanes","caves"};
 
     /** One column height per cell. Trunks and walls are just tall columns. */
     static final class Land {
         final GridWorld world=new GridWorld(0,0,0,SIZE,64,SIZE);
         final int[] h=new int[SIZE*SIZE];
+        // air under the ceiling. only the caves have one
+        final int[] room=new int[SIZE*SIZE];
+        boolean fits(int x,int z,int from,int to) { return h(x,z)+room[x*SIZE+z]>=Math.max(from,to)+2; }
         final Guide route;
         int h(int x,int z) { return x<0 || z<0 || x>=SIZE || z>=SIZE ? 60 : h[x*SIZE+z]; }
 
@@ -42,16 +45,18 @@ final class FlowLab {
                 if (attempt>200) throw new IllegalStateException("No route on "+KINDS[kind]);
                 SplittableRandom r=new SplittableRandom(seed*31+kind*1009L+attempt*7919L);
                 long n=r.nextLong();
-                double amp=new double[]{0,1.6,9,1.4,4.5,0}[kind],wave=new double[]{1,17,27,19,11,1}[kind];
+                double amp=new double[]{0,1.6,9,1.4,4.5,0,6}[kind],wave=new double[]{1,17,27,19,11,1,19}[kind];
                 for (int x=0;x<SIZE;x++) for (int z=0;z<SIZE;z++) {
                     double y=amp*noise(n,x/wave,z/wave)+(kind==0||kind==5 ? 0 : amp*.3*noise(n+1,x/wave*2.3,z/wave*2.3));
                     h[x*SIZE+z]=BASE+(int)Math.round(y);
+                    room[x*SIZE+z]=kind==6 ? Math.max(0,(int)Math.round(3.4+4*noise(n+2,x/6.,z/6.))) : 40;
                 }
                 if (kind==4) for (int i=0;i<260;i++) h[r.nextInt(SIZE*SIZE)]+=1+r.nextInt(3)/2;
                 if (kind==3) for (int i=0;i<330;i++) h[r.nextInt(SIZE*SIZE)]+=5;
                 if (kind==5) lanes(r);
                 world.clear();
                 for (int x=0;x<SIZE;x++) for (int z=0;z<SIZE;z++) for (int y=Math.max(0,h(x,z)-6);y<h(x,z);y++) world.put(x,y,z,STONE);
+                if (kind==6) for (int x=0;x<SIZE;x++) for (int z=0;z<SIZE;z++) for (int y=h(x,z)+room[x*SIZE+z];y<h(x,z)+room[x*SIZE+z]+6;y++) world.put(x,y,z,STONE);
                 int sx=8+r.nextInt(8),sz=8+r.nextInt(8);
                 int gx=r.nextBoolean() ? SIZE-10-r.nextInt(8) : 12+r.nextInt(SIZE-24), gz=SIZE-10-r.nextInt(8);
                 if (kind==5) { sx=2+sx/6*6; sz=2+sz/6*6; gx=2+gx/6*6; gz=2+gz/6*6; }
@@ -92,10 +97,11 @@ final class FlowLab {
                 for (int dx=-1;dx<=1;dx++) for (int dz=-1;dz<=1;dz++) {
                     if (dx==0 && dz==0) continue;
                     int tx=x+dx,tz=z+dz,up=h(tx,tz)-h(x,z);
-                    if (tx<4 || tz<4 || tx>=SIZE-4 || tz>=SIZE-4 || up>1 || up<-3) continue;
+                    if (tx<4 || tz<4 || tx>=SIZE-4 || tz>=SIZE-4 || up>1 || up<-3
+                            || !fits(tx,tz,h(x,z),h(tx,tz)) || !fits(x,z,h(x,z),h(tx,tz))) continue;
                     double step;
                     if (dx!=0 && dz!=0) {
-                        boolean a=h(tx,z)<=h(x,z),b=h(x,tz)<=h(x,z);
+                        boolean a=h(tx,z)<=h(x,z) && fits(tx,z,h(x,z),h(x,z)),b=h(x,tz)<=h(x,z) && fits(x,tz,h(x,z),h(x,z));
                         if (up!=0 || !a && !b) continue;
                         step=a && b ? 3.564*Math.sqrt(2) : 4.633*Math.sqrt(2);
                     } else step=up==1 ? 8.1 : up==-1 ? 7.6 : up<0 ? 9+3*-up : 3.564;
@@ -282,7 +288,7 @@ final class FlowLab {
             tick++; yaw=camera; want=veto=""; act="";
             if (b.ground) lastFloor=b.y;
             if (flow!=null && flow.flying()) {
-                Keys k=flow.next(b,yaw,Float.NaN,advice,guard,aim());
+                Keys k=flow.next(b,yaw,Float.NaN,advice,from+advice.last()==whole.last(),guard,aim());
                 if (k!=null) { if (k.jump()) whys.merge(corner.hopsBeside(b,k,advice,adviceIndex,yaw) ? "hop purple" : "hop",1,Integer::sum); exit=MotionGuard.Exit.CARRY; send(new Keys(1,0,k.jump(),true,false,shaky(yaw,k.yaw(),tick),0),"FLOW"); return sent; }
                 lost++;
                 whys.merge(flow.why(),1,Integer::sum);
@@ -304,7 +310,7 @@ final class FlowLab {
                 adviceIndex=0;
             }
             if (flow!=null && b.ground) {
-                Keys k=flow.next(b,yaw,Float.NaN,advice,guard,aim());
+                Keys k=flow.next(b,yaw,Float.NaN,advice,from+advice.last()==whole.last(),guard,aim());
                 if (k!=null) { if (k.jump()) whys.merge(corner.hopsBeside(b,k,advice,adviceIndex,yaw) ? "hop purple" : "hop",1,Integer::sum); exit=MotionGuard.Exit.CARRY; send(new Keys(1,0,k.jump(),true,false,shaky(yaw,k.yaw(),tick),0),"FLOW"); return sent; }
                 whys.merge(flow.why(),1,Integer::sum);
                 if (flowed && adviceIndex>0 && adviceIndex<advice.last()) {
@@ -349,6 +355,8 @@ final class FlowLab {
     }
 
     /** Stops ten blocks early. Braking at the goal is somebody else's problem. */
+    static final boolean FINISH=Boolean.getBoolean("finish");
+    static final java.util.concurrent.atomic.AtomicInteger overshot=new java.util.concurrent.atomic.AtomicInteger();
     static final boolean SHOVE=Boolean.getBoolean("shove");
     static final java.util.concurrent.atomic.AtomicInteger hurt=new java.util.concurrent.atomic.AtomicInteger(),backwards=new java.util.concurrent.atomic.AtomicInteger();
     static List<Row> lose(String why,Land land,Player p,Body b,List<Row> rows) {
@@ -379,7 +387,7 @@ final class FlowLab {
         Guide g=land.route;
         double ex=g.x(g.last()),ez=g.z(g.last());
         float yaw=Frame.angle(g.x(1)-g.x(0),g.z(1)-g.z(0),0,1);
-        for (int t=0;t<limit && Math.hypot(b.x-ex,b.z-ez)>10;t++) {
+        for (int t=0;t<limit && !(FINISH ? Math.floor(b.x)==Math.floor(ex) && Math.floor(b.z)==Math.floor(ez) && Math.abs(b.y-g.y(g.last()))<1 : Math.hypot(b.x-ex,b.z-ez)<=10);t++) {
             if (SHOVE && rows.size()%60==40) {
                 double way=new SplittableRandom(rows.size()*31L+(long)(b.x*1e3)).nextDouble(6.28);
                 b.vx=b.vx/2+.4*Math.cos(way); b.vz=b.vz/2+.4*Math.sin(way);
@@ -399,6 +407,11 @@ final class FlowLab {
             }
             rows.add(new Row(b.x,b.y,b.z,Math.hypot(b.vx,b.vz),ground,k.sprint(),ground && k.jump(),b.horizontal && !b.minor,yaw,p.act(),p.want(),p.veto()));
             if (b.y<BASE-19) return lose("fell",land,p,b,rows);
+        }
+        if (FINISH && rows.size()<limit) {
+            // the goal process lets go of everything the moment the feet are in the block
+            for (int t=0;t<20;t++) { b.sprint=false; sim.step(Keys.NONE,yaw); }
+            if (Math.floor(b.x)!=Math.floor(ex) || Math.floor(b.z)!=Math.floor(ez)) overshot.incrementAndGet();
         }
         return rows.size()==limit ? lose("timeout",land,p,b,rows) : rows;
     }
@@ -472,7 +485,7 @@ final class FlowLab {
                 Player p=new Driver(land.world,land.route,models,land.start());
                 return Map.entry(land,Optional.ofNullable(ride(land,p,1500)));
             }).toList().forEach(e -> t.add(e.getValue().orElse(null),e.getKey()));
-            System.out.printf("%-7s %s%s%n",KINDS[kind],t," | backwards="+backwards+" hurt="+hurt+" "+whys);
+            System.out.printf("%-7s %s%s%n",KINDS[kind],t," | backwards="+backwards+" hurt="+hurt+" overshot="+overshot+" "+whys);
         }
     }
 }

@@ -41,7 +41,9 @@ public class FlowTest {
 
     private record Step(double x,double y,double z,boolean ground,boolean jump,boolean hit,boolean sprint,float turn) {}
 
-    private static List<Step> run(MotionWorld w,Guide g,Executor thread) {
+    private static List<Step> run(MotionWorld w,Guide g,Executor thread) { return run(w,g,thread,false); }
+
+    private static List<Step> run(MotionWorld w,Guide g,Executor thread,boolean finish) {
         Flow flow=new Flow(w,thread,.15f);
         MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
         MotionSim sim=new MotionSim(w);
@@ -51,7 +53,7 @@ public class FlowTest {
         List<Step> out=new ArrayList<>();
         for (int t=0;t<400;t++) {
             if (!b.ground && !flow.flying()) break;
-            Keys k=flow.next(b,yaw[0],Float.NaN,g,guard,() -> {
+            Keys k=flow.next(b,yaw[0],Float.NaN,g,finish,guard,() -> {
                 float[] at={yaw[0]};
                 return q -> at[0]+=(float)(Math.rint((q.yaw()-at[0])/.15)*.15);
             });
@@ -142,13 +144,36 @@ public class FlowTest {
                 shoved=true;
             }
             float now=yaw;
-            Keys k=flow.next(b,yaw,Float.NaN,g,guard,() -> q -> q.yaw());
+            Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
             assertNotNull("gave up at "+t+" x="+b.x+" "+flow.why()+now,k);
             yaw=k.yaw();
             sim.step(k,yaw);
             assertTrue("fell at "+t,b.y>-1);
         }
         assertTrue(shoved);
+    }
+
+    @Test
+    public void somebodyElseStopsAtTheGoal() {
+        MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
+        List<Step> s=run(w,straight(40,z -> 0),Runnable::run,true);
+        // still enough floor left to brake on
+        assertTrue("let go at "+last(s).z,last(s).z>27 && last(s).z<37);
+    }
+
+    @Test
+    public void noJumpingWithoutHeadroom() {
+        // the short way is a tunnel with a step at the far end and the ceiling on our hair. the path goes around it
+        MotionWorld w=world((x,y,z) -> y<0 || y==0 && z>=20 || x<3 && z>=6 && z<20 && y>=2 || (x<-1 || x>5) && y<6
+                || x==3 && z>=6 && z<20 && y<6 ? STONE : AIR);
+        Guide g=new Guide(60);
+        g.start(.5,0,.5);
+        for (int z=1;z<=4;z++) g.add(.5,0,z+.5);
+        for (int x=1;x<=4;x++) g.add(x+.5,0,4.5);
+        for (int z=5;z<=45;z++) g.add(4.5,z<20 ? 0 : 1,z+.5);
+        List<Step> s=run(w,g,Runnable::run);
+        assertTrue("stuck at "+last(s),last(s).z>35);
+        assertTrue("took "+s.size(),s.size()<190);
     }
 
     @Test
@@ -168,8 +193,8 @@ public class FlowTest {
         Body hungry=standing();
         hungry.food=4;
         Flow flow=new Flow(w,Runnable::run,.15f);
-        assertNull(flow.next(hungry,0,Float.NaN,g,guard,() -> k -> k.yaw()));
+        assertNull(flow.next(hungry,0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
         MotionWorld slabs=world((x,y,z) -> y<0 ? z>4 && z<8 ? ICE : STONE : AIR);
-        assertNull(new Flow(slabs,Runnable::run,.15f).next(standing(),0,Float.NaN,g,guard,() -> k -> k.yaw()));
+        assertNull(new Flow(slabs,Runnable::run,.15f).next(standing(),0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
     }
 }

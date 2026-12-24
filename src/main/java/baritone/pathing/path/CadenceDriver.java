@@ -726,7 +726,7 @@ final class CadenceDriver {
         long start=PROFILE ? System.nanoTime() : 0;
         Rotation current=behavior.ctx.playerRotations();
         Keys keys=flow.next(b,current.getYaw(),Baritone.settings().freeLook.value ? behavior.ctx.player().getYRot() : Float.NaN,
-                advice,guard,this::copyAim);
+                advice,end==path.movements().size(),guard,this::copyAim);
         if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
         if (keys==null) {
             if (TRACE) System.out.println("CADENCE flow off reason="+flow.why());

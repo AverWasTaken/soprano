@@ -26,7 +26,7 @@ import static baritone.pathing.neural.Material.*;
  */
 public final class Flow {
     private static final int BEAM=10, HORIZON=30, TAIL=16, REACH=28, PAD=6, LEAD=4, LEAD_IN=3;
-    private static final double MIN_LEFT=7, FAR=1e9;
+    private static final double MIN_LEFT=7, STOPPING=5, FAR=1e9;
     private static final int[] TURNS={0,-8,8,-20,20,-40,40};
     private static final int[] STARTS={0,-25,25,-50,50,-80,80};
     // nobody flicks the mouse forty degrees in one tick
@@ -40,6 +40,8 @@ public final class Flow {
     private int at, join=-1, wait, here;
     // clipped an edge and the floor is a tick or two later than promised
     private boolean afloat;
+    private double anchorX, anchorZ;
+    private int idle;
     // one pixel of mouse, in degrees. aim off the grid and the hop lands next to where we said
     private final float pixel;
     private CompletableFuture<Plan> pending;
@@ -138,7 +140,7 @@ public final class Flow {
     }
 
     // how far the ordinary ground goes. gaps, water, ice, stairs and doors all belong to somebody else
-    private int reach(Guide route,int i) {
+    private int reach(Guide route,int i,boolean finish) {
         int end=i;
         while (end<route.last() && end<i+REACH) {
             int n=end+1;
@@ -148,6 +150,13 @@ public final class Flow {
                     || Flight.floorAt(world,route.x(n),route.y(n),route.z(n))!=STONE) break;
             end=n;
         }
+        // we only know full speed. somebody else gets the last few blocks to stop on the right one
+        double room=0;
+        if (finish) for (int n=route.last();n>end;n--) room+=Math.hypot(route.x(n)-route.x(n-1),route.z(n)-route.z(n-1));
+        while (finish && end>i && room<STOPPING) {
+            room+=Math.hypot(route.x(end)-route.x(end-1),route.z(end)-route.z(end-1));
+            end--;
+        }
         return end;
     }
 
@@ -155,10 +164,21 @@ public final class Flow {
      * The request for this tick, or null if the usual controller should have it.
      * Only call with feet on the floor or while {@link #flying()}.
      */
-    public Keys next(Body b,float camera,float look,Guide route,MotionGuard guard,Supplier<Flight.Aim> mouse) {
+    public Keys next(Body b,float camera,float look,Guide route,boolean finish,MotionGuard guard,Supplier<Flight.Aim> mouse) {
         if (wait>0) wait--;
         why="";
         view=look;
+        // whatever we think is happening, it isn't
+        if (plan==null || Math.hypot(b.x-anchorX,b.z-anchorZ)>.8) {
+            anchorX=b.x;
+            anchorZ=b.z;
+            idle=0;
+        } else if (++idle>15 && b.ground) {
+            why="stuck";
+            drop();
+            wait=30;
+            return null;
+        }
         if (!suited(b)) { why="body"; drop(); return null; }
         int end=0;
         boolean standing=!flying();
@@ -166,7 +186,7 @@ public final class Flow {
             if (!b.ground || b.vy>0) { why="air"; drop(); return null; }
             // the route's own cursor waits at the bottom of a step even when we took another way up
             here=route.nearestNode(b);
-            end=reach(route,here);
+            end=reach(route,here,finish);
             double left=0;
             for (int i=here+1;i<=end;i++) left+=Math.hypot(route.x(i)-route.x(i-1),route.z(i)-route.z(i-1));
             // whoever is next expects to find us on the route, so walk back onto it first
@@ -525,7 +545,11 @@ public final class Flow {
         private double via(int from,int to) {
             if (left[to]>=FAR) return FAR;
             int up=level[to]-level[from];
-            return up>1 || up<-3 ? FAR : left[to]+(up>0 ? .35 : up<0 ? .1 : 0);
+            if (up>1 || up<-3) return FAR;
+            // jumping up needs air over the old head, dropping down needs it over the new one
+            int low=up>0 ? from : to,high=Math.max(level[from],level[to])+2;
+            for (int y=Math.min(level[from],level[to])+2;y<high;y++) if (world.at(low/d+world.x0,y,low%d+world.z0)!=AIR) return FAR;
+            return left[to]+(up>0 ? .35 : up<0 ? .1 : 0);
         }
 
         // the purple ones. same cells and same reach as Corner, the inside of a turn is something to run around
