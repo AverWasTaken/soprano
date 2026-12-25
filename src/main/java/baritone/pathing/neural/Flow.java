@@ -26,7 +26,7 @@ import static baritone.pathing.neural.Material.*;
  */
 public final class Flow {
     private static final int BEAM=10, HORIZON=30, TAIL=16, REACH=28, PAD=6, LEAD=4, LEAD_IN=3;
-    private static final double MIN_LEFT=7, STOPPING=5, RISE=1.2, FAR=1e9;
+    private static final double MIN_LEFT=7, STOPPING=5, ICY=12, RISE=1.2, FAR=1e9;
     // letting go on blue ice is more of a suggestion
     private static final int SLIDE=200;
     private static final int[] TURNS={0,-8,8,-20,20,-40,40};
@@ -160,10 +160,13 @@ public final class Flow {
             end=n;
         }
         // we can stop on the goal, but not on the lip of whatever special thing sits right before it
-        double room=0;
-        if (finish && end<route.last()) {
+        double room=0,stopping=STOPPING;
+        // no sprinting to a stop on ice either. the old controller knows how to brake, leave it the room
+        boolean icy=Flight.floorAt(world,route.x(route.last()),route.y(route.last()),route.z(route.last())).friction()>.8f;
+        if (icy) stopping=ICY;
+        if (finish && (end<route.last() || icy)) {
             for (int n=route.last();n>end;n--) room+=Math.hypot(route.x(n)-route.x(n-1),route.z(n)-route.z(n-1));
-            while (end>i && room<STOPPING) {
+            while (end>i && room<stopping) {
                 room+=Math.hypot(route.x(end)-route.x(end-1),route.z(end)-route.z(end-1));
                 end--;
             }
