@@ -630,7 +630,8 @@ final class CadenceDriver {
                 || ticks > 90+route.length()*24 || offset>Guide.MAX_DEVIATION) {
             stopping=true;
             changedAhead=false;
-        } else if (!stopping && !stillClear()) {
+        } else if (!stopping && !(flowed && !b.ground) && !stillClear()) {
+            // it's ten nodes away. the hop we're in the middle of gets checked against the real world every tick anyway
             stopping=changedAhead=true;
         }
         if (stopping && b.ground) {
@@ -648,7 +649,7 @@ final class CadenceDriver {
             // stretch. Rebuild it on the same tick as a verified landing,
             // without an unrelated steering input. Advancing at least one
             // real node prevents re-entering the same refusal recursively.
-            if (changedAhead && onRoute && reached>0 && reached<advice.last()) {
+            if (changedAhead && (onRoute || near) && reached>0 && reached<advice.last()) {
                 return done(Result.REBASE,"changed-ahead");
             }
             return done(Result.RESUME,"interrupted");

@@ -67,6 +67,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     private CalculationContext context;
     // the context came from a PathingCommandContext, so it carries settings of its own and we don't rebuild it
     private boolean customContext;
+    // ticks of running left when a plan ahead has to hand over what it's got. the flow looks a second and a half ahead, and
+    // once the end of the path is in there it starts planning a stop
+    private static final int RUNNING_OUT = 50;
+    private long planAheadAgain;
 
     /*eta*/
     private int ticksElapsedSoFar;
@@ -265,7 +269,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 }
             }
             boolean cutOverlap = next != null && Baritone.settings().splicePath.value && Baritone.settings().spliceAtOverlap.value;
-            if (cutOverlap && safeToCancel && ctx.player().onGround()) {
+            if (cutOverlap && (safeToCancel || current.touchedDown()) && ctx.player().onGround()) {
                 // let sprint jumps and ground shortcuts see the turn before either one commits to the old line
                 PathExecutor joined = current.trySpliceAtOverlap(next, ctx.playerFeet());
                 if (joined != current) {
@@ -327,9 +331,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     }
                     // we aren't calculating
                     queuePathEvent(PathEvent.CALC_STARTED);
-                    if (hanging && !customContext) {
-                        // this tick's context snapshotted the failed moves before the bail recorded the bridge, and the
-                        // replan would happily pick the same bridge again. a fresh one has it priced in
+                    if (!customContext) {
+                        // this tick's context snapshotted the failed moves before this path added its own, and the
+                        // replan would happily pick the same move again. a fresh one has it priced in
                         context = new CalculationContext(baritone, true);
                     }
                     findPathInNewThread(expectedSegmentStart, true, context);
@@ -355,6 +359,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             synchronized (pathCalcLock) {
                 if (inProgress != null) {
                     // if we aren't calculating right now
+                    if (next == null && current.ticksLeftRunning() < RUNNING_OUT && current.getPath().getDest().equals(inProgress.getStart())) {
+                        // nearly at the end and it's still dreaming of something better. whatever it has now beats stopping
+                        inProgress.somebodyIsWaiting();
+                    }
                     return;
                 }
                 if (next != null) {
@@ -365,9 +373,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     // and this path doesn't get us all the way there
                     return;
                 }
-                if (current.shouldPlanAhead(ticksRemainingInSegment(false).get(), Baritone.settings().planningTickLookahead.value,
+                // one that came back empty won't do any better on the very next tick
+                if (tickCount >= planAheadAgain && (current.ticksLeftRunning() < Baritone.settings().planAheadPrimaryTimeoutMS.value / 50.0 + RUNNING_OUT + 20
+                        || current.shouldPlanAhead(ticksRemainingInSegment(false).get(), Baritone.settings().planningTickLookahead.value,
                         Baritone.settings().planAheadEarly.value && !deferredCancel.pending(),
-                        Baritone.settings().planAheadPrimaryTimeoutMS.value, context.bsi)) {
+                        Baritone.settings().planAheadPrimaryTimeoutMS.value, context.bsi))) {
+                    planAheadAgain = tickCount + 10;
                     // don't include the current movement so a very long last movement (e.g. descend) doesn't trip it up
                     // if we actually included current, it wouldn't start planning ahead until the last movement was done, if the last movement took more than 7.5 seconds on its own
                     logDebug("Path almost over. Planning ahead...");

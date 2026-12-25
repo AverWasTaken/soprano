@@ -430,7 +430,12 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         double currentCost = movement.recalculateCost(behavior.secretInternalGetCalculationContext());
         if (currentCost >= ActionCosts.COST_INF && canCancel) {
-            logDebug("Something has changed in the world and this movement has become impossible. Cancelling.");
+            logDebug("Something has changed in the world and this movement has become impossible (" + movement.getClass().getSimpleName()
+                    + " " + movement.getSrc() + " -> " + movement.getDest() + "). Cancelling.");
+            if (pathPosition == 0 && ticksOnCurrent == 0) {
+                // brand new path and its first step is already no good. the same search from the same spot would find it again
+                rememberFailure(movement, false);
+            }
             cancel();
             return true;
         }
@@ -604,7 +609,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (result != CadenceDriver.Result.ARRIVED) {
             resume = result == CadenceDriver.Result.REBASE ? landed
                     : GroundShortcut.resumeIndex(i -> ((Movement)moves.get(i)).getValidPositions(),
-                    start,end,moves.size(),ctx.playerFeet(),path.positions().get(end));
+                    Math.max(0,start-4),end,moves.size(),ctx.playerFeet(),path.positions().get(end)); // a new window can start a few nodes past our feet
             if (resume < 0) {
                 // The route is guidance, so a safe landing can be off every A* edge.
                 // Replan from the player without marking the original edge as failed.
@@ -1841,6 +1846,26 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     // let a long search spend its time before we reach a fork. a failed early attempt gets another chance
     // inside the normal window, never a search every tick while the end is still far away
+    // what's left of this segment at a sprint jump. the cost estimate prices a hill at a walk, and we don't walk hills anymore,
+    // so by the time it says a few seconds are left there's one
+    public double ticksLeftRunning() {
+        if (cadence == null || !Baritone.settings().cadenceFlow.value) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double blocks = 0;
+        for (int i = Math.max(0, getPosition()); i < path.length() - 1; i++) {
+            BetterBlockPos a = path.positions().get(i), b = path.positions().get(i + 1);
+            blocks += Math.hypot(a.x - b.x, a.z - b.z);
+        }
+        return blocks / 0.33;
+    }
+
+    // feet down between two hops. a flow never calls itself safe while it's hopping, but it has checked it could stop on every
+    // single landing
+    public boolean touchedDown() {
+        return cadence != null && cadence.flowing() && ctx.player().onGround();
+    }
+
     public boolean shouldPlanAhead(double remaining, int lookahead, boolean early, long timeoutMS, BlockStateInterface bsi) {
         if (remaining < lookahead) {
             return true;
