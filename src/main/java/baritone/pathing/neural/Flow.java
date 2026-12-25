@@ -414,10 +414,11 @@ public final class Flow {
         return null;
     }
 
-    // a hop may cross a dip but never a ravine, that's what allowParkour is for
+    // a hop may cross a dip but never a ravine, that's what allowParkour is for. measured from the feet as well, or a steep
+    // staircase counts as one from its own top step
     private boolean shallow(Body b,double floor) {
         int x=(int)Math.floor(b.x),z=(int)Math.floor(b.z);
-        for (int y=(int)Math.floor(Math.max(b.y,floor)+.01);y>=floor-4;y--) {
+        for (int y=(int)Math.floor(Math.max(b.y,floor)+.01);y>=Math.min(floor-4,b.y-3);y--) {
             Material m=world.at(x,y,z);
             if (m!=AIR && m!=CARPET && m!=SNOW_1) return m!=UNKNOWN && !m.liquid();
         }
