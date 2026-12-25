@@ -327,4 +327,52 @@ public class FlowTest {
         }
         assertTrue(b.water);
     }
+
+    @Test
+    public void pitsAreNotShortcuts() {
+        // two deep, so there's no hopping back out. a way around the pit exists and is wide open
+        parkour=true;
+        try {
+            for (int at=14;at<22;at++) for (int wide=1;wide<=3;wide++) {
+                int from=at,to=at+wide;
+                MotionWorld w=world((x,y,z) -> y<(z>=from && z<to && Math.abs(x)<4 ? -2 : 0) ? STONE : AIR);
+                Guide g=new Guide(60);
+                g.start(.5,0,.5);
+                for (int z=1;z<=50;z++) if (z<from || z>=to) g.add(.5,0,z+.5);
+                List<Step> s=run(w,g,Runnable::run);
+                assertTrue("fell in at "+at+" "+wide,s.stream().mapToDouble(Step::y).min().getAsDouble()>-.01);
+                assertTrue("got to "+last(s).z,last(s).z>40 && s.size()<175);
+            }
+        } finally { parkour=false; }
+    }
+
+    @Test
+    public void neverRunsAtTheWallOfAPit() {
+        // already at the bottom. giving up is fine, headbutting the far side is not
+        MotionWorld w=world((x,y,z) -> y<(z>=2 && z<9 ? -2 : 0) ? STONE : AIR);
+        Guide g=new Guide(30);
+        g.start(.5,0,.5);
+        g.add(.5,0,1.5);
+        g.add(.5,-2,2.5);
+        g.add(.5,-2,5.5-1);
+        for (int z=9;z<25;z++) g.add(.5,0,z+.5);
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        flow.parkour(true);
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        MotionSim sim=new MotionSim(w);
+        Body b=standing();
+        b.y=-2;
+        b.z=4.5;
+        sim.reset(b);
+        float yaw=0;
+        int hits=0;
+        for (int t=0;t<60;t++) {
+            Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
+            if (k==null) break;
+            yaw=k.yaw();
+            sim.step(k);
+            if (b.horizontal) hits++;
+        }
+        assertTrue("hit it "+hits+" times",hits<4);
+    }
 }

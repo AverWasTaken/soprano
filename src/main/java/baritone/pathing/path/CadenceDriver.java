@@ -377,7 +377,9 @@ final class CadenceDriver {
         if (!(m instanceof MovementTraverse || m instanceof MovementDescend || m instanceof MovementDiagonal || m instanceof MovementFall)
                 || !m.toBreak(bsi).isEmpty() || !m.toPlace(bsi).isEmpty() || !m.toWalkInto(bsi).isEmpty()) return null;
         BetterBlockPos in=m.getDest(),far=in;
-        if (advice.y(advice.last())-in.y>Math.min(3,fallLimit(behavior.ctx.player())) || !still(in)) return null;
+        double drop=advice.y(advice.last())-in.y;
+        // a proper cliff wants a proper lake under it
+        if (drop>Math.min(3,fallLimit(behavior.ctx.player())) && (drop>14 || !still(in.below())) || !still(in)) return null;
         for (int i=end+2;i<path.positions().size() && i<=end+4;i++) {
             BetterBlockPos next=path.positions().get(i);
             if (next.y!=in.y || !still(next)) break;

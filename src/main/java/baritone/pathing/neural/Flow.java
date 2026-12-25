@@ -382,7 +382,7 @@ public final class Flow {
 
     // everything we brush past is dry, or still water next to the line
     private boolean wet(double x,double y,double z,Body b) {
-        if (b.lava || b.climbing || b.y<pool.y-.5) return false;
+        if (b.lava || b.climbing || b.y<pool.y-2) return false;
         for (int i=(int)Math.floor(Math.min(x,b.x)-.3);i<=(int)Math.floor(Math.max(x,b.x)+.3);i++)
             for (int j=(int)Math.floor(Math.min(z,b.z)-.3);j<=(int)Math.floor(Math.max(z,b.z)+.3);j++)
                 for (int h=(int)Math.floor(b.y-1e-5);h<=(int)Math.floor(Math.max(y,b.y)+1.8);h++) {
@@ -844,7 +844,8 @@ public final class Flow {
                 int c=(ix+i)*d+iz+j;
                 double f=(i==0 ? 1-u : u)*(j==0 ? 1-v : v);
                 // the top of a wall is close to the goal and also not somewhere we can go
-                if (left[c]<FAR && level[c]<=floor+1.3) { sum+=f*left[c]; weight+=f; }
+                // same for the way across a gap, once we're standing at the bottom of it
+                if (left[c]<FAR && level[c]<=floor+(hole[c] ? .3 : 1.3)) { sum+=f*left[c]; weight+=f; }
             }
             return weight<1e-6 ? FAR : sum/weight;
         }
