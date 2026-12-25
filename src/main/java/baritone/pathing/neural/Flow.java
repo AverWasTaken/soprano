@@ -49,7 +49,7 @@ public final class Flow {
     private CompletableFuture<Plan> pending;
     private Pool pool;
     // may we jump over nothing at all, and where on this stretch we'd have to
-    private boolean parkour;
+    private boolean parkour, relay;
     private double[][] gaps={};
     // a jump we looked at and didn't like. the specialist gets it, with room for a run-up
     private double skipX=Double.NaN,skipZ;
@@ -112,6 +112,8 @@ public final class Flow {
     }
 
     public void parkour(boolean allowed) { parkour=allowed; }
+    /** Somebody who doesn't need a run-up takes over at the last node, so bring it all the way there. */
+    public void relay(boolean on) { relay=on; }
     /** Null unless the last node of the route is the bank. */
     public void pool(Pool next) { pool=next; }
 
@@ -276,7 +278,7 @@ public final class Flow {
             for (int i=here+1;i<=end;i++) left+=Math.hypot(route.x(i)-route.x(i-1),route.z(i)-route.z(i-1));
             // whoever is next expects to find us on the route, so walk back onto it first
             boolean astray=Math.hypot(b.x-route.x(here),b.z-route.z(here))>.9 || Math.abs(b.y-route.y(here))>.1;
-            if (left<(goal ? plan==null ? 3 : 0 : plan==null ? MIN_LEFT : astray || pool!=null && end==route.last() ? 2 : 5)) { why="reach"; drop(); return null; }
+            if (left<(goal ? plan==null ? 3 : 0 : relay && end==route.last() ? plan==null ? 3 : pool==null ? .5 : 2 : plan==null ? MIN_LEFT : astray ? 2 : 5)) { why="reach"; drop(); return null; }
         }
         if (plan!=null && at==join) {
             Plan fresh=pending.getNow(null);

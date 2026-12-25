@@ -642,6 +642,12 @@ final class CadenceDriver {
                 || reached>=reconsiderAt && reached+5<=advice.last() && !busy(behavior) && eligible(behavior))) {
             return done(Result.REBASE,"next-window");
         }
+        // same at a run. whatever comes next starts with our speed instead of our leftovers
+        if (!rolling && end<path.movements().size() && flowing() && b.ground && exit==MotionGuard.Exit.RELEASE
+                && path.positions().get(end).equals(behavior.ctx.playerFeet()) && Math.abs(b.y-advice.y(advice.last()))<=.075
+                && !behavior.wantsMovementHandoff()) {
+            return done(Result.ARRIVED,"next-movement");
+        }
         if (!rolling && end<path.movements().size() && frame.finalEdge() && b.ground
                 && exit==MotionGuard.Exit.RELEASE && path.positions().get(end).equals(behavior.ctx.playerFeet())
                 && Math.abs(frame.verticalError(b))<=0.075 && !behavior.wantsMovementHandoff()) {
@@ -755,6 +761,7 @@ final class CadenceDriver {
         if (!b.ground && !flow.flying()) return false;
         flow.pool(extended ? null : pool);
         flow.parkour(ExperimentalMovement.allowParkour());
+        flow.relay(!rolling && end<path.movements().size());
         long start=PROFILE ? System.nanoTime() : 0;
         Rotation current=behavior.ctx.playerRotations();
         Keys keys=flow.next(b,current.getYaw(),Baritone.settings().freeLook.value ? behavior.ctx.player().getYRot() : Float.NaN,
