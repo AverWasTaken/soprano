@@ -268,6 +268,8 @@ public final class Flow {
         float want=Frame.angle(tx-b.x-b.vx*2,tz-b.z-b.vz*2,0,1);
         plan=null;
         for (int turn:STARTS) for (int hop=0;hop<2;hop++) {
+            // nothing in here knows about stopping, so near the goal it only gets to put one foot in front of the other
+            if (goal && (hop==1 || turn!=0) && Math.hypot(route.x(end)-b.x,route.z(end)-b.z)<7) continue;
             Plan p=start(b,camera,want+turn,hop==1);
             if (p==null) continue;
             Body e=p.before[p.before.length-1];
@@ -729,8 +731,9 @@ public final class Flow {
                         continue;
                     }
                     float aim=bearing(n.b,n.floor);
-                    // nobody sprints onto a one block target from everywhere. this close, easing off is allowed
-                    boolean close=world.finish && left(n.b.x,n.b.z,n.b.y)<4;
+                    // nobody sprints onto a one block target from everywhere. this close, easing off is allowed.
+                    // same on a ledge where every stride at full speed ends in the ravine
+                    boolean close=wedged || world.finish && left(n.b.x,n.b.z,n.b.y)<4;
                     for (int turn:TURNS) {
                         grow(line,n,aim+turn,HOP);
                         grow(line,n,aim+turn,RUN);
