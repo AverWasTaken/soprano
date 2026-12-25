@@ -347,32 +347,32 @@ public class FlowTest {
     }
 
     @Test
-    public void neverRunsAtTheWallOfAPit() {
-        // already at the bottom. giving up is fine, headbutting the far side is not
-        MotionWorld w=world((x,y,z) -> y<(z>=2 && z<9 ? -2 : 0) ? STONE : AIR);
-        Guide g=new Guide(30);
-        g.start(.5,0,.5);
-        g.add(.5,0,1.5);
-        g.add(.5,-2,2.5);
-        g.add(.5,-2,5.5-1);
-        for (int z=9;z<25;z++) g.add(.5,0,z+.5);
-        Flow flow=new Flow(w,Runnable::run,.15f);
-        flow.parkour(true);
-        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
-        MotionSim sim=new MotionSim(w);
-        Body b=standing();
-        b.y=-2;
-        b.z=4.5;
-        sim.reset(b);
-        float yaw=0;
-        int hits=0;
-        for (int t=0;t<60;t++) {
-            Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
-            if (k==null) break;
-            yaw=k.yaw();
-            sim.step(k);
-            if (b.horizontal) hits++;
-        }
-        assertTrue("hit it "+hits+" times",hits<4);
+    public void climbsOutOfAPit() {
+        // already at the bottom, with a ramp out on the left. the route goes over our heads
+        parkour=true;
+        try {
+            for (int start=0;start<8;start++) {
+                MotionWorld w=world((x,y,z) -> y<(z>=2 && z<6 ? x<4 ? -2 : x<6 ? -1 : 0 : 0) ? STONE : AIR);
+                Guide g=new Guide(30);
+                g.start(.5,0,.5);
+                g.add(.5,0,1.5);
+                for (int z=6;z<30;z++) g.add(.5,0,z+.5);
+                Flow flow=new Flow(w,Runnable::run,.15f);
+                flow.parkour(true);
+                MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+                MotionSim sim=new MotionSim(w);
+                Body b=standing();
+                b.y=-2;
+                b.z=2.6+start*.35;
+                sim.reset(b);
+                float yaw=0;
+                for (int t=0;t<80;t++) {
+                    if (!b.ground && !flow.flying()) break;
+                    Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
+                    if (k!=null) { yaw=k.yaw(); sim.step(k); } else sim.step(Keys.NONE);
+                }
+                assertTrue("start "+start+" still at "+b.z+" "+b.y,b.z>12 && b.y>-.01);
+            }
+        } finally { parkour=false; }
     }
 }
