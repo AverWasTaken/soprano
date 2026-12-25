@@ -326,6 +326,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     if (inProgress != null) {
                         // we are standing here now, so the plan ahead stops getting its long timeouts
                         inProgress.somebodyIsWaiting();
+                        logDebug("Out of path, the next one is still being calculated");
                         queuePathEvent(PathEvent.PATH_FINISHED_NEXT_STILL_CALCULATING);
                         return;
                     }
@@ -972,6 +973,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                             // a plan for the goal we are about to drop is not worth splicing into
                             if (!deferredCancel.pending()) {
                                 next = executor.get();
+                                double left = current.ticksLeftRunning();
+                                logDebug("Next path is here with " + (Double.isInfinite(left) ? "some" : String.format("%.1fs", left / 20)) + " of running to spare");
                             }
                         } else {
                             logDebug("Warning: discarding orphan next segment with incorrect start");
