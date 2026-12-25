@@ -601,6 +601,8 @@ final class CadenceDriver {
         flowStuck=adviceIndex==flowIndex ? flowStuck+1 : 0;
         flowIndex=adviceIndex;
         if (flowed) stalled=flowStuck>40 ? 19 : 0;
+        // dead still in the middle of a path means everything got vetoed, and it'll be vetoed again next tick. don't sleep on it
+        else if (b.ground && ticks>4 && b.vx*b.vx+b.vz*b.vz<1e-4 && !frame.finalEdge()) stalled+=3;
         // Sliding along a face can still make full progress down the path.
         contacts = stalled>0 && b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
         // Expose real grounded progress for lookahead and the path renderer.
