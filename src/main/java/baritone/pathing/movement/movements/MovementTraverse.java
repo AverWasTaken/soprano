@@ -347,7 +347,9 @@ public class MovementTraverse extends Movement {
             boolean inLava = ctx.player().isInLava() || (!ctx.player().onGround()
                     && (MovementHelper.isLava(BlockStateInterface.get(ctx, feet)) || MovementHelper.isLava(BlockStateInterface.get(ctx, feet.below()))));
             if (feet.getY() < dest.getY()) {
-                if (pushesForwardWhileRising(inLava, feet.getY(), dest.getY())) {
+                // came down from high up and sank. swim out of it, a cork takes two seconds longer
+                boolean deep = ctx.player().isInWater() && ExperimentalMovement.allowSwimming() && MovementHelper.isWater(ctx, new BlockPos(dest.x, feet.getY(), dest.z));
+                if (deep || pushesForwardWhileRising(inLava, feet.getY(), dest.getY())) {
                     // jump alone just bobs in place at the surface. vanilla hops 0.3 up out of a fluid when we're pressed
                     // against something we could stand on top of, so lean on the wall (water has Movement.update's bob)
                     MovementHelper.moveTowards(ctx, state, dest);
