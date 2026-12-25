@@ -69,7 +69,7 @@ final class FlowLab {
             }
             route=found;
             // full blocks the flow won't touch, so somebody else has to take over at a run
-            if (Boolean.getBoolean("strips")) for (int x=0;x<SIZE;x++) for (int z=30;z<SIZE;z++) if ((z-30)%24<3) world.put(x,h(x,z)-1,z,SOUL_SOIL);
+            if (Boolean.getBoolean("strips")) for (int x=0;x<SIZE;x++) for (int z=30;z<SIZE;z++) if ((z-30)%24<WIDE) world.put(x,h(x,z)-1,z,STRIP);
         }
 
         // caves and towns. four wide rooms, four wide doors in some of the walls, right angles everywhere
@@ -391,6 +391,8 @@ final class FlowLab {
     /** Stops ten blocks early. Braking at the goal is somebody else's problem. */
     static final boolean FINISH=Boolean.getBoolean("finish");
     static final java.util.concurrent.atomic.AtomicInteger overshot=new java.util.concurrent.atomic.AtomicInteger();
+    static final Material STRIP=Material.valueOf(System.getProperty("strip","SOUL_SOIL"));
+    static final int WIDE=Integer.getInteger("wide",3);
     static final boolean SHOVE=Boolean.getBoolean("shove");
     static final java.util.concurrent.atomic.AtomicInteger hurt=new java.util.concurrent.atomic.AtomicInteger(),backwards=new java.util.concurrent.atomic.AtomicInteger();
     static boolean there(Body b,double x,double z,double y) { return Math.abs(b.x-x)<.5 && Math.abs(b.z-z)<.5 && b.y>y-.13 && b.y<y+.87; }

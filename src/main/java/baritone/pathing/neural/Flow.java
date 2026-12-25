@@ -27,6 +27,8 @@ import static baritone.pathing.neural.Material.*;
 public final class Flow {
     private static final int BEAM=10, HORIZON=30, TAIL=16, REACH=28, PAD=6, LEAD=4, LEAD_IN=3;
     private static final double MIN_LEFT=7, STOPPING=5, RISE=1.2, FAR=1e9;
+    // letting go on blue ice is more of a suggestion
+    private static final int SLIDE=200;
     private static final int[] TURNS={0,-8,8,-20,20,-40,40};
     private static final int[] STARTS={0,-25,25,-50,50,-80,80};
     // nobody flicks the mouse forty degrees in one tick
@@ -144,8 +146,11 @@ public final class Flow {
     }
 
     // how far the ordinary ground goes. gaps, water, ice, stairs and doors all belong to somebody else
-    private int reach(Guide route,int i,boolean finish) {
+    private int reach(Body b,Guide route,int i,boolean finish) {
         int end=i;
+        // whatever we're standing on right now has to be one of ours too. air is just the edge of something
+        Material under=Flight.floorAt(world,b.x,b.y,b.z);
+        if (under!=AIR && !under.thin() && !floor(under)) return i;
         while (end<route.last() && end<i+REACH) {
             int n=end+1;
             double rise=route.y(n)-route.y(end);
@@ -166,10 +171,10 @@ public final class Flow {
         return end;
     }
 
-    // things with a top we can run and land on. ice, slime and soul sand have opinions of their own
+    // things with a top we can run and land on. slime, honey and soul sand have opinions of their own
     private static boolean floor(Material m) {
         return switch (m) {
-            case STONE, SLAB, STAIRS, DIRT_PATH, FARMLAND, CARPET, SNOW_2, SOUL_SOIL -> true;
+            case STONE, SLAB, STAIRS, DIRT_PATH, FARMLAND, CARPET, SNOW_2, SOUL_SOIL, ICE, PACKED_ICE, BLUE_ICE -> true;
             default -> false;
         };
     }
@@ -201,7 +206,7 @@ public final class Flow {
             if (!b.ground || b.vy>0) { why="air"; drop(); return null; }
             // the route's own cursor waits at the bottom of a step even when we took another way up
             here=route.nearestNode(b);
-            end=reach(route,here,finish);
+            end=reach(b,route,here,finish);
             goal=finish && end==route.last();
             double left=0;
             for (int i=here+1;i<=end;i++) left+=Math.hypot(route.x(i)-route.x(i-1),route.z(i)-route.z(i-1));
@@ -383,7 +388,7 @@ public final class Flow {
         for (int i=at-(late ? 1 : 0);i>=0;i--) if (plan.stop[i]) { floor=plan.before[i].y; break; }
         Body landing=null;
         lastYaw=camera;
-        for (int t=at;t<end+30;t++) {
+        for (int t=at;t<end+SLIDE;t++) {
             double x=b.x,y=b.y,z=b.z;
             Keys k=Keys.NONE;
             if (t<end) {
@@ -805,7 +810,7 @@ public final class Flow {
             int coast=0;
             double apex=b.y;
             while (!b.ground || b.vx*b.vx+b.vz*b.vz>=9e-6) {
-                if (++coast>30) return;
+                if (++coast>SLIDE) return;
                 b.sprint=false;
                 double x=b.x,z=b.z;
                 sim.step(new Keys(0,0,false,false,false,yaw,0),seen(view,yaw));

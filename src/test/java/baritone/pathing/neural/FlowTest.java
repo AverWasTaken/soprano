@@ -108,7 +108,7 @@ public class FlowTest {
     @Test
     public void handsOverOnTheLine() {
         // along and then diagonally, onto a floor we don't do. cutting the bend is fine, ending beside it isn't
-        MotionWorld w=world((x,y,z) -> y<0 ? z>=30 ? ICE : STONE : AIR);
+        MotionWorld w=world((x,y,z) -> y<0 ? z>=30 ? SLIME : STONE : AIR);
         Guide g=new Guide(40);
         g.start(.5,0,.5);
         for (int z=1;z<=14;z++) g.add(.5,0,z+.5);
@@ -240,7 +240,7 @@ public class FlowTest {
         hungry.food=4;
         Flow flow=new Flow(w,Runnable::run,.15f);
         assertNull(flow.next(hungry,0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
-        MotionWorld slabs=world((x,y,z) -> y<0 ? z>4 && z<8 ? ICE : STONE : AIR);
+        MotionWorld slabs=world((x,y,z) -> y<0 ? z>4 && z<8 ? SLIME : STONE : AIR);
         assertNull(new Flow(slabs,Runnable::run,.15f).next(standing(),0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
     }
 }
