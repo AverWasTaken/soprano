@@ -26,7 +26,7 @@ import static baritone.pathing.neural.Material.*;
  */
 public final class Flow {
     private static final int BEAM=10, HORIZON=30, TAIL=16, REACH=28, PAD=6, LEAD=4, LEAD_IN=3;
-    private static final double MIN_LEFT=7, STOPPING=5, ICY=12, RISE=1.2, FAR=1e9;
+    private static final double MIN_LEFT=7, STOPPING=5, DIVE=9, ICY=12, RISE=1.2, FAR=1e9;
     // letting go on blue ice is more of a suggestion
     private static final int SLIDE=200;
     private static final int[] TURNS={0,-8,8,-20,20,-40,40};
@@ -47,6 +47,10 @@ public final class Flow {
     // one pixel of mouse, in degrees. aim off the grid and the hop lands next to where we said
     private final float pixel;
     private CompletableFuture<Plan> pending;
+    private Pool pool;
+
+    /** Where the route goes swimming. The first wet node, and one a few strokes further to aim a leap at. */
+    public record Pool(double x,int y,double z,double farX,double farZ) {}
 
     public Flow(MotionWorld world,Executor worker,float pixel) {
         this.pixel=pixel;
@@ -65,6 +69,8 @@ public final class Flow {
         boolean rescue;
         // from here on it's hands off the keyboard, we're rolling to a stop on the goal
         int rest=Integer.MAX_VALUE;
+        // ends with a splash
+        boolean dive;
 
         Plan(List<Keys> keys,List<Body> before,List<Boolean> stop) {
             this.keys=keys.toArray(new Keys[0]);
@@ -99,6 +105,9 @@ public final class Flow {
         world=next;
         sim=new MotionSim(next);
     }
+
+    /** Null unless the last node of the route is the bank. */
+    public void pool(Pool next) { pool=next; }
 
     public String why() { return why; }
     public boolean flying() { return plan!=null && (afloat || at>0 && !plan.stop[at]); }
@@ -202,6 +211,8 @@ public final class Flow {
             return null;
         }
         if (!suited(b)) { why="body"; drop(); return null; }
+        // missed the water. how
+        if (plan!=null && plan.dive && b.ground && at>=plan.keys.length) drop();
         int end=0;
         boolean standing=!flying(),resting=plan!=null && at>=plan.rest,goal=false;
         if (resting && at>=plan.keys.length) { why="there"; drop(); return null; }
@@ -211,11 +222,22 @@ public final class Flow {
             here=route.nearestNode(b);
             end=reach(b,route,here,finish);
             goal=finish && end==route.last();
+            // changing our mind is free for as long as the feet are dry
+            if (pool!=null && end==route.last() && Math.hypot(pool.x-b.x,pool.z-b.z)<DIVE) {
+                Plan p=dive(b,camera);
+                if (p!=null) {
+                    drop();
+                    plan=p;
+                    at=0;
+                    if (check(b,camera,guard,mouse)!=null) return plan.keys[at++];
+                    drop();
+                }
+            }
             double left=0;
             for (int i=here+1;i<=end;i++) left+=Math.hypot(route.x(i)-route.x(i-1),route.z(i)-route.z(i-1));
             // whoever is next expects to find us on the route, so walk back onto it first
             boolean astray=Math.hypot(b.x-route.x(here),b.z-route.z(here))>.9 || Math.abs(b.y-route.y(here))>.1;
-            if (left<(goal ? plan==null ? 3 : 0 : plan==null ? MIN_LEFT : astray ? 2 : 5)) { why="reach"; drop(); return null; }
+            if (left<(goal ? plan==null ? 3 : 0 : plan==null ? MIN_LEFT : astray || pool!=null && end==route.last() ? 2 : 5)) { why="reach"; drop(); return null; }
         }
         if (plan!=null && at==join) {
             Plan fresh=pending.getNow(null);
@@ -268,6 +290,56 @@ public final class Flow {
     private float view=Float.NaN;
     private static float seen(float view,float yaw) { return Float.isNaN(view) ? yaw : view; }
     private String why="";
+
+    // the edge of a lake is not a cliff. run at it, and leap from wherever that gets us furthest
+    private Plan dive(Body b,float camera) {
+        Plan best=null;
+        double record=FAR;
+        for (int hop=-1;hop<9;hop++) {
+            List<Keys> keys=new ArrayList<>();
+            List<Body> states=new ArrayList<>();
+            List<Boolean> stops=new ArrayList<>();
+            Body p=b.copy();
+            sim.reset(p);
+            float yaw=camera;
+            boolean fine=true;
+            for (int t=0;t<30 && fine && !p.water;t++) {
+                yaw=slew(yaw,Frame.angle(pool.farX-p.x,pool.farZ-p.z,p.vx,p.vz));
+                states.add(p.copy());
+                stops.add(p.ground && t!=hop && t<hop+(hop<0 ? 30 : 1));
+                Keys k=new Keys(1,0,t==hop,true,false,yaw,0);
+                keys.add(k);
+                double x=p.x,y=p.y,z=p.z;
+                sim.step(k,seen(view,yaw));
+                fine=(!p.horizontal || p.minor) && wet(x,y,z,p);
+            }
+            if (!fine || !p.water) continue;
+            // the rest is a swim, and that's the slow part
+            double time=keys.size()+Math.hypot(pool.farX-p.x,pool.farZ-p.z)*5;
+            if (time>=record) continue;
+            record=time;
+            states.add(p.copy());
+            stops.add(false);
+            best=new Plan(keys,states,stops);
+            best.dive=true;
+        }
+        return best;
+    }
+
+    // everything we brush past is dry, or still water next to the line
+    private boolean wet(double x,double y,double z,Body b) {
+        if (b.lava || b.climbing || b.y<pool.y-.5) return false;
+        for (int i=(int)Math.floor(Math.min(x,b.x)-.3);i<=(int)Math.floor(Math.max(x,b.x)+.3);i++)
+            for (int j=(int)Math.floor(Math.min(z,b.z)-.3);j<=(int)Math.floor(Math.max(z,b.z)+.3);j++)
+                for (int h=(int)Math.floor(b.y-1e-5);h<=(int)Math.floor(Math.max(y,b.y)+1.8);h++) {
+                    Material m=world.at(i,h,j);
+                    if (m==WATER ? world.liquidState(i,h,j)!=0 : m!=AIR && !m.thin() && !floor(m)) return false;
+                }
+        if (!b.water) return true;
+        double dx=pool.farX-pool.x,dz=pool.farZ-pool.z,n=dx*dx+dz*dz;
+        double t=n>0 ? Math.max(0,Math.min(1,((b.x-pool.x)*dx+(b.z-pool.z)*dz)/n)) : 0;
+        return Math.hypot(pool.x+dx*t-b.x,pool.z+dz*t-b.z)<1.2;
+    }
 
     // three plain strides to buy the first search some time, or a hop if there's a block in the way
     private boolean runIn(Body b,float camera,Guide route,int end,boolean goal) {
@@ -386,7 +458,7 @@ public final class Flow {
         sim.reset(b);
         Flight.Aim aim=mouse.get();
         boolean late=plan.stop[at] && !b.ground,mid=flying(),next=false;
-        int end=late ? at : plan.next(at);
+        int end=plan.dive ? plan.keys.length : late ? at : plan.next(at);
         double floor=plan.before[at].y,apex=b.y+Math.max(0,b.fallDistance);
         for (int i=at-(late ? 1 : 0);i>=0;i--) if (plan.stop[i]) { floor=plan.before[i].y; break; }
         Body landing=null;
@@ -403,6 +475,13 @@ public final class Flow {
             else b.sprint=false;
             sim.step(k,seen(view,lastYaw));
             if (t==at) next=!b.ground;
+            if (plan.dive) {
+                why=b.horizontal && !b.minor ? "hit" : !wet(x,y,z,b) ? "splash" : "";
+                if (!why.isEmpty()) return null;
+                if (!b.water) continue;
+                afloat=next;
+                return b.copy();
+            }
             apex=Math.max(apex,b.y);
             // a bump in the air is just ugly. one from standing means there's still time to do better
             why=b.water || b.lava || b.climbing ? "wet" : !mid && t<end && b.horizontal && !b.minor && !plan.scrapes(t) ? "hit"

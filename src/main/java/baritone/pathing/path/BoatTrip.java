@@ -558,6 +558,11 @@ public final class BoatTrip implements Helper {
         return Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
     }
 
+    /** There's a boat and we'd use it. */
+    static boolean ready(net.minecraft.client.player.LocalPlayer player) {
+        return ExperimentalMovement.allowBoats() && boatSlot(player.getInventory()) >= 0;
+    }
+
     private static int boatSlot(Inventory inv) {
         // hotbar first so we don't shuffle the inventory around for nothing
         for (int i = 0; i < inv.getNonEquipmentItems().size(); i++) {

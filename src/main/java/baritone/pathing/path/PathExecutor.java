@@ -610,6 +610,8 @@ public class PathExecutor implements IPathExecutor, Helper {
             resume = result == CadenceDriver.Result.REBASE ? landed
                     : GroundShortcut.resumeIndex(i -> ((Movement)moves.get(i)).getValidPositions(),
                     Math.max(0,start-4),end,moves.size(),ctx.playerFeet(),path.positions().get(end)); // a new window can start a few nodes past our feet
+            // a leap into the lake comes down a few nodes past the bank, and only roughly on the line
+            if (resume < 0 && ctx.player().isInWater()) resume = splashed(end);
             if (resume < 0) {
                 // The route is guidance, so a safe landing can be off every A* edge.
                 // Replan from the player without marking the original edge as failed.
@@ -632,6 +634,26 @@ public class PathExecutor implements IPathExecutor, Helper {
         pathPosition = resume;
         onChangeInPathPosition();
         return onTick();
+    }
+
+    private int splashed(int bank) {
+        Vec3 at = ctx.player().position();
+        int best = -1;
+        double record = 2.5;
+        for (int i = bank; i < Math.min(bank + 7, path.movements().size()); i++) {
+            BetterBlockPos p = path.positions().get(i);
+            double away = Math.hypot(at.x - p.x - 0.5, at.z - p.z - 0.5);
+            if (Math.abs(at.y - p.y) < 2 && away < record) {
+                record = away;
+                best = i;
+            }
+        }
+        // the nearest one may be a stroke behind us. never turn around for it
+        if (best > bank && best + 1 < path.movements().size()) {
+            BetterBlockPos p = path.positions().get(best), q = path.positions().get(best + 1);
+            if ((at.x - p.x - 0.5) * (q.x - p.x) + (at.z - p.z - 0.5) * (q.z - p.z) > 0 && q.y == p.y) best++;
+        }
+        return best;
     }
 
     private boolean startGroundShortcut(Movement movement, BlockStateInterface bsi) {

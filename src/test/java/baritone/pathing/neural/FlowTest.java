@@ -243,4 +243,36 @@ public class FlowTest {
         MotionWorld slabs=world((x,y,z) -> y<0 ? z>4 && z<8 ? SLIME : STONE : AIR);
         assertNull(new Flow(slabs,Runnable::run,.15f).next(standing(),0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
     }
+
+    @Test
+    public void lakesAreForRunningInto() {
+        double reached=0;
+        for (int i=0;i<24;i++) {
+            int top=i%3,shore=20+i/3;
+            MotionWorld w=world((x,y,z) -> z<shore ? y<top ? STONE : AIR : y<-5 ? STONE : y<0 ? WATER : AIR);
+            Guide g=straight(shore-1,z -> top);
+            Flow flow=new Flow(w,Runnable::run,.15f);
+            flow.pool(new Flow.Pool(.5,-1,shore+.5,.5,shore+3.5));
+            MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+            MotionSim sim=new MotionSim(w);
+            Body b=standing();
+            b.y=top;
+            sim.reset(b);
+            float yaw=0;
+            int t=0;
+            for (;t<200 && !b.water;t++) {
+                float now=yaw;
+                Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
+                assertNotNull("drop "+top+" gave up at "+b.z+" "+flow.why(),k);
+                assertTrue(k.forward()==1 && k.sprint() && !k.sneak());
+                assertTrue(Math.abs(Math.IEEEremainder(k.yaw()-now,360))<=14.2);
+                yaw=k.yaw();
+                sim.step(k);
+            }
+            assertTrue("drop "+top+" took "+t,t<shore*3.6);
+            reached+=(b.z-shore)/24;
+        }
+        // a leap, on average, and not a wade
+        assertTrue("only got "+reached,reached>1.8);
+    }
 }

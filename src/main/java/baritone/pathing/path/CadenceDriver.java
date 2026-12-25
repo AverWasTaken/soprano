@@ -235,6 +235,7 @@ final class CadenceDriver {
     private Neo.Edge wrap;
     // outlives the driver, so a new window is just more map and not a new idea
     private Flow flow;
+    private Flow.Pool pool;
     private boolean handover;
     private int jumpTick=-1, adviceIndex, launchFrom;
     private double takeoffFloor;
@@ -363,8 +364,30 @@ final class CadenceDriver {
             driver.flow=flow;
             driver.lastFloor=player.getY();
         }
+        driver.pool=driver.pool();
         if (PROFILE) driver.setupNs=System.nanoTime()-started;
         return driver;
+    }
+
+    // the guide stops at the bank because the network can't swim. running in is fine though, unless there's a boat to launch
+    private Flow.Pool pool() {
+        if (end>=path.movements().size() || BoatTrip.ready(behavior.ctx.player())) return null;
+        Movement m=(Movement)path.movements().get(end);
+        BlockStateInterface bsi=behavior.baritone.bsi;
+        if (!(m instanceof MovementTraverse || m instanceof MovementDescend || m instanceof MovementDiagonal || m instanceof MovementFall)
+                || !m.toBreak(bsi).isEmpty() || !m.toPlace(bsi).isEmpty() || !m.toWalkInto(bsi).isEmpty()) return null;
+        BetterBlockPos in=m.getDest(),far=in;
+        if (advice.y(advice.last())-in.y>Math.min(3,fallLimit(behavior.ctx.player())) || !still(in)) return null;
+        for (int i=end+2;i<path.positions().size() && i<=end+4;i++) {
+            BetterBlockPos next=path.positions().get(i);
+            if (next.y!=in.y || !still(next)) break;
+            far=next;
+        }
+        return new Flow.Pool(in.x+.5,in.y,in.z+.5,far.x+.5,far.z+.5);
+    }
+
+    private boolean still(BetterBlockPos p) {
+        return terrain.at(p.x,p.y,p.z)==Material.WATER && terrain.liquidState(p.x,p.y,p.z)==0;
     }
 
     private static int fallLimit(LocalPlayer p) {
@@ -672,6 +695,9 @@ final class CadenceDriver {
             if (turnAhead(b) || neoAhead(b) || jumpAhead(b)) return Result.ACTIVE;
             long start=PROFILE ? System.nanoTime() : 0;
             System.arraycopy(actor.logits(frame.vector),0,choices,0,choices.length);
+            // tiptoeing over a ledge is for when nothing else works. there's a whole clutch department for the rest
+            for (int i=0;i<choices.length;i++) if (i!=Action.CREEP.ordinal())
+                choices[Action.CREEP.ordinal()]=Math.min(choices[Action.CREEP.ordinal()],choices[i]-1);
             if (PROFILE) decisionNs=Math.max(0,decisionNs)+System.nanoTime()-start;
             needsStroke=guard.needsStroke(b,frame);
             predicted=true;
@@ -726,6 +752,7 @@ final class CadenceDriver {
         if (flow==null) flow=new Flow(terrain,Baritone.getExecutor(),
                 CombatAimMath.mouseQuantum(Minecraft.getInstance().options.sensitivity().get()));
         if (!b.ground && !flow.flying()) return false;
+        flow.pool(extended ? null : pool);
         long start=PROFILE ? System.nanoTime() : 0;
         Rotation current=behavior.ctx.playerRotations();
         Keys keys=flow.next(b,current.getYaw(),Baritone.settings().freeLook.value ? behavior.ctx.player().getYRot() : Float.NaN,
@@ -986,6 +1013,9 @@ final class CadenceDriver {
         if (action==null) return false;
         Keys keys=action.keys(frame,b);
         if (!action.usable(b,keys,needsStroke)) return false;
+        // a pirouette on the way down doesn't move the feet, it just looks broken
+        if (!b.ground && !b.water && !b.climbing && keys.forward()>0 && sent.forward()>0
+                && Math.abs(Math.IEEEremainder(keys.yaw()-sent.yaw(),360))>90) return false;
         if (keys.jump() && corner.approach(b,route)) return false;
         // the purple block at a bend is something to run around, not hop beside or over
         if (keys.jump() && !stepNext(b) && corner.hopsBeside(b,keys,advice,adviceIndex,behavior.ctx.player().getYRot())) return false;
