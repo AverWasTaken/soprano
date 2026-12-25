@@ -51,9 +51,11 @@ public class FlowTest {
     private record Step(double x,double y,double z,boolean ground,boolean jump,boolean hit,boolean sprint,float turn) {}
 
     private static List<Step> run(MotionWorld w,Guide g,Executor thread) { return run(w,g,thread,false); }
+    private static boolean parkour;
 
     private static List<Step> run(MotionWorld w,Guide g,Executor thread,boolean finish) {
         Flow flow=new Flow(w,thread,.15f);
+        flow.parkour(parkour);
         MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
         MotionSim sim=new MotionSim(w);
         Body b=standing();
@@ -274,5 +276,26 @@ public class FlowTest {
         }
         // a leap, on average, and not a wade
         assertTrue("only got "+reached,reached>1.8);
+    }
+
+    @Test
+    public void gapsAreJustLongerHops() {
+        parkour=true;
+        try {
+            StringBuilder bad=new StringBuilder();
+            for (int wide=1;wide<=3;wide++) for (int rise=-1;rise<=1;rise++) for (int at=14;at<22;at++) {
+                if (wide==3 && rise==1) continue;
+                int from=at,to=at+wide,up=rise;
+                MotionWorld w=world((x,y,z) -> z<from ? y<0 ? STONE : AIR : z>=to && y<up ? STONE : AIR);
+                Guide g=new Guide(60);
+                g.start(.5,0,.5);
+                for (int z=1;z<=50;z++) if (z<from || z>=to) g.add(.5,z<from ? 0 : up,z+.5);
+                List<Step> s=run(w,g,Runnable::run);
+                double low=s.stream().mapToDouble(Step::y).min().getAsDouble();
+                assertTrue("fell in",low>-1.01);
+                if (last(s).z<40 || s.size()>175) bad.append(wide+"/"+rise+"/"+at+" got to "+last(s).z+" in "+s.size()+"; ");
+            }
+            assertEquals("",bad.toString());
+        } finally { parkour=false; }
     }
 }

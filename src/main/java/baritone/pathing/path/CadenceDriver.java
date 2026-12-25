@@ -625,7 +625,8 @@ final class CadenceDriver {
         flowIndex=adviceIndex;
         if (flowed) stalled=flowStuck>40 ? 19 : 0;
         // dead still in the middle of a path means everything got vetoed, and it'll be vetoed again next tick. don't sleep on it
-        else if (b.ground && ticks>4 && b.vx*b.vx+b.vz*b.vz<1e-4 && !frame.finalEdge()) stalled+=3;
+        // same for shuffling back and forth on the spot
+        else if (b.ground && ticks>4 && b.vx*b.vx+b.vz*b.vz<.004 && !frame.finalEdge()) stalled+=3;
         // Sliding along a face can still make full progress down the path.
         contacts = stalled>0 && b.horizontal && !b.minor && !b.climbing ? contacts+1 : 0;
         // Expose real grounded progress for lookahead and the path renderer.
@@ -753,6 +754,7 @@ final class CadenceDriver {
                 CombatAimMath.mouseQuantum(Minecraft.getInstance().options.sensitivity().get()));
         if (!b.ground && !flow.flying()) return false;
         flow.pool(extended ? null : pool);
+        flow.parkour(ExperimentalMovement.allowParkour());
         long start=PROFILE ? System.nanoTime() : 0;
         Rotation current=behavior.ctx.playerRotations();
         Keys keys=flow.next(b,current.getYaw(),Baritone.settings().freeLook.value ? behavior.ctx.player().getYRot() : Float.NaN,

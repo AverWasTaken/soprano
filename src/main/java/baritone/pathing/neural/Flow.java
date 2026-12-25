@@ -26,7 +26,7 @@ import static baritone.pathing.neural.Material.*;
  */
 public final class Flow {
     private static final int BEAM=10, HORIZON=30, TAIL=16, REACH=28, PAD=6, LEAD=4, LEAD_IN=3;
-    private static final double MIN_LEFT=7, STOPPING=5, DIVE=9, ICY=12, RISE=1.2, FAR=1e9;
+    private static final double MIN_LEFT=7, STOPPING=5, DIVE=9, ICY=12, RISE=1.2, WIDE=1.3, FAR=1e9;
     // letting go on blue ice is more of a suggestion
     private static final int SLIDE=200;
     private static final int[] TURNS={0,-8,8,-20,20,-40,40};
@@ -48,6 +48,11 @@ public final class Flow {
     private final float pixel;
     private CompletableFuture<Plan> pending;
     private Pool pool;
+    // may we jump over nothing at all, and where on this stretch we'd have to
+    private boolean parkour;
+    private double[][] gaps={};
+    // a jump we looked at and didn't like. the specialist gets it, with room for a run-up
+    private double skipX=Double.NaN,skipZ;
 
     /** Where the route goes swimming. The first wet node, and one a few strokes further to aim a leap at. */
     public record Pool(double x,int y,double z,double farX,double farZ) {}
@@ -106,6 +111,7 @@ public final class Flow {
         sim=new MotionSim(next);
     }
 
+    public void parkour(boolean allowed) { parkour=allowed; }
     /** Null unless the last node of the route is the bank. */
     public void pool(Pool next) { pool=next; }
 
@@ -164,10 +170,11 @@ public final class Flow {
             int n=end+1;
             double rise=route.y(n)-route.y(end);
             if (rise>1.1251 || rise<-3 || route.shallow(n)
-                    || Math.hypot(route.x(n)-route.x(end),route.z(n)-route.z(end))>1.5
+                    || Math.hypot(route.x(n)-route.x(end),route.z(n)-route.z(end))>1.5 && !leap(route,end)
                     || !floor(Flight.floorAt(world,route.x(n),route.y(n),route.z(n)))) break;
             end=n;
         }
+        gaps=gaps(route,i,end);
         // we can stop on the goal, but not on the lip of whatever special thing sits right before it
         double room=0,stopping=STOPPING;
         // no sprinting to a stop on ice either. the old controller knows how to brake, leave it the room
@@ -181,6 +188,38 @@ public final class Flow {
             }
         }
         return end;
+    }
+
+    // a hole in the route we can see across. around a wall is somebody else's party trick
+    private boolean leap(Guide route,int i) {
+        double ax=route.x(i),az=route.z(i),bx=route.x(i+1),bz=route.z(i+1),far=Math.hypot(bx-ax,bz-az);
+        if (!parkour || far>5.1 || ax==skipX && az==skipZ) return false;
+        double feet=Math.max(route.y(i),route.y(i+1));
+        for (double t=.5;t<far;t+=.5) {
+            int x=(int)Math.floor(ax+(bx-ax)*t/far),z=(int)Math.floor(az+(bz-az)*t/far);
+            for (int y=0;y<3;y++) if (world.at(x,(int)Math.floor(feet+1e-3)+y,z)!=AIR) return false;
+        }
+        return true;
+    }
+
+    private static double[][] gaps(Guide route,int from,int end) {
+        List<double[]> list=new ArrayList<>();
+        for (int i=Math.max(0,from-1);i<end;i++) {
+            double ax=route.x(i),az=route.z(i),bx=route.x(i+1),bz=route.z(i+1);
+            if (Math.hypot(bx-ax,bz-az)>1.5) list.add(new double[]{ax,az,bx,bz,Math.min(route.y(i),route.y(i+1))});
+        }
+        return list.toArray(new double[0][]);
+    }
+
+    private static double off(double[] gap,double x,double z) {
+        double dx=gap[2]-gap[0],dz=gap[3]-gap[1];
+        double t=Math.max(0,Math.min(1,((x-gap[0])*dx+(z-gap[1])*dz)/(dx*dx+dz*dz)));
+        return Math.hypot(gap[0]+dx*t-x,gap[1]+dz*t-z);
+    }
+
+    private boolean crossing(Body b) {
+        for (double[] g:gaps) if (off(g,b.x,b.z)<WIDE) return true;
+        return false;
     }
 
     // things with a top we can run and land on. slime, honey and soul sand have opinions of their own
@@ -251,7 +290,7 @@ public final class Flow {
         if (standing && !resting && plan!=null && (at>=plan.keys.length || plan.astray(at,b))) quick(b,camera,route,end,goal);
         if (plan==null) {
             if (wait>0) { why="wait"; return null; }
-            if (!runIn(b,camera,route,end,goal)) { why="run in"; return null; }
+            if (!runIn(b,camera,route,end,goal)) { refuse(b); why="run in"; return null; }
         }
         Body landing=check(b,camera,guard,mouse);
         // the world, or our own shaky mouse, had other ideas. we're standing, so have a new one
@@ -261,6 +300,7 @@ public final class Flow {
         }
         if (landing==null && !standing) landing=save(b,camera,guard,mouse);
         if (landing==null) {
+            if (standing) refuse(b);
             drop();
             wait=3;
             return null;
@@ -282,6 +322,14 @@ public final class Flow {
         }
         if (at>=plan.keys.length || plan.stop[at] && !b.ground && at<plan.rest) return new Keys(1,0,false,true,false,camera,0);
         return plan.keys[at++];
+    }
+
+    private void refuse(Body b) {
+        for (double[] g:gaps) if (Math.hypot(g[0]-b.x,g[1]-b.z)<4) {
+            skipX=g[0];
+            skipZ=g[1];
+            return;
+        }
     }
 
     private float lastYaw;
@@ -485,7 +533,8 @@ public final class Flow {
             apex=Math.max(apex,b.y);
             // a bump in the air is just ugly. one from standing means there's still time to do better
             why=b.water || b.lava || b.climbing ? "wet" : !mid && t<end && b.horizontal && !b.minor && !plan.scrapes(t) ? "hit"
-                    : !b.safeFall(apex-b.y,t-at+1) ? "fall" : !guard.clear(x,y,z,b,Math.min(floor,b.y)) ? "guard" : !plan.rescue && !shallow(b,floor) ? "deep" : "";
+                    : !b.safeFall(apex-b.y,t-at+1) ? "fall" : !guard.clear(x,y,z,b,Math.min(floor,b.y),false,true) ? "guard"
+                    : !plan.rescue && !shallow(b,floor) && !crossing(b) ? "deep" : "";
             if (!why.isEmpty()) { why+=landing!=null ? " stopping" : mid ? " midair" : ""; return null; }
             if (b.ground) floor=apex=b.y;
             if (landing==null && t>=end-1) {
@@ -522,6 +571,7 @@ public final class Flow {
         final double[][] shapes;
         private final BoxList scratch=new BoxList();
         final double[] rx,ry,rz;
+        final double[][] gaps;
         private static final byte UNREAD=-1;
         private static final Material[] TYPES=Material.values();
 
@@ -538,6 +588,7 @@ public final class Flow {
                 ax=Math.min(ax,x); ay=Math.min(ay,y); az=Math.min(az,z);
                 bx=Math.max(bx,x); by=Math.max(by,y); bz=Math.max(bz,z);
             }
+            gaps=gaps(route,first,end);
             x0=ax-PAD; y0=ay-5; z0=az-PAD;
             width=bx-ax+2*PAD+1; height=by-ay+11; depth=bz-az+2*PAD+1;
             cells=new byte[width*height*depth];
@@ -556,9 +607,10 @@ public final class Flow {
                         if (cells[column*height+h-y0]!=UNREAD) continue;
                         Material m=live.at(x+dx,h,z+dz);
                         if (m==SNOW_1) m=AIR;
-                        if (m!=AIR && !m.thin() && !floor(m)) m=UNKNOWN;
+                        // still water is a fine thing to run beside
+                        if (m==WATER ? live.liquidState(x+dx,h,z+dz)!=0 : m!=AIR && !m.thin() && !floor(m)) m=UNKNOWN;
                         cells[column*height+h-y0]=(byte)m.ordinal();
-                        if (m!=AIR && m!=STONE && m!=UNKNOWN) shapes[column*height+h-y0]=copy(live,x+dx,h,z+dz);
+                        if (m!=AIR && m!=STONE && m!=UNKNOWN && m!=WATER) shapes[column*height+h-y0]=copy(live,x+dx,h,z+dz);
                     }
                 }
             }
@@ -574,7 +626,7 @@ public final class Flow {
         @Override public void boxes(int x,int y,int z,BoxList out) {
             Material m=at(x,y,z);
             if (m==STONE) out.add(x,y,z,x+1,y+1,z+1);
-            else if (m!=AIR && m!=UNKNOWN) {
+            else if (m!=AIR && m!=UNKNOWN && m!=WATER) {
                 double[] s=shapes[((x-x0)*depth+z-z0)*height+y-y0];
                 for (int i=0;i<s.length;i+=6) out.add(x+s[i],y+s[i+1],z+s[i+2],x+s[i+3],y+s[i+4],z+s[i+5]);
             }
@@ -592,7 +644,7 @@ public final class Flow {
             Material m=at(x,y,z);
             if (m==STONE) return y+1;
             double top=Double.NEGATIVE_INFINITY;
-            if (m==AIR || m==UNKNOWN) return top;
+            if (m==AIR || m==UNKNOWN || m==WATER) return top;
             double[] s=shapes[((x-x0)*depth+z-z0)*height+y-y0];
             for (int i=4;i<s.length;i+=6) top=Math.max(top,y+s[i]);
             return top;
@@ -603,7 +655,7 @@ public final class Flow {
             // fences are taller than their own cell, hence one lower
             for (int y=(int)Math.floor(from+1e-6)-1;y<to-1e-6;y++) {
                 Material m=at(x,y,z);
-                if (m==UNKNOWN && y+1>from+1e-6) return false;
+                if ((m==UNKNOWN || m==WATER) && y+1>from+1e-6) return false;
                 if (m==STONE ? y+1>from+1e-6 : m!=AIR && top(x,y,z)>from+1e-6) return false;
             }
             return true;
@@ -642,6 +694,8 @@ public final class Flow {
         private final boolean wedged;
         private final double[] level;
         private final double[] left;
+        // nothing to stand on, but a way through
+        private final boolean[] hole;
         private final List<double[]> bends=new ArrayList<>();
         private static final double NOWHERE=-1e6;
 
@@ -654,7 +708,9 @@ public final class Flow {
             w=world.width; d=world.depth;
             level=new double[w*d];
             left=new double[w*d];
+            hole=new boolean[w*d];
             field();
+            holes();
             bends();
         }
 
@@ -675,6 +731,14 @@ public final class Flow {
                 double[] top=open.poll();
                 int c=(int)top[1],x=c/d,z=c%d;
                 if (top[0]>left[c]) continue;
+                for (double[] g:world.gaps) if (cell(g[2],g[3])==c) {
+                    int t=cell(g[0],g[1]);
+                    double far=top[0]+Math.hypot(g[2]-g[0],g[3]-g[1]);
+                    if (far<left[t]-1e-6) {
+                        left[t]=far;
+                        open.add(new double[]{far,t});
+                    }
+                }
                 for (int side=0;side<4;side++) {
                     int tx=x+(side==0 ? 1 : side==1 ? -1 : 0),tz=z+(side==2 ? 1 : side==3 ? -1 : 0);
                     if (tx<1 || tz<1 || tx>=w-1 || tz>=d-1) continue;
@@ -694,6 +758,24 @@ public final class Flow {
                         left[t]=far;
                         open.add(new double[]{far,t});
                     }
+                }
+            }
+        }
+
+        private int cell(double x,double z) { return ((int)Math.floor(x)-world.x0)*d+(int)Math.floor(z)-world.z0; }
+
+        // the air in a gap slopes toward the far side, or nobody would dare to look at it
+        private void holes() {
+            for (double[] g:world.gaps) {
+                int to=cell(g[2],g[3]);
+                if (left[to]>=FAR) continue;
+                for (int x=1;x<w-1;x++) for (int z=1;z<d-1;z++) {
+                    int c=x*d+z;
+                    double px=x+world.x0+.5,pz=z+world.z0+.5;
+                    if (left[c]<FAR || off(g,px,pz)>=WIDE) continue;
+                    left[c]=left[to]+Math.hypot(px-g[2],pz-g[3]);
+                    level[c]=g[4];
+                    hole[c]=true;
                 }
             }
         }
@@ -848,6 +930,9 @@ public final class Flow {
             float yaw=from.yaw;
             int t=0;
             boolean near=false;
+            // the last stride before a leap is worth getting right
+            int stride=2;
+            for (double[] g:world.gaps) if (Math.hypot(g[0]-b.x,g[1]-b.z)<1.6) stride=1;
             do {
                 yaw=slew(yaw,want,pixel);
                 double x=b.x,z=b.z;
@@ -864,8 +949,11 @@ public final class Flow {
                     return;
                 }
                 // a short stride can run off a ledge. then it's a fall and lasts until it doesn't
-            } while (jump || !b.ground ? !b.ground && t<24 : t<2);
+            } while (jump || !b.ground ? !b.ground && t<24 : t<stride);
             if (!b.ground || from.ticks+t>=line.size()) return;
+            // toes over the edge is a run-up. heels over the edge is not a landing
+            int under=cell(b.x,b.z);
+            if (hole[under] && (jump || b.y<from.floor-.1) || !steady(b,yaw)) return;
             Node n=new Node();
             n.b=b; n.parent=from; n.pace=pace; n.want=want; n.yaw=yaw; n.floor=b.y;
             n.ticks=from.ticks+t;
@@ -878,6 +966,24 @@ public final class Flow {
             n.done=here<1.2 && !world.finish;
             n.score=Math.min(left(b.x+b.vx*3,b.z+b.vz*3,b.y),here+.5)+n.cost;
             line.get(n.ticks).add(n);
+        }
+
+        // whoever checks this wants to be able to chicken out on every landing. so don't pick one where we can't
+        private boolean steady(Body at,float yaw) {
+            double x=at.x+at.vx/.454,z=at.z+at.vz/.454;
+            int c=cell(x,z);
+            if (c<0 || c>=hole.length || !hole[c] && level[c]!=NOWHERE) return true;
+            Body b=at.copy();
+            // and a bit, because the mouse rounds
+            b.vx*=1.2;
+            b.vz*=1.2;
+            sim.reset(b);
+            for (int t=0;t<12;t++) {
+                b.sprint=false;
+                sim.step(new Keys(0,0,false,false,false,yaw,0),seen(view,yaw));
+                if (!b.ground) return false;
+            }
+            return level[cell(b.x,b.z)]!=NOWHERE;
         }
 
         // what the goal calls arriving. halfway through the air counts, it only looks at the block
@@ -918,7 +1024,7 @@ public final class Flow {
             for (int i=x0;i<=x1;i++) for (int j=z0;j<=z1;j++) for (int k=y0;k<=y1;k++) {
                 Material m=world.at(i,k,j);
                 // and nobody lands on the carrots
-                if (m==UNKNOWN || m==FARMLAND && k==y0 && apex-b.y>.4) return false;
+                if (m==UNKNOWN || m==WATER && b.y<k+1-1e-5 || m==FARMLAND && k==y0 && apex-b.y>.4) return false;
             }
             int cx=(int)Math.floor(b.x)-world.x0,cz=(int)Math.floor(b.z)-world.z0;
             return cx>=0 && cz>=0 && cx<w && cz<d && level[cx*d+cz]!=NOWHERE && level[cx*d+cz]>=floor-3;
