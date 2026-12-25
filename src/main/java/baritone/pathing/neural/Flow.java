@@ -350,6 +350,7 @@ public final class Flow {
             Body p=b.copy();
             sim.reset(p);
             float yaw=camera;
+            double apex=p.y;
             boolean fine=true;
             for (int t=0;t<30 && fine && !p.water;t++) {
                 yaw=slew(yaw,Frame.angle(pool.farX-p.x,pool.farZ-p.z,p.vx,p.vz));
@@ -359,7 +360,10 @@ public final class Flow {
                 keys.add(k);
                 double x=p.x,y=p.y,z=p.z;
                 sim.step(k,seen(view,yaw));
-                fine=(!p.horizontal || p.minor) && wet(x,y,z,p);
+                apex=Math.max(apex,p.y);
+                // from any height, as long as it's the water that catches us and not the beach
+                fine=(!p.horizontal || p.minor) && wet(x,y,z,p) && (!p.ground || apex-p.y<=3);
+                if (p.ground) apex=p.y;
             }
             if (!fine || !p.water) continue;
             // the rest is a swim, and that's the slow part
@@ -524,8 +528,9 @@ public final class Flow {
             sim.step(k,seen(view,lastYaw));
             if (t==at) next=!b.ground;
             if (plan.dive) {
-                why=b.horizontal && !b.minor ? "hit" : !wet(x,y,z,b) ? "splash" : "";
+                why=b.horizontal && !b.minor ? "hit" : !wet(x,y,z,b) ? "splash" : b.ground && apex-b.y>3 ? "beach" : "";
                 if (!why.isEmpty()) return null;
+                if (b.ground) apex=b.y;
                 if (!b.water) continue;
                 afloat=next;
                 return b.copy();

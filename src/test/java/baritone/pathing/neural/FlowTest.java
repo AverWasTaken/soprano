@@ -298,4 +298,33 @@ public class FlowTest {
             assertEquals("",bad.toString());
         } finally { parkour=false; }
     }
+
+    @Test
+    public void beachesAreNotSoft() {
+        // down a steep hill to a narrow beach, and then the lake. the leap may start anywhere it doesn't end on the sand
+        java.util.function.IntUnaryOperator floor=z -> z<20 ? 7 : z<27 ? 26-z : 0;
+        MotionWorld w=world((x,y,z) -> z<30 ? y<floor.applyAsInt(z) ? STONE : AIR : y<-5 ? STONE : y<0 ? WATER : AIR);
+        Guide g=straight(29,floor);
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        flow.pool(new Flow.Pool(.5,-1,30.5,.5,33.5));
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        MotionSim sim=new MotionSim(w);
+        Body b=standing();
+        b.y=7;
+        sim.reset(b);
+        float yaw=0;
+        double top=b.y;
+        for (int t=0;t<260 && !b.water;t++) {
+            Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
+            assertNotNull("gave up at "+b.z+" "+flow.why(),k);
+            yaw=k.yaw();
+            sim.step(k);
+            top=Math.max(top,b.y);
+            if (b.ground) {
+                assertTrue("fell "+(top-b.y)+" at "+b.z,top-b.y<=3.01);
+                top=b.y;
+            }
+        }
+        assertTrue(b.water);
+    }
 }
