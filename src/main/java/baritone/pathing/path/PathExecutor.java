@@ -147,6 +147,9 @@ public class PathExecutor implements IPathExecutor, Helper {
     private BoatTrip boat;
     // Each executor keeps its own snapshot. The old one can still be fading out after a splice.
     private BoatTrip.RideLane rideLane;
+    // how far past the current window to look for trouble, and where we were looking
+    private static final int SCOUT = 24;
+    private int scout = -1;
     // the last node of a run a trip gave up on, so we don't try again at every node while swimming it
     private int boatRefusedUntil = -1;
     // the stretches the renderer paints in the boat color, refreshed now and then since they depend on the world
@@ -2033,6 +2036,42 @@ public class PathExecutor implements IPathExecutor, Helper {
             }
         }
         return stillOn;
+    }
+
+    // a broken move twenty blocks out is no reason to stop here. keep the part that still works and plan on from its end,
+    // instead of running into it and throwing everything away on the doorstep. one move per tick, going around in circles
+    public PathExecutor cutBeforeTrouble() {
+        int free = cadence == null ? -1 : Math.max(cadence.end, getPosition() + 1);
+        if (free < 0 || boat != null || groundShortcut != null || flight != null || free >= path.movements().size()) {
+            return this;
+        }
+        scout = scout < free || scout >= Math.min(path.movements().size(), free + SCOUT) ? free : scout + 1;
+        if (scout >= path.movements().size()) {
+            return this;
+        }
+        Movement ahead = (Movement) path.movements().get(scout);
+        if (!behavior.baritone.bsi.worldContainsLoadedChunk(ahead.getDest().x, ahead.getDest().z)
+                || ahead.calculateCost(behavior.secretInternalGetCalculationContext()) < ActionCosts.COST_INF) {
+            return this;
+        }
+        logDebug("The " + ahead.getClass().getSimpleName() + " " + (scout - getPosition()) + " steps ahead won't work anymore, planning on from there");
+        CutoffPath shorter = new CutoffPath(path, scout);
+        PathExecutor ret = new PathExecutor(behavior, shorter);
+        ret.pathPosition = pathPosition;
+        ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
+        ret.costEstimateIndex = costEstimateIndex;
+        ret.ticksOnCurrent = ticksOnCurrent;
+        ret.highWater = highWater;
+        ret.timer = timer;
+        ret.sprintNextTick = sprintNextTick;
+        ret.cadenceReturnedAt = cadenceReturnedAt;
+        ret.cadenceLastRefusal = cadenceLastRefusal;
+        ret.cadenceBlockedAt = cadenceBlockedAt;
+        ret.boatRefusedUntil = boatRefusedUntil;
+        ret.shortcutCooldownEnd = shortcutCooldownEnd;
+        cadence.trim(shorter, 0);
+        ret.cadence = cadence;
+        return ret;
     }
 
     private PathExecutor cutIfTooLong() {

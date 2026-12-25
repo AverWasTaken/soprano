@@ -277,6 +277,18 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     next = null;
                 }
             }
+            PathExecutor shorter = current.cutBeforeTrouble();
+            if (shorter != current) {
+                current = shorter;
+                // whatever was planned starts at an end we aren't going to anymore
+                next = null;
+                planAheadAgain = tickCount;
+                synchronized (pathCalcLock) {
+                    if (inProgress != null) {
+                        inProgress.cancel();
+                    }
+                }
+            }
             safeToCancel = current.onTick();
             if (current.failed() || current.finished()) {
                 boolean hanging = current.bailedOverDrop();
