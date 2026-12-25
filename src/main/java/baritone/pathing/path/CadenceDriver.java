@@ -732,12 +732,14 @@ final class CadenceDriver {
             if (TRACE) System.out.println("CADENCE flow off reason="+flow.why());
             return false;
         }
-        Rotation desired=turnTarget(current,keys.yaw());
+        Rotation desired=turnTarget(current,keys.forward()==0 ? current.getYaw() : keys.yaw());
         Rotation actual=behavior.baritone.getLookBehavior().getAimProcessor().peekRotation(desired);
-        exit=keys.jump() || !b.ground ? MotionGuard.Exit.CARRY : MotionGuard.Exit.RELEASE;
-        safe=b.ground && !keys.jump();
-        settlingGoal=false;
-        return send(b,keys,new Keys(1,0,keys.jump(),true,false,actual.getYaw(),actual.getPitch()),desired,"FLOW");
+        // if somebody takes over in the air they should hold what we held, and at the goal that's nothing
+        exit=keys.forward()>0 && (keys.jump() || !b.ground) ? MotionGuard.Exit.CARRY : MotionGuard.Exit.RELEASE;
+        // the goal only looks at which block we're over. it has to wait until we've stopped rolling through it
+        settlingGoal=flow.finishing();
+        safe=b.ground && !keys.jump() && !settlingGoal;
+        return send(b,keys,new Keys(keys.forward(),0,keys.jump(),keys.sprint(),false,actual.getYaw(),actual.getPitch()),desired,"FLOW");
     }
 
     // During a setup hop, braking on the runway is still possible. After

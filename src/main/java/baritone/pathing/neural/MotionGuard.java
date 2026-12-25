@@ -388,8 +388,9 @@ public final class MotionGuard {
                     }
                     // Falling onto tilled soil can turn it into dirt on
                     // the server. Crossing it on foot keeps it intact.
-                    if (h==bottom && world.at(i,h,j)==FARMLAND &&
-                            (Math.max(floor,Math.max(y,b.y))>h+1.25 || b.fallDistance>0.4)) return false;
+                    // Jumping off it or over it is fine, only coming down on it isn't.
+                    if (h==bottom && world.at(i,h,j)==FARMLAND && b.y<h+1.05 &&
+                            (Math.max(floor,y)>h+1.25 || b.fallDistance>0.4 || b.ground && y-b.y>0.1)) return false;
                 }
             }
         }

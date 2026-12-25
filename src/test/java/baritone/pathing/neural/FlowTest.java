@@ -20,7 +20,16 @@ public class FlowTest {
     private static MotionWorld world(Shape s) {
         return new MotionWorld() {
             public Material at(int x,int y,int z) { return s.at(x,y,z); }
-            public void boxes(int x,int y,int z,BoxList out) { if (at(x,y,z)==STONE) out.add(x,y,z,x+1,y+1,z+1); }
+            public void boxes(int x,int y,int z,BoxList out) {
+                double top=switch (at(x,y,z)) {
+                    case STONE -> 1;
+                    case SLAB -> .5;
+                    case DIRT_PATH, FARMLAND -> 15/16.;
+                    case FENCE -> 1.5;
+                    default -> 0;
+                };
+                if (top>0) out.add(x,y,z,x+1,y+top,z+1);
+            }
         };
     }
 
@@ -58,11 +67,12 @@ public class FlowTest {
                 return q -> at[0]+=(float)(Math.rint((q.yaw()-at[0])/.15)*.15);
             });
             if (k==null) break;
-            assertTrue(k.forward()==1 && k.sprint());
-            float next=yaw[0]+(float)(Math.rint((k.yaw()-yaw[0])/.15)*.15),turn=next-yaw[0];
+            assertTrue(finish || k.forward()==1 && k.sprint());
+            float next=k.forward()==0 ? yaw[0] : yaw[0]+(float)(Math.rint((k.yaw()-yaw[0])/.15)*.15),turn=next-yaw[0];
             yaw[0]=next;
             boolean ground=b.ground;
-            sim.step(new Keys(1,0,k.jump(),true,false,next,0));
+            if (!k.sprint()) b.sprint=false;
+            sim.step(new Keys(k.forward(),0,k.jump(),k.sprint(),false,next,0));
             out.add(new Step(b.x,b.y,b.z,ground,k.jump(),b.horizontal && !b.minor,b.sprint,turn));
         }
         return out;
@@ -154,11 +164,47 @@ public class FlowTest {
     }
 
     @Test
-    public void somebodyElseStopsAtTheGoal() {
+    public void stopsOnTheGoalAtARun() {
         MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
-        List<Step> s=run(w,straight(40,z -> 0),Runnable::run,true);
-        // still enough floor left to brake on
-        assertTrue("let go at "+last(s).z,last(s).z>27 && last(s).z<37);
+        for (int length=30;length<=42;length+=3) {
+            List<Step> s=run(w,straight(length,z -> 0),Runnable::run,true);
+            Step end=last(s);
+            assertTrue("rolled to "+end,Math.abs(end.x-.5)<.5 && Math.abs(end.z-length-.5)<.5 && end.ground);
+            // sprint jumping the whole way there, with a second to spare
+            assertTrue("took "+s.size()+" for "+length,s.size()<length*2.9+20);
+        }
+    }
+
+    @Test
+    public void villagesAreGroundToo() {
+        // road, slab floor, road again, then a fence with a hole in it
+        MotionWorld w=world((x,y,z) -> y<-1 ? STONE : y==-1 ? z>=8 && z<20 || z>=28 && z<36 ? DIRT_PATH : STONE
+                : y==0 && z>=20 && z<28 ? SLAB : y==0 && z==40 && x!=2 ? FENCE : AIR);
+        Guide g=new Guide(70);
+        g.start(.5,0,.5);
+        for (int z=1;z<37;z++) g.add(.5,z>=8 && z<20 || z>=28 && z<36 ? -1/16. : z>=20 && z<28 ? .5 : 0,z+.5);
+        g.add(1.5,0,37.5);
+        g.add(2.5,0,38.5);
+        for (int z=39;z<60;z++) g.add(2.5,0,z+.5);
+        List<Step> s=run(w,g,Runnable::run);
+        assertTrue("got to "+last(s),last(s).z>50);
+        assertTrue("took "+s.size(),s.size()<190);
+        for (Step t:s) assertTrue(t.sprint && !t.hit);
+    }
+
+    @Test
+    public void nobodyLandsOnTheCrops() {
+        MotionWorld w=world((x,y,z) -> y<-1 ? STONE : y==-1 ? z>=10 && z<22 ? FARMLAND : STONE : AIR);
+        Guide field=new Guide(60);
+        field.start(.5,0,.5);
+        for (int z=1;z<=50;z++) field.add(.5,z>=10 && z<22 ? -1/16. : 0,z+.5);
+        List<Step> s=run(w,field,Runnable::run);
+        assertTrue("got to "+last(s),last(s).z>40);
+        for (int i=1;i<s.size();i++) {
+            Step t=s.get(i),before=s.get(i-1);
+            boolean crops=t.z+.3>10 && t.z-.3<22;
+            if (crops && t.y<0 && before.y>t.y) assertTrue("fell on the carrots from "+before,before.y-t.y<.1);
+        }
     }
 
     @Test
