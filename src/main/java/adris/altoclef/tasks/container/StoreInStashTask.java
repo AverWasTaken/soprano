@@ -13,9 +13,10 @@ import baritone.api.utils.BlockRange;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.helpers.ItemHelper;
 import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
@@ -31,8 +32,10 @@ public class StoreInStashTask extends Task {
     private final BlockRange _stashRange;
     private ContainerStoredTracker _storedItems;
     // the containers we had open during this run. only these count as full: one the cache remembers full from an
-    // earlier visit may have been emptied since (a hopper under it, a sorter), so it gets another look first
-    private final Set<BlockPos> _lookedInto = new HashSet<>();
+    // earlier visit may have been emptied since (a hopper under it, a sorter), so it gets another look first. keyed by
+    // inventory, see inventoryOf: a double chest is two tracked blocks and one inventory, and opening either half looked
+    // in both. the value is the half we had open, which is the one the cache has fresh
+    private final Map<BlockPos, BlockPos> _lookedInto = new HashMap<>();
     // set once every container in the stash was looked into this run and none had room. null while there's hope
     private String _failure;
 
@@ -74,17 +77,16 @@ public class StoreInStashTask extends Task {
         // the last interaction is only there while the screen is open, so it gets caught every tick
         mod.getItemStorage().getLastBlockPosInteraction().ifPresent(pos -> {
             if (_stashRange.contains(pos, WorldHelper.getCurrentDimension())) {
-                _lookedInto.add(pos.immutable());
+                BlockPos opened = pos.immutable();
+                _lookedInto.put(inventoryOf(mod, opened), opened);
             }
         });
 
         Predicate<BlockPos> inStash = blockPos -> _stashRange.contains(blockPos, WorldHelper.getCurrentDimension());
-        Predicate<BlockPos> validContainer = blockPos -> {
-            if (!inStash.test(blockPos))
-                return false;
-            Optional<ContainerCache> container = mod.getItemStorage().getContainerAtPosition(blockPos);
-            return hasRoom(_lookedInto.contains(blockPos), container.map(ContainerCache::isFull).orElse(null));
-        };
+        Function<BlockPos, Boolean> fullLastTime = blockPos -> mod.getItemStorage().getContainerAtPosition(blockPos)
+                .map(ContainerCache::isFull).orElse(null);
+        Predicate<BlockPos> validContainer = blockPos -> inStash.test(blockPos)
+                && worthAVisit(_lookedInto, inventoryOf(mod, blockPos), blockPos, fullLastTime);
 
         // Store in valid container
         if (mod.getBlockTracker().anyFound(validContainer, TO_SCAN)) {
@@ -118,6 +120,20 @@ public class StoreInStashTask extends Task {
     // worth walking to: never looked into this run, never opened at all, or it had room last time we looked
     static boolean hasRoom(boolean lookedIntoThisRun, Boolean fullLastTime) {
         return !lookedIntoThisRun || fullLastTime == null || !fullLastTime;
+    }
+
+    // hasRoom for one tracked block. a half of a double chest we never clicked has no cache of its own, so once the
+    // other half was open this run it goes by that half's cache, and the chest is done after one visit instead of two
+    static boolean worthAVisit(Map<BlockPos, BlockPos> lookedInto, BlockPos inventory, BlockPos block,
+                               Function<BlockPos, Boolean> fullLastTime) {
+        BlockPos opened = lookedInto.get(inventory);
+        return hasRoom(opened != null, fullLastTime.apply(opened != null ? opened : block));
+    }
+
+    // where a container's inventory lives: the left half for a double chest, the block itself for anything else
+    private static BlockPos inventoryOf(AltoClef mod, BlockPos pos) {
+        BlockPos left = WorldHelper.getChestLeft(mod, pos);
+        return left != null ? left : pos;
     }
 
     @Override
