@@ -402,6 +402,13 @@ public class MovementTraverse extends Movement {
         }
     }
 
+    // even if we let go of everything right now we'd roll to a stop with both feet on the block
+    private boolean settledOnSrc() {
+        Vec3 pos = ctx.player().position();
+        Vec3 vel = ctx.player().getDeltaMovement();
+        return ctx.player().onGround() && Math.max(Math.abs(pos.x + vel.x * 2.2 - src.x - 0.5), Math.abs(pos.z + vel.z * 2.2 - src.z - 0.5)) < 0.4;
+    }
+
     // the block under dest isn't there: place it, sneaking out over the gap if we have to
     private MovementState bridge(MovementState state, BlockPos feet) {
         wasTheBridgeBlockAlwaysThere = false;
@@ -418,14 +425,15 @@ public class MovementTraverse extends Movement {
             }
         }
         double dist1 = Math.max(Math.abs(ctx.player().position().x - (dest.getX() + 0.5D)), Math.abs(ctx.player().position().z - (dest.getZ() + 0.5D)));
-        PlaceResult p = MovementHelper.attemptToPlaceABlock(state, baritone, dest.below(), false, !Baritone.settings().assumeSafeWalk.value);
+        boolean standing = settledOnSrc() && MovementHelper.placesStanding(ctx, ctx.getSelectedBlock().orElse(src.below()));
+        PlaceResult p = MovementHelper.attemptToPlaceABlock(state, baritone, dest.below(), false, !standing && !Baritone.settings().assumeSafeWalk.value);
         lastPlace = p;
-        if ((p == PlaceResult.READY_TO_PLACE || dist1 < 0.6) && !Baritone.settings().assumeSafeWalk.value) {
+        if ((p == PlaceResult.READY_TO_PLACE && !standing || dist1 < 0.6) && !Baritone.settings().assumeSafeWalk.value) {
             state.setInput(Input.SNEAK, true);
         }
         switch (p) {
             case READY_TO_PLACE: {
-                if (ctx.player().isCrouching() || Baritone.settings().assumeSafeWalk.value) {
+                if (standing || ctx.player().isCrouching() || Baritone.settings().assumeSafeWalk.value) {
                     state.setInput(Input.CLICK_RIGHT, true);
                 }
                 return state;

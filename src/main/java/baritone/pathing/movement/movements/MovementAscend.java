@@ -226,9 +226,10 @@ public class MovementAscend extends Movement {
         BlockState jumpingOnto = BlockStateInterface.get(ctx, positionToPlace);
         if (!MovementHelper.canWalkOn(ctx, positionToPlace, jumpingOnto)) {
             ticksWithoutPlacement++;
-            if (MovementHelper.attemptToPlaceABlock(state, baritone, dest.below(), false, true) == PlaceResult.READY_TO_PLACE) {
-                state.setInput(Input.SNEAK, true);
-                if (ctx.player().isCrouching()) {
+            boolean standing = MovementHelper.placesStanding(ctx, ctx.getSelectedBlock().orElse(src.below()));
+            if (MovementHelper.attemptToPlaceABlock(state, baritone, dest.below(), false, !standing) == PlaceResult.READY_TO_PLACE) {
+                state.setInput(Input.SNEAK, !standing);
+                if (standing || ctx.player().isCrouching()) {
                     state.setInput(Input.CLICK_RIGHT, true);
                 }
             }

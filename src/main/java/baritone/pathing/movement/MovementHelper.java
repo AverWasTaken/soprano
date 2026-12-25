@@ -30,6 +30,7 @@ import baritone.pathing.movement.MovementState.MovementTarget;
 import baritone.pathing.path.SprintPolicy;
 import baritone.pathing.precompute.Ternary;
 import baritone.utils.BlockStateInterface;
+import baritone.utils.ExperimentalMovement;
 import baritone.utils.FallingColumn;
 import baritone.utils.ToolSet;
 import net.minecraft.core.BlockPos;
@@ -809,6 +810,12 @@ public interface MovementHelper extends ActionCosts, Helper {
                 || DoorBlock.isWoodenDoor(state) || block instanceof FenceGateBlock
                 || (block instanceof TrapDoorBlock && block != Blocks.IRON_TRAPDOOR)
                 || block instanceof ButtonBlock || block instanceof LeverBlock || block instanceof RepeaterBlock;
+    }
+
+    // sneak is for hanging over an edge and for not opening the chest. standing on a block and clicking dirt needs neither,
+    // it just makes us look nervous. clicked is whatever the click would land on
+    public static boolean placesStanding(IPlayerContext ctx, BlockPos clicked) {
+        return ExperimentalMovement.on() && !opensWhenClicked(BlockStateInterface.get(ctx, clicked));
     }
 
     static boolean isClimbable(Block block) {
