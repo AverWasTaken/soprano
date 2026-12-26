@@ -481,7 +481,8 @@ public class PathExecutor implements IPathExecutor, Helper {
         MovementStatus movementStatus = movement.update();
         behavior.noteTicked(movement);
         if (movementStatus == UNREACHABLE || movementStatus == FAILED) {
-            logDebug("Movement returns status " + movementStatus);
+            logDebug("Movement returns status " + movementStatus + ": " + movement.getClass().getSimpleName() + " " + movement.getSrc() + " -> " + movement.getDest()
+                    + " after " + ticksOnCurrent + " ticks, standing at " + ctx.player().position());
             bailedOverDrop = movement instanceof MovementTraverse traverse && traverse.bailedOverDrop();
             rememberFailure(movement, false);
             cancel();
@@ -618,6 +619,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             if (resume < 0) {
                 // The route is guidance, so a safe landing can be off every A* edge.
                 // Replan from the player without marking the original edge as failed.
+                logDebug("Came down next to the path at " + ctx.player().position() + ", steps " + start + " to " + end + " are out of reach (" + result + "). Replanning");
                 cancel();
                 return ctx.player().onGround();
             }
