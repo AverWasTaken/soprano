@@ -383,7 +383,9 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (possiblyOffPath(status, MAX_DIST_FROM_PATH)) {
             ticksAway++;
             System.out.println("FAR AWAY FROM PATH FOR " + ticksAway + " TICKS. Current distance: " + status.first() + ". Threshold: " + MAX_DIST_FROM_PATH);
-            if (ticksAway > MAX_TICKS_AWAY) {
+            // leaning on a wall next to the path won't get us back on it, and finding the way back is a few ms these days
+            boolean leaning = ticksAway > 10 && ctx.player().onGround() && ctx.player().getDeltaMovement().horizontalDistanceSqr() < 0.0025;
+            if (leaning || ticksAway > MAX_TICKS_AWAY) {
                 logDebug("Too far away from path for too long, cancelling path");
                 cancel();
                 return false;
