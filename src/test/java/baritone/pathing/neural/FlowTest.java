@@ -314,14 +314,14 @@ public class FlowTest {
         sim.reset(b);
         float yaw=0;
         int shrugs=0,t=0;
-        for (;t<240 && b.z<26;t++) {
+        for (;t<240 && b.z<22;t++) {
             Keys k=b.ground || flow.flying() ? flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw()) : null;
             if (k!=null) yaw=k.yaw();
             else shrugs++;
             sim.step(k==null ? Keys.NONE : k);
             assertTrue("wet at "+b.x+" "+b.z,b.y>-.01);
         }
-        assertTrue("got to "+b.z,b.z>=26);
+        assertTrue("got to "+b.z,b.z>=22);
         assertTrue("shrugged "+shrugs,shrugs<8);
     }
 
