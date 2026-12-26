@@ -147,6 +147,7 @@ public class PathExecutor implements IPathExecutor, Helper {
     private BoatTrip boat;
     // Each executor keeps its own snapshot. The old one can still be fading out after a splice.
     private BoatTrip.RideLane rideLane;
+    private int gaveUpAt = -1;
     // how far past the current window to look for trouble, and where we were looking
     private static final int SCOUT = 24;
     private int scout = -1;
@@ -620,6 +621,7 @@ public class PathExecutor implements IPathExecutor, Helper {
                 // The route is guidance, so a safe landing can be off every A* edge.
                 // Replan from the player without marking the original edge as failed.
                 logDebug("Came down next to the path at " + ctx.player().position() + ", steps " + start + " to " + end + " are out of reach (" + result + "). Replanning");
+                pathPosition = landed;
                 cancel();
                 return ctx.player().onGround();
             }
@@ -1843,6 +1845,8 @@ public class PathExecutor implements IPathExecutor, Helper {
         sprintNextTick = false;
         clearKeys();
         behavior.baritone.getInputOverrideHandler().getBlockBreakHelper().stopBreakingBlock();
+        // the step that went wrong. everything after it is probably still fine, see PathingBehavior.detour
+        gaveUpAt = Math.min(pathPosition, path.length() - 1);
         pathPosition = path.length() + 3;
         failed = true;
     }
@@ -2126,6 +2130,10 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     public boolean failed() {
         return failed;
+    }
+
+    public int gaveUpAt() {
+        return failed ? gaveUpAt : -1;
     }
 
     public boolean bailedOverDrop() {

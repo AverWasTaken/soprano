@@ -24,6 +24,8 @@ import baritone.api.behavior.IPathingBehavior;
 import baritone.api.event.events.*;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.pathing.goals.GoalComposite;
 import baritone.api.pathing.goals.GoalXZ;
 import baritone.api.process.PathingCommand;
 import baritone.api.utils.BetterBlockPos;
@@ -38,7 +40,9 @@ import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.FailedMoves;
 import baritone.pathing.movement.SwimStalls;
 import baritone.pathing.path.BoatLaunch;
+import baritone.pathing.path.CutoffPath;
 import baritone.pathing.path.PathExecutor;
+import baritone.pathing.path.SplicedPath;
 import baritone.pathing.path.SprintTelemetry;
 import baritone.pathing.sim.AscendHop;
 import baritone.utils.ExperimentalMovement;
@@ -53,6 +57,7 @@ import net.minecraft.tags.FluidTags;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -71,6 +76,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     // once the end of the path is in there it starts planning a stop
     private static final int RUNNING_OUT = 50;
     private long planAheadAgain;
+    // how much of the old path a detour may come back to, and how long it may think about it
+    private static final int DETOUR = 40;
+    private static final long DETOUR_MS = 80;
+    private volatile boolean detourFailed;
+    private int detours;
+    private long lastDetour;
 
     /*eta*/
     private int ticksElapsedSoFar;
@@ -249,8 +260,23 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 }
             }
             if (current == null) {
+                if (detourFailed) {
+                    // no way around. so the slow way it is
+                    detourFailed = false;
+                    synchronized (pathCalcLock) {
+                        if (inProgress == null && goal != null && !goal.isInGoal(ctx.playerFeet())) {
+                            if (next != null && !next.getPath().positions().contains(expectedSegmentStart)) {
+                                queuePathEvent(PathEvent.DISCARD_NEXT);
+                                next = null;
+                            }
+                            queuePathEvent(PathEvent.CALC_STARTED);
+                            findPathInNewThread(expectedSegmentStart, true, customContext ? context : new CalculationContext(baritone, true));
+                        }
+                    }
+                }
                 return;
             }
+            detourFailed = false;
             if (baritone.getInputOverrideHandler().settleActive()) {
                 // the edge settle has the wheel (EdgeSettle). no movement runs, old or new, the cancels above still land.
                 // not a pause: pausedThisTick would make isPathing false and the processes would read a stall
@@ -292,6 +318,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             safeToCancel = current.onTick();
             if (current.failed() || current.finished()) {
                 boolean hanging = current.bailedOverDrop();
+                IPath broken = current.getPath();
+                int brokenAt = current.gaveUpAt();
                 current = null;
                 // the segment it was waiting on is gone, and the next path to show up is not the one to cancel
                 deferredCancel.clear();
@@ -304,6 +332,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                             clientLevel.disconnect(Component.literal("[Baritone] Arrived at goal!"));
                         }
                     }
+                    return;
+                }
+                if (brokenAt >= 0 && !hanging && detour(broken, brokenAt)) {
                     return;
                 }
                 if (next != null && hanging) {
@@ -335,6 +366,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 }
                 // at this point, current just ended, but we aren't in the goal and have no plan for the future
                 synchronized (pathCalcLock) {
+                    if (inProgress != null && brokenAt >= 0 && !inProgress.getStart().equals(expectedSegmentStart)) {
+                        // it's planning on from an end we never got to. waiting for that is waiting for the bin
+                        inProgress.cancel();
+                        inProgress = null;
+                        hold.ended();
+                    }
                     if (inProgress != null) {
                         // we are standing here now, so the plan ahead stops getting its long timeouts
                         inProgress.somebodyIsWaiting();
@@ -887,6 +924,78 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
      * @param start
      * @param talkAboutIt
      */
+    // one step didn't work out. that's no reason to forget the other two hundred, and a search that only has to get back
+    // onto the old path is done in a few ms, where a new path takes half a second of standing around
+    private boolean detour(IPath broken, int at) {
+        detours = tickCount - lastDetour > 100 ? 1 : detours + 1;
+        lastDetour = tickCount;
+        List<BetterBlockPos> old = broken.positions();
+        if (detours > 4 || old.size() - at < 6 || goal == null || !goal.equals(broken.getGoal())) {
+            return false;
+        }
+        BetterBlockPos start = expectedSegmentStart;
+        List<BetterBlockPos> targets = new ArrayList<>(old.subList(at + 1, Math.min(old.size() - 1, at + 1 + DETOUR)));
+        targets.remove(start);
+        targets.removeIf(p -> !baritone.bsi.worldContainsLoadedChunk(p.x, p.z));
+        synchronized (pathCalcLock) {
+            if (targets.isEmpty()) {
+                return false;
+            }
+            if (inProgress != null) {
+                // that one was planning on from the far end. it can start over once we know we're getting there
+                inProgress.cancel();
+            }
+            Goal[] goals = targets.stream().map(GoalBlock::new).toArray(Goal[]::new);
+            CalculationContext fresh = customContext ? context : new CalculationContext(baritone, true);
+            AbstractNodeCostSearch pathfinder = createPathfinder(start, new GoalComposite(goals), null, fresh);
+            inProgress = pathfinder;
+            hold.started(new SearchKey(start, goal), tickCount);
+            Goal intended = goal;
+            Baritone.getExecutor().execute(() -> {
+                try {
+                    runDetour(pathfinder, broken, at, intended);
+                } finally {
+                    synchronized (pathCalcLock) {
+                        if (inProgress == pathfinder) {
+                            inProgress = null;
+                            hold.ended();
+                        }
+                    }
+                }
+            });
+        }
+        return true;
+    }
+
+    private void runDetour(AbstractNodeCostSearch pathfinder, IPath broken, int at, Goal intended) {
+        long started = System.nanoTime();
+        IPath around = pathfinder.calculate(DETOUR_MS, DETOUR_MS).getPath().orElse(null);
+        synchronized (pathPlanLock) {
+            if (inProgress != pathfinder) {
+                return;
+            }
+            PathExecutor patched = null;
+            if (around != null && intended.equals(goal) && current == null && around.positions().contains(expectedSegmentStart)) {
+                int back = broken.positions().lastIndexOf(around.getDest());
+                if (back > at && back < broken.length() - 1) {
+                    patched = SplicedPath.detour(around, new CutoffPath(broken, back, broken.length() - 1))
+                            .map(p -> new PathExecutor(this, p)).orElse(null);
+                }
+            }
+            if (patched != null) {
+                logDebug(String.format("Found a way around in %dms, %d steps", (System.nanoTime() - started) / 1_000_000, around.length() - 1));
+                queuePathEvent(PathEvent.CALC_FINISHED_NOW_EXECUTING);
+                current = patched;
+            } else {
+                detourFailed = true;
+            }
+            synchronized (pathCalcLock) {
+                inProgress = null;
+                hold.ended();
+            }
+        }
+    }
+
     private void findPathInNewThread(final BlockPos start, final boolean talkAboutIt, CalculationContext context) {
         // this must be called with synchronization on pathCalcLock!
         // actually, we can check this, muahaha
