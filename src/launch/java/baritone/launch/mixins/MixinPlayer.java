@@ -38,7 +38,9 @@ public abstract class MixinPlayer {
     @ModifyExpressionValue(method = "travel", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/player/Player;getLookAngle()Lnet/minecraft/world/phys/Vec3;"))
     private Vec3 baritone$swimLook(Vec3 original) {
-        if (!((Object) this instanceof LocalPlayer player)) return original;
+        // same proguard trap as MixinEntity, "this" has to stop being a mixin before we ask what it is
+        Entity self = (Entity) (Object) this;
+        if (!(self instanceof LocalPlayer player)) return original;
         IBaritone baritone = BaritoneAPI.getProvider().getBaritoneForPlayer(player);
         if (baritone == null) return original;
         RotationMoveEvent event = new RotationMoveEvent(RotationMoveEvent.Type.MOTION_UPDATE,

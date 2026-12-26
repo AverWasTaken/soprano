@@ -798,6 +798,11 @@ public final class Flow {
 
         private int cell(double x,double z) { return ((int)Math.floor(x)-world.x0)*d+(int)Math.floor(z)-world.z0; }
 
+        private boolean inside(double x,double z) {
+            int cx=(int)Math.floor(x)-world.x0,cz=(int)Math.floor(z)-world.z0;
+            return cx>=0 && cz>=0 && cx<w && cz<d;
+        }
+
         // the air in a gap slopes toward the far side, or nobody would dare to look at it
         private void holes() {
             for (double[] g:world.gaps) {
@@ -902,6 +907,8 @@ public final class Flow {
         }
 
         Plan run(Body start,float yaw,int horizon,int beam,long budget) {
+            // shoved so far off the route that our own feet aren't on the map. the usual controller walks us back
+            if (!inside(start.x,start.z)) return null;
             long deadline=System.nanoTime()+budget;
             List<List<Node>> line=new ArrayList<>();
             for (int i=0;i<=horizon+TAIL;i++) line.add(new ArrayList<>());
@@ -1007,7 +1014,7 @@ public final class Flow {
         private boolean steady(Body at,float yaw) {
             double x=at.x+at.vx/.454,z=at.z+at.vz/.454;
             int c=cell(x,z);
-            if (c<0 || c>=hole.length || !hole[c] && level[c]!=NOWHERE) return true;
+            if (!inside(x,z) || !hole[c] && level[c]!=NOWHERE) return true;
             Body b=at.copy();
             // and a bit, because the mouse rounds
             b.vx*=1.2;
@@ -1018,7 +1025,7 @@ public final class Flow {
                 sim.step(new Keys(0,0,false,false,false,yaw,0),seen(view,yaw));
                 if (!b.ground) return false;
             }
-            return level[cell(b.x,b.z)]!=NOWHERE;
+            return inside(b.x,b.z) && level[cell(b.x,b.z)]!=NOWHERE;
         }
 
         // what the goal calls arriving. halfway through the air counts, it only looks at the block

@@ -61,7 +61,10 @@ public class MixinEntity {
     @ModifyExpressionValue(method = "moveRelative", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/Entity;getYRot()F"))
     private float baritone$moveYaw(float yaw) {
-        if (!((Object) this instanceof LocalPlayer player)) return yaw;
+        // go through Entity first. proguard knows no MixinEntity is ever a LocalPlayer, so asking "this" directly
+        // compiles to "return yaw" and the release jar walks wherever the camera happens to point
+        Entity self = (Entity) (Object) this;
+        if (!(self instanceof LocalPlayer player)) return yaw;
         IBaritone baritone = BaritoneAPI.getProvider().getBaritoneForPlayer(player);
         if (baritone == null) return yaw;
         RotationMoveEvent event = new RotationMoveEvent(RotationMoveEvent.Type.MOTION_UPDATE, yaw, player.getXRot());

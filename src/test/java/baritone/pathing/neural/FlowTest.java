@@ -401,4 +401,27 @@ public class FlowTest {
             }
         } finally { parkour=false; }
     }
+
+    @Test
+    public void somebodyShovedUsOffTheMap() {
+        // seven blocks beside a route we only read six blocks around, and near the edge of that
+        MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
+        Guide g=straight(22,z -> 0);
+        for (double x=-9.31;x<10;x+=.5) for (double z=1.18;z<32;z+=2) for (float yaw=-90;yaw<=90;yaw+=90) {
+            Body b=standing();
+            b.x=x;
+            b.z=z;
+            b.vx=.28*Math.signum(x);
+            int here=g.nearestNode(b);
+            new Flow.Search(new Flow.Ground(w,g,here,22,true),.15f,Float.NaN,true).run(b,yaw,12,4,Long.MAX_VALUE/4);
+        }
+        // walled in on the wrong side of it, so only a search can get us out
+        MotionWorld box=world((x,y,z) -> y<0 || y<2 && x==8 ? STONE : AIR);
+        Flow flow=new Flow(box,Runnable::run,.15f);
+        MotionGuard guard=new MotionGuard(box,true,g,3,new Passages(box,g));
+        Body b=standing();
+        b.x=7.19;
+        b.z=11.18;
+        flow.next(b,-90,Float.NaN,g,true,guard,() -> q -> q.yaw());
+    }
 }
