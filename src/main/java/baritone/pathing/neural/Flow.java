@@ -165,9 +165,9 @@ public final class Flow {
     // how far the ordinary ground goes. gaps, water, ice, stairs and doors all belong to somebody else
     private int reach(Body b,Guide route,int i,boolean finish) {
         int end=i;
-        // whatever we're standing on right now has to be one of ours too. air is just the edge of something
+        // whatever we're standing on right now has to be one of ours too. air is just the edge of something, and so is water
         Material under=Flight.floorAt(world,b.x,b.y,b.z);
-        if (under!=AIR && !under.thin() && !floor(under)) return i;
+        if (under!=AIR && under!=WATER && !under.thin() && !floor(under)) return i;
         while (end<route.last() && end<i+REACH) {
             int n=end+1;
             double rise=route.y(n)-route.y(end);
@@ -538,6 +538,12 @@ public final class Flow {
                 return b.copy();
             }
             apex=Math.max(apex,b.y);
+            // we'd only end up in there if we stopped. there are worse places
+            if (landing!=null && !b.ground && !b.lava && b.safeFall(apex-b.y,t-at+1)
+                    && world.at((int)Math.floor(b.x),(int)Math.floor(b.y),(int)Math.floor(b.z))==WATER) {
+                afloat=next;
+                return landing;
+            }
             // a bump in the air is just ugly. one from standing means there's still time to do better
             why=b.water || b.lava || b.climbing ? "wet" : !mid && t<end && b.horizontal && !b.minor && !plan.scrapes(t) ? "hit"
                     : !b.safeFall(apex-b.y,t-at+1) ? "fall" : !guard.clear(x,y,z,b,Math.min(floor,b.y),false,true) ? "guard"
@@ -563,7 +569,8 @@ public final class Flow {
         int x=(int)Math.floor(b.x),z=(int)Math.floor(b.z);
         for (int y=(int)Math.floor(Math.max(b.y,floor)+.01);y>=Math.min(floor-4,b.y-3);y--) {
             Material m=world.at(x,y,z);
-            if (m!=AIR && m!=CARPET && m!=SNOW_1) return m!=UNKNOWN && !m.liquid();
+            // nobody ever broke a leg on a lake
+            if (m!=AIR && m!=CARPET && m!=SNOW_1) return m==WATER || m!=UNKNOWN && !m.liquid();
         }
         return false;
     }
@@ -730,6 +737,8 @@ public final class Flow {
                 level[((int)Math.floor(world.rx[i])-world.x0)*d+(int)Math.floor(world.rz[i])-world.z0]=world.ry[i];
             }
             int n=world.count-1;
+            int[] on=new int[world.count];
+            for (int i=0;i<=n;i++) on[i]=cell(world.rx[i],world.rz[i]);
             int goal=((int)Math.floor(world.rx[n])-world.x0)*d+(int)Math.floor(world.rz[n])-world.z0;
             left[goal]=0;
             PriorityQueue<double[]> open=new PriorityQueue<>(Comparator.comparingDouble(a -> a[0]));
@@ -742,6 +751,15 @@ public final class Flow {
                     int t=cell(g[0],g[1]);
                     double far=top[0]+Math.hypot(g[2]-g[0],g[3]-g[1]);
                     if (far<left[t]-1e-6) {
+                        left[t]=far;
+                        open.add(new double[]{far,t});
+                    }
+                }
+                // the route squeezes between two corners sometimes. sideways there's nothing there
+                for (int i=1;i<world.count;i++) if (on[i]==c) {
+                    double far=top[0]+Math.hypot(world.rx[i]-world.rx[i-1],world.rz[i]-world.rz[i-1]),up=world.ry[i]-world.ry[i-1];
+                    int t=on[i-1];
+                    if (far-top[0]<1.5 && up<=RISE && up>=-3 && far<left[t]-1e-6) {
                         left[t]=far;
                         open.add(new double[]{far,t});
                     }
@@ -1035,7 +1053,14 @@ public final class Flow {
                 if (m==UNKNOWN || m==WATER && b.y<k+1-1e-5 || m==FARMLAND && k==y0 && apex-b.y>.4) return false;
             }
             int cx=(int)Math.floor(b.x)-world.x0,cz=(int)Math.floor(b.z)-world.z0;
-            return cx>=0 && cz>=0 && cx<w && cz<d && level[cx*d+cz]!=NOWHERE && level[cx*d+cz]>=floor-3;
+            if (cx<0 || cz<0 || cx>=w || cz>=d) return false;
+            return level[cx*d+cz]==NOWHERE ? shore((int)Math.floor(b.x),(int)Math.floor(b.z),floor) : level[cx*d+cz]>=floor-3;
+        }
+
+        // cutting the corner over some water, a block down at most. we're not landing there, that's checked when we land
+        private boolean shore(int x,int z,double floor) {
+            int y=(int)Math.floor(floor-1e-5);
+            return world.at(x,y,z)==WATER || world.at(x,y,z)==AIR && world.at(x,y-1,z)==WATER;
         }
 
         private static final int RUN=0,HOP=1,WALK=2,COAST=3;

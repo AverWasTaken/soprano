@@ -649,6 +649,8 @@ public class PathExecutor implements IPathExecutor, Helper {
                     Math.max(0,start-4),end,moves.size(),ctx.playerFeet(),path.positions().get(end)); // a new window can start a few nodes past our feet
             // a leap into the lake comes down a few nodes past the bank, and only roughly on the line
             if (resume < 0 && ctx.player().isInWater()) resume = splashed(end);
+            // toes already past the block the next one starts on. a jump takes it from there, a replan would stroll off the edge
+            if (resume < 0 && end < moves.size() && ((Movement) moves.get(end)).getValidPositions().contains(ctx.playerFeet())) resume = end;
             if (resume < 0) {
                 // The route is guidance, so a safe landing can be off every A* edge.
                 // Replan from the player without marking the original edge as failed.

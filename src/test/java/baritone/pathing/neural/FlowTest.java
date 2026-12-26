@@ -300,6 +300,32 @@ public class FlowTest {
     }
 
     @Test
+    public void aShoreIsNotARavine() {
+        // diagonally along the water with a wall on the other side. there is no way through that doesn't lean out over the lake
+        MotionWorld w=world((x,y,z) -> z<6 ? y<0 ? STONE : AIR : z-6>x ? y<-3 ? STONE : y<0 ? WATER : AIR : y<(z-6<x ? 2 : 0) ? STONE : AIR);
+        Guide g=new Guide(40);
+        g.start(.5,0,.5);
+        for (int z=1;z<=6;z++) g.add(.5,0,z+.5);
+        for (int i=1;i<=24;i++) g.add(i+.5,0,6+i+.5);
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        MotionSim sim=new MotionSim(w);
+        Body b=standing();
+        sim.reset(b);
+        float yaw=0;
+        int shrugs=0,t=0;
+        for (;t<240 && b.z<26;t++) {
+            Keys k=b.ground || flow.flying() ? flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw()) : null;
+            if (k!=null) yaw=k.yaw();
+            else shrugs++;
+            sim.step(k==null ? Keys.NONE : k);
+            assertTrue("wet at "+b.x+" "+b.z,b.y>-.01);
+        }
+        assertTrue("got to "+b.z,b.z>=26);
+        assertTrue("shrugged "+shrugs,shrugs<8);
+    }
+
+    @Test
     public void beachesAreNotSoft() {
         // down a steep hill to a narrow beach, and then the lake. the leap may start anywhere it doesn't end on the sand
         java.util.function.IntUnaryOperator floor=z -> z<20 ? 7 : z<27 ? 26-z : 0;
