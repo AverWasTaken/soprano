@@ -2527,7 +2527,7 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         dropPathBeforeClicking();
         lastBreak = pos;
         baritone.getLookBehavior().updateTarget(rot, true);
-        MovementHelper.switchToBestToolFor(ctx, bcc.get(pos));
+        MovementHelper.switchToBestToolFor(baritone, pos, bcc.get(pos));
         // isShiftKeyDown too: the tick the key goes down the pose hasn't caught up yet, and that tick counts
         if (ctx.player().isCrouching() || ctx.player().isShiftKeyDown()) {
             // really horrible bug where a block is visible for breaking while sneaking but not otherwise

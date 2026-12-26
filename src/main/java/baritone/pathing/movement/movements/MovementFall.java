@@ -363,7 +363,7 @@ public class MovementFall extends Movement {
         }
         BlockState there = ctx.world().getBlockState(ladder);
         if (there.is(Blocks.LADDER)) {
-            MovementHelper.switchToBestToolFor(ctx, there);
+            MovementHelper.switchToBestToolFor(baritone, ladder, there);
             Optional<Rotation> look = RotationUtils.reachable(ctx, ladder, ctx.playerController().getBlockReachDistance());
             if (look.isEmpty()) {
                 return ++pickupMisses > PICKUP_MAX_MISSES; // behind something, or the look is still catching up

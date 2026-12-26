@@ -31,6 +31,7 @@ import baritone.pathing.path.SprintPolicy;
 import baritone.pathing.precompute.Ternary;
 import baritone.utils.BlockStateInterface;
 import baritone.utils.FallingColumn;
+import baritone.utils.InputOverrideHandler;
 import baritone.utils.ToolSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -944,6 +945,15 @@ public interface MovementHelper extends ActionCosts, Helper {
     static boolean isBottomSlab(BlockState state) {
         return state.getBlock() instanceof SlabBlock
                 && state.getValue(SlabBlock.TYPE) == SlabType.BOTTOM;
+    }
+
+    static void switchToBestToolFor(IBaritone baritone, BlockPos pos, BlockState state) {
+        IPlayerContext ctx = baritone.getPlayerContext();
+        if (baritone.getInputOverrideHandler() instanceof InputOverrideHandler handler
+                && handler.getBlockBreakHelper().usesExternalTool(pos, ctx.player().getInventory().getSelectedSlot())) {
+            return;
+        }
+        switchToBestToolFor(ctx, state);
     }
 
     /**

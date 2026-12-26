@@ -42,6 +42,8 @@ public final class BlockBreakHelper {
 
     private final IPlayerContext ctx;
     private boolean wasHitting;
+    private BlockPos externalToolTarget;
+    private int externalToolSlot;
     private int breakDelayTimer = 0;
     // what the build wants at a cell, same as BlockPlaceHelper's. null answers are air or outside the file
     private Function<BlockPos, BlockState> want = pos -> null;
@@ -77,6 +79,7 @@ public final class BlockBreakHelper {
     }
 
     public void stopBreakingBlock() {
+        externalToolTarget = null;
         // The player controller will never be null, but the player can be
         if (ctx.player() != null && wasHitting) {
             // same trick as refuse: we cleared the client's "mid break" at the end of last tick, so stopDestroyBlock
@@ -96,6 +99,7 @@ public final class BlockBreakHelper {
     }
 
     private void refuse() {
+        externalToolTarget = null;
         // stopDestroyBlock does nothing unless it thinks we're mid break, and we told it we aren't at the end of last
         // tick. so say yes for a moment and let it send the abort, no half cracked log turning into a half cracked nest
         if (ctx.player() != null && wasHitting) {
@@ -104,6 +108,28 @@ public final class BlockBreakHelper {
         }
         ctx.playerController().setHittingBlock(false);
         wasHitting = false;
+    }
+
+    // another auto tool can switch slots inside startDestroyBlock. vanilla remembers that tool, so switching
+    // back every tick makes continueDestroyBlock start over forever. only yield for this one dig.
+    void recordToolChange(BlockPos pos, int before, int after) {
+        if (!wasHitting) {
+            externalToolTarget = null;
+        } else if (before != after) {
+            externalToolTarget = pos.immutable();
+            externalToolSlot = after;
+        } else if (!usesExternalTool(pos, after)) {
+            externalToolTarget = null;
+        }
+    }
+
+    public boolean usesExternalTool(BlockPos pos, int slot) {
+        return externalToolTarget != null && externalToolTarget.equals(pos) && externalToolSlot == slot;
+    }
+
+    boolean usingProtectedTool() {
+        return externalToolTarget != null && BaritoneAPI.getSettings().autoTool.value
+                && !BaritoneAPI.getSettings().assumeExternalAutoTool.value && ToolSet.shouldSave(ctx.player().getMainHandItem());
     }
 
     public void tick(boolean isLeftClick) {
@@ -126,9 +152,10 @@ public final class BlockBreakHelper {
             return;
         }
         if (isLeftClick && isBlockTrace) {
+            BlockPos pos = ((BlockHitResult) trace).getBlockPos();
+            int slot = ctx.player().getInventory().getSelectedSlot();
             ctx.playerController().setHittingBlock(wasHitting);
             if (ctx.playerController().hasBrokenBlock()) {
-                BlockPos pos = ((BlockHitResult) trace).getBlockPos();
                 BlockState before = who == null ? null : ctx.world().getBlockState(pos);
                 ctx.playerController().syncHeldItem();
                 ctx.playerController().clickBlock(pos, ((BlockHitResult) trace).getDirection());
@@ -139,12 +166,12 @@ public final class BlockBreakHelper {
                     traceBroke(who, pos, before);
                 }
             } else {
-                BlockState before = who == null ? null : ctx.world().getBlockState(((BlockHitResult) trace).getBlockPos());
-                if (ctx.playerController().onPlayerDamageBlock(((BlockHitResult) trace).getBlockPos(), ((BlockHitResult) trace).getDirection())) {
+                BlockState before = who == null ? null : ctx.world().getBlockState(pos);
+                if (ctx.playerController().onPlayerDamageBlock(pos, ((BlockHitResult) trace).getDirection())) {
                     ctx.player().swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
                 }
                 if (ctx.playerController().hasBrokenBlock()) { // block broken this tick
-                    traceBroke(who, ((BlockHitResult) trace).getBlockPos(), before);
+                    traceBroke(who, pos, before);
                     // break delay timer only applies for multi-tick block breaks like vanilla
                     breakDelayTimer = BaritoneAPI.getSettings().blockBreakSpeed.value - BASE_BREAK_DELAY;
                     // must reset controller's destroy delay to prevent the client from delaying itself unnecessarily
@@ -153,6 +180,7 @@ public final class BlockBreakHelper {
             }
             // if true, we're breaking a block. if false, we broke the block this tick
             wasHitting = !ctx.playerController().hasBrokenBlock();
+            recordToolChange(pos, slot, ctx.player().getInventory().getSelectedSlot());
             // this value will be reset by the MC client handling mouse keys
             // since we're not spoofing the click keybind to the client, the client will stop the break if isDestroyingBlock is true
             // we store and restore this value on the next tick to determine if we're breaking a block
