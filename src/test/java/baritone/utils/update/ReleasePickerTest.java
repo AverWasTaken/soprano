@@ -199,7 +199,8 @@ public class ReleasePickerTest {
     // ones. a 26.4 jar doesn't load on a 26.3 game, so the two lines must never see each other's builds
     private static String with264() throws IOException {
         String real = fixture().trim();
-        String moved = fixture().replace("(26.3)", "(26.4)").replace("1.1.7-nightly", "1.3.1-nightly").replace("1.1.6", "1.3.0").trim();
+        String moved = real.replace("(26.3)", "(26.4)").replace("(base 26.3)", "(base 26.4)")
+                .replace("1.1.7-nightly", "1.3.1-nightly").replace("1.1.6", "1.3.0");
         return real.substring(0, real.length() - 1) + "," + moved.substring(1);
     }
 
@@ -212,6 +213,16 @@ public class ReleasePickerTest {
             assertTrue(running, r.switchTarget() == null || !r.switchTarget().tag().startsWith("soprano-v1.3"));
         }
         assertNull(ReleasePicker.check(with264(), ModVersion.parse("1.1.8-nightly.1"), "26.3", API_FABRIC).pick());
+    }
+
+    @Test
+    public void anyVersionStaysOnItsClientVersion() throws IOException {
+        ReleasePicker.Result old = ReleasePicker.check(with264(), ModVersion.parse("1.1.8-nightly.9-anyversion"), "26.3", API_FABRIC);
+        assertNull(old.pick());
+        assertNull(old.switchTarget());
+        ReleasePicker.Result current = ReleasePicker.check(with264(), ModVersion.parse("1.3.1-nightly.1-anyversion"), "26.4", API_FABRIC);
+        assertEquals("soprano-v1.3.1-nightly.2-anyversion", tagOf(current.pick()));
+        assertEquals("soprano-api-fabric-1.3.0-anyversion.jar", current.switchTarget().asset().name());
     }
 
     @Test

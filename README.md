@@ -11,7 +11,7 @@
 [![Mod license](https://img.shields.io/badge/mod-LGPL--3.0-blue?style=flat-square)](LICENSE)
 [![Standalone Soprano code license](https://img.shields.io/badge/standalone%20code-MITNC--1.0-blue?style=flat-square)](#license)
 
-<a href="https://github.com/AverWasTaken/soprano/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/badge/Download-latest%20release-2ea44f?style=for-the-badge&logo=github&logoColor=white"></a>
+<a href="https://github.com/AverWasTaken/soprano/#install"><img alt="Choose a build" src="https://img.shields.io/badge/Download-Soprano-2ea44f?style=for-the-badge&logo=github&logoColor=white"></a>
 <a href="https://discord.gg/ccjQaGSSkT"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 
 [Install](#install) · [Quick start](#quick-start) · [What's new](CHANGES.md) · [Usage](USAGE.md) · [Features](FEATURES.md) · [Building](SETUP.md) · [Contributing](CONTRIBUTING.md)
@@ -43,21 +43,21 @@ The [movement lab](neural/README.md) includes the offline simulator,
 
 ## Install
 
+**Minecraft 26.3 is deprecated.** Both the standard and Any Version builds for 26.3 have stopped receiving updates. Existing downloads are [archived below](#minecraft-263-archive).
+
+Use Minecraft **26.4** with Fabric Loader 0.20.1 or newer and Java 25. For older servers, the [Any Version branch](https://github.com/AverWasTaken/soprano/tree/version-agnostic) includes ViaFabricPlus. Choose the server version on the Multiplayer screen. The updater stays on your current Minecraft version, so moving from 26.3 requires a new installation.
+
 | Minecraft | Latest Soprano | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.3 | 1.1.7 | Fabric, Forge, NeoForge | [Soprano v1.1.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7) |
 | 1.21.11 | 1.2.0 | Fabric, Forge, NeoForge | [Soprano v1.2.0](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.2.0) |
 | 1.21.4 (2b2t) | 1.0.3 | Fabric, Forge, NeoForge | [Soprano v1.0.3](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.0.3) |
-| Any Version (beta, 26.3 client joins any server) | 1.1.7 | Fabric | [Soprano v1.1.7 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7-anyversion) |
 
 **Nightly builds** get new features and fixes first. They can be buggy and aren't confirmed stable releases.
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
 | 26.4 | 1.3.0-nightly.15 | Fabric | [Soprano v1.3.0-nightly.15](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.15) |
-| 26.3 | 1.1.8-nightly.9 | Fabric | [Soprano v1.1.8-nightly.9](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9) |
 | 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
-| Any Version | 1.1.8-nightly.9 | Fabric | [Soprano v1.1.8-nightly.9 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9-anyversion) |
 
 <details>
 <summary><b>The version I want isn't here</b></summary>
@@ -97,7 +97,14 @@ Don't want it? `#set checkForUpdates false`.
 </details>
 
 > [!NOTE]
-> Each branch of this repo is one Minecraft version, named after it (`1.21.4`, `1.21.11`, `26.3`, `26.4`). The newest version lives on `26.4`, and `26.3` is the default branch. You're looking at **26.4**, which is Fabric only for now. To build it yourself, see [SETUP.md](SETUP.md).
+> Build instructions for [26.4](https://github.com/AverWasTaken/soprano/tree/26.4) and [Any Version](https://github.com/AverWasTaken/soprano/tree/version-agnostic) are in [SETUP.md](SETUP.md).
+
+### Minecraft 26.3 archive
+
+| Build | Final stable | Final nightly |
+|:--|:--|:--|
+| Standard | [1.1.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7) | [1.1.8-nightly.9](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9) |
+| Any Version | [1.1.7](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.7-anyversion) | [1.1.8-nightly.9](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.1.8-nightly.9-anyversion) |
 
 ## Quick start
 
