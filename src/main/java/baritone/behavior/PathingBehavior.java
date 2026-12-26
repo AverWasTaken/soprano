@@ -353,7 +353,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     }
                     return;
                 }
-                if (brokenAt >= 0 && !hanging && falling() && goal.equals(broken.getGoal())) {
+                if (brokenAt >= 0 && !hanging && falling() && sameGoal(broken)) {
                     // a plan from halfway down is wrong by the time it's done. land first
                     synchronized (pathCalcLock) {
                         if (inProgress != null) {
@@ -515,7 +515,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             return false;
         }
         synchronized (pathPlanLock) {
-            if (stumbled != null && goal.equals(stumbled.getGoal())) {
+            if (stumbled != null && sameGoal(stumbled)) {
                 return false;
             }
             if (current != null) {
@@ -539,6 +539,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     inProgress = null;
                     hold.dropped();
                 }
+                next = null; // belongs to a path we aren't on anymore
                 if (unpark()) {
                     return true;
                 }
@@ -797,9 +798,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             keep.drop();
             deferredCancel.clear();
             cancelSearch();
+            next = null; // there can be one without a current, while a detour is being looked for
             if (current != null) {
                 current = null;
-                next = null;
                 baritone.getInputOverrideHandler().clearAllKeys();
                 baritone.getInputOverrideHandler().getBlockBreakHelper().stopBreakingBlock();
             }
@@ -962,6 +963,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
      * @param start
      * @param talkAboutIt
      */
+    // a goal too far away to be loaded gets its y taken away, see createPathfinder
+    private boolean sameGoal(IPath path) {
+        return goal.equals(path.getGoal()) || goal instanceof IGoalRenderPos pos
+                && new GoalXZ(pos.getGoalPos().getX(), pos.getGoalPos().getZ()).equals(path.getGoal());
+    }
+
     private boolean falling() {
         var player = ctx.player();
         return !player.onGround() && player.getDeltaMovement().y < -0.3 && !player.isInWater() && !player.isInLava() && !player.onClimbable()
@@ -974,7 +981,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         detours = tickCount - lastDetour > 100 ? 1 : detours + 1;
         lastDetour = tickCount;
         List<BetterBlockPos> old = broken.positions();
-        if (detours > 4 || old.size() - at < 6 || goal == null || !goal.equals(broken.getGoal())) {
+        if (detours > 4 || old.size() - at < 6 || goal == null || !sameGoal(broken)) {
             return false;
         }
         List<BetterBlockPos> targets = new ArrayList<>(old.subList(at + 1, Math.min(old.size() - 1, at + 1 + DETOUR)));

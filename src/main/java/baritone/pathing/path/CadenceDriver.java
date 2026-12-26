@@ -576,6 +576,14 @@ final class CadenceDriver {
                 || !eligible(behavior) || readyModel()!=model || !jumpsAllowed(behavior))) {
             return stopAtLip(b);
         }
+        // whoever wants the wheel gets it once we're down. letting go halfway over a gap is how you find out how deep it is
+        if (!b.ground && flow!=null && flow.flying() && (stopping || busy(behavior) || behavior.wantsMovementHandoff() || !eligible(behavior))) {
+            InputOverrideHandler keys=behavior.baritone.getInputOverrideHandler();
+            keys.setInputForceState(Input.CLICK_LEFT,false);
+            keys.setInputForceState(Input.CLICK_RIGHT,false);
+            adviceIndex=advice.nearestNode(b);
+            if (flow(b)) return Result.ACTIVE;
+        }
         if (busy(behavior)) {
             // an airborne hop of ours is an ordinary carry from here on
             if (flow!=null) flow.drop();
@@ -753,8 +761,9 @@ final class CadenceDriver {
     }
 
     private boolean flow(Body b) {
-        if (!Baritone.settings().cadenceFlow.value || !jumpsAllowed(behavior) || !Baritone.settings().sprintJumpingDiagonals.value
-                || fallLimit(behavior.ctx.player())<3) {
+        boolean mid=flow!=null && !b.ground && flow.flying();
+        if (!mid && (!Baritone.settings().cadenceFlow.value || !jumpsAllowed(behavior) || !Baritone.settings().sprintJumpingDiagonals.value
+                || fallLimit(behavior.ctx.player())<3)) {
             flow=null;
             return false;
         }
