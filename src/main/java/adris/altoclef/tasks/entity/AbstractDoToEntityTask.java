@@ -80,6 +80,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
     private int _blockerTicks;
     private Entity _blockerTarget;
     private int _blockerDigs;
+    private final EntityBlockerRules.Probe _obstruction = new EntityBlockerRules.Probe();
     private GoalRunAway _backOffGoal;
     // the approach child was in the tree last tick (it is walking, a stop now would cut the path), see ApproachRules
     private boolean _approachLive;
@@ -333,7 +334,12 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                     }
                     // a kill task walks in to hop range, not to the edge of reach: the swing plan kicks in at the kill
                     // reach anyway and the crit walk-up closes the rest, this is for when it doesn't (no clear shot yet)
-                    return approach(mod, entity, isKillTask() ? ReachRules.KILL_APPROACH : maintainDistance);
+                    boolean probe = wasWalking && _approachEntity == entity && _blockerTarget == entity
+                            && (!shot || !inReach) && gatesOpen && sqDist <= 36 && mod.getPlayer().onGround()
+                            && !mod.getControllerExtras().isBreakingBlock()
+                            && !mod.getClientBaritone().getPathingBehavior().isPathing()
+                            && mod.getClientBaritone().getPathingBehavior().isSafeToCancel();
+                    return approach(mod, entity, isKillTask() ? ReachRules.KILL_APPROACH : maintainDistance, probe);
                 case KEEP_CHILD:
                     // the approach that is already walking is what walks off a bridge: over lava it ends, the foe comes to us
                     if (isKillTask() && lavaUnderUs(mod, entity)) {
@@ -899,7 +905,7 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
         _backOffGoal = null;
     }
 
-    private Task approach(AltoClef mod, Entity entity, double maintainDistance) {
+    private Task approach(AltoClef mod, Entity entity, double maintainDistance, boolean probe) {
         if (_blockerTarget != entity) {
             _blockerTarget = entity;
             _blockerDigs = 0;
@@ -915,18 +921,23 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
             _progress.reset();
         }
         setDebugState("Approaching target");
-        if (!_progress.check(mod)) {
-            _progress.reset();
+        boolean stalled = !_progress.check(mod);
+        Vec3 feet = mod.getPlayer().position();
+        if (_obstruction.due(probe, feet.x, feet.y, feet.z) || stalled) {
             BlockPos blocker = findBlocker(mod, entity);
             if (blocker != null) {
+                _progress.reset();
                 Debug.logMessage("Something is in the way of the target, breaking it.");
                 _blockerDigs++;
                 _blockerTicks = 0;
                 _blocker = new DestroyBlockTask(blocker);
                 return _blocker;
             }
-            Debug.logMessage("Failed to get to target, blacklisting.");
-            mod.getEntityTracker().requestEntityUnreachable(entity);
+            if (stalled) {
+                _progress.reset();
+                Debug.logMessage("Failed to get to target, blacklisting.");
+                mod.getEntityTracker().requestEntityUnreachable(entity);
+            }
         }
         // Move to target
         return approachTask(entity, maintainDistance);

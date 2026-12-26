@@ -58,6 +58,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -195,12 +196,21 @@ public class MobDefenseChain extends SingleTaskChain {
     // speed), no pause, and the caller lowers it the moment the arrow is gone.
     // the keys carry our name, same as KillAura's: the two shields come and go in the same tick, and a plain release from
     // one used to lift the other's (5 ticks before a raised shield blocks, all over again)
+    // Vanilla uses the main hand first. An arrow just after a scoop must not
+    // turn the shield press into a lava pour.
+    public static boolean prepareShieldHand(AltoClef mod) {
+        if (mod.getPlayer().getMainHandItem().getItem() instanceof BucketItem) {
+            mod.getSlotHandler().forceEquipItem(SHIELD_HAND, true);
+        }
+        return !(mod.getPlayer().getMainHandItem().getItem() instanceof BucketItem);
+    }
+
     private void startShielding(AltoClef mod, boolean standStill) {
         // same liquid rule as KillAura.startShielding
         LocalPlayer player = mod.getPlayer();
         CombatRules.LiquidShield liquid = CombatRules.shieldInLiquid(player.isInLava(), player.isInWater(), player.onGround(),
                 player.isPassenger());
-        if (liquid == CombatRules.LiquidShield.NONE) {
+        if (liquid == CombatRules.LiquidShield.NONE || !prepareShieldHand(mod)) {
             stopShielding(mod);
             return;
         }

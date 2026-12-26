@@ -29,7 +29,7 @@ import java.util.Map;
 public final class KitRunner {
     // the seam the tests use, the real one asks the catalogue
     public interface Builder {
-        Task build(KitNeed need, List<Item> equip, int foodTarget);
+        Task build(KitNeed need, List<Item> equip, int taskTarget);
     }
 
     private final Builder builder;
@@ -41,7 +41,7 @@ public final class KitRunner {
     // game tick the key dropped out of the plan, HeadLatch.NEVER while it is in it
     private long missingSince = HeadLatch.NEVER;
     private List<Item> equipKey = List.of();
-    private int foodKey;
+    private int targetKey;
     private Task task;
     // progressOf per need as of the last time that need was the head
     private final Map<String, Integer> lastProgress = new HashMap<>();
@@ -97,7 +97,7 @@ public final class KitRunner {
         keySince = 0;
         missingSince = HeadLatch.NEVER;
         equipKey = List.of();
-        foodKey = 0;
+        targetKey = 0;
         task = null;
         lastProgress.clear();
         hud = null;
@@ -182,7 +182,10 @@ public final class KitRunner {
         }
         watchFood(ctx, needs, need);
         List<Item> equip = KitNeed.EQUIP_ARMOR.equals(need.catalogueName()) ? KitPlanner.toEquip(f, ctx.cfg().overworld) : List.of();
-        int food = foodTarget(need, ctx.food());
+        // The kit counts the offhand shield. The catalogue and crafting grid only count the bag and cursor,
+        // so asking them for the kit total would load two recipes for the next spare.
+        int target = "shield".equals(need.catalogueName()) && need.count() > 1 && f.armorEquipped(Items.SHIELD)
+                ? need.count() - 1 : foodTarget(need, ctx.food());
         watchProgress(ctx, need);
         if (KitNeed.BUILD_BLOCKS.equals(need.catalogueName())) {
             // the first tick of a fresh refill is one for the cap, the rest of it is the same refill (BuildBlocks)
@@ -190,7 +193,7 @@ public final class KitRunner {
             OverworldConfig oc = ctx.cfg().overworld;
             BuildBlocks.started(ctx.state(), need.count(), need.count() > oc.portalBuildBlocks && need.count() != oc.netherEntryBlocks);
         }
-        if (!need.equals(key) || !equip.equals(equipKey) || food != foodKey) {
+        if (!need.equals(key) || !equip.equals(equipKey) || target != targetKey) {
             if (!need.equals(key)) {
                 if (key != null && !key.catalogueName().equals(need.catalogueName())) {
                     flips.left(key.catalogueName(), f.gameTime());
@@ -200,8 +203,8 @@ public final class KitRunner {
             }
             key = need;
             equipKey = equip;
-            foodKey = food;
-            task = builder.build(need, equip, food);
+            targetKey = target;
+            task = builder.build(need, equip, target);
             if (task == null) {
                 ctx.fail("no way to get " + need.catalogueName());
             }
@@ -295,16 +298,16 @@ public final class KitRunner {
         }
     }
 
-    private static Task build(KitNeed need, List<Item> equip, int foodTarget) {
+    private static Task build(KitNeed need, List<Item> equip, int taskTarget) {
         return switch (need.catalogueName()) {
-            case KitNeed.FOOD -> new CollectFoodTask(foodTarget);
+            case KitNeed.FOOD -> new CollectFoodTask(taskTarget);
             case KitNeed.COOK_SMOKER -> new CookRawFoodTask(true);
             case KitNeed.COOK_FURNACE -> new CookRawFoodTask(false);
             case KitNeed.BUILD_BLOCKS -> new GetBuildingMaterialsTask(need.count());
             case KitNeed.EQUIP_ARMOR -> equip.isEmpty() ? null : new EquipArmorTask(equip.toArray(new Item[0]));
             case KitPlanner.DIAMOND -> diamondDig(need.count());
             case GoldHunt.NEED -> goldDig(need.count());
-            default -> TaskCatalogue.taskExists(need.catalogueName()) ? TaskCatalogue.getItemTask(need.catalogueName(), need.count()) : null;
+            default -> TaskCatalogue.taskExists(need.catalogueName()) ? TaskCatalogue.getItemTask(need.catalogueName(), taskTarget) : null;
         };
     }
 

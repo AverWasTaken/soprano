@@ -34,6 +34,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -41,6 +42,7 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
+import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -54,11 +56,13 @@ public class MovementDiagonal extends Movement {
     private static final double CORNER_EDGING_PENALTY = 1.2;
 
     private Boolean lavaShore;
+    private AABB backingOutOf;
 
     @Override
     public void reset() {
         super.reset();
         lavaShore = null;
+        backingOutOf = null;
     }
 
     public MovementDiagonal(IBaritone baritone, BetterBlockPos start, Direction dir1, Direction dir2, int dy) {
@@ -352,12 +356,45 @@ public class MovementDiagonal extends Movement {
         if (dest.y > src.y && ctx.player().position().y < src.y + 0.1 && ctx.player().horizontalCollision) {
             state.setInput(Input.JUMP, true);
         }
-        if (sprint()) {
-            state.setInput(Input.SPRINT, true);
+        LocalPlayer player = ctx.player();
+        boolean backOut = (player.horizontalCollision || backingOutOf != null)
+                && player.onGround() && !player.isInWater() && !player.isInLava()
+                && backOutOfCorner(ctx.world(), ctx.playerFeet(), player.getBoundingBox(), player.horizontalCollision)
+                && MovementHelper.canWalkOn(ctx, src.below())
+                && MovementHelper.fullyPassable(ctx, src) && MovementHelper.fullyPassable(ctx, src.above());
+        if (!backOut) {
+            backingOutOf = null;
+            if (sprint()) {
+                state.setInput(Input.SPRINT, true);
+            }
         }
         state.setInput(Input.SNEAK, Baritone.settings().allowWalkOnMagmaBlocks.value && MovementHelper.steppingOnBlocks(ctx).stream().anyMatch(block -> ctx.world().getBlockState(block).is(Blocks.MAGMA_BLOCK)) && !MovementHelper.hasFrostWalker(ctx));
-        MovementHelper.moveTowards(ctx, state, dest);
+        MovementHelper.moveTowards(ctx, state, backOut ? src : dest);
         return state;
+    }
+
+    // A pod or other inset shape can let our centre enter the blocked side cell. Aiming at dest
+    // then pushes straight into its face. Start backing out only when the remaining axis is blocked.
+    // Turning as soon as our centre reaches src catches the same fence or pane with our shoulder.
+    boolean backOutOfCorner(BlockGetter world, BetterBlockPos feet, AABB box, boolean collision) {
+        if (backingOutOf != null) {
+            if (box.intersects(backingOutOf)) return true;
+            backingOutOf = null;
+        }
+        if (!collision || dest.y > src.y || feet.y != src.y
+                || !(feet.x == src.x && feet.z == dest.z || feet.x == dest.x && feet.z == src.z)) {
+            return false;
+        }
+        Direction.Axis axis = feet.x == dest.x ? Direction.Axis.Z : Direction.Axis.X;
+        double step = 0.01 * (axis == Direction.Axis.Z ? dest.z - feet.z : dest.x - feet.x);
+        for (int up = 0; up < 2; up++) {
+            BlockPos pos = feet.above(up);
+            if (world.getBlockState(pos).getCollisionShape(world, pos).move(pos).collide(axis, box, step) != step) {
+                backingOutOf = new AABB(feet);
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean sprint() {

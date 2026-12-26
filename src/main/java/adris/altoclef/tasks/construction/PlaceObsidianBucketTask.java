@@ -34,6 +34,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -65,6 +66,8 @@ public class PlaceObsidianBucketTask extends Task {
     private final List<BlockPos> _earlierCells;
 
     private BlockPos _currentCastTarget;
+    private boolean _loose;
+    private BlockPos _stepAside;
     private BlockPos _currentDestroyTarget;
     // said once, and the ban handed out once
     private boolean _ruinSaid;
@@ -112,6 +115,7 @@ public class PlaceObsidianBucketTask extends Task {
 
     public PlaceObsidianBucketTask(BlockPos pos) {
         this(pos, List.of());
+        _loose = true;
     }
 
     public PlaceObsidianBucketTask(BlockPos pos, List<BlockPos> earlierCells) {
@@ -157,6 +161,7 @@ public class PlaceObsidianBucketTask extends Task {
         _pouring = false;
         _lavaClick = null;
         _currentCastTarget = null;
+        _stepAside = null;
         _currentDestroyTarget = null;
         _cleanSince = Integer.MIN_VALUE;
         _cleanSources = Integer.MAX_VALUE;
@@ -343,7 +348,20 @@ public class PlaceObsidianBucketTask extends Task {
         if (_currentCastTarget != null) {
             if (WorldHelper.isSolid(mod, _currentCastTarget)) {
                 _currentCastTarget = null;
+                _stepAside = null;
             } else {
+                // The builder can park inside the mold, a few pixels into the next
+                // wall. Its adjacent goal is then satisfied but placement is impossible.
+                if (_loose && _stepAside == null && mod.getPlayer().onGround()
+                        && mod.getPlayer().getBoundingBox().intersects(new AABB(_currentCastTarget))) {
+                    _stepAside = CastLava.buildStand(cells(mod), _pos, mod.getPlayer().blockPosition());
+                }
+                if (_stepAside != null) {
+                    if (!mod.getPlayer().blockPosition().equals(_stepAside) && CastLava.safeStand(cells(mod), _stepAside)) {
+                        return new GetToBlockTask(_stepAside, false);
+                    }
+                    _stepAside = null;
+                }
                 return new PlaceStructureBlockTask(_currentCastTarget);
             }
         }
@@ -606,7 +624,7 @@ public class PlaceObsidianBucketTask extends Task {
     }
 
     // the live world as CastLava cells. unloaded reads as rock, so nothing stands there and nothing in it is a stray
-    private static CastLava.Cells cells(AltoClef mod) {
+    public static CastLava.Cells cells(AltoClef mod) {
         ClientLevel level = mod.getWorld();
         return pos -> {
             if (!level.isLoaded(pos)) {

@@ -4,6 +4,7 @@ import adris.altoclef.Debug;
 
 import baritone.Baritone;
 import adris.altoclef.AltoClef;
+import adris.altoclef.chains.MobDefenseChain;
 import adris.altoclef.tasks.entity.AbstractKillEntityTask;
 import adris.altoclef.util.helpers.AuraPick;
 import adris.altoclef.util.helpers.CombatRules;
@@ -373,7 +374,7 @@ public class KillAura {
     public void startShielding(AltoClef mod) {
         CombatRules.LiquidShield liquid = CombatRules.shieldInLiquid(mod.getPlayer().isInLava(), mod.getPlayer().isInWater(), mod.getPlayer().onGround(),
                 mod.getPlayer().isPassenger());
-        if (liquid == CombatRules.LiquidShield.NONE) {
+        if (liquid == CombatRules.LiquidShield.NONE || !MobDefenseChain.prepareShieldHand(mod)) {
             stopShielding(mod);
             return;
         }

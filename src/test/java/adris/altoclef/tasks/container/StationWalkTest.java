@@ -2,6 +2,7 @@ package adris.altoclef.tasks.container;
 
 import baritone.api.pathing.goals.Goal;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -10,6 +11,21 @@ import static org.junit.Assert.assertTrue;
 
 public class StationWalkTest {
     private static final BlockPos TABLE = new BlockPos(10, 64, 20);
+
+    @Test
+    public void changeAngleAfterRepeatedMissesAndRetryOnArrival() {
+        StationWalk.Retry retry = new StationWalk.Retry();
+        Vec3 feet = new Vec3(12, 65, 20);
+        for (int i = 0; i < 12; ++i) {
+            assertFalse(retry.walking(feet, false));
+            retry.attempted(feet);
+        }
+        assertTrue(retry.walking(feet, false));
+        assertTrue(retry.walking(feet.add(-.2, 0, 0), false));
+        assertFalse(retry.walking(feet.add(-1, 0, 0), false));
+        for (int i = 0; i < 12; ++i) retry.attempted(feet);
+        assertFalse(retry.walking(feet, true));
+    }
 
     @Test
     public void anyOfTheFourCellsBesideItEndsTheWalk() {

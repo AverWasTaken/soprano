@@ -6,6 +6,7 @@ import adris.altoclef.Debug;
 import adris.altoclef.TaskCatalogue;
 import adris.altoclef.tasks.movement.SafeRandomShimmyTask;
 import adris.altoclef.tasks.movement.TimeoutWanderTask;
+import adris.altoclef.tasks.container.StationWalk;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.baritone.GoalAnd;
@@ -76,6 +77,11 @@ public class InteractWithBlockTask extends Task {
     private ClickResponse _cachedClickStatus = ClickResponse.CANT_REACH;
     private static final int EQUIP_PATIENCE = 20;
     private int _equipMisses;
+    private StationWalk.Retry _station;
+
+    public void station() {
+        _station = new StationWalk.Retry();
+    }
 
     public InteractWithBlockTask(ItemTarget toUse, Direction direction, BlockPos target, Input interactInput, boolean walkInto, Vec3i interactOffset, boolean shiftClick) {
         _toUse = toUse;
@@ -298,6 +304,7 @@ public class InteractWithBlockTask extends Task {
         _wanderTask.resetWander();
         _clickTimer.reset();
         _equipMisses = 0;
+        if (_station != null) station();
     }
 
     @Override
@@ -383,7 +390,13 @@ public class InteractWithBlockTask extends Task {
         }
         ICustomGoalProcess proc = mod.getClientBaritone().getCustomGoalProcess();
 
-        _cachedClickStatus = rightClick(mod);
+        Vec3 feet = mod.getPlayer().position();
+        boolean walking = _station != null && StorageHelper.isPlayerInventoryOpen()
+                && _station.walking(feet, moveGoal.isInGoal(mod.getClientBaritone().getPlayerContext().playerFeet()));
+        _cachedClickStatus = walking ? ClickResponse.CANT_REACH : rightClick(mod);
+        if (_station != null && (_aiming || _cachedClickStatus == ClickResponse.CLICK_ATTEMPTED)) {
+            _station.attempted(feet);
+        }
         switch (Objects.requireNonNull(_cachedClickStatus)) {
             case CANT_REACH -> {
                 setDebugState("Getting to our goal");
@@ -445,7 +458,8 @@ public class InteractWithBlockTask extends Task {
             if (task._toUse != null && !task._toUse.equals(_toUse)) return false;
             if (!task._target.equals(_target)) return false;
             if (!task._interactInput.equals(_interactInput)) return false;
-            return task._walkInto == _walkInto && task._scoop == _scoop && task._stayPut == _stayPut && Objects.equals(task._goalFor, _goalFor);
+            return (task._station == null) == (_station == null) && task._walkInto == _walkInto
+                    && task._scoop == _scoop && task._stayPut == _stayPut && Objects.equals(task._goalFor, _goalFor);
         }
         return false;
     }
@@ -485,6 +499,8 @@ public class InteractWithBlockTask extends Task {
 
         // Don't interact if baritone can't interact.
         if (mod.getExtraBaritoneSettings().isInteractionPaused() || mod.getFoodChain().needsToEat() ||
+                (mod.getMobDefenseChain().shielding() && (_scoop || pours(_toUse)
+                        || (!ItemTarget.nullOrEmpty(_toUse) && _toUse.matches(Items.BUCKET)))) ||
                 mod.getPlayer().isBlocking())
             return ClickResponse.WAIT_FOR_CLICK;
 
@@ -530,6 +546,10 @@ public class InteractWithBlockTask extends Task {
                 } else {
                     mod.getSlotHandler().forceDeequipRightClickableItem();
                 }
+                // A scoop retried after the inventory update must never empty the just-filled
+                // bucket. Cleanup tasks also use plain interactions for their scoops.
+                if (!ItemTarget.nullOrEmpty(_toUse) && _toUse.matches(Items.BUCKET)
+                        && !mod.getPlayer().getMainHandItem().is(Items.BUCKET)) return ClickResponse.WAIT_FOR_CLICK;
                 mod.getInputControls().hold(_interactInput);
                 if (mod.getInputControls().isHeldDown(_interactInput)) {
                     if (sneaksAfterClick(_shiftClick, _scoop)) {

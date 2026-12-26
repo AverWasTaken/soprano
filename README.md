@@ -58,8 +58,8 @@ Use Minecraft **26.4** with Fabric Loader 0.20.1 or newer and Java 25. For older
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.16 | Fabric | [Soprano v1.3.0-nightly.16](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.16) |
-| Any Version (26.4) | 1.3.0-nightly.16 | Fabric | [Soprano v1.3.0-nightly.16 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.16-anyversion) |
+| 26.4 | 1.3.0-nightly.17 | Fabric | [Soprano v1.3.0-nightly.17](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.17) |
+| Any Version (26.4) | 1.3.0-nightly.17 | Fabric | [Soprano v1.3.0-nightly.17 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.17-anyversion) |
 | 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
 
 <details>

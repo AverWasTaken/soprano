@@ -2,6 +2,7 @@ package adris.altoclef.tasks.speedrun.gamer;
 
 import adris.altoclef.AltoClef;
 import adris.altoclef.tasksystem.Task;
+import adris.altoclef.util.helpers.CraftMath;
 import adris.altoclef.util.helpers.ItemFixture;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -90,6 +91,44 @@ public class KitRunnerTest {
         Task third = runner.run(ctx, List.of(new KitNeed("iron_pickaxe", 1)));
         assertNotSame(second, third);
         assertEquals(3, built);
+    }
+
+    @Test
+    public void eachSpareCostsOneRecipeWithTheFirstShieldEquipped() {
+        ctx.cfg.overworld.netherSpareShields = 3;
+        List<Integer> targets = new ArrayList<>();
+        KitRunner r = new KitRunner((need, equip, target) -> {
+            targets.add(target);
+            return new StubTask();
+        });
+        for (int held = 0; held < 4; held++) {
+            ctx.facts.offhandShield = held > 0;
+            KitNeed shield = KitPlanner.plan(ctx.facts, ctx.cfg.overworld, 8).stream()
+                    .filter(n -> n.catalogueName().equals("shield")).findFirst().orElseThrow();
+            Task task = r.run(ctx, List.of(shield));
+            assertSame(task, r.run(ctx, List.of(shield)));
+            assertEquals(new KitNeed("shield", held + 1), r.current());
+            int inBag = held == 0 ? 0 : held - 1;
+            assertEquals(1, CraftMath.craftsStillOwed(targets.get(held), inBag, 1));
+            ctx.facts.give(Items.SHIELD, 1);
+        }
+        assertEquals(List.of(1, 1, 2, 3), targets);
+    }
+
+    @Test
+    public void movingTheShieldIntoTheBagUpdatesTheRecipeWithoutChangingTheKitTotal() {
+        ctx.facts.give(Items.SHIELD, 3);
+        ctx.facts.offhandShield = true;
+        List<Integer> targets = new ArrayList<>();
+        KitRunner r = new KitRunner((need, equip, target) -> {
+            targets.add(target);
+            return new StubTask();
+        });
+        List<KitNeed> plan = List.of(new KitNeed("shield", 4));
+        Task first = r.run(ctx, plan);
+        ctx.facts.offhandShield = false;
+        assertNotSame(first, r.run(ctx, plan));
+        assertEquals(List.of(3, 4), targets);
     }
 
     @Test

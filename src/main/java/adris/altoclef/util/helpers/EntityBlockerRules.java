@@ -15,6 +15,26 @@ public final class EntityBlockerRules {
     private EntityBlockerRules() {
     }
 
+    // Probe a close obstruction early. A miss is not a failed approach, so the ordinary
+    // progress timer still decides when to give up on the entity.
+    public static final class Probe {
+        private int still;
+        private double x, y, z;
+
+        public boolean due(boolean eligible, double px, double py, double pz) {
+            double dx = px - x, dy = py - y, dz = pz - z;
+            if (!eligible || still == 0 || dx * dx + dy * dy + dz * dz > 0.01) {
+                x = px;
+                y = py;
+                z = pz;
+                still = 0;
+            }
+            if (!eligible || ++still < 20) return false;
+            still = 0;
+            return true;
+        }
+    }
+
     // breakable already folds in bedrock, containers, spawners and the avoid-breaking lists (the world side knows those).
     // underUs is any block holding our feet up, exposesLava is a block whose removal opens a side to lava right next to us
     public static boolean shouldMine(boolean breakable, int attemptsSoFar, double distance, boolean underUs, boolean exposesLava) {

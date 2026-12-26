@@ -6,7 +6,7 @@ import adris.altoclef.TaskCatalogue;
 import adris.altoclef.tasks.InteractWithBlockTask;
 import adris.altoclef.tasks.construction.PlaceBlockNearbyTask;
 import adris.altoclef.tasks.construction.PlaceStationTask;
-import adris.altoclef.tasks.slot.EnsureFreeInventorySlotTask;
+import adris.altoclef.tasks.slot.EnsureFreeCursorSlotTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.tasksystem.TaskChain;
 import adris.altoclef.util.ItemTarget;
@@ -17,7 +17,6 @@ import adris.altoclef.util.helpers.StationHook;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WalkCost;
 import adris.altoclef.util.helpers.WorldHelper;
-import adris.altoclef.util.slots.Slot;
 import adris.altoclef.ui.HudText;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -26,7 +25,6 @@ import java.util.Optional;
 import java.util.function.Function;
 import baritone.api.pathing.goals.Goal;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
@@ -224,16 +222,7 @@ public abstract class DoStuffInContainerTask extends Task {
         setDebugState("Walking to container... " + target.toShortString(), "Walking to " + HudText.pos(target));
 
         if (!StorageHelper.getItemStackInCursorSlot().isEmpty()) {
-            Optional<Slot> toMoveTo = mod.getItemStorage().getSlotThatCanFitInPlayerInventory(StorageHelper.getItemStackInCursorSlot(), false);
-            if (toMoveTo.isEmpty()) {
-                return new EnsureFreeInventorySlotTask();
-            }
-            if (ItemHelper.canDropStack(mod, StorageHelper.getItemStackInCursorSlot())) {
-                mod.getSlotHandler().clickSlot(Slot.UNDEFINED, 0, ContainerInput.PICKUP);
-                return null;
-            }
-            mod.getSlotHandler().clickSlot(toMoveTo.get(), 0, ContainerInput.PICKUP);
-            return null;
+            return new EnsureFreeCursorSlotTask();
         }
         // a station of the gamer's own gets walked to from beside it, not from on top of it: the top is a climb and, in a low
         // tunnel, a ceiling to dig. plain alto and anything that is not a station keep the stock walk. asked every tick because the
@@ -243,6 +232,7 @@ public abstract class DoStuffInContainerTask extends Task {
             _openTaskPos = target;
             _openBeside = beside;
             InteractWithBlockTask open = new InteractWithBlockTask(_openTaskPos);
+            if (_stationKind != null) open.station();
             _openTask = beside ? open.walkTo(BESIDE) : open;
         }
         return _openTask;

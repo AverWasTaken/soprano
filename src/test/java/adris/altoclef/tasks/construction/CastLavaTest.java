@@ -24,6 +24,15 @@ public class CastLavaTest {
     private static final BlockPos S = P.offset(-1, 1, 0);
     private static final BlockPos W = P.above();
 
+    @Test
+    public void moveClearOfAnUnfinishedWallEvenWhenAlreadyAdjacent() {
+        CastLava.Cells ground = c -> c.getY() < P.getY() ? Mat.SOLID : Mat.OPEN;
+        BlockPos spot = CastLava.buildStand(ground, P, P);
+        assertTrue(CastLava.safeStand(ground, spot));
+        assertFalse(spot.equals(P) || CastLava.footprint(P, List.of()).contains(spot));
+        assertEquals(S, CastLava.buildStand(c -> c.equals(S.below()) ? Mat.SOLID : ground.at(c), P, P));
+    }
+
     @BeforeClass
     public static void boot() {
         ItemFixture.boot();
