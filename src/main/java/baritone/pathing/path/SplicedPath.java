@@ -112,6 +112,11 @@ public class SplicedPath extends PathBase {
         return Optional.of(join(first, second, cut, second.positions().indexOf(first.positions().get(cut))));
     }
 
+    /** A short way around some trouble, and then on with the path we already had. It's still on its way to the old goal. */
+    public static Optional<SplicedPath> detour(IPath around, IPath rest) {
+        return trySplice(around, rest, true).map(p -> new SplicedPath(p.path, p.movements, rest.getNumNodesConsidered(), rest.getGoal(), p.joinIndex));
+    }
+
     private static SplicedPath join(IPath first, IPath second, int cut, int positionInSecond) {
         List<BetterBlockPos> positions = new ArrayList<>(first.positions().subList(0, cut + 1));
         List<IMovement> movements = new ArrayList<>(first.movements().subList(0, cut));

@@ -136,6 +136,7 @@ public final class MovementCadenceStep extends Movement {
 
     private MovementState fail(MovementState state, String reason) {
         if (TRACE) System.out.println("CADENCE step rejected="+reason+" tick="+tick+" at="+ctx.player().position());
+        logDebug("Not doing that step: " + reason);
         return state.setStatus(MovementStatus.UNREACHABLE);
     }
 

@@ -226,18 +226,20 @@ public class MovementAscend extends Movement {
         BlockState jumpingOnto = BlockStateInterface.get(ctx, positionToPlace);
         if (!MovementHelper.canWalkOn(ctx, positionToPlace, jumpingOnto)) {
             ticksWithoutPlacement++;
-            if (MovementHelper.attemptToPlaceABlock(state, baritone, dest.below(), false, true) == PlaceResult.READY_TO_PLACE) {
-                state.setInput(Input.SNEAK, true);
-                if (ctx.player().isCrouching()) {
+            boolean standing = MovementHelper.placesStanding(ctx, ctx.getSelectedBlock().orElse(src.below()));
+            if (MovementHelper.attemptToPlaceABlock(state, baritone, dest.below(), false, !standing) == PlaceResult.READY_TO_PLACE) {
+                state.setInput(Input.SNEAK, !standing);
+                if (standing || ctx.player().isCrouching()) {
                     state.setInput(Input.CLICK_RIGHT, true);
                 }
             }
-            // after 10 ticks without placement we might be standing in the way. only back up while that is really true, and
-            // never off the back of the source block (see AscendBackUp)
-            Vec3 at = ctx.player().position();
-            double toEdge = AscendBackUp.centreToBackEdge(at.x, at.z, src.getX(), src.getZ(), dest.getX() - src.getX(), dest.getZ() - src.getZ());
-            if (AscendBackUp.mayBack(ticksWithoutPlacement, AscendBackUp.boxInCell(ctx.player().getBoundingBox(), positionToPlace), toEdge)) {
+            // a hop up to here likes to end with the toes where the block goes. no amount of waiting fixes that
+            if (AscendBackUp.boxInCell(ctx.player().getBoundingBox(), positionToPlace)) {
+                Vec3 at = ctx.player().position();
+                float yaw = AscendBackUp.yaw(at.x, at.z, src.getX(), src.getZ());
+                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw, ctx.playerRotations().getPitch()), false));
                 state.setInput(Input.MOVE_BACK, true);
+                state.setInput(Input.CLICK_RIGHT, false);
             }
 
             return state;

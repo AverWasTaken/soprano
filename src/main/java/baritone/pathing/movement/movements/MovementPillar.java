@@ -242,7 +242,9 @@ public class MovementPillar extends Movement {
             // in water sneak pulls down exactly as hard as jump pushes up (goDownInWater and jumpInLiquid are 0.04 each), so
             // holding both is a bot that treads water. rise first, crouch the tick we're out of the water: the crouch lands
             // a tick after the key (see the comment below) which is about when the apex is above the new floor
-            state.setInput(Input.SNEAK, !ctx.player().isInWater());
+            boolean centred = Math.max(Math.abs(ctx.player().position().x - dest.getX() - 0.5), Math.abs(ctx.player().position().z - dest.getZ() - 0.5)) < 0.25;
+            boolean standing = centred && MovementHelper.placesStanding(ctx, src.below());
+            state.setInput(Input.SNEAK, !standing && !ctx.player().isInWater());
             // since (lower down) we only right click once player.isSneaking, and that happens the tick after we request to sneak
 
             double diffX = ctx.player().position().x - (dest.getX() + 0.5);
@@ -276,7 +278,7 @@ public class MovementPillar extends Movement {
                     state.setInput(Input.CLICK_LEFT, true);
                     blockIsThere = false;
                 } else {
-                    boolean apex = ctx.player().isCrouching() && (ctx.isLookingAt(src.below()) || ctx.isLookingAt(src)) && ctx.player().position().y > dest.getY() + 0.1;
+                    boolean apex = (standing || ctx.player().isCrouching()) && (ctx.isLookingAt(src.below()) || ctx.isLookingAt(src)) && ctx.player().position().y > dest.getY() + 0.1;
                     // a mob standing in the cell eats the click, so no click until it moves. a bat in a 1x1 shaft never
                     // moves, so critters get punched, and that is asked every tick: only being allowed to swing at the
                     // top of each jump would take forever. anything else is still only counted at the top of the jump

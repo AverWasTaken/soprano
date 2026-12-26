@@ -121,6 +121,7 @@ public final class MovementCurrentHop extends Movement {
 
     private MovementState fail(MovementState state,String why) {
         if (TRACE) System.out.println("CADENCE runoff rejected="+why+" t="+tick+" at="+ctx.player().position());
+        logDebug("Not doing that runoff: " + why);
         return state.setStatus(MovementStatus.UNREACHABLE);
     }
 

@@ -24,6 +24,8 @@ import baritone.api.behavior.IPathingBehavior;
 import baritone.api.event.events.*;
 import baritone.api.pathing.calc.IPath;
 import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.pathing.goals.GoalComposite;
 import baritone.api.pathing.goals.GoalXZ;
 import baritone.api.process.PathingCommand;
 import baritone.api.utils.BetterBlockPos;
@@ -38,7 +40,9 @@ import baritone.pathing.movement.MovementHelper;
 import baritone.pathing.movement.FailedMoves;
 import baritone.pathing.movement.SwimStalls;
 import baritone.pathing.path.BoatLaunch;
+import baritone.pathing.path.CutoffPath;
 import baritone.pathing.path.PathExecutor;
+import baritone.pathing.path.SplicedPath;
 import baritone.pathing.path.SprintTelemetry;
 import baritone.pathing.sim.AscendHop;
 import baritone.utils.ExperimentalMovement;
@@ -53,6 +57,7 @@ import net.minecraft.tags.FluidTags;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -67,6 +72,20 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     private CalculationContext context;
     // the context came from a PathingCommandContext, so it carries settings of its own and we don't rebuild it
     private boolean customContext;
+    // ticks of running left when a plan ahead has to hand over what it's got. the flow looks a second and a half ahead, and
+    // once the end of the path is in there it starts planning a stop
+    private static final int RUNNING_OUT = 50;
+    private long planAheadAgain;
+    // how much of the old path a detour may come back to, and how long it may think about it
+    private static final int DETOUR = 40;
+    private static final long DETOUR_MS = 80;
+    private volatile boolean detourFailed;
+    // the path we fell off, until we hit something
+    private IPath stumbled;
+    private int stumbledAt;
+    private long landBy;
+    private int detours;
+    private long lastDetour;
 
     /*eta*/
     private int ticksElapsedSoFar;
@@ -244,9 +263,35 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     }
                 }
             }
+            if (current == null && stumbled != null) {
+                // we'll know where we are once we're there
+                if (falling() && tickCount < landBy) {
+                    return;
+                }
+                IPath broken = stumbled;
+                stumbled = null;
+                if (!detour(broken, stumbledAt, expectedSegmentStart)) {
+                    detourFailed = true;
+                }
+            }
             if (current == null) {
+                if (detourFailed) {
+                    // no way around. so the slow way it is
+                    detourFailed = false;
+                    synchronized (pathCalcLock) {
+                        if (inProgress == null && goal != null && !goal.isInGoal(ctx.playerFeet())) {
+                            if (next != null && !next.getPath().positions().contains(expectedSegmentStart)) {
+                                queuePathEvent(PathEvent.DISCARD_NEXT);
+                                next = null;
+                            }
+                            queuePathEvent(PathEvent.CALC_STARTED);
+                            findPathInNewThread(expectedSegmentStart, true, customContext ? context : new CalculationContext(baritone, true));
+                        }
+                    }
+                }
                 return;
             }
+            detourFailed = false;
             if (baritone.getInputOverrideHandler().settleActive()) {
                 // the edge settle has the wheel (EdgeSettle). no movement runs, old or new, the cancels above still land.
                 // not a pause: pausedThisTick would make isPathing false and the processes would read a stall
@@ -265,7 +310,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 }
             }
             boolean cutOverlap = next != null && Baritone.settings().splicePath.value && Baritone.settings().spliceAtOverlap.value;
-            if (cutOverlap && safeToCancel && ctx.player().onGround()) {
+            if (cutOverlap && (safeToCancel || current.touchedDown()) && ctx.player().onGround()) {
                 // let sprint jumps and ground shortcuts see the turn before either one commits to the old line
                 PathExecutor joined = current.trySpliceAtOverlap(next, ctx.playerFeet());
                 if (joined != current) {
@@ -273,9 +318,27 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     next = null;
                 }
             }
+            PathExecutor shorter = current.cutBeforeTrouble();
+            if (shorter != current) {
+                IPath broken = current.getPath();
+                current = shorter;
+                // whatever was planned starts at an end we aren't going to anymore
+                next = null;
+                planAheadAgain = tickCount;
+                // still running, so there's time to patch the hole before we get there
+                if (!detour(broken, shorter.getPath().length() - 1, shorter.getPath().getDest())) {
+                    synchronized (pathCalcLock) {
+                        if (inProgress != null) {
+                            inProgress.cancel();
+                        }
+                    }
+                }
+            }
             safeToCancel = current.onTick();
             if (current.failed() || current.finished()) {
                 boolean hanging = current.bailedOverDrop();
+                IPath broken = current.getPath();
+                int brokenAt = current.gaveUpAt();
                 current = null;
                 // the segment it was waiting on is gone, and the next path to show up is not the one to cancel
                 deferredCancel.clear();
@@ -288,6 +351,23 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                             clientLevel.disconnect(Component.literal("[Baritone] Arrived at goal!"));
                         }
                     }
+                    return;
+                }
+                if (brokenAt >= 0 && !hanging && falling() && sameGoal(broken)) {
+                    // a plan from halfway down is wrong by the time it's done. land first
+                    synchronized (pathCalcLock) {
+                        if (inProgress != null) {
+                            inProgress.cancel();
+                            inProgress = null;
+                            hold.ended();
+                        }
+                    }
+                    stumbled = broken;
+                    stumbledAt = brokenAt;
+                    landBy = tickCount + 60;
+                    return;
+                }
+                if (brokenAt >= 0 && !hanging && detour(broken, brokenAt, expectedSegmentStart)) {
                     return;
                 }
                 if (next != null && hanging) {
@@ -319,17 +399,24 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 }
                 // at this point, current just ended, but we aren't in the goal and have no plan for the future
                 synchronized (pathCalcLock) {
+                    if (inProgress != null && brokenAt >= 0 && !inProgress.getStart().equals(expectedSegmentStart)) {
+                        // it's planning on from an end we never got to. waiting for that is waiting for the bin
+                        inProgress.cancel();
+                        inProgress = null;
+                        hold.ended();
+                    }
                     if (inProgress != null) {
                         // we are standing here now, so the plan ahead stops getting its long timeouts
                         inProgress.somebodyIsWaiting();
+                        logDebug("Out of path, the next one is still being calculated");
                         queuePathEvent(PathEvent.PATH_FINISHED_NEXT_STILL_CALCULATING);
                         return;
                     }
                     // we aren't calculating
                     queuePathEvent(PathEvent.CALC_STARTED);
-                    if (hanging && !customContext) {
-                        // this tick's context snapshotted the failed moves before the bail recorded the bridge, and the
-                        // replan would happily pick the same bridge again. a fresh one has it priced in
+                    if (!customContext) {
+                        // this tick's context snapshotted the failed moves before this path added its own, and the
+                        // replan would happily pick the same move again. a fresh one has it priced in
                         context = new CalculationContext(baritone, true);
                     }
                     findPathInNewThread(expectedSegmentStart, true, context);
@@ -355,6 +442,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             synchronized (pathCalcLock) {
                 if (inProgress != null) {
                     // if we aren't calculating right now
+                    if (next == null && current.ticksLeftRunning() < RUNNING_OUT && current.getPath().getDest().equals(inProgress.getStart())) {
+                        // nearly at the end and it's still dreaming of something better. whatever it has now beats stopping
+                        inProgress.somebodyIsWaiting();
+                    }
                     return;
                 }
                 if (next != null) {
@@ -365,9 +456,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     // and this path doesn't get us all the way there
                     return;
                 }
-                if (current.shouldPlanAhead(ticksRemainingInSegment(false).get(), Baritone.settings().planningTickLookahead.value,
+                // one that came back empty won't do any better on the very next tick
+                if (tickCount >= planAheadAgain && (current.ticksLeftRunning() < Baritone.settings().planAheadPrimaryTimeoutMS.value / 50.0 + RUNNING_OUT + 20
+                        || current.shouldPlanAhead(ticksRemainingInSegment(false).get(), Baritone.settings().planningTickLookahead.value,
                         Baritone.settings().planAheadEarly.value && !deferredCancel.pending(),
-                        Baritone.settings().planAheadPrimaryTimeoutMS.value, context.bsi)) {
+                        Baritone.settings().planAheadPrimaryTimeoutMS.value, context.bsi))) {
+                    planAheadAgain = tickCount + 10;
                     // don't include the current movement so a very long last movement (e.g. descend) doesn't trip it up
                     // if we actually included current, it wouldn't start planning ahead until the last movement was done, if the last movement took more than 7.5 seconds on its own
                     logDebug("Path almost over. Planning ahead...");
@@ -421,6 +515,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             return false;
         }
         synchronized (pathPlanLock) {
+            if (stumbled != null && sameGoal(stumbled)) {
+                return false;
+            }
             if (current != null) {
                 if (goal.equals(current.getPath().getGoal())) {
                     // the next task walks to the very same place, the path we were waiting to drop is the right one
@@ -442,6 +539,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     inProgress = null;
                     hold.dropped();
                 }
+                next = null; // belongs to a path we aren't on anymore
                 if (unpark()) {
                     return true;
                 }
@@ -580,6 +678,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     // the one place the search in the slot gets cancelled from the outside. caller holds pathPlanLock. a cancel that
     // SearchHold holds back leaves it running (and in the slot) for the next ask to pick up
     private void cancelSearch() {
+        stumbled = null;
+        detourFailed = false;
         synchronized (pathCalcLock) {
             if (inProgress != null && hold.cancel(tickCount) == SearchHold.Verdict.CANCEL) {
                 inProgress.cancel();
@@ -698,9 +798,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             keep.drop();
             deferredCancel.clear();
             cancelSearch();
+            next = null; // there can be one without a current, while a detour is being looked for
             if (current != null) {
                 current = null;
-                next = null;
                 baritone.getInputOverrideHandler().clearAllKeys();
                 baritone.getInputOverrideHandler().getBlockBreakHelper().stopBreakingBlock();
             }
@@ -863,6 +963,96 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
      * @param start
      * @param talkAboutIt
      */
+    // a goal too far away to be loaded gets its y taken away, see createPathfinder
+    private boolean sameGoal(IPath path) {
+        return goal.equals(path.getGoal()) || goal instanceof IGoalRenderPos pos
+                && new GoalXZ(pos.getGoalPos().getX(), pos.getGoalPos().getZ()).equals(path.getGoal());
+    }
+
+    private boolean falling() {
+        var player = ctx.player();
+        return !player.onGround() && player.getDeltaMovement().y < -0.3 && !player.isInWater() && !player.isInLava() && !player.onClimbable()
+                && !player.getAbilities().flying && !player.isPassenger() && !player.isFallFlying();
+    }
+
+    // one step didn't work out. that's no reason to forget the other two hundred, and a search that only has to get back
+    // onto the old path is done in a few ms, where a new path takes half a second of standing around
+    private boolean detour(IPath broken, int at, BetterBlockPos start) {
+        detours = tickCount - lastDetour > 100 ? 1 : detours + 1;
+        lastDetour = tickCount;
+        List<BetterBlockPos> old = broken.positions();
+        if (detours > 4 || old.size() - at < 6 || goal == null || !sameGoal(broken)) {
+            return false;
+        }
+        List<BetterBlockPos> targets = new ArrayList<>(old.subList(at + 1, Math.min(old.size() - 1, at + 1 + DETOUR)));
+        targets.remove(start);
+        targets.removeIf(p -> !baritone.bsi.worldContainsLoadedChunk(p.x, p.z));
+        synchronized (pathCalcLock) {
+            if (targets.isEmpty()) {
+                return false;
+            }
+            if (inProgress != null) {
+                // that one was planning on from the far end. it can start over once we know we're getting there
+                inProgress.cancel();
+            }
+            Goal[] goals = targets.stream().map(GoalBlock::new).toArray(Goal[]::new);
+            CalculationContext fresh = customContext ? context : new CalculationContext(baritone, true);
+            AbstractNodeCostSearch pathfinder = createPathfinder(start, new GoalComposite(goals), null, fresh);
+            inProgress = pathfinder;
+            hold.started(new SearchKey(start, goal), tickCount);
+            Goal intended = goal;
+            Baritone.getExecutor().execute(() -> {
+                try {
+                    runDetour(pathfinder, broken, at, start, intended);
+                } finally {
+                    synchronized (pathCalcLock) {
+                        if (inProgress == pathfinder) {
+                            inProgress = null;
+                            hold.ended();
+                        }
+                    }
+                }
+            });
+        }
+        return true;
+    }
+
+    private void runDetour(AbstractNodeCostSearch pathfinder, IPath broken, int at, BetterBlockPos start, Goal intended) {
+        long started = System.nanoTime();
+        IPath around = pathfinder.calculate(DETOUR_MS, DETOUR_MS).getPath().orElse(null);
+        synchronized (pathPlanLock) {
+            if (inProgress != pathfinder) {
+                return;
+            }
+            PathExecutor patched = null;
+            // either we're standing in front of the hole, or still on our way to it
+            boolean ahead = current != null;
+            if (around != null && intended.equals(goal) && (ahead ? next == null && current.getPath().getDest().equals(start) && around.getSrc().equals(start)
+                    : around.positions().contains(expectedSegmentStart))) {
+                int back = broken.positions().lastIndexOf(around.getDest());
+                if (back > at && back < broken.length() - 1) {
+                    patched = SplicedPath.detour(around, new CutoffPath(broken, back, broken.length() - 1))
+                            .map(p -> new PathExecutor(this, p)).orElse(null);
+                }
+            }
+            if (patched != null) {
+                logDebug(String.format("Found a way around in %dms, %d steps", (System.nanoTime() - started) / 1_000_000, around.length() - 1));
+                queuePathEvent(ahead ? PathEvent.NEXT_SEGMENT_CALC_FINISHED : PathEvent.CALC_FINISHED_NOW_EXECUTING);
+                if (ahead) {
+                    next = patched;
+                } else {
+                    current = patched;
+                }
+            } else {
+                detourFailed = true;
+            }
+            synchronized (pathCalcLock) {
+                inProgress = null;
+                hold.ended();
+            }
+        }
+    }
+
     private void findPathInNewThread(final BlockPos start, final boolean talkAboutIt, CalculationContext context) {
         // this must be called with synchronization on pathCalcLock!
         // actually, we can check this, muahaha
@@ -961,6 +1151,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                             // a plan for the goal we are about to drop is not worth splicing into
                             if (!deferredCancel.pending()) {
                                 next = executor.get();
+                                double left = current.ticksLeftRunning();
+                                logDebug("Next path is here with " + (Double.isInfinite(left) ? "some" : String.format("%.1fs", left / 20)) + " of running to spare");
                             }
                         } else {
                             logDebug("Warning: discarding orphan next segment with incorrect start");

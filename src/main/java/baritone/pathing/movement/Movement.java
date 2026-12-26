@@ -383,6 +383,11 @@ public abstract class Movement implements IMovement, MovementHelper {
         double surfaceY = feetY + ctx.player().getFluidHeight(FluidTags.WATER);
         // the waterline, unless the movement is taking us higher (climbing out onto land)
         double targetY = LowRoof.waterline(surfaceY, dest.y);
+        if (dest.y > feetY && dest.y <= surfaceY + 0.3 && !ctx.player().horizontalCollision) {
+            // vanilla throws a swimmer up the bank for free, but only one that's still in the water when it bumps into it.
+            // rising early meant popping out, standing up, sliding back in and doing it all again
+            targetY = surfaceY - WATERLINE_DEPTH;
+        }
         if (swimStall.diving()) {
             // down from the waterline, where the box pokes into head height, to just above dest's floor
             targetY = dest.y + DIVE_FEET;

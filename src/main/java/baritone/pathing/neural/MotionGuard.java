@@ -364,6 +364,11 @@ public final class MotionGuard {
     }
 
     boolean clear(double x, double y, double z, Body b, double floor,boolean plannedFlight) {
+        return clear(x,y,z,b,floor,plannedFlight,false);
+    }
+
+    // overPuddles: a lake under one shoe is scenery. wet socks at worst
+    boolean clear(double x, double y, double z, Body b, double floor,boolean plannedFlight,boolean overPuddles) {
         if (original!=null && original.lateralSquared(b.x,b.z)>Guide.MAX_DEVIATION*Guide.MAX_DEVIATION) return false;
         // Also inspect below the airborne footprint: never cut over a lava
         // seam, web, avoided cell, or unknown chunk even if the jump clears it.
@@ -381,6 +386,7 @@ public final class MotionGuard {
                     continue;
                 }
                 for (int h=bottom; h<=top; h++) {
+                    if (overPuddles && world.at(i,h,j)==WATER && world.liquidState(i,h,j)==0 && Math.min(y,b.y)>=h+1-1e-5) continue;
                     if (!allowed(i,h,j)) {
                         if (h!=bottom || world.at(i,h,j)!=WATER) return false;
                         if (plannedFlight ? Math.min(y,b.y)<h+1-1e-5 || !overCurrent(i,h,j)
@@ -388,8 +394,9 @@ public final class MotionGuard {
                     }
                     // Falling onto tilled soil can turn it into dirt on
                     // the server. Crossing it on foot keeps it intact.
-                    if (h==bottom && world.at(i,h,j)==FARMLAND &&
-                            (Math.max(floor,Math.max(y,b.y))>h+1.25 || b.fallDistance>0.4)) return false;
+                    // Jumping off it or over it is fine, only coming down on it isn't.
+                    if (h==bottom && world.at(i,h,j)==FARMLAND && b.y<h+1.05 &&
+                            (Math.max(floor,y)>h+1.25 || b.fallDistance>0.4 || b.ground && y-b.y>0.1)) return false;
                 }
             }
         }

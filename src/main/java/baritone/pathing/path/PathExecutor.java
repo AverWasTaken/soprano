@@ -28,6 +28,7 @@ import baritone.api.utils.*;
 import baritone.api.utils.input.Input;
 import baritone.behavior.PathingBehavior;
 import baritone.pathing.calc.AbstractNodeCostSearch;
+import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.LavaWake;
 import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.FailedMoves;
@@ -147,6 +148,10 @@ public class PathExecutor implements IPathExecutor, Helper {
     private BoatTrip boat;
     // Each executor keeps its own snapshot. The old one can still be fading out after a splice.
     private BoatTrip.RideLane rideLane;
+    private int gaveUpAt = -1;
+    // how far past the current window to look for trouble, and where we were looking
+    private static final int SCOUT = 24;
+    private int scout = -1;
     // the last node of a run a trip gave up on, so we don't try again at every node while swimming it
     private int boatRefusedUntil = -1;
     // the stretches the renderer paints in the boat color, refreshed now and then since they depend on the world
@@ -254,7 +259,36 @@ public class PathExecutor implements IPathExecutor, Helper {
         return boat != null;
     }
 
+    private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
+    private int billed = -1, billedTicks;
+    private double[] quoted;
+
+    // what the planner thought it would cost, and what it did cost
+    private void bill() {
+        int at = getPosition();
+        if (billed < 0) {
+            billed = at;
+            quoted = path.movements().stream().mapToDouble(IMovement::getCost).toArray(); // it forgets once the block is gone
+        }
+        if (at == billed) {
+            billedTicks++;
+            return;
+        }
+        StringBuilder s = new StringBuilder("BILL ticks=").append(billedTicks + 1).append(" for");
+        for (int i = Math.max(0, billed); i < Math.min(at, path.length() - 1); i++) {
+            Movement m = (Movement) path.movements().get(i);
+            s.append(String.format(java.util.Locale.ROOT, " %s:%d:%d:%d:%.2f", m.getClass().getSimpleName().substring(8), Math.abs(m.getDest().x - m.getSrc().x),
+                    m.getDest().y - m.getSrc().y, Math.abs(m.getDest().z - m.getSrc().z), quoted[i]));
+        }
+        System.out.println(s.append(cadence != null ? " cadence" : " old").append(ctx.player().isInWater() ? " wet" : ""));
+        billed = at;
+        billedTicks = 0;
+    }
+
     private boolean tick() {
+        if (TRACE) {
+            bill();
+        }
         if (cadence != null) {
             return tickCadence();
         }
@@ -350,7 +384,9 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (possiblyOffPath(status, MAX_DIST_FROM_PATH)) {
             ticksAway++;
             System.out.println("FAR AWAY FROM PATH FOR " + ticksAway + " TICKS. Current distance: " + status.first() + ". Threshold: " + MAX_DIST_FROM_PATH);
-            if (ticksAway > MAX_TICKS_AWAY) {
+            // leaning on a wall next to the path won't get us back on it, and finding the way back is a few ms these days
+            boolean leaning = ticksAway > 10 && ctx.player().onGround() && ctx.player().getDeltaMovement().horizontalDistanceSqr() < 0.0025;
+            if (leaning || ticksAway > MAX_TICKS_AWAY) {
                 logDebug("Too far away from path for too long, cancelling path");
                 cancel();
                 return false;
@@ -422,7 +458,10 @@ public class PathExecutor implements IPathExecutor, Helper {
             recheckLookahead = false;
             for (int i = 1; i < Baritone.settings().costVerificationLookahead.value && pathPosition + i < path.length() - 1; i++) {
                 if (((Movement) path.movements().get(pathPosition + i)).calculateCost(behavior.secretInternalGetCalculationContext()) >= ActionCosts.COST_INF && canCancel) {
-                    logDebug("Something has changed in the world and a future movement has become impossible. Cancelling.");
+                    IMovement gone = path.movements().get(pathPosition + i);
+                    logDebug("Something has changed in the world and a future movement has become impossible (" + gone.getClass().getSimpleName()
+                            + " " + gone.getSrc() + " -> " + gone.getDest() + "). Cancelling.");
+                    pathPosition += i; // the detour has to come back behind that one, or we're back here in a second
                     cancel();
                     return true;
                 }
@@ -430,7 +469,12 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         double currentCost = movement.recalculateCost(behavior.secretInternalGetCalculationContext());
         if (currentCost >= ActionCosts.COST_INF && canCancel) {
-            logDebug("Something has changed in the world and this movement has become impossible. Cancelling.");
+            logDebug("Something has changed in the world and this movement has become impossible (" + movement.getClass().getSimpleName()
+                    + " " + movement.getSrc() + " -> " + movement.getDest() + "). Cancelling.");
+            if (pathPosition == 0 && ticksOnCurrent == 0) {
+                // brand new path and its first step is already no good. the same search from the same spot would find it again
+                rememberFailure(movement, false);
+            }
             cancel();
             return true;
         }
@@ -473,7 +517,8 @@ public class PathExecutor implements IPathExecutor, Helper {
         MovementStatus movementStatus = movement.update();
         behavior.noteTicked(movement);
         if (movementStatus == UNREACHABLE || movementStatus == FAILED) {
-            logDebug("Movement returns status " + movementStatus);
+            logDebug("Movement returns status " + movementStatus + ": " + movement.getClass().getSimpleName() + " " + movement.getSrc() + " -> " + movement.getDest()
+                    + " after " + ticksOnCurrent + " ticks, standing at " + ctx.player().position());
             bailedOverDrop = movement instanceof MovementTraverse traverse && traverse.bailedOverDrop();
             rememberFailure(movement, false);
             cancel();
@@ -604,10 +649,16 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (result != CadenceDriver.Result.ARRIVED) {
             resume = result == CadenceDriver.Result.REBASE ? landed
                     : GroundShortcut.resumeIndex(i -> ((Movement)moves.get(i)).getValidPositions(),
-                    start,end,moves.size(),ctx.playerFeet(),path.positions().get(end));
+                    Math.max(0,start-4),end,moves.size(),ctx.playerFeet(),path.positions().get(end)); // a new window can start a few nodes past our feet
+            // a leap into the lake comes down a few nodes past the bank, and only roughly on the line
+            if (resume < 0 && ctx.player().isInWater()) resume = splashed(end);
+            // toes already past the block the next one starts on. a jump takes it from there, a replan would stroll off the edge
+            if (resume < 0 && end < moves.size() && ((Movement) moves.get(end)).getValidPositions().contains(ctx.playerFeet())) resume = end;
             if (resume < 0) {
                 // The route is guidance, so a safe landing can be off every A* edge.
                 // Replan from the player without marking the original edge as failed.
+                logDebug("Came down next to the path at " + ctx.player().position() + ", steps " + start + " to " + end + " are out of reach (" + result + "). Replanning");
+                pathPosition = landed;
                 cancel();
                 return ctx.player().onGround();
             }
@@ -627,6 +678,26 @@ public class PathExecutor implements IPathExecutor, Helper {
         pathPosition = resume;
         onChangeInPathPosition();
         return onTick();
+    }
+
+    private int splashed(int bank) {
+        Vec3 at = ctx.player().position();
+        int best = -1;
+        double record = 2.5;
+        for (int i = bank; i < Math.min(bank + 7, path.movements().size()); i++) {
+            BetterBlockPos p = path.positions().get(i);
+            double away = Math.hypot(at.x - p.x - 0.5, at.z - p.z - 0.5);
+            if (Math.abs(at.y - p.y) < 2 && away < record) {
+                record = away;
+                best = i;
+            }
+        }
+        // the nearest one may be a stroke behind us. never turn around for it
+        if (best > bank && best + 1 < path.movements().size()) {
+            BetterBlockPos p = path.positions().get(best), q = path.positions().get(best + 1);
+            if ((at.x - p.x - 0.5) * (q.x - p.x) + (at.z - p.z - 0.5) * (q.z - p.z) > 0 && q.y == p.y) best++;
+        }
+        return best;
     }
 
     private boolean startGroundShortcut(Movement movement, BlockStateInterface bsi) {
@@ -1811,6 +1882,8 @@ public class PathExecutor implements IPathExecutor, Helper {
         sprintNextTick = false;
         clearKeys();
         behavior.baritone.getInputOverrideHandler().getBlockBreakHelper().stopBreakingBlock();
+        // the step that went wrong. everything after it is probably still fine, see PathingBehavior.detour
+        gaveUpAt = Math.min(pathPosition, path.length() - 1);
         pathPosition = path.length() + 3;
         failed = true;
     }
@@ -1841,6 +1914,26 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     // let a long search spend its time before we reach a fork. a failed early attempt gets another chance
     // inside the normal window, never a search every tick while the end is still far away
+    // what's left of this segment at a sprint jump. the cost estimate prices a hill at a walk, and we don't walk hills anymore,
+    // so by the time it says a few seconds are left there's one
+    public double ticksLeftRunning() {
+        if (cadence == null || !Baritone.settings().cadenceFlow.value) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double blocks = 0;
+        for (int i = Math.max(0, getPosition()); i < path.length() - 1; i++) {
+            BetterBlockPos a = path.positions().get(i), b = path.positions().get(i + 1);
+            blocks += Math.hypot(a.x - b.x, a.z - b.z);
+        }
+        return blocks / 0.33;
+    }
+
+    // feet down between two hops. a flow never calls itself safe while it's hopping, but it has checked it could stop on every
+    // single landing
+    public boolean touchedDown() {
+        return cadence != null && cadence.flowing() && ctx.player().onGround();
+    }
+
     public boolean shouldPlanAhead(double remaining, int lookahead, boolean early, long timeoutMS, BlockStateInterface bsi) {
         if (remaining < lookahead) {
             return true;
@@ -1988,6 +2081,50 @@ public class PathExecutor implements IPathExecutor, Helper {
         return stillOn;
     }
 
+    // a broken move twenty blocks out is no reason to stop here. keep the part that still works and plan on from its end,
+    // instead of running into it and throwing everything away on the doorstep. one move per tick, going around in circles
+    public PathExecutor cutBeforeTrouble() {
+        int free = cadence == null ? -1 : Math.max(cadence.end, getPosition() + 1);
+        if (free < 0 || boat != null || groundShortcut != null || flight != null || free >= path.movements().size()) {
+            return this;
+        }
+        scout = scout < free || scout >= Math.min(path.movements().size(), free + SCOUT) ? free : scout + 1;
+        if (scout >= path.movements().size()) {
+            return this;
+        }
+        Movement ahead = (Movement) path.movements().get(scout);
+        if (!behavior.baritone.bsi.worldContainsLoadedChunk(ahead.getDest().x, ahead.getDest().z)
+                || ahead.calculateCost(behavior.secretInternalGetCalculationContext()) < ActionCosts.COST_INF) {
+            return this;
+        }
+        logDebug("The " + ahead.getClass().getSimpleName() + " " + (scout - getPosition()) + " steps ahead won't work anymore, planning on from there");
+        if (TRACE) {
+            CalculationContext c = behavior.secretInternalGetCalculationContext();
+            StringBuilder s = new StringBuilder("SCOUT ").append(ahead.getSrc()).append(" -> ").append(ahead.getDest()).append(" was ").append(ahead.getCost());
+            for (BlockPos p : BlockPos.betweenClosed(ahead.getSrc().offset(-1, -2, -1), ahead.getSrc().offset(1, 1, 1))) {
+                s.append(' ').append(p.getX()).append(',').append(p.getY()).append(',').append(p.getZ()).append('=').append(c.get(p).getBlock().getDescriptionId().replace("block.minecraft.", ""));
+            }
+            System.out.println(s);
+        }
+        CutoffPath shorter = new CutoffPath(path, scout);
+        PathExecutor ret = new PathExecutor(behavior, shorter);
+        ret.pathPosition = pathPosition;
+        ret.currentMovementOriginalCostEstimate = currentMovementOriginalCostEstimate;
+        ret.costEstimateIndex = costEstimateIndex;
+        ret.ticksOnCurrent = ticksOnCurrent;
+        ret.highWater = highWater;
+        ret.timer = timer;
+        ret.sprintNextTick = sprintNextTick;
+        ret.cadenceReturnedAt = cadenceReturnedAt;
+        ret.cadenceLastRefusal = cadenceLastRefusal;
+        ret.cadenceBlockedAt = cadenceBlockedAt;
+        ret.boatRefusedUntil = boatRefusedUntil;
+        ret.shortcutCooldownEnd = shortcutCooldownEnd;
+        cadence.trim(shorter, 0);
+        ret.cadence = cadence;
+        return ret;
+    }
+
     private PathExecutor cutIfTooLong() {
         // not while boating. a long crossing walks pathPosition past the limit, the cut shifts the trip's
         // start to like -30 and the lane goes looking for positions[-30]. the history can wait for dry land
@@ -2038,6 +2175,10 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     public boolean failed() {
         return failed;
+    }
+
+    public int gaveUpAt() {
+        return failed ? gaveUpAt : -1;
     }
 
     public boolean bailedOverDrop() {
