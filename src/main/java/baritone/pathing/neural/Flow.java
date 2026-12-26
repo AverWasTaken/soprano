@@ -51,6 +51,7 @@ public final class Flow {
     // may we jump over nothing at all, and where on this stretch we'd have to
     private boolean parkour, relay;
     private double[][] gaps={};
+    private boolean wading;
     // a jump we looked at and didn't like. the specialist gets it, with room for a run-up
     private double skipX=Double.NaN,skipZ;
 
@@ -165,6 +166,7 @@ public final class Flow {
     // how far the ordinary ground goes. gaps, water, ice, stairs and doors all belong to somebody else
     private int reach(Body b,Guide route,int i,boolean finish) {
         int end=i;
+        wading=wades(route,i);
         // whatever we're standing on right now has to be one of ours too. air is just the edge of something, and so is water
         Material under=Flight.floorAt(world,b.x,b.y,b.z);
         if (under!=AIR && under!=WATER && !under.thin() && !floor(under)) return i;
@@ -190,6 +192,12 @@ public final class Flow {
             }
         }
         return end;
+    }
+
+    // the route itself goes through a puddle somewhere up ahead. then the water is on the way, and cutting over it isn't
+    private static boolean wades(Guide route,int from) {
+        for (int i=from;i<=Math.min(route.last(),from+REACH);i++) if (route.shallow(i)) return true;
+        return false;
     }
 
     // a hole in the route we can see across. around a wall is somebody else's party trick
@@ -539,7 +547,7 @@ public final class Flow {
             }
             apex=Math.max(apex,b.y);
             // we'd only end up in there if we stopped. there are worse places
-            if (landing!=null && !b.ground && !b.lava && b.safeFall(apex-b.y,t-at+1)
+            if (landing!=null && !wading && !b.ground && !b.lava && b.safeFall(apex-b.y,t-at+1)
                     && world.at((int)Math.floor(b.x),(int)Math.floor(b.y),(int)Math.floor(b.z))==WATER) {
                 afloat=next;
                 return landing;
@@ -570,7 +578,7 @@ public final class Flow {
         for (int y=(int)Math.floor(Math.max(b.y,floor)+.01);y>=Math.min(floor-4,b.y-3);y--) {
             Material m=world.at(x,y,z);
             // nobody ever broke a leg on a lake
-            if (m!=AIR && m!=CARPET && m!=SNOW_1) return m==WATER || m!=UNKNOWN && !m.liquid();
+            if (m!=AIR && m!=CARPET && m!=SNOW_1) return m==WATER && !wading || m!=UNKNOWN && !m.liquid();
         }
         return false;
     }
@@ -580,7 +588,7 @@ public final class Flow {
         final int x0,y0,z0,width,height,depth,first,count;
         final byte[] cells;
         // somebody else runs from the last node on
-        final boolean handover,finish;
+        final boolean handover,finish,wading;
         // boxes of whatever isn't a cube, seen from its own corner
         final double[][] shapes;
         private final BoxList scratch=new BoxList();
@@ -592,6 +600,7 @@ public final class Flow {
         Ground(MotionWorld live,Guide route,int here,int end,boolean finish) {
             this.finish=finish;
             handover=end<here+REACH;
+            wading=wades(route,here);
             first=Math.max(0,here-2);
             count=end-first+1;
             rx=new double[count]; ry=new double[count]; rz=new double[count];
@@ -1060,7 +1069,7 @@ public final class Flow {
         // cutting the corner over some water, a block down at most. we're not landing there, that's checked when we land
         private boolean shore(int x,int z,double floor) {
             int y=(int)Math.floor(floor-1e-5);
-            return world.at(x,y,z)==WATER || world.at(x,y,z)==AIR && world.at(x,y-1,z)==WATER;
+            return !world.wading && (world.at(x,y,z)==WATER || world.at(x,y,z)==AIR && world.at(x,y-1,z)==WATER);
         }
 
         private static final int RUN=0,HOP=1,WALK=2,COAST=3;
