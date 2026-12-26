@@ -54,7 +54,7 @@ public class GuiLastTabTest {
 
     @Test
     public void everyTabComesBackAfterEscape() throws Exception {
-        List<String> ids = List.of("get", "goto", "follow", "waypoints", "schematics", "history", "commands", "settings", "ai");
+        List<String> ids = List.of("get", "goto", "follow", "waypoints", "schematics", "history", "commands", "settings", "effortless", "ai");
         for (int i = ids.size() - 1; i >= 0; i--) {
             Preview p = open(null);
             pick(p, i);

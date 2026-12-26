@@ -112,6 +112,13 @@ public class StoreInStashTask extends Task {
     @Override
     protected void onStop(AltoClef mod, Task interruptTask) {
         mod.getBlockTracker().stopTracking(TO_SCAN);
+        // the last chest we looked into can still be open (a full one is left open while we decide it's full). whoever
+        // runs next, the builder or a person, gets the game back without it in the way. only a container screen: the
+        // click gui or a chat the player opened meanwhile stay
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player != null && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
+            mc.player.closeContainer();
+        }
         _storedItems.stopTracking();
     }
 

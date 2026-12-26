@@ -21,6 +21,8 @@ public final class SopranoKeys {
     // the command keys, each runs whatever keyCommand<n> says. the index here is n - 1
     static final int COMMAND_KEYS = 5;
     private static final String COMMAND = "key.soprano.command_";
+    static final String RADIAL = "key.soprano.effortless_radial";
+    static final String TOGGLE = "key.soprano.effortless_toggle";
     private static final String CATEGORY = "key.category.soprano.soprano";
 
     // forge and neoforge would read a lang file, fabric without api never does. one place for both
@@ -29,7 +31,9 @@ public final class SopranoKeys {
             // the category header already says Soprano, so the rows just say what the key does
             YES, "Answer Yes",
             NO, "Answer No, or stop collecting",
-            PAUSE, "Pause/Resume Soprano"
+            PAUSE, "Pause/Resume Soprano",
+            RADIAL, "Effortless menu (hold)",
+            TOGGLE, "Effortless build mode on/off"
     ));
 
     static {
@@ -44,6 +48,8 @@ public final class SopranoKeys {
     private static KeyMapping no;
     private static KeyMapping pause;
     private static KeyMapping[] commands;
+    private static KeyMapping radial;
+    private static KeyMapping toggle;
 
     private SopranoKeys() {
     }
@@ -65,16 +71,22 @@ public final class SopranoKeys {
                     cmds[i] = new KeyMapping(COMMAND + (i + 1), InputConstants.UNKNOWN.getValue(), cat);
                 }
                 commands = cmds;
+                // unbound as well. left alt is what the build mods use, but it's also half of alt-tab: the press
+                // opened the radial, the release went to another window, and the menu sat there until esc
+                radial = new KeyMapping(RADIAL, InputConstants.UNKNOWN.getValue(), cat);
+                toggle = new KeyMapping(TOGGLE, InputConstants.UNKNOWN.getValue(), cat);
             } catch (Throwable t) {
                 Safe.report("soprano keys", t);
                 return new KeyMapping[0];
             }
         }
-        KeyMapping[] out = new KeyMapping[3 + COMMAND_KEYS];
+        KeyMapping[] out = new KeyMapping[5 + COMMAND_KEYS];
         out[0] = yes;
         out[1] = no;
         out[2] = pause;
         System.arraycopy(commands, 0, out, 3, COMMAND_KEYS);
+        out[3 + COMMAND_KEYS] = radial;
+        out[4 + COMMAND_KEYS] = toggle;
         return out;
     }
 
@@ -106,6 +118,14 @@ public final class SopranoKeys {
             }
         }
         return 0;
+    }
+
+    public static boolean isRadial(KeyEvent event) {
+        return radial != null && !radial.isUnbound() && radial.matches(event);
+    }
+
+    public static boolean isToggle(KeyEvent event) {
+        return toggle != null && !toggle.isUnbound() && toggle.matches(event);
     }
 
     // what the chip on the button says. "Y" until someone rebinds it, then whatever the controls screen calls the new

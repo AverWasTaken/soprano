@@ -326,6 +326,7 @@ public class Shell extends Widget implements ShellContext {
             case "get", "goto", "follow" -> "Actions";
             case "waypoints", "schematics", "history" -> "Library";
             case "settings" -> "Preferences";
+            case "effortless" -> "Building";
             default -> "";
         };
     }
@@ -1329,9 +1330,10 @@ public class Shell extends Widget implements ShellContext {
             cycleFocus(Keys.shift(mods));
             return true;
         }
-        // Ctrl 1..9 jumps to a tab, like a browser.
+        // Ctrl 1..9 jumps to a tab, like a browser, and like a browser 9 is the last one whatever its number. that's
+        // ai mode, which keeps its shortcut however many tabs there are
         if (Keys.ctrl(mods) && key >= Keys.ONE && key < Keys.ONE + Math.min(9, tabs.size())) {
-            switchTab(key - Keys.ONE);
+            switchTab(key == Keys.ONE + 8 ? tabs.size() - 1 : key - Keys.ONE);
             return true;
         }
         // enter in the search is the tab's to act on (the get tab adds the first match)

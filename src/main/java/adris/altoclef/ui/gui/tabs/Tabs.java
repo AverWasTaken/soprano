@@ -24,6 +24,8 @@ public final class Tabs {
                 new HistoryTab(theme, facade.history(), ctx),
                 new CommandsTab(theme, facade, ctx, NodeSession.SHARED),
                 new SettingsTab(theme, facade, ctx),
+                // after settings so ctrl 1 to 8 still go where they did before it existed
+                new EffortlessTab(theme, facade, ctx),
                 new AiModeTab(theme, facade.aiMode(), ctx));
     }
 }

@@ -79,8 +79,8 @@ public class AiModeTabTest {
         Preview p = new Preview(1100, 667, 1f, game, pv -> Tabs.create(pv.facade, pv.theme, pv.ctx));
         p.settle();
         assertEquals(0, p.shell.activeIndex());
-        assertTrue(p.shell.tabRowY(8) + p.shell.tabRowH() < p.shell.tabRowY(0));
-        p.click(p.shell.x() + 28, p.shell.tabRowY(8) + p.shell.tabRowH() / 2f);
+        assertTrue(p.shell.tabRowY(9) + p.shell.tabRowH() < p.shell.tabRowY(0));
+        p.click(p.shell.x() + 28, p.shell.tabRowY(9) + p.shell.tabRowH() / 2f);
         p.settle();
         assertTrue(p.shell.children().get(0) instanceof AiModeTab);
         assertNull(p.shell.overlay());

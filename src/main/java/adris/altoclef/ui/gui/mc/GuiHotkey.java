@@ -9,6 +9,7 @@ import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.command.defaults.ExecutionControlCommands;
+import baritone.effortless.BuildMode;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
@@ -48,6 +49,16 @@ public final class GuiHotkey {
                 int n = SopranoKeys.commandKey(event);
                 if (n > 0) {
                     runCommandKey(n);
+                    return true;
+                }
+            }
+            // Effortless Soprano's keys, same rule again: the radial (held or tapped) and the build mode toggle
+            if (action == InputConstants.PRESS && mc.gui.screen() == null) {
+                if (SopranoKeys.isRadial(event) && EffortlessRadialScreen.open()) {
+                    return true;
+                }
+                if (SopranoKeys.isToggle(event) && mc.player != null) {
+                    BuildMode.toggle();
                     return true;
                 }
             }
