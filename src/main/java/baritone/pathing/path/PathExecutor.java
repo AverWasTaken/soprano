@@ -258,7 +258,34 @@ public class PathExecutor implements IPathExecutor, Helper {
         return boat != null;
     }
 
+    private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
+    private int billed = -1, billedTicks;
+
+    // what the planner thought it would cost, and what it did cost
+    private void bill() {
+        int at = getPosition();
+        if (billed < 0) {
+            billed = at;
+        }
+        if (at == billed) {
+            billedTicks++;
+            return;
+        }
+        StringBuilder s = new StringBuilder("BILL ticks=").append(billedTicks + 1).append(" for");
+        for (int i = Math.max(0, billed); i < Math.min(at, path.length() - 1); i++) {
+            Movement m = (Movement) path.movements().get(i);
+            s.append(String.format(java.util.Locale.ROOT, " %s:%d:%d:%d:%.2f", m.getClass().getSimpleName().substring(8), Math.abs(m.getDest().x - m.getSrc().x),
+                    m.getDest().y - m.getSrc().y, Math.abs(m.getDest().z - m.getSrc().z), m.getCost()));
+        }
+        System.out.println(s.append(cadence != null ? " cadence" : " old").append(ctx.player().isInWater() ? " wet" : ""));
+        billed = at;
+        billedTicks = 0;
+    }
+
     private boolean tick() {
+        if (TRACE) {
+            bill();
+        }
         if (cadence != null) {
             return tickCadence();
         }

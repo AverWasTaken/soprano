@@ -211,6 +211,20 @@ public final class StairPlan implements MotionWorld {
         return choose(actor,lane,distance,speed,null,0);
     }
 
+    /** Every takeoff and every layout, one after the other. A few hundred short flights, once, is nothing. */
+    public int search(Terrain lane,double distance,double speed) {
+        int best=-1;
+        double record=Double.POSITIVE_INFINITY;
+        for (int i=0;i<ACTIONS+RECOVERY_ACTIONS;i++) {
+            double s=score(lane,distance,speed,i);
+            if (s<record) {
+                record=s;
+                best=i;
+            }
+        }
+        return best;
+    }
+
     /** Try the same priced layouts with a shorter flight only after a straight miss. */
     public int recover(CadenceModel.Session recovery,Terrain lane,double distance,double speed) {
         double start=distance+lane.inset-3*lane.rise;
