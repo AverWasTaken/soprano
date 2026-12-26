@@ -11,26 +11,15 @@ import org.junit.Test;
 public class AscendBackUpTest {
 
     @Test
-    public void backsUpOnlyWhileInTheCellAndAwayFromTheEdge() {
-        assertTrue(AscendBackUp.mayBack(11, true, 0.5));
-        assertTrue(AscendBackUp.mayBack(11, true, AscendBackUp.EDGE_MARGIN));
-        // patience first, same ten ticks as before
-        assertFalse(AscendBackUp.mayBack(10, true, 0.5));
-        // a mob in the cell isn't fixed by us walking away
-        assertFalse(AscendBackUp.mayBack(11, false, 0.5));
-        // centre close to the back edge, one more step and we hang off it
-        assertFalse(AscendBackUp.mayBack(11, true, 0.14));
-        assertFalse(AscendBackUp.mayBack(11, true, -0.3));
-    }
-
-    @Test
-    public void backEdgeIsTheSideAwayFromDest() {
-        // src 11,_,5
-        assertEquals(0.71, AscendBackUp.centreToBackEdge(11.71, 5.5, 11, 5, 1, 0), 1e-9);
-        assertEquals(-0.29, AscendBackUp.centreToBackEdge(10.71, 5.5, 11, 5, 1, 0), 1e-9);
-        assertEquals(0.29, AscendBackUp.centreToBackEdge(11.71, 5.5, 11, 5, -1, 0), 1e-9);
-        assertEquals(0.3, AscendBackUp.centreToBackEdge(11.5, 5.3, 11, 5, 0, 1), 1e-9);
-        assertEquals(0.7, AscendBackUp.centreToBackEdge(11.5, 5.3, 11, 5, 0, -1), 1e-9);
+    public void backingUpEndsInTheMiddle() {
+        // from every side of the block, holding S has to go to its centre and not over some edge
+        for (double[] at : new double[][]{{11.95, 5.5}, {10.8, 5.5}, {11.5, 6.1}, {11.9, 5.1}, {11.2, 5.95}}) {
+            double yaw = Math.toRadians(AscendBackUp.yaw(at[0], at[1], 11, 5));
+            double far = Math.hypot(11.5 - at[0], 5.5 - at[1]);
+            // W is (-sin, cos), so S is the other way
+            assertEquals(11.5, at[0] + Math.sin(yaw) * far, 1e-5);
+            assertEquals(5.5, at[1] - Math.cos(yaw) * far, 1e-5);
+        }
     }
 
     @Test

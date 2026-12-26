@@ -216,6 +216,7 @@ public final class MovementCadenceStair extends Movement {
 
     private MovementState fail(MovementState state,String reason) {
         if (TRACE) System.out.println("CADENCE stair rejected="+reason+" tick="+tick+" at="+ctx.player().position());
+        logDebug("Not doing that stair: " + reason);
         return state.setStatus(MovementStatus.UNREACHABLE);
     }
 
@@ -275,6 +276,11 @@ public final class MovementCadenceStair extends Movement {
             if (choice<0 && Math.abs(side)<.08 && Math.abs(lateral)<.008 && Recovery.MODEL!=null) {
                 choice=plan.recover(Recovery.MODEL.new Session(),lane,distance,speed);
                 if (TRACE && choice>=0) System.out.println("CADENCE stair recovery="+choice);
+            }
+            // it was only ever a good guess at what the simulator would like. ask the simulator
+            if (choice<0) {
+                choice=plan.search(lane,distance,speed);
+                if (TRACE && choice>=0) System.out.println("CADENCE stair search="+choice);
             }
             if (choice<0) return fail(state,"forecast");
             if (lane.needed()>0) {

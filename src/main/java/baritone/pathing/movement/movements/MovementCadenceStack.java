@@ -141,6 +141,7 @@ public final class MovementCadenceStack extends Movement {
 
     private MovementState fail(MovementState state,String reason) {
         if (TRACE) System.out.println("CADENCE stack rejected="+reason+" tick="+tick+" at="+ctx.player().position());
+        logDebug("Not doing that stack: " + reason);
         return state.setStatus(MovementStatus.UNREACHABLE);
     }
 
