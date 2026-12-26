@@ -920,6 +920,9 @@ public interface MovementHelper extends ActionCosts, Helper {
             // done on that first click (progress of 1 or more a tick) is just the one tick
             double swing = 1 / strVsBlock;
             double result = swing <= 1 ? 1 : Math.ceil(swing - 1e-9) + 1;
+            if (swing > 1) {
+                result = context.pace(result);
+            }
             result += context.breakBlockAdditionalCost;
             result *= mult;
             if (includeFalling) {

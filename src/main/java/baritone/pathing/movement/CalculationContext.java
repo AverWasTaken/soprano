@@ -686,7 +686,16 @@ public class CalculationContext {
     // timed over a few thousand steps on real hills. somebody who hops along at 7 b/s pays for a hill in lost speed, not in
     // jump height, and going down is nearly free. the old prices had it the other way round, so every plan went over the top.
     // times 1.28 because the flat is priced at a plain sprint and has to stay there, the heuristic lives on it
-    private static final double CLIMB = 11.5, CLIMB_CORNER = 14, DROP = 6.8, DROP_CORNER = 8.6, STACK = 13;
+    private static final double CLIMB = 11.5, CLIMB_CORNER = 14, DROP = 6.8, DROP_CORNER = 8.6, STACK = 13, LEAP_UP = 16, PACE = 1.28;
+
+    // for everything that takes the ticks it says it takes. digging through the hill has to be on the same clock as going over
+    public double pace(double cost) {
+        return running ? cost * PACE : cost;
+    }
+
+    public double leapUp(double cost, int far) {
+        return running ? Math.max(cost, LEAP_UP + far - 2) : cost;
+    }
 
     public double climb(double cost, boolean corner) {
         return running ? Math.max(cost, corner ? CLIMB_CORNER : CLIMB) : cost;

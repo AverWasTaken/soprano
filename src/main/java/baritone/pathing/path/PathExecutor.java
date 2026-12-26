@@ -260,12 +260,14 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     private static final boolean TRACE = Boolean.getBoolean("soprano.cadence.trace");
     private int billed = -1, billedTicks;
+    private double[] quoted;
 
     // what the planner thought it would cost, and what it did cost
     private void bill() {
         int at = getPosition();
         if (billed < 0) {
             billed = at;
+            quoted = path.movements().stream().mapToDouble(IMovement::getCost).toArray(); // it forgets once the block is gone
         }
         if (at == billed) {
             billedTicks++;
@@ -275,7 +277,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         for (int i = Math.max(0, billed); i < Math.min(at, path.length() - 1); i++) {
             Movement m = (Movement) path.movements().get(i);
             s.append(String.format(java.util.Locale.ROOT, " %s:%d:%d:%d:%.2f", m.getClass().getSimpleName().substring(8), Math.abs(m.getDest().x - m.getSrc().x),
-                    m.getDest().y - m.getSrc().y, Math.abs(m.getDest().z - m.getSrc().z), m.getCost()));
+                    m.getDest().y - m.getSrc().y, Math.abs(m.getDest().z - m.getSrc().z), quoted[i]));
         }
         System.out.println(s.append(cadence != null ? " cadence" : " old").append(ctx.player().isInWater() ? " wet" : ""));
         billed = at;

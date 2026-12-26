@@ -80,6 +80,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     private static final int DETOUR = 40;
     private static final long DETOUR_MS = 80;
     private volatile boolean detourFailed;
+    // the path we fell off, until we hit something
+    private IPath stumbled;
+    private int stumbledAt;
+    private long landBy;
     private int detours;
     private long lastDetour;
 
@@ -259,6 +263,17 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     }
                 }
             }
+            if (current == null && stumbled != null) {
+                // we'll know where we are once we're there
+                if (falling() && tickCount < landBy) {
+                    return;
+                }
+                IPath broken = stumbled;
+                stumbled = null;
+                if (!detour(broken, stumbledAt, expectedSegmentStart)) {
+                    detourFailed = true;
+                }
+            }
             if (current == null) {
                 if (detourFailed) {
                     // no way around. so the slow way it is
@@ -336,6 +351,20 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                             clientLevel.disconnect(Component.literal("[Baritone] Arrived at goal!"));
                         }
                     }
+                    return;
+                }
+                if (brokenAt >= 0 && !hanging && falling() && goal.equals(broken.getGoal())) {
+                    // a plan from halfway down is wrong by the time it's done. land first
+                    synchronized (pathCalcLock) {
+                        if (inProgress != null) {
+                            inProgress.cancel();
+                            inProgress = null;
+                            hold.ended();
+                        }
+                    }
+                    stumbled = broken;
+                    stumbledAt = brokenAt;
+                    landBy = tickCount + 60;
                     return;
                 }
                 if (brokenAt >= 0 && !hanging && detour(broken, brokenAt, expectedSegmentStart)) {
@@ -486,6 +515,9 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             return false;
         }
         synchronized (pathPlanLock) {
+            if (stumbled != null && goal.equals(stumbled.getGoal())) {
+                return false;
+            }
             if (current != null) {
                 if (goal.equals(current.getPath().getGoal())) {
                     // the next task walks to the very same place, the path we were waiting to drop is the right one
@@ -645,6 +677,8 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
     // the one place the search in the slot gets cancelled from the outside. caller holds pathPlanLock. a cancel that
     // SearchHold holds back leaves it running (and in the slot) for the next ask to pick up
     private void cancelSearch() {
+        stumbled = null;
+        detourFailed = false;
         synchronized (pathCalcLock) {
             if (inProgress != null && hold.cancel(tickCount) == SearchHold.Verdict.CANCEL) {
                 inProgress.cancel();
@@ -928,6 +962,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
      * @param start
      * @param talkAboutIt
      */
+    private boolean falling() {
+        var player = ctx.player();
+        return !player.onGround() && player.getDeltaMovement().y < -0.3 && !player.isInWater() && !player.isInLava() && !player.onClimbable()
+                && !player.getAbilities().flying && !player.isPassenger() && !player.isFallFlying();
+    }
+
     // one step didn't work out. that's no reason to forget the other two hundred, and a search that only has to get back
     // onto the old path is done in a few ms, where a new path takes half a second of standing around
     private boolean detour(IPath broken, int at, BetterBlockPos start) {
