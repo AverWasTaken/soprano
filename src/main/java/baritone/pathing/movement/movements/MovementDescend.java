@@ -133,7 +133,7 @@ public class MovementDescend extends Movement {
             // use this ratio to apply the soul sand speed penalty to our 0.8 block distance
             walk *= WALK_ONE_OVER_SOUL_SAND_COST / WALK_ONE_BLOCK_COST;
         }
-        totalCost += walk + Math.max(FALL_N_BLOCKS_COST[1], CENTER_AFTER_FALL_COST);
+        totalCost += context.drop(walk + Math.max(FALL_N_BLOCKS_COST[1], CENTER_AFTER_FALL_COST), false);
         res.x = destX;
         res.y = y - 1;
         res.z = destZ;

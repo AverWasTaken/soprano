@@ -244,7 +244,7 @@ public class MovementDiagonal extends Movement {
             }
             res.cost = multiplier * SQRT_2;
             if (!toSlab || fromSlab) {
-                res.cost += JUMP_ONE_BLOCK_COST + context.jumpPenalty;
+                res.cost = context.climb(res.cost + JUMP_ONE_BLOCK_COST + context.jumpPenalty, true);
             }
             res.x = destX;
             res.z = destZ;
@@ -307,6 +307,9 @@ public class MovementDiagonal extends Movement {
         res.cost += context.boatHandoff(x, y, z, destX, descend ? y - 1 : y, destZ);
         if (descend) {
             res.cost += Math.max(FALL_N_BLOCKS_COST[1], CENTER_AFTER_FALL_COST);
+            if (optionA == 0 && optionB == 0) {
+                res.cost = context.drop(res.cost, true);
+            }
             res.y = y - 1;
         } else {
             res.y = y;
