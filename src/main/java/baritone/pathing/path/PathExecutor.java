@@ -426,7 +426,10 @@ public class PathExecutor implements IPathExecutor, Helper {
             recheckLookahead = false;
             for (int i = 1; i < Baritone.settings().costVerificationLookahead.value && pathPosition + i < path.length() - 1; i++) {
                 if (((Movement) path.movements().get(pathPosition + i)).calculateCost(behavior.secretInternalGetCalculationContext()) >= ActionCosts.COST_INF && canCancel) {
-                    logDebug("Something has changed in the world and a future movement has become impossible. Cancelling.");
+                    IMovement gone = path.movements().get(pathPosition + i);
+                    logDebug("Something has changed in the world and a future movement has become impossible (" + gone.getClass().getSimpleName()
+                            + " " + gone.getSrc() + " -> " + gone.getDest() + "). Cancelling.");
+                    pathPosition += i; // the detour has to come back behind that one, or we're back here in a second
                     cancel();
                     return true;
                 }

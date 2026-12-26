@@ -305,13 +305,17 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             }
             PathExecutor shorter = current.cutBeforeTrouble();
             if (shorter != current) {
+                IPath broken = current.getPath();
                 current = shorter;
                 // whatever was planned starts at an end we aren't going to anymore
                 next = null;
                 planAheadAgain = tickCount;
-                synchronized (pathCalcLock) {
-                    if (inProgress != null) {
-                        inProgress.cancel();
+                // still running, so there's time to patch the hole before we get there
+                if (!detour(broken, shorter.getPath().length() - 1, shorter.getPath().getDest())) {
+                    synchronized (pathCalcLock) {
+                        if (inProgress != null) {
+                            inProgress.cancel();
+                        }
                     }
                 }
             }
@@ -334,7 +338,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                     }
                     return;
                 }
-                if (brokenAt >= 0 && !hanging && detour(broken, brokenAt)) {
+                if (brokenAt >= 0 && !hanging && detour(broken, brokenAt, expectedSegmentStart)) {
                     return;
                 }
                 if (next != null && hanging) {
@@ -926,14 +930,13 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
      */
     // one step didn't work out. that's no reason to forget the other two hundred, and a search that only has to get back
     // onto the old path is done in a few ms, where a new path takes half a second of standing around
-    private boolean detour(IPath broken, int at) {
+    private boolean detour(IPath broken, int at, BetterBlockPos start) {
         detours = tickCount - lastDetour > 100 ? 1 : detours + 1;
         lastDetour = tickCount;
         List<BetterBlockPos> old = broken.positions();
         if (detours > 4 || old.size() - at < 6 || goal == null || !goal.equals(broken.getGoal())) {
             return false;
         }
-        BetterBlockPos start = expectedSegmentStart;
         List<BetterBlockPos> targets = new ArrayList<>(old.subList(at + 1, Math.min(old.size() - 1, at + 1 + DETOUR)));
         targets.remove(start);
         targets.removeIf(p -> !baritone.bsi.worldContainsLoadedChunk(p.x, p.z));
@@ -953,7 +956,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             Goal intended = goal;
             Baritone.getExecutor().execute(() -> {
                 try {
-                    runDetour(pathfinder, broken, at, intended);
+                    runDetour(pathfinder, broken, at, start, intended);
                 } finally {
                     synchronized (pathCalcLock) {
                         if (inProgress == pathfinder) {
@@ -967,7 +970,7 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
         return true;
     }
 
-    private void runDetour(AbstractNodeCostSearch pathfinder, IPath broken, int at, Goal intended) {
+    private void runDetour(AbstractNodeCostSearch pathfinder, IPath broken, int at, BetterBlockPos start, Goal intended) {
         long started = System.nanoTime();
         IPath around = pathfinder.calculate(DETOUR_MS, DETOUR_MS).getPath().orElse(null);
         synchronized (pathPlanLock) {
@@ -975,7 +978,10 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
                 return;
             }
             PathExecutor patched = null;
-            if (around != null && intended.equals(goal) && current == null && around.positions().contains(expectedSegmentStart)) {
+            // either we're standing in front of the hole, or still on our way to it
+            boolean ahead = current != null;
+            if (around != null && intended.equals(goal) && (ahead ? next == null && current.getPath().getDest().equals(start) && around.getSrc().equals(start)
+                    : around.positions().contains(expectedSegmentStart))) {
                 int back = broken.positions().lastIndexOf(around.getDest());
                 if (back > at && back < broken.length() - 1) {
                     patched = SplicedPath.detour(around, new CutoffPath(broken, back, broken.length() - 1))
@@ -984,8 +990,12 @@ public final class PathingBehavior extends Behavior implements IPathingBehavior,
             }
             if (patched != null) {
                 logDebug(String.format("Found a way around in %dms, %d steps", (System.nanoTime() - started) / 1_000_000, around.length() - 1));
-                queuePathEvent(PathEvent.CALC_FINISHED_NOW_EXECUTING);
-                current = patched;
+                queuePathEvent(ahead ? PathEvent.NEXT_SEGMENT_CALC_FINISHED : PathEvent.CALC_FINISHED_NOW_EXECUTING);
+                if (ahead) {
+                    next = patched;
+                } else {
+                    current = patched;
+                }
             } else {
                 detourFailed = true;
             }
