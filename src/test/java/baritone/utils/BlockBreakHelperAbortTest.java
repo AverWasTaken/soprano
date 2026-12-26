@@ -1,9 +1,14 @@
 package baritone.utils;
 
 import adris.altoclef.util.helpers.ItemFixture;
+import baritone.api.BaritoneAPI;
+import baritone.api.Settings;
 import baritone.api.utils.IPlayerContext;
 import baritone.api.utils.IPlayerController;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -14,6 +19,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 // the server keeps a dig (and its hit sound) going until it hears an abort, and the client's stopDestroyBlock only
 // sends one if it thinks it's mid break. the fake controller plays that same gate, so "reset" without "abort" is the bug
@@ -79,6 +85,60 @@ public class BlockBreakHelperAbortTest {
         Field f = BlockBreakHelper.class.getDeclaredField("wasHitting");
         f.setAccessible(true);
         f.setBoolean(helper, true);
+    }
+
+    @Test
+    public void itemSaverProtectsTheLastUsesOfAPickaxe() {
+        Settings settings = BaritoneAPI.getSettings();
+        boolean save = settings.itemSaver.value;
+        int threshold = settings.itemSaverThreshold.value;
+        try {
+            settings.itemSaver.value = true;
+            settings.itemSaverThreshold.value = 10;
+            ItemStack pick = new ItemStack(Items.NETHERITE_PICKAXE);
+            pick.setDamageValue(pick.getMaxDamage() - 11);
+            assertFalse(ToolSet.shouldSave(pick));
+            pick.setDamageValue(pick.getMaxDamage() - 10);
+            assertTrue(ToolSet.shouldSave(pick));
+            assertFalse(ToolSet.shouldSave(new ItemStack(Items.FIREWORK_ROCKET)));
+            settings.itemSaver.value = false;
+            assertFalse(ToolSet.shouldSave(pick));
+        } finally {
+            settings.itemSaver.value = save;
+            settings.itemSaverThreshold.value = threshold;
+        }
+    }
+
+    @Test
+    public void leaveTheOtherAutoToolsSlotAloneOnlyForThisDig() throws Exception {
+        BlockBreakHelper helper = helper(new FakeController());
+        BlockPos leaves = new BlockPos(2, 82, 0);
+        midBreak(helper);
+        helper.recordToolChange(leaves, 3, 1);
+        assertTrue(helper.usesExternalTool(leaves, 1));
+        assertFalse(helper.usesExternalTool(leaves, 3));
+        assertFalse(helper.usesExternalTool(leaves.above(), 1));
+
+        // only the initial click goes through the other auto tool
+        helper.recordToolChange(leaves, 1, 1);
+        assertTrue(helper.usesExternalTool(leaves, 1));
+        helper.tick(false);
+        assertFalse(helper.usesExternalTool(leaves, 1));
+    }
+
+    @Test
+    public void ordinaryClicksAndInstantBreaksDontOverrideAutoTool() throws Exception {
+        BlockBreakHelper helper = helper(new FakeController());
+        BlockPos pos = BlockPos.ZERO;
+        helper.recordToolChange(pos, 3, 1);
+        assertFalse(helper.usesExternalTool(pos, 1));
+        midBreak(helper);
+        helper.recordToolChange(pos, 1, 1);
+        assertFalse(helper.usesExternalTool(pos, 1));
+        helper.recordToolChange(pos, 3, 1);
+        helper.recordToolChange(pos.above(), 1, 1);
+        assertFalse(helper.usesExternalTool(pos, 1));
+        assertFalse(helper.usesExternalTool(pos.above(), 1));
     }
 
     @Test

@@ -125,6 +125,11 @@ public class ToolSet {
         return getBestSlot(b.defaultBlockState(), preferSilkTouch, pathingCalculation);
     }
 
+    static boolean shouldSave(ItemStack stack) {
+        return Baritone.settings().itemSaver.value && stack.getMaxDamage() > 1
+                && stack.getDamageValue() + Baritone.settings().itemSaverThreshold.value >= stack.getMaxDamage();
+    }
+
     public int getBestSlot(BlockState blockState, boolean preferSilkTouch, boolean pathingCalculation) {
 
         /*
@@ -147,7 +152,7 @@ public class ToolSet {
                 continue;
             }
 
-            if (Baritone.settings().itemSaver.value && (itemStack.getDamageValue() + Baritone.settings().itemSaverThreshold.value) >= itemStack.getMaxDamage() && itemStack.getMaxDamage() > 1) {
+            if (shouldSave(itemStack)) {
                 continue;
             }
             chainable.set(i, itemStack);
