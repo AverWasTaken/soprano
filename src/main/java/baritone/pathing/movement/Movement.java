@@ -219,7 +219,7 @@ public abstract class Movement implements IMovement, MovementHelper {
             standingUp = false;
         }
         if (ctx.player().isInWall()) {
-            ctx.getSelectedBlock().ifPresent(pos -> MovementHelper.switchToBestToolFor(ctx, BlockStateInterface.get(ctx, pos)));
+            ctx.getSelectedBlock().ifPresent(pos -> MovementHelper.switchToBestToolFor(baritone, pos, BlockStateInterface.get(ctx, pos)));
             currentState.setInput(Input.CLICK_LEFT, true);
         }
 
@@ -797,8 +797,8 @@ public abstract class Movement implements IMovement, MovementHelper {
             }
             if (!MovementHelper.canWalkThrough(ctx, blockPos)) { // can't break air, so don't try
                 somethingInTheWay = true;
-                MovementHelper.switchToBestToolFor(ctx, BlockStateInterface.get(ctx, blockPos));
                 if (ctx.player().isInWater() && ShoreBreak.shoreStep(src, dest) && !MovementHelper.isWater(ctx, src.above())) {
+                    MovementHelper.switchToBestToolFor(baritone, blockPos, BlockStateInterface.get(ctx, blockPos));
                     shoreBreakTarget = blockPos;
                     double reach = ctx.playerController().getBlockReachDistance();
                     // Re-aim every tick, even if last tick's ray still clips a corner of the block.
@@ -813,6 +813,9 @@ public abstract class Movement implements IMovement, MovementHelper {
                     return false;
                 }
                 Optional<Rotation> reachable = RotationUtils.reachable(ctx, blockPos, ctx.playerController().getBlockReachDistance());
+                // the fallback below digs through whatever is in front. keep the tool for the block we're actually hitting
+                BlockPos dig = reachable.isPresent() ? blockPos : ctx.getSelectedBlock().orElse(blockPos);
+                MovementHelper.switchToBestToolFor(baritone, dig, BlockStateInterface.get(ctx, dig));
                 if (reachable.isPresent()) {
                     Rotation rotTowardsBlock = reachable.get();
                     state.setTarget(new MovementState.MovementTarget(rotTowardsBlock, true));

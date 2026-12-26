@@ -23,8 +23,10 @@ import baritone.api.BaritoneAPI;
 import baritone.api.event.events.TickEvent;
 import baritone.api.event.events.WorldEvent;
 import baritone.api.utils.IInputOverrideHandler;
+import baritone.api.utils.Helper;
 import baritone.api.utils.input.Input;
 import baritone.behavior.Behavior;
+import baritone.command.defaults.ExecutionControlCommands;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec2;
@@ -147,6 +149,13 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
         // only while building, everything else has its own trace lines and these would drown them
         String who = baritone.getBuilderProcess().isActive() && (isInputForcedDown(Input.CLICK_LEFT) || isInputForcedDown(Input.CLICK_RIGHT)) ? clicker() : null;
         blockBreakHelper.tick(isInputForcedDown(Input.CLICK_LEFT), who);
+        if (blockBreakHelper.usingProtectedTool()) {
+            blockBreakHelper.stopBreakingBlock();
+            if (!ExecutionControlCommands.isPaused()) {
+                baritone.getCommandManager().execute("pause");
+                Helper.HELPER.logDirect("Another auto-tool selected a worn tool. Soprano stopped digging to keep it from breaking. Disable the other auto-tool or put the worn tool away.");
+            }
+        }
         blockPlaceHelper.tick(isInputForcedDown(Input.CLICK_RIGHT), who);
 
         if (inControl()) {
