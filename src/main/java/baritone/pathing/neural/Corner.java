@@ -16,6 +16,8 @@ import static baritone.pathing.neural.Material.*;
 public final class Corner {
     public static final int SCHEMA=44, INPUTS=25, ACTIONS=128;
     private static final double INVALID=Double.POSITIVE_INFINITY;
+    // a sprint hop covers about four and a half blocks
+    private static final int HOP_LOOK=6;
     private final MotionWorld world;
     private final MotionSim sim;
     private final MotionGuard guard;
@@ -82,6 +84,91 @@ public final class Corner {
             return dry(px,y,pz) && blocked(px+(int)dx,y,pz+(int)dz) || vineFloor(world,x,b.y,z);
         }
         return false;
+    }
+
+    // Next to the inside block of a bend a hop gains nothing over running.
+    // It only takes away the traction we need to get around. Wait until the
+    // trailing side is past that block. A straight wall is not a bend, and
+    // steps and gaps have to jump here no matter what.
+    public boolean rubbing(Body b,Guide advice,int index) {
+        return b.ground && !b.water && !b.climbing && rubs(b,b.y,advice,index-2,index+2);
+    }
+
+    // The takeoff can be clear of the block and the arc still go right past
+    // it, or over it when it's one high. Fly the hop first. A step up right
+    // ahead still gets its jump, one further out can wait for us to land.
+    public boolean hopsBeside(Body actual,Keys hop,Guide advice,int index,float cameraYaw) {
+        if (!actual.ground || actual.water || actual.climbing) return false;
+        int end=beforeJump(actual,advice,index);
+        if (end<Math.min(advice.last(),index+2)) return false;
+        // most hops aren't near a bend at all, so ask that before flying anything
+        if (!rubs(null,actual.y,advice,index-2,end)) return false;
+        Body b=actual.copy();
+        sim.reset(b);
+        Keys carry=new Keys(hop.forward(),hop.left(),false,hop.sprint(),false,hop.yaw(),0);
+        for (int t=0;t<20;t++) {
+            if (rubs(b,actual.y,advice,index-2,end)) return true;
+            if (t>0 && b.ground) return false;
+            if (!hop.sprint()) b.sprint=false;
+            sim.step(t==0 ? hop : carry,cameraYaw);
+        }
+        return false;
+    }
+
+    // Sprinting off a hill is optional too. That jump lands on the lower
+    // ground, so it never counts as a level hop.
+    public boolean dropsBeside(Body b,Flight.Target t,Guide advice,int index,float cameraYaw) {
+        return !t.precise() && t.runout() && t.y()<b.y && hopsBeside(b,new Keys(1,0,true,b.canSprint(),false,
+                Frame.angle(t.x()-b.x,t.z()-b.z,0,1),0),advice,index,cameraYaw);
+    }
+
+    // the last node we can run to before a gap or a step that has to be jumped
+    private static int beforeJump(Body b,Guide advice,int index) {
+        int end=Math.min(advice.last(),index+HOP_LOOK);
+        for (int i=index+1;i<=end;i++) {
+            boolean gap=Math.hypot(advice.x(i)-advice.x(i-1),advice.z(i)-advice.z(i-1))>1.5;
+            if (gap || advice.y(i)>b.y+b.step) return i-1;
+        }
+        return end;
+    }
+
+    // without a body this only asks if there is a bend at all
+    private boolean rubs(Body b,double feet,Guide advice,int from,int to) {
+        for (int p=Math.max(1,from);p<=Math.min(advice.last(),to);p++) {
+            if (bend(b,feet,advice,p)) return true;
+        }
+        return false;
+    }
+
+    private boolean bend(Body b,double feet,Guide advice,int p) {
+        // paths, carpets and slabs still count as level, nobody jumps for those
+        if (Math.abs(advice.y(p-1)-feet)>.6 || Math.abs(advice.y(p)-feet)>.6 || advice.shallow(p)) return false;
+        double x=advice.x(p-1),z=advice.z(p-1),dx=advice.x(p)-x,dz=advice.z(p)-z;
+        double vx=dx,vz=dz;
+        if (p<advice.last()) {
+            if (advice.y(p+1)>feet+.6 || advice.shallow(p+1)) return false;
+            vx=advice.x(p+1)-advice.x(p);
+            vz=advice.z(p+1)-advice.z(p);
+        }
+        int y=cell(advice.y(p-1));
+        // the same two cells a diagonal paints purple
+        if (Math.abs(dx)==1 && Math.abs(dz)==1) return beside(b,x+dx,y,z,vx,vz) || beside(b,x,y,z+dz,vx,vz);
+        return Math.abs(dx)+Math.abs(dz)==1 && Math.abs(vx)+Math.abs(vz)==1 && dx*vx+dz*vz==0
+                && beside(b,x+vx,y,z+vz,vx,vz);
+    }
+
+    // the path's feet cell. a slab or a dirt path is under it, a carpet is in it
+    static int cell(double feet) {
+        return (int)Math.ceil(feet-.13);
+    }
+
+    // .8 is half a block plus half a player. V points out of the bend.
+    private boolean beside(Body b,double x,int y,double z,double vx,double vz) {
+        if (b!=null) {
+            double dx=b.x-x,dz=b.z-z;
+            if (Math.max(Math.abs(dx),Math.abs(dz))>=1.25 || Math.max(dx*vx,dz*vz)>=.8) return false;
+        }
+        return blocked((int)Math.floor(x),y,(int)Math.floor(z));
     }
 
     private boolean blocked(int x,int y,int z) {
@@ -247,6 +334,7 @@ public final class Corner {
         sim.reset(b);
         boolean pivot=false;
         double turns=0;
+        double clearance=.14;
         float aim=Frame.angle(t.ux,t.uz,0,1);
         for (int j=0;j<(t.ice?26:20);j++) {
             double u=t.u(b),v=t.v(b);
@@ -266,6 +354,15 @@ public final class Corner {
             sim.step(k);
             if (!clear(x,y,z,b,actual.y,t.target.y(),t) || t.u(b)>1.48 || t.v(b)>1.46
                     || (t.u(b)<u-0.12 && !pivot) || t.v(b)<v-0.17) return INVALID;
+            // In turn coordinates the inside wall ends at u=.5 and starts
+            // at v=.5. Account for the .3 half-width throughout the stride,
+            // including the axis that vanilla moves first around the corner.
+            if (t.supported) {
+                double gap=Math.max(t.u(b)-.8,.2-t.v(b));
+                double elbow=Math.abs(t.du(b))>=Math.abs(t.dv(b))
+                        ? Math.max(t.u(b)-.8,.2-v) : Math.max(u-.8,.2-t.v(b));
+                clearance=Math.min(clearance,Math.min(gap,elbow));
+            }
             if (!pivot || t.v(b)<0.61 || !inside(t.target,b,0.42)) continue;
             if (out!=null) {
                 out.length=j+1; out.id=id; out.target=t.target; out.sprintJump=false;
@@ -274,7 +371,7 @@ public final class Corner {
             double speed=Math.hypot(b.vx,b.vz);
             double forward=b.vx*(t.target.nextX()-b.x)+b.vz*(t.target.nextZ()-b.z);
             if (!stops(b,t.target,aim)) return INVALID;
-            return j+1+0.00005*turns+1.8*t.target.distance(b)
+            return j+1+0.00005*turns+1.8*t.target.distance(b)+10*(.14-Math.max(0,clearance))
                     +(t.target.terminal()?speed*5:-Math.min(0.18,forward)*6);
         }
         return INVALID;
@@ -286,6 +383,21 @@ public final class Corner {
 
     public boolean choose(Body b,Turn t,float[] scores,Flight.Plan out,Supplier<Flight.Aim> mouse) {
         System.arraycopy(scores,0,ranks,0,ACTIONS);
+        if (t.supported && !t.target.terminal() && b.canSprint() && b.sprint && !b.climbing) {
+            // Compare the model's sprinting turns while we still have room
+            // to steer out. Keep tight lines available in a narrow passage.
+            int best=-1;
+            double cost=INVALID;
+            for (int i=0;i<32;i++) {
+                if (!Float.isFinite(scores[i])) continue;
+                double c=evaluate(b,t,i,null);
+                if (c<cost || c==cost && best>=0 && scores[i]>scores[best]) {
+                    best=i;
+                    cost=c;
+                }
+            }
+            if (best>=0) ranks[best]=Float.MAX_VALUE;
+        }
         for (int rank=0;rank<ACTIONS;rank++) {
             int id=-1;
             for (int i=0;i<ranks.length;i++) {

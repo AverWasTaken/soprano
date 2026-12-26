@@ -66,6 +66,26 @@ public final class CadenceModel {
         return read(in,Corner.SCHEMA,Corner.INPUTS,Corner.ACTIONS);
     }
 
+    public static CadenceModel readStep(InputStream in) throws IOException {
+        return read(in,StepPlan.SCHEMA,StepPlan.INPUTS,StepPlan.ACTIONS);
+    }
+
+    public static CadenceModel readWaterExit(InputStream in) throws IOException {
+        return read(in,WaterExit.SCHEMA,WaterExit.INPUTS,WaterExit.ACTIONS);
+    }
+
+    public static CadenceModel readStack(InputStream in) throws IOException {
+        return read(in,StackPlan.SCHEMA,StackPlan.INPUTS,StackPlan.ACTIONS);
+    }
+
+    public static CadenceModel readStair(InputStream in) throws IOException {
+        return read(in,StairPlan.SCHEMA,StairPlan.INPUTS,StairPlan.ACTIONS);
+    }
+
+    public static CadenceModel readRecovery(InputStream in) throws IOException {
+        return read(in,StairPlan.RECOVERY_SCHEMA,StairPlan.INPUTS,StairPlan.RECOVERY_ACTIONS);
+    }
+
     private static CadenceModel read(InputStream in, int schema, int inputs, int outputs) throws IOException {
         if (in == null) throw new IOException("Missing " + NAME + " model");
         try {

@@ -322,6 +322,23 @@ public class BoatLaneTest {
     }
 
     @Test
+    public void planningAheadKeepsTheDrawnLaneOnTheBoat() {
+        MapWorld world = lake(160, 100);
+        List<BetterBlockPos> p = path(10, 10, repeat("E", 72) + repeat("D", 40));
+        Vec3 at = centre(p.get(60));
+        int end = p.size() - 1;
+        int[] run = {0, end};
+        BoatTrip.Lane steered = BoatTrip.buildLane(BoatTrip.cellsAt(world, Y), p, 0, end, at, 60);
+        BoatTrip.RideLane active = new BoatTrip.RideLane(0, end, steered.points);
+        List<Vec3> preview = BoatTrip.displayLane(world, p, run, null);
+        assertTrue(BoatTrip.project(preview, -1, at.x, at.z)[2] > 10);
+        List<Vec3> drawn = BoatTrip.displayLane(world, p, run, active);
+        assertEquals(0, BoatTrip.project(drawn, -1, at.x, at.z)[2], 1e-6);
+        assertTrue(drawn == steered.points);
+        assertEquals(centre(p.get(72)), BoatTrip.displayLane(world, p, new int[]{0, 72}, active).getLast());
+    }
+
+    @Test
     public void aSplicedOnRunIsPulledFromTheBoatAllTheWayToTheNewEnd() {
         MapWorld world = lake(200, 80);
         // what rebase leaves behind: the same indices, more path on the end, and the boat 40 nodes in

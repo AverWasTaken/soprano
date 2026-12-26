@@ -114,9 +114,9 @@ public class MovementFall extends Movement {
     private boolean unplanned;
 
     // The bucket ray can hit a plant and put the source above the landing.
-    private BlockPos pouredAt;
+    protected BlockPos pouredAt;
     private final BucketPour.Pickup pickup = new BucketPour.Pickup();
-    private int pickupRequested = -1;
+    protected int pickupRequested = -1;
 
     // the clutch ran out of things to try (nothing in reach in time, nothing to hang on), so it's the bucket or nothing
     private boolean clutchGaveUp;
@@ -214,6 +214,10 @@ public class MovementFall extends Movement {
             return state;
         }
         ticks++;
+        return updateRunningFall(state);
+    }
+
+    protected MovementState updateRunningFall(MovementState state) {
         BlockPos playerFeet = ctx.playerFeet();
         boolean atLedge = playerFeet.equals(src) && ctx.player().onGround();
         // the first tick counts as the ledge too: a fall that starts with us already in the air never stands on src, and
@@ -250,7 +254,7 @@ public class MovementFall extends Movement {
             mode = FallMode.NONE;
         }
         boolean paused = alto.isInteractionPaused(); // no hotbar swaps while paused, and the click gets eaten by the input handler
-        if (mode == FallMode.BUCKET && !playerFeet.equals(dest)) {
+        if (mode == FallMode.BUCKET && pickupRequested < 0 && !playerFeet.equals(dest)) {
             if (!Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_WATER)) || ctx.world().dimension() == Level.NETHER) {
                 return state.setStatus(MovementStatus.UNREACHABLE);
             }
@@ -260,8 +264,7 @@ public class MovementFall extends Movement {
 
                 targetRotation = new Rotation(toDest.getYaw(), 90.0F);
 
-                if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
-                        && (hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below()))) {
+                if (ctx.objectMouseOver() instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK && poursIntoDest(hit)) {
                     // A plant in the landing cell can move the hit point above the floor.
                     LocalPlayer player = ctx.player();
                     Vec3 standing = player.position().add(0, player.getEyeHeight(Pose.STANDING), 0);
@@ -281,7 +284,7 @@ public class MovementFall extends Movement {
         }
 
         if (targetRotation != null) {
-            state.setTarget(new MovementTarget(targetRotation, true));
+            state.setPlacementTarget(targetRotation);
         } else {
             state.setTarget(new MovementTarget(toDest, false));
         }
@@ -469,7 +472,7 @@ public class MovementFall extends Movement {
                     clickedAt = ticks;
                 }
                 clutchClicked = true;
-                state.setTarget(new MovementTarget(ctx.playerRotations(), true));
+                state.setPlacementTarget(ctx.playerRotations());
                 state.setInput(Input.CLICK_RIGHT, true);
                 return true;
             }
@@ -506,7 +509,7 @@ public class MovementFall extends Movement {
                 Vec3 dir = RotationUtils.calcLookDirectionFromRotation(actual);
                 HitResult res = ctx.world().clip(new ClipContext(eye, eye.add(dir.scale(reach)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, ctx.player()));
                 if (res instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK && b.getBlockPos().equals(cell.relative(side)) && b.getDirection() == side.getOpposite()) {
-                    state.setTarget(new MovementTarget(want, true));
+                    state.setPlacementTarget(want);
                     return true;
                 }
             }
@@ -584,7 +587,13 @@ public class MovementFall extends Movement {
         return null;
     }
 
-    private boolean bucketOnHotbar() {
+    // either something in the landing cell itself, or the top of a floor that won't keep the water for itself
+    private boolean poursIntoDest(BlockHitResult hit) {
+        return hit.getBlockPos().equals(dest) || hit.getBlockPos().equals(dest.below())
+                && hit.getDirection() == Direction.UP && MovementDescend.bucketFloor(ctx.world().getBlockState(dest.below()));
+    }
+
+    protected boolean bucketOnHotbar() {
         return Inventory.isHotbarSlot(ctx.player().getInventory().findSlotMatchingItem(STACK_BUCKET_WATER));
     }
 
@@ -607,7 +616,7 @@ public class MovementFall extends Movement {
 
     // While the water drains, starting a dry walk through the neighbouring flow
     // invalidates the rest of the path. Never wait indefinitely for a natural current.
-    private boolean waitingForRunoff() {
+    protected boolean waitingForRunoff() {
         if (!FallCover.settlingPickup(pickupRequested, ticks) || !ctx.playerFeet().equals(dest)
                 || !bucketOnHotbar() || BucketPour.isWaterSource(ctx.world(), dest) || hasPouredSource()) return false;
         if (ctx.player().isInWater()) return true;
@@ -619,7 +628,7 @@ public class MovementFall extends Movement {
     }
 
     // Flowing water can't go in a bucket, and the click is eaten while paused.
-    private boolean canFetch(boolean paused) {
+    protected boolean canFetch(boolean paused) {
         if (pouredAt != null && pickup.collected(ctx.player().getInventory().countItem(Items.WATER_BUCKET)) != null) {
             pouredAt = null;
         }
@@ -629,7 +638,7 @@ public class MovementFall extends Movement {
     // take the water at dest back from wherever we ended up next to it. this used to want our feet exactly in dest and
     // y >= 0, and standing still in water is never y >= 0 (FallCover.NOT_FALLING_Y), so a block of drift or just standing
     // there never clicked and the movement timed out with the water left behind. returns true while it has the inputs
-    private boolean pickUpWater(MovementState state) {
+    protected boolean pickUpWater(MovementState state) {
         LocalPlayer player = ctx.player();
         BlockPos feet = ctx.playerFeet();
         Vec3 water = VecUtils.getBlockPosCenter(pouredAt);
@@ -641,7 +650,7 @@ public class MovementFall extends Movement {
         }
         if (pickup.waiting(player.tickCount)) return true;
         player.getInventory().setSelectedSlot(player.getInventory().findSlotMatchingItem(STACK_BUCKET_EMPTY));
-        state.setTarget(new MovementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(), water, ctx.playerRotations()), true));
+        state.setPlacementTarget(RotationUtils.calcRotationFromVec3d(ctx.playerHead(), water, ctx.playerRotations()));
         // click once the crosshair is really on it, asked with the empty bucket's own ray (source water counts). isLookingAt
         // can't see water with fluidHandling at NONE, and an exact rotation never comes with randomLooking113 on
         if (aimedAtSource(reach) && ((Baritone) baritone).getInputOverrideHandler().getBlockPlaceHelper().ready()) {

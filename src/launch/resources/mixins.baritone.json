@@ -36,6 +36,8 @@
     "MixinClientChunkProvider",
     "MixinClientPlayerEntity",
     "MixinClientPlayNetHandler",
+    "MixinClutchKeybinds",
+    "MixinClutchMouse",
     "MixinCommandSuggestionHelper",
     "MixinEntity",
     "MixinEntityRenderManager",

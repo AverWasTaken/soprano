@@ -145,6 +145,8 @@ public class PathExecutor implements IPathExecutor, Helper {
 
     // the boat crossing we're in the middle of, if any. it owns the tick while it's alive
     private BoatTrip boat;
+    // Each executor keeps its own snapshot. The old one can still be fading out after a splice.
+    private BoatTrip.RideLane rideLane;
     // the last node of a run a trip gave up on, so we don't try again at every node while swimming it
     private int boatRefusedUntil = -1;
     // the stretches the renderer paints in the boat color, refreshed now and then since they depend on the world
@@ -274,7 +276,13 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (boat != null) {
             // everything below assumes feet on the path. in a boat the feet are wherever the boat says, so
             // the trip does all the steering and we only come back here once it's over
-            switch (boat.tick()) {
+            BoatTrip.Result result = boat.tick();
+            BoatTrip.RideLane line = result == BoatTrip.Result.CONTINUE ? boat.rideLane() : null;
+            if (rideLane != line) {
+                rideLane = line;
+                boatRuns = null;
+            }
+            switch (result) {
                 case CONTINUE:
                     sprintNextTick = false; // nobody's sprinting in a boat
                     // keep the position moving with the boat: plan ahead measures the ticks left in this
@@ -308,7 +316,10 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         Movement movement = (Movement) path.movements().get(pathPosition);
         BetterBlockPos whereAmI = ctx.playerFeet();
-        if (!movement.getValidPositions().contains(whereAmI)) {
+        // halfway up its own stream or in the air over a cliff, it has to finish no matter where our feet are
+        boolean committed = (movement instanceof MovementCadenceWater || movement instanceof MovementCliffJump)
+                && !movement.safeToCancel();
+        if (!committed && !movement.getValidPositions().contains(whereAmI)) {
             for (int i = 0; i < pathPosition && i < path.length(); i++) {//this happens for example when you lag out and get teleported back a couple blocks
                 if (((Movement) path.movements().get(i)).getValidPositions().contains(whereAmI)) {
                     int previousPos = pathPosition;
@@ -392,7 +403,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         if (end - start > 0) {
             System.out.println("Recalculating break and place took " + (end - start) + "ms");
         }*/
-        if (pathPosition < path.movements().size() - 1) {
+        if (!committed && pathPosition < path.movements().size() - 1) {
             IMovement next = path.movements().get(pathPosition + 1);
             if (!behavior.baritone.bsi.worldContainsLoadedChunk(next.getDest().x, next.getDest().z)) {
                 logDebug("Pausing since destination is at edge of loaded chunks");
@@ -430,7 +441,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             cancel();
             return true;
         }
-        if (shouldPause()) {
+        if (!committed && shouldPause()) {
             logDebug("Pausing since current best path is a backtrack");
             pauseKeys("best path is a backtrack");
             return true;
@@ -476,7 +487,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             onTick();
             return true;
         } else {
-            if (movementStatus == RUNNING) {
+            if (movementStatus == RUNNING && !interaction(movement)) {
                 if (startGroundShortcut(movement, bsi)) {
                     return tickGroundShortcut();
                 }
@@ -496,6 +507,9 @@ public class PathExecutor implements IPathExecutor, Helper {
                 ctx.player().setSprinting(false); // letting go of control doesn't make you stop sprinting actually
             }
             ticksOnCurrent++;
+            // A pour becomes non-cancellable inside update(), on the click
+            // tick itself. WaterAscent bounds every phase including cleanup.
+            if (movement instanceof MovementCadenceWater && !movement.safeToCancel()) return false;
             if (ticksOnCurrent > currentMovementOriginalCostEstimate + Baritone.settings().movementTimeoutTicks.value) {
                 // only cancel if the total time has exceeded the initial estimate
                 // as you break the blocks required, the remaining cost goes down, to the point where
@@ -517,7 +531,14 @@ public class PathExecutor implements IPathExecutor, Helper {
                 return true;
             }
         }
-        return canCancel && flight == null; // movement is in progress, but if it reports cancellable, PathingBehavior is good to cut onto the next path
+        // A running bucket jump commits inside update() on the launch tick.
+        return canCancel && flight == null && (!(movement instanceof MovementCliffJump) || movement.safeToCancel());
+    }
+
+    private static boolean interaction(IMovement movement) {
+        return movement instanceof MovementCadenceWater || movement instanceof MovementWaterfall || movement instanceof MovementCadenceStep
+                || movement instanceof MovementCadenceStack || movement instanceof MovementCadenceStair
+                || movement instanceof MovementCurrentHop || movement instanceof MovementCliffJump;
     }
 
     private void smoothSteering(Movement movement, BlockStateInterface bsi) {
@@ -562,9 +583,23 @@ public class PathExecutor implements IPathExecutor, Helper {
         int end = cadence.end;
         int start = cadence.from;
         int landed = cadence.position();
+        CadenceDriver last = cadence;
         cadence = null;
         sprintNextTick = false;
         List<? extends IMovement> moves = path.movements();
+        if (result == CadenceDriver.Result.REBASE && last.flowed()) {
+            // mid run and a few blocks off the line. going through the regular tick would call that lost
+            CadenceDriver next = CadenceDriver.follow(last,path,landed,behavior.baritone.bsi);
+            if (next != null) {
+                for (int i=start; i<=landed && i<moves.size(); i++) moves.get(i).reset();
+                recalcBP = true;
+                pathPosition = landed;
+                onChangeInPathPosition();
+                cadence = next;
+                return tickCadence();
+            }
+            if (!path.positions().get(landed).equals(ctx.playerFeet())) result = CadenceDriver.Result.RESUME;
+        }
         int resume = end;
         if (result != CadenceDriver.Result.ARRIVED) {
             resume = result == CadenceDriver.Result.REBASE ? landed
@@ -986,6 +1021,7 @@ public class PathExecutor implements IPathExecutor, Helper {
             return no("allowSprint off or food");
         }
         IMovement current = path.movements().get(pathPosition);
+        if (interaction(current)) return requested;
         if (current instanceof Movement && ((Movement) current).standingUp()) {
             // the swim escape wants us upright, the ascend/stair rules below would turn sprint right back on
             return no("standing up out of water");
@@ -1785,7 +1821,13 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     public boolean settlingCadenceGoal() {
-        return cadence != null && cadence.settlingGoal();
+        if (cadence != null) return cadence.settlingGoal();
+        if (pathPosition >= path.movements().size()) return false;
+        // Reaching a target Y while swimming is not a landing. With a
+        // temporary stream we also have to finish recovering the bucket.
+        IMovement current = path.movements().get(pathPosition);
+        return (current instanceof MovementCadenceWater || current instanceof MovementWaterfall || current instanceof MovementCliffJump)
+                && !current.safeToCancel();
     }
 
     public boolean usingCadence() {
@@ -1821,10 +1863,11 @@ public class PathExecutor implements IPathExecutor, Helper {
     // before tick, while the decision to jump or start a shortcut past the fork is still ours. if our feet are
     // already on next, leave the handoff to snipsnapifpossible with its usual position and velocity checks
     public PathExecutor trySpliceAtOverlap(PathExecutor next, BetterBlockPos feet) {
-        if (!canSwitchPath() || !path.positions().get(pathPosition).equals(feet) || next.path.positions().contains(feet)) {
+        int at = getPosition();
+        if (!canSwitchPath() || !path.positions().get(at).equals(feet) || next.path.positions().contains(feet)) {
             return this;
         }
-        Optional<SplicedPath> joined = SplicedPath.trySpliceAtOverlap(path, next.path, pathPosition + 1);
+        Optional<SplicedPath> joined = SplicedPath.trySpliceAtOverlap(path, next.path, at + 1);
         if (joined.isEmpty()) {
             return this;
         }
@@ -1833,7 +1876,7 @@ public class PathExecutor implements IPathExecutor, Helper {
     }
 
     public PathExecutor trySplice(PathExecutor next) {
-        if (groundShortcut != null || cadence != null) {
+        if (groundShortcut != null) {
             return this; // finish the short ground segment before replacing its executor and indices
         }
         if (next == null) {
@@ -1846,7 +1889,7 @@ public class PathExecutor implements IPathExecutor, Helper {
                         joined.getDest(), next.getPath().getDest()));
             }
             return withSplice(joined);
-        }).orElseGet(this::cutIfTooLong);
+        }).orElse(this);
     }
 
     private PathExecutor withSplice(SplicedPath joined) {
@@ -1857,11 +1900,23 @@ public class PathExecutor implements IPathExecutor, Helper {
         ret.ticksOnCurrent = ticksOnCurrent;
         ret.timer = timer;
         ret.highWater = highWater;
+        // The sprint event is read after tickPath, including on the very
+        // tick a new executor replaces the one that supplied the keys.
+        ret.sprintNextTick = sprintNextTick;
+        ret.cadenceReturnedAt = cadenceReturnedAt;
+        ret.cadenceLastRefusal = cadenceLastRefusal;
+        ret.cadenceBlockedAt = cadenceBlockedAt;
         ret.plannedEarly = plannedEarly && path.getDest().equals(joined.getDest());
         if (joined.joinIndex < path.length() - 1) {
             // the movement in progress is still ours, but its neighbors (including carefulSprint's lava check) are new
             ret.recheckLookahead = true;
-            ret.sprintNextTick = sprintNextTick;
+            if (cadence != null) {
+                // A turn removes part of the guide. This transfer occurs
+                // before tick on verified, safe ground at the live cursor.
+                ret.pathPosition = cadence.position();
+                ret.costEstimateIndex = null;
+                ret.ticksOnCurrent = 0;
+            }
             ret.ticksAway = ticksAway;
             ret.hopWaits = hopWaits;
             ret.guardTicks = guardTicks;
@@ -1876,10 +1931,15 @@ public class PathExecutor implements IPathExecutor, Helper {
             highWater.forget();
         }
         ret.flight = flight;
+        if (cadence != null) {
+            cadence.append(joined);
+            ret.cadence = cadence;
+        }
         // only a plain splice can happen mid trip. losing the trip mid placement would place a second boat
         if (boat != null) {
             boat.rebase(joined);
             ret.boat = boat;
+            ret.rideLane = rideLane;
         }
         ret.boatRefusedUntil = boatRefusedUntil;
         ret.shortcutCooldownEnd = shortcutCooldownEnd;
@@ -1894,7 +1954,7 @@ public class PathExecutor implements IPathExecutor, Helper {
                 return boatLanes.get(i);
             }
         }
-        return BoatTrip.smoothLane(new BlockStateInterface(behavior.baritone.getPlayerContext()), path.positions(), run[0], run[1]);
+        return BoatTrip.displayLane(new BlockStateInterface(behavior.baritone.getPlayerContext()), path.positions(), run, rideLane);
     }
 
     // the stretches of this path that will be crossed by boat, as [first land index, last water index] pairs.
@@ -1902,12 +1962,16 @@ public class PathExecutor implements IPathExecutor, Helper {
     public List<int[]> boatRuns() {
         long now = System.currentTimeMillis();
         if (boatRuns == null || now - boatRunsComputedAt > 500) {
-            boatRuns = BoatTrip.runs(behavior.baritone, path);
+            boatRuns = BoatTrip.runs(behavior.baritone, path, rideLane);
             // the drawn lanes too, the renderer was rebuilding them every frame
             boatLanes = new ArrayList<>();
             BlockStateInterface bsi = boatRuns.isEmpty() ? null : new BlockStateInterface(behavior.baritone.getPlayerContext());
             for (int[] run : boatRuns) {
-                boatLanes.add(BoatTrip.smoothLane(bsi, path.positions(), run[0], run[1]));
+                List<Vec3> line = BoatTrip.displayLane(bsi, path.positions(), run, rideLane);
+                boatLanes.add(line);
+                if (rideLane != null && line == rideLane.points() && Boolean.getBoolean("soprano.cadence.trace")) {
+                    System.out.println("CADENCE boat drawing ride end="+run[1]+" origin="+line.getFirst()+" target="+line.getLast());
+                }
             }
             boatRunsComputedAt = now;
         }
@@ -1932,6 +1996,7 @@ public class PathExecutor implements IPathExecutor, Helper {
         }
         if (pathPosition > Baritone.settings().maxPathHistoryLength.value) {
             int cutoffAmt = Baritone.settings().pathHistoryCutoffAmount.value;
+            if (cutoffAmt<=0 || cutoffAmt>pathPosition || cadence!=null && cutoffAmt>cadence.from) return this;
             CutoffPath newPath = new CutoffPath(path, cutoffAmt, path.length() - 1);
             if (!newPath.getDest().equals(path.getDest())) {
                 throw new IllegalStateException(String.format(
@@ -1950,7 +2015,15 @@ public class PathExecutor implements IPathExecutor, Helper {
             highWater.shift(cutoffAmt);
             ret.highWater = highWater;
             ret.timer = timer;
+            ret.sprintNextTick = sprintNextTick;
             ret.flight = flight;
+            ret.cadenceReturnedAt = cadenceReturnedAt;
+            ret.cadenceLastRefusal = Math.max(-1,cadenceLastRefusal-cutoffAmt);
+            ret.cadenceBlockedAt = Math.max(-1,cadenceBlockedAt-cutoffAmt);
+            if (cadence != null) {
+                cadence.trim(newPath,cutoffAmt);
+                ret.cadence = cadence;
+            }
             ret.boatRefusedUntil = boatRefusedUntil < 0 ? -1 : boatRefusedUntil - cutoffAmt;
             ret.shortcutCooldownEnd = shortcutCooldownEnd < 0 ? -1 : shortcutCooldownEnd - cutoffAmt;
             return ret;

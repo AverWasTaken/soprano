@@ -1,0 +1,200 @@
+/*
+ * This file is part of Soprano. LGPL-3.0-or-later.
+ */
+package baritone.pathing.neural;
+
+import baritone.pathing.sim.BoxList;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executor;
+
+import static baritone.pathing.neural.Material.*;
+import static org.junit.Assert.*;
+
+/** Run over ordinary ground without ever letting go of sprint, and know whose job the rest is. */
+public class FlowTest {
+    private interface Shape { Material at(int x,int y,int z); }
+
+    private static MotionWorld world(Shape s) {
+        return new MotionWorld() {
+            public Material at(int x,int y,int z) { return s.at(x,y,z); }
+            public void boxes(int x,int y,int z,BoxList out) { if (at(x,y,z)==STONE) out.add(x,y,z,x+1,y+1,z+1); }
+        };
+    }
+
+    private static Guide straight(int length,java.util.function.IntUnaryOperator floor) {
+        Guide g=new Guide(length+1);
+        g.start(.5,floor.applyAsInt(0),.5);
+        for (int z=1;z<=length;z++) g.add(.5,floor.applyAsInt(z),z+.5);
+        return g;
+    }
+
+    private static Body standing() {
+        Body b=new Body();
+        b.x=b.z=.5;
+        b.vy=-.0784;
+        b.ground=b.vertical=b.previousForward=true;
+        return b;
+    }
+
+    private record Step(double x,double y,double z,boolean ground,boolean jump,boolean hit,boolean sprint,float turn) {}
+
+    private static List<Step> run(MotionWorld w,Guide g,Executor thread) { return run(w,g,thread,false); }
+
+    private static List<Step> run(MotionWorld w,Guide g,Executor thread,boolean finish) {
+        Flow flow=new Flow(w,thread,.15f);
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        MotionSim sim=new MotionSim(w);
+        Body b=standing();
+        sim.reset(b);
+        float[] yaw={0};
+        List<Step> out=new ArrayList<>();
+        for (int t=0;t<400;t++) {
+            if (!b.ground && !flow.flying()) break;
+            Keys k=flow.next(b,yaw[0],Float.NaN,g,finish,guard,() -> {
+                float[] at={yaw[0]};
+                return q -> at[0]+=(float)(Math.rint((q.yaw()-at[0])/.15)*.15);
+            });
+            if (k==null) break;
+            assertTrue(k.forward()==1 && k.sprint());
+            float next=yaw[0]+(float)(Math.rint((k.yaw()-yaw[0])/.15)*.15),turn=next-yaw[0];
+            yaw[0]=next;
+            boolean ground=b.ground;
+            sim.step(new Keys(1,0,k.jump(),true,false,next,0));
+            out.add(new Step(b.x,b.y,b.z,ground,k.jump(),b.horizontal && !b.minor,b.sprint,turn));
+        }
+        return out;
+    }
+
+    private static Step last(List<Step> s) { return s.get(s.size()-1); }
+
+    @Test
+    public void hillsDontCostTheSprint() {
+        // up three, along, down three, a block every third
+        java.util.function.IntUnaryOperator floor=z -> z<10 ? 0 : z<19 ? (z-7)/3 : z<30 ? 3 : z<39 ? 3-(z-27)/3 : 0;
+        MotionWorld w=world((x,y,z) -> y<floor.applyAsInt(z) ? STONE : AIR);
+        List<Step> s=run(w,straight(60,floor),Runnable::run);
+        assertTrue("got to "+last(s).z,last(s).z>52);
+        assertTrue("took "+s.size(),s.size()<190);
+        for (Step t:s) {
+            assertTrue(t.sprint && !t.hit);
+            assertTrue(Math.abs(t.turn)<=14.2);
+        }
+    }
+
+    @Test
+    public void aGapBelongsToSomebodyElse() {
+        MotionWorld w=world((x,y,z) -> y<0 && (z<24 || z>26) ? STONE : AIR);
+        Guide g=new Guide(41);
+        g.start(.5,0,.5);
+        for (int z=1;z<=40;z++) if (z<24 || z>26) g.add(.5,0,z+.5);
+        List<Step> s=run(w,g,Runnable::run);
+        assertTrue("got to "+last(s).z,last(s).z>14 && last(s).z<24);
+        assertTrue(last(s).y==0);
+    }
+
+    @Test
+    public void handsOverOnTheLine() {
+        // along and then diagonally, onto a floor we don't do. cutting the bend is fine, ending beside it isn't
+        MotionWorld w=world((x,y,z) -> y<0 ? z>=30 ? ICE : STONE : AIR);
+        Guide g=new Guide(40);
+        g.start(.5,0,.5);
+        for (int z=1;z<=14;z++) g.add(.5,0,z+.5);
+        for (int i=1;i<=20;i++) g.add(i+.5,0,14+i+.5);
+        Step end=last(run(w,g,Runnable::run));
+        assertTrue("got to "+end,end.z>24 && end.z<31);
+        assertTrue("left us at "+end,Math.sqrt(g.lateralSquared(end.x,end.z))<1.2);
+    }
+
+    @Test
+    public void neverHopsOverARavine() {
+        // the path walks around the end of it. the straight line would not
+        MotionWorld w=world((x,y,z) -> y<0 && !(z>=12 && z<=13 && x<6) ? STONE : AIR);
+        Guide g=new Guide(60);
+        g.start(.5,0,.5);
+        int x=0,z=0;
+        while (z<9) g.add(x+.5,0,++z+.5);
+        while (x<6) g.add(++x+.5,0,z+.5);
+        while (z<16) g.add(x+.5,0,++z+.5);
+        while (x>0) g.add(--x+.5,0,z+.5);
+        while (z<36) g.add(x+.5,0,++z+.5);
+        List<Step> s=run(w,g,Runnable::run);
+        assertTrue("got to "+last(s).z,last(s).z>26);
+        for (Step t:s) assertFalse("over it at "+t,Math.floor(t.z)>=12 && Math.floor(t.z)<=13 && Math.floor(t.x)<6);
+    }
+
+    @Test
+    public void knockedOffARidgeItSteersBack() {
+        MotionWorld w=world((x,y,z) -> y<0 && (x>=-1 && x<=1 || y<-20) ? STONE : AIR);
+        Guide g=straight(60,z -> 0);
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        MotionSim sim=new MotionSim(w);
+        Body b=standing();
+        sim.reset(b);
+        float yaw=0;
+        boolean shoved=false;
+        for (int t=0;t<60;t++) {
+            // straight after a takeoff, from the edge, where most headings miss and the ones that land cross the drop first
+            if (!shoved && t>15 && !b.ground && b.vy>.2) {
+                b.x=1.8;
+                b.vx=.2;
+                shoved=true;
+            }
+            float now=yaw;
+            Keys k=flow.next(b,yaw,Float.NaN,g,false,guard,() -> q -> q.yaw());
+            assertNotNull("gave up at "+t+" x="+b.x+" "+flow.why()+now,k);
+            yaw=k.yaw();
+            sim.step(k,yaw);
+            assertTrue("fell at "+t,b.y>-1);
+        }
+        assertTrue(shoved);
+    }
+
+    @Test
+    public void somebodyElseStopsAtTheGoal() {
+        MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
+        List<Step> s=run(w,straight(40,z -> 0),Runnable::run,true);
+        // still enough floor left to brake on
+        assertTrue("let go at "+last(s).z,last(s).z>27 && last(s).z<37);
+    }
+
+    @Test
+    public void noJumpingWithoutHeadroom() {
+        // the short way is a tunnel with a step at the far end and the ceiling on our hair. the path goes around it
+        MotionWorld w=world((x,y,z) -> y<0 || y==0 && z>=20 || x<3 && z>=6 && z<20 && y>=2 || (x<-1 || x>5) && y<6
+                || x==3 && z>=6 && z<20 && y<6 ? STONE : AIR);
+        Guide g=new Guide(60);
+        g.start(.5,0,.5);
+        for (int z=1;z<=4;z++) g.add(.5,0,z+.5);
+        for (int x=1;x<=4;x++) g.add(x+.5,0,4.5);
+        for (int z=5;z<=45;z++) g.add(4.5,z<20 ? 0 : 1,z+.5);
+        List<Step> s=run(w,g,Runnable::run);
+        assertTrue("stuck at "+last(s),last(s).z>35);
+        assertTrue("took "+s.size(),s.size()<190);
+    }
+
+    @Test
+    public void slowThinkingIsNotStopping() {
+        // nobody ever answers. it should still only hand back with both feet on the floor
+        MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
+        List<Step> s=run(w,straight(40,z -> 0),r -> {});
+        assertTrue(last(s).z>30);
+        for (Step t:s) assertTrue(t.sprint);
+    }
+
+    @Test
+    public void tiredLegsAndWaterAreNotOurs() {
+        MotionWorld w=world((x,y,z) -> y<0 ? STONE : AIR);
+        Guide g=straight(40,z -> 0);
+        MotionGuard guard=new MotionGuard(w,true,g,3,new Passages(w,g));
+        Body hungry=standing();
+        hungry.food=4;
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        assertNull(flow.next(hungry,0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
+        MotionWorld slabs=world((x,y,z) -> y<0 ? z>4 && z<8 ? ICE : STONE : AIR);
+        assertNull(new Flow(slabs,Runnable::run,.15f).next(standing(),0,Float.NaN,g,false,guard,() -> k -> k.yaw()));
+    }
+}

@@ -5,6 +5,10 @@ Use the disposable 26.4 experiment worktree and HP's usual lab slot. The no-argu
 ```bash
 neural/reference/hp.sh
 neural/reference/hp.sh courses flat,slab,edge,lava,gap
+neural/reference/hp.sh courses contacts
+neural/reference/hp.sh courses drops
+neural/reference/hp.sh courses tight
+neural/reference/hp.sh courses drop3,vinegraze,vinebrush
 neural/reference/hp.sh courses tracks
 neural/reference/hp.sh courses caves
 neural/reference/hp.sh courses modifiers
@@ -31,6 +35,60 @@ CADENCE_CHOICE=FULL CADENCE_JAR=dist/soprano-api-fabric-1.3.0.jar neural/referen
 
 With no subset, the runner takes all 17 built tracks, 10 natural caves and 10 modifier cases in order. Each course runs once with Cadence off, then once with it on. The server resets gear and effects and teleports Dev before each attempt. The client waits for the blocks, attributes, equipment and stationary player, then sends a normal `GoalBlock` to Soprano. Both sides forbid breaking or placing blocks and can sprint except on `nosprint`.
 
+The `contacts` group checks seven level 32-block approaches. `bankrun`
+starts with the player's shoulder over water below the feet. `ledgerun`
+starts 0.06 blocks from the side of a one-block-wide ledge. `wallrub`
+starts 0.001 blocks clear of a parallel wall with the goal around its end.
+`wallslide` holds forward and right for four ticks and through the path
+request. It requires a real collision at handoff.
+`graze`, `bankturn` and `edgeturn` use the same diagonal approach to
+a wall, a shoreline and a drop. The on run must stay dry and keep sprint
+without a collision or a tick under 0.1 blocks of horizontal travel.
+The `cruise_*` columns in `courses.tsv` exclude the first block and the
+last 2.5 blocks so acceleration and goal braking are allowed. Compare
+actual sprint in the tick log with the controller's `CADENCE tick` requests.
+
+The optional `drops` group runs six ordinary `cadenceMovement` off/on
+pairs. Each name also works alone. `drop1`, `drop2` and `drop3` run 48
+blocks straight across a single one-, two- or three-block drop at Z offset
+22. `dropchain` runs 52 blocks with drops of one, two and one at offsets
+12, 25 and 38. The stone floor is nine blocks wide with no gaps.
+
+In `courses.tsv`, `drop_edge_ticks` marks when the player's centre crosses
+each lip and `drop_landing_ticks` marks the first grounded tick on the
+lower floor. The comma-separated counts in `approach_sprint_gaps` cover
+the three blocks before each lip. `drop_sprint_gaps` covers the crossing
+through touchdown, inclusive. A dash means no touchdown was observed.
+`cruise_gap_ticks` lists all ticks without sprint in the cruise window.
+The on run must land on each lower floor. Jumping is optional.
+`cruise_min_speed` reports horizontal blocks per tick.
+
+`vinegraze` repeats `graze` with vines on the front and side of the stone
+corner. `vinebrush` runs straight beside a wall with a 12-block strip of
+vines. Both runs check every vine and its attachment face before departure
+and on every recorded tick. `vine_ticks` counts ticks with the player's
+feet in a vine block. Zero means the player avoided the vines. For a
+brush, `vine_entry_tick` marks first contact and `vine_approach_gaps`
+counts cruise ticks without sprint before that contact.
+`vine_peak_height` is the highest foot position in a vine above the floor,
+including jumps. Compare `vine_sprint_gaps`, `cruise_contacts` and
+`cruise_slow_ticks` in both modes. All six courses have a clear running
+lane. The on run must reach the goal at full health with no collisions,
+sprint gaps or strides under 0.1 blocks during cruise.
+
+The [26.4 Fabric trials](../results/edges.tsv) compare the bundled model
+before (`links`) and after (`edges`) the controller fix. Each build ran
+each course once with Cadence off and once with it on. With Cadence on,
+the old build released sprint on 35 of 803 cruise ticks. The new one
+held sprint for all 727. The vine corner took 145 ticks before and 123
+after. Both runs reached the goal at full health. The recorded JARs have
+these SHA-256 digests.
+
+| Build | SHA-256 |
+| --- | --- |
+| links | `963ed7ab33e8e09c4a37278f72af82a3e7a6f39590685e607d3b50c398090b88` |
+| edges | `89de2550c6ec2e15f9526d198b55683882daa85a79bf1b22f727d36f79f0b547` |
+
 Use `CADENCE_AIR_CLICK=1` only for the landing regression test. The
 recorder presses attack on the first airborne tick of each jump and
 releases it one tick later. Check `SOPRANO_COURSE_AIR_CLICK` and
@@ -41,6 +99,44 @@ An ordinary jump can also need forward input until landing or a crouch
 on slime. Include `slime,slimegaps,glacier,glacierwide` to exercise
 these cases. If releasing movement was already safe, the interaction
 can proceed immediately. Keep these runs outside the timing tables.
+
+The optional `tight` group checks the purple blocks that Soprano highlights
+along the path. Run with the development client or an unobfuscated JAR
+and leave Fast Mode off. Each name also works alone. Both attempts use the
+ordinary planner with `cadenceMovement` off and on. Sprint is optional.
+
+| Course | Route |
+| --- | --- |
+| `tightl` | Run 16 blocks down a one-block-wide lane, then turn east for 12 blocks. |
+| `tightvine` | Same turn with a vine attached to the west wall in the only open corner cell, down to a flat floor. |
+| `tighthead`, `tightfoot` | Same turn under a two-block ceiling. Only the head or feet meet the inside corner. |
+| `tightstep` | Step up one block two cells before a mirrored turn to the west. |
+| `tightdiag` | Start seven blocks west of the exit lane. Pass the end of a wall diagonally beside a one-block recess. |
+| `tightpillars` | Make three detours around pillars with consecutive right-angle turns on a solid floor. |
+| `purplelow`, `purplehigh` | Turn past the same inside corner under open sky with a one-block or two-block obstacle. Check that the turn stays grounded. |
+| `purplerise` | Pass a one-block corner and then jump onto the higher ground four cells farther along. |
+
+In `course-ticks.tsv`, `walk_into` records the executor's actual
+`toWalkInto()` set each tick as semicolon-separated world X,Y,Z triples.
+This includes future turns. In `courses.tsv`, `walk_into_blocks` lists the
+distinct blocks, `walk_into_ticks` counts samples with any highlight and
+`walk_into_near_ticks` counts samples within two horizontal blocks of a
+highlight's centre and less than two blocks from its Y level. Each course
+must approach a highlight in both modes. Both `tightvine`
+runs must enter the vine and keep all three west-facing blocks intact.
+
+After the first block and until 2.5 blocks from the goal, `backward_ticks`
+counts S inputs and `backward_input_ticks` lists them. The analyzer warns
+on these inputs with Cadence on because braking can still leave the player
+moving forward. `hard_contacts` counts non-minor horizontal collisions
+and `slow_ticks` counts horizontal steps under 0.1 block. `reversal_ticks`
+lists direction changes over 120 degrees between strides of at least
+0.02 block no more than three ticks apart. Two such changes within six
+ticks count as a flip-flop. The on run must use Cadence and finish at full
+health. It fails for a flip-flop, five consecutive hard contacts, ten
+consecutive slow ticks, or a stall. Staying within a quarter block
+horizontally for ten ticks during travel counts as a stall, even if the
+player bobs up and down.
 
 The `corners` group recreates two reported problems on the sky platform.
 `cliffturn` descends three diagonals beside a raised wall. `snowturn`,
@@ -187,6 +283,253 @@ enabled and the player receives dirt. All five rows of the gap must
 have new support. On `ladder` the destination is four blocks higher.
 The original executor handles the climb. The block changes are checked
 in the connected client before accepting a successful finish.
+
+### Survival interaction courses
+
+```bash
+CADENCE_RECORD=1 neural/reference/hp.sh courses interactions
+CADENCE_RECORD=1 neural/reference/hp.sh courses stepplace
+CADENCE_RECORD=1 neural/reference/hp.sh courses stepshort
+CADENCE_RECORD=1 neural/reference/hp.sh courses stack3,stack4,choice4,scarce4
+CADENCE_RECORD=1 neural/reference/hp.sh courses staircases
+CADENCE_SIDE=1 CADENCE_RECORD=1 CADENCE_JAR=/absolute/path/to/soprano.jar neural/reference/hp.sh courses staircases
+CADENCE_RECORD=1 neural/reference/hp.sh courses bucket3,bucket4
+CADENCE_RECORD=1 neural/reference/hp.sh courses stepbucket
+CADENCE_RECORD=1 neural/reference/hp.sh courses mirrorchain
+CADENCE_RECORD=1 neural/reference/hp.sh courses bucketstop
+CADENCE_RECORD=1 neural/reference/hp.sh courses bucketlip
+```
+
+The first command runs `stepplace`, `bucket3`, `bucket4` and `stepbucket`. Each name also works
+alone. The optional `mirrorchain` repeats the chain facing north. These
+courses stay out of `all`. Only here, **off and on refer to
+`cadenceInteractions`**. Both attempts use Cadence-1, the same normal
+`GoalBlock`, Survival, no mining, sprint, parkour including ascents and
+placement, block placement, swimming, sprint in water and water bucket
+falls. Each has 600 ticks to reach the goal and settle. `CADENCE_FIRST=1`
+runs the experimental attempt first.
+
+| Course | Rise | Starting hotbar | Expected cobblestone (x, y, z) | Expected water source (x, y, z) |
+| --- | --- | --- | --- | --- |
+| `stepplace` | 2 | 32 cobblestone | 312, 280, 314–317 | — |
+| `stepshort` | 2 | 32 cobblestone | 312, 280, 308–311 | — |
+| `stack3` | 3 | 32 cobblestone | Single at Z 310–313, double at 314–316 | — |
+| `stairrun` | 3 | 32 cobblestone | Single at Z 318–321, double at 322–324 | — |
+| `stairmirror` | 3 | 32 cobblestone | Single at Z 331–334, double at 328–330 | — |
+| `stairbend` | 3 | 1 + 31 cobblestone | Single at Z 308–311, double at 312–314 | — |
+| `stairrest` | 3 | 32 cobblestone | Single at Z 308–311, double at 312–314 | — |
+| `stairshort` | 3 | 32 cobblestone | 312, 280–281, 310 | — |
+| `stack4` | 4 | 32 cobblestone | 312, 280–282, 317 | — |
+| `stackturn` | 4 after a turn | 32 cobblestone | 312, 280–282, 317 | — |
+| `choice4` | 4 | 32 cobblestone and bucket | 312, 280–282, 317 | 312, 283, 317 |
+| `scarce4` | 4 | 6 cobblestone and bucket | — | 312, 283, 317 |
+| `bucket3` | 3 | Water bucket | — | 312, 282, 317 |
+| `bucket4` | 4 | Water bucket | — | 312, 283, 317 |
+| `stepbucket` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 314–317 | 312, 284, 333 |
+| `mirrorchain` | 2 then 3 | 6 cobblestone and bucket | 312, 280, 335–338 | 312, 284, 319 |
+| `bucketstop` | 4, interrupted | Water bucket | — | 312, 283, 323 |
+| `bucketlip` | 4, finish at the lip | Water bucket | — | 312, 283, 317 |
+
+The optional `bucketstop` sends the real `#stop` command above 1.3 blocks
+of rise while sprint swimming. The player must settle at the bottom,
+recover the water and restore the original hotbar slot without damage.
+The ordinary run reaches the goal. These finish conditions differ, so
+the lab omits the time difference. This wall is six blocks farther south
+to keep failed-move memory separate from `bucket4`.
+
+The first wall is 12 blocks ahead (six for `stepshort`, five for
+`stairshort`, 20 for `stairrun` and `stairmirror`). A single step on a two-block rise
+may sit one to four cells before the face. Each plateau is 33 blocks
+wide with stairs 12 blocks to the side for a dry detour. The chain has
+16 blocks between walls. The final goal is 10 blocks past the last lip
+except in `bucketlip`, where arriving at the edge must still allow pickup.
+The lab clears the arena and inventory before each start, puts cobblestone
+in hotbar slot 1 and the bucket in slot 2 when needed, and selects slot 1.
+
+The baseline may finish by any route. The experimental player must place
+one cobblestone in midair, land on it and cross the lip there on step
+courses. A standing placement by the ordinary ascent fails as `ground_step`.
+Water courses require the highest source against the wall, an empty bucket,
+a sprint swim near the source, a direct climb over the lip and the filled
+bucket back with the source gone. These checks use the client's world,
+inventory and movement independently of the controller's trace. Failure
+reasons include `missed_step`, `missed_pour`, `missed_pickup`,
+`no_sprint_swim` and `water_bypass`.
+
+The `staircases` group starts with three running climbs. In `stack3` the
+player runs from Z 306 to the wall at 318 and finishes at 328. In
+`stairrun` and `stairmirror` the player approaches the wall at 326 from
+306 and 346 respectively. All three runs stay on X 312. The on run must
+place one block at Y 280 during the first jump, land on it, then place
+both blocks of a separate column (Y 280 then 281) on distinct airborne
+ticks of the second jump. Leave at least one empty cell between columns.
+Land on the double and jump onto the existing plateau at feet Y 283.
+Both takeoffs must follow the preceding landing by one tick.
+
+The run-up from 11 to 8 blocks before the wall covers the transfer from
+Cadence to the staircase. Throughout that stretch and from the first
+building jump until two blocks past the face, every tick must show sprint, no horizontal
+collision and at least 0.18 blocks of forward movement (`lost_sprint`).
+`stair_start` identifies the launch and `stair_forward` records signed
+progress along the course. Compare `keys` (including the Sprint input),
+`sprint` (actual sprint state), `horizontal` and
+`minor` in the tick log with `stair_min_forward`, `stair_sprint_gaps`
+and `stair_contacts` in the summary.
+
+Run `neural/reference/hp.sh courses links` for four optional Survival pairs.
+Each starts at X 312.5, feet Y 280, Z 306.5 and issues one `#goto` ten
+blocks beyond the final face. Both runs use Cadence. Only
+`cadenceInteractions` changes. Stone stairs at X 324–327 give the off
+run a way around each climb.
+
+| Course | Faces along +Z (rise) | Existing terrain | Starting kit | Cobble spent on |
+| --- | --- | --- | --- | --- |
+| `linkrun` | 318 (+2), 328 (+3), 335 (+2) | Flat plateaus | 32 cobble | 5 |
+| `linkrock` | 318 (+2), 328 (+3), 335 (+2) | Land on stone at Z 321 and cap stone at Z 324, both Y 282 | 32 cobble | 3 |
+| `linkhill` | 318 (+2), 321 (+1), 331 (+3), 338 (+2) | Full-width stone step | 32 cobble | 5 |
+| `linkwater` | 318 (+2), 334 (+4), 344 (+2) | Pour at 312, 285, 333 | 6 cobble and a hotbar water bucket | 2 |
+
+The on run must cross all three walls in the center lane without a second
+search. Each new support must appear on a distinct airborne tick of the
+jump that lands on it. From Z 307.25 through two blocks past the last wall,
+the player must sprint, advance at least 0.18 blocks per tick and avoid
+horizontal collisions. Only `linkwater` exempts Z 329 to just before 335.5
+for the pour, swim and exit. It requires a sprint swim at the source,
+an empty bucket followed by a full one, air in the original cell at the
+finish and a final running vault.
+
+In `course-ticks.tsv`, `link_forward` measures actual Z displacement,
+`link_dry` marks checked ticks and `link_fault` retains the first failure
+and tick. The summary lists placements, landing heights above spawn and
+wall Z crossings with their ticks, alongside jumps, inventory use, minimum
+dry speed, sprint gaps, contacts and replans. Off runs record the same
+diagnostics but can finish using the side stairs.
+
+For current crossings, existing waterfalls and a natural hill, run the
+following with the absolute path of the packaged Fabric JAR in `CADENCE_JAR`.
+
+```bash
+CADENCE_SIDE=1 CADENCE_RECORD=1 neural/reference/hp.sh courses flowhop,flowskip,flowstep,streamrise,streamy,streamlip
+CADENCE_CHASE=1 CADENCE_RECORD=1 neural/reference/hp.sh courses wildvault
+CADENCE_CHASE=1 CADENCE_RECORD=1 neural/reference/hp.sh courses splice,riseflow
+```
+
+The first two commands compare the interactions switch with Cadence
+enabled on both runs, gap parkour and general swimming off. The client
+records the actual switch, sprint, swim pose, water contact and hotbar
+count on every tick. The on runs require the following observations.
+
+* `flowhop` crosses five cells of runoff dry. `flowstep` crosses the
+  runoff before swimming up the waterfall. Both require an airborne
+  placement, a landing on cobblestone and exactly one block spent.
+* `flowskip` has an empty inventory. Cross the thin end of the stream
+  in the air while sprinting without touching water.
+* `streamrise`, `streamy` and `streamlip` have empty inventories and
+  no place permission. Sprint-swim up eight blocks and preserve the
+  existing source. The middle run uses the command `#goto 288`.
+* `wildvault` uses the generated hill at X 276, Z 315 on seed 26040601.
+  Jump over the short grass, place one support and land on it. Setup
+  leaves the natural hill and plants intact.
+
+The last command compares ordinary Cadence off and on. The recorder
+limits each `splice` plan to 14 edges and trims path history after
+16 edges. The course needs three follow-up plans. `riseflow` has three
+one-block rises. Both check actual sprint, speed and collisions during
+the run, excluding initial acceleration and final braking.
+
+Run the optional Survival group with `neural/reference/hp.sh courses freerun`
+or select individual names. Each starts in the center of X 312 at feet
+Y 280, Z 306.5 facing +Z, with 32 cobblestone and no bucket. The straight
+courses finish ten blocks beyond the face. Each stone listed below occupies
+one cell at Y 280.
+
+| Course | Wall Z | Rise | First landing | Second landing | Cobble used |
+| --- | --- | --- | --- | --- | --- |
+| `short8` | 314 | 3 | Single Z 307–310 | Double Z 310–312 | 3 |
+| `short9` | 315 | 3 | Single Z 308–311 | Double Z 311–313 | 3 |
+| `shortrock` | 314 | 3 | Stone Z 309 | Cap on stone Z 312 | 1 |
+| `rock9` | 315 | 3 | Stone Z 309 | Cap on stone Z 312 | 1 |
+| `vault5` | 311 | 2 | Single Z 307–309 | Plateau | 1 |
+| `vault6` | 312 | 2 | Single Z 308–310 | Plateau | 1 |
+| `vault7` | 313 | 2 | Single Z 309–311 | Plateau | 1 |
+| `stonehop` | 318 | 3 | Stone Z 311 | Double Z 314–316 | 2 |
+| `capstone` | 318 | 3 | Single Z 310–312 | Cap on stone Z 314 | 2 |
+| `rockskip` | 318 | 3 | Stone Z 311 | Cap on stone Z 314 | 1 |
+| `shortbend` | 314 | 3 | Single Z 307–309 | Double Z 310–312 | 3 |
+| `vaultbend` | 311 | 2 | Single Z 307–309 | Plateau | 1 |
+
+The two bends have a partition across the direct route. Approach the runway
+from the side and land in the second cell of the plateau. The sprint check
+ends there so the player can turn at the goal.
+
+The on run must place each new block on a distinct airborne tick of the
+jump onto that support. Leave an empty cell between supports. Jump again
+on the tick after each support landing and reach the plateau without a
+replan. The lab checks sprint from launch and horizontal collisions from
+spawn through two blocks past the face. After 0.75 blocks of acceleration
+it also checks approach sprint and the 0.18 minimum forward progress.
+
+Run `neural/reference/hp.sh courses shelves` for five more Survival pairs.
+Each starts at X 312.5, Y 280, Z 306.5 facing +Z with 32 cobblestone and
+no bucket. The three-block stone face starts at Z 316 and the goal is on
+the plateau at Z 326. The existing supports occupy only the center lane.
+
+| Course | Existing blocks | First landing | Second landing | Cobble used |
+| --- | --- | --- | --- | --- |
+| `stump` | Two oak logs stacked at Z 313 | New block at Z 309 or 310 | Log top | 1 |
+| `stump4` | Two oak logs stacked at Z 312 | New block at Z 309 | Log top | 1 |
+| `shelfrun` | Stone at Z 312–315 | New block before the shelf | New cap on the shelf | 2 |
+| `terrace` | Stone at Z 310–315 | Stone | New cap at Z 313 | 1 |
+| `hillside` | Same terrace with a second layer at Z 313–315 | Lower ledge | Upper ledge | 0 |
+
+Both runs use Cadence and must finish without damage. With
+`cadenceInteractions` off, the player may use the side stairs. With it on,
+the same sprint and immediate jump checks apply as in `freerun`. The lab
+checks the original supports every tick, placements during the matching
+jump, inventory cost and landings at feet Y 281, 282 and 283. The recorded
+player samples determine the result even without a Cadence trace.
+
+`CADENCE_SIDE=1` mounts a side camera in the separate packaged test
+recorder for these courses. It records at 20 fps. Leave `CADENCE_CHASE`
+off when using it. The production mod contains neither camera nor HUD changes.
+
+In `stairbend`, the player starts at rest exactly ten blocks before the
+wall. The first hotbar slot has one cobblestone and the second has 31.
+The goal lies six blocks to the side on the very first row of the plateau.
+The pathfinder chooses how far to run sideways before turning onto
+the runway. Both columns must line up with the lane used at takeoff.
+The sprint check ends on landing inside that first row so the player can
+turn. `stairrest` has the same runway with a straight goal, a single stack
+and half a block to accelerate from rest before the sprint check begins.
+A second path search fails any running course with `stair_replan`.
+
+The group ends with the short pillar fallback. `stairshort` and `stack4`
+use a single column against the wall.
+The on run must spend exactly two or three cobblestone respectively.
+Each jump must place one block directly under the player in the same
+wall-adjacent column, then land on it. The final jump must leave the
+top block and land on the lip. A placement, landing or block count error
+fails as `missed_stack`. Missing the final jump or landing off the lip
+fails as `missed_lip`. `choice4` accepts either the full three-block
+stack with the bucket unused or the waterfall with pickup and no blocks
+spent. Combining the two fails as `mixed_routes`. The same course with six
+blocks (`scarce4`) requires the waterfall, preserving all six blocks.
+
+The optional `stackturn` enters the last three approach cells from the side.
+For pillar and running climbs, `stack_place` logs each new block's coordinates,
+`stack_ground` gives the support level (0 for the approach, −1 for no
+matching support), and `stack_lip` marks a completed jump onto the lip.
+Compare `jump_ticks` with `stack_place_ticks`, `stack_land_ticks` and
+`stack_lip_tick` in `courses.tsv` to see the timing.
+
+The extra columns in `course-ticks.tsv` record the setting, selected slot
+(zero-based), item counts, observed block and source coordinates, support,
+swimming and sprint swimming. Read `courses.tsv` for the launch tick,
+first placement tick, whether the player was airborne at placement,
+step landing, pour, empty bucket, pickup and sprint swim ticks, jump ticks,
+cobblestone used and elapsed milliseconds. Pickup is the first sample with
+the source gone and the bucket full again. All times start at the goal
+request. Use `elapsed_ns` in the tick log for individual event times.
 
 The `runways` group times high-speed approaches and accurate stops. Run
 `neural/reference/hp.sh courses runways` separately from the original courses.
@@ -368,6 +711,45 @@ collision boxes. It ignores boxes added only because a player strayed farther
 from the route. Every attempt must finish to enter the comparison. The
 [general results tool](#compare-packaged-builds-and-controls) also counts
 failures and compares different policies within a single build.
+
+### Check a sprint jump frame by frame
+
+Use a packaged JAR and record actual sprint state from takeoff until the first
+grounded tick. Include `tightstep` to exercise a one-block rise followed by a
+turn. The `tight` courses record the same highlighted blocks the renderer uses.
+
+```sh
+CADENCE_JAR="$jar" CADENCE_SPRINT_JUMPING=1 CADENCE_AUTOCLUTCH=1 \
+  neural/reference/hp.sh courses tightl,tightvine,tightstep,tightdiag,tightpillars,terraces,descenders,dropchain,gapup
+python3 -I neural/reference/air_ticks.py "$(cat neural/build/game/latest)"
+```
+
+The report counts airborne ticks without sprint on jumps that began sprinting.
+It shows the first interrupted tick, the remaining horizontal distance and
+the movement keys. Braking near the goal can be intentional. For tight turns,
+the report also lists takeoffs within 1.25 blocks of a marked block's center
+on both horizontal axes before clearing its far side. This uses the last
+grounded position and the dominant direction of the launch. Sprint releases
+on the takeoff tick are reported separately, including deliberate short jumps.
+
+### Sprint through a landing
+
+Run `neural/reference/hp.sh courses carry` with a packaged JAR. Each pair
+starts facing 67 degrees away from the route. `gapcarry` joins three gaps
+of different widths and `gapup` lands one block higher. `brusharc` and
+`brushback` pass the same three alternating walls in opposite orientations.
+For these four courses the enabled run must maintain sprint with no wall
+contacts between the acceleration and braking zones.
+
+`gapbrake` ends on a single block. Running past it or leaving the goal
+fails the trial. On `bucketdrop`, both modes must sprint jump off a five-block
+cliff, reach water at least four blocks past the edge, recover the bucket
+and finish at full health. `bucketdrift` adds a 0.26-block lateral position correction before
+impact and seven ticks between clicks. It checks for an off-center wet
+landing, one pour and one recovery. Both bucket trials reject replans.
+All seven courses check for changes in the player's view at tick
+boundaries. A camera change that starts and ends within a tick needs a
+separate rendering check.
 
 ### Check difficult landings
 
@@ -647,4 +1029,4 @@ grep -E 'SOPRANO_COURSE_|CADENCE ' "$run/gradle.log" | head -40
 - `course-ticks.tsv` records actual player positions, ground state, sprinting, takeoffs, water contact, speed and water efficiency attributes, goal contact and path events. Tick zero is the goal request. The `player_tick` field aligns samples with the begin, end and one-second markers in `gradle.log`. Cadence's own action counter starts over on each new segment.
 - `courses.tsv` reports the first motion and grounded arrival ticks. Travel includes the first moving tick through first contact. Settling runs from contact through eight consecutive idle, grounded ticks in the goal below 0.01 blocks per tick horizontally. A stopped player outside the goal is a miss, even if the pathfinder reported arrival. Tracks allow 260 client ticks and caves allow 460.
 - Overshoot measures movement past the far edge of the goal in the approach direction. A stall is at least 20 consecutive ticks moving under 0.01 blocks per tick between first motion and arrival. Falls cross 1.1 blocks below the track or the lowest expected cave floor. Losing health also fails an attempt. Deviations measure horizontal distance from the latest path segments. Replans count `CALC_STARTED` events after the first. The lava course records the first tick the gate opened.
-- `summary.md` records whether the harness completed. The analyzer exits 0 for all successes, 1 for a failed movement trial and 2 for invalid data, Cadence acting during the baseline, or zero Cadence actions across the entire enabled set. A single enabled course with zero actions can reflect fallback. Check the trace before attributing that run to the model.
+- `summary.md` records whether the harness completed. The analyzer exits 0 for all successes, 1 for a failed movement trial and 2 for invalid data, Cadence acting during a baseline that disables it, or zero Cadence actions across the entire enabled set. A single enabled course with zero actions can reflect fallback. Check the trace before attributing that run to the model.

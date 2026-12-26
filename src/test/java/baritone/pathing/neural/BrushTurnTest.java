@@ -100,6 +100,35 @@ public class BrushTurnTest {
         }
     }
 
+    @Test public void takeTheOpenLineWithSprintInsteadOfWalkingAroundTheWall() {
+        Bend bend=new Bend();
+        bend.open=true;
+        Guide original=diagonal(1);
+        Guide route=RacingLine.corners(bend,original);
+        Corner c=new Corner(bend,original);
+        // The second wall on brusharc, rotated so the exit is along X.
+        Body b=running(.18);
+        b.x=-.02;
+        b.vx=.139;
+        b.vz=.056;
+        var t=c.next(b,route);
+        assertNotNull(t);
+        var plan=new Flight.Plan();
+        float[] scores=new float[Corner.ACTIONS];
+        scores[36]=100;
+        assertTrue(c.choose(b,t,scores,plan));
+        MotionSim sim=new MotionSim(bend);
+        sim.reset(b);
+        for (int i=0;i<plan.length;i++) {
+            Keys k=plan.inputs[i];
+            assertTrue(k.sprint());
+            assertTrue(c.safe(b,t,plan,i,k,67));
+            sim.step(k,67);
+            assertTrue(b.sprint && b.ground && !b.horizontal);
+        }
+        assertTrue(b.x>1);
+    }
+
     @Test public void crossTheGroundedVineWithoutClimbing() throws Exception {
         Bend bend=new Bend();
         bend.vines=true;

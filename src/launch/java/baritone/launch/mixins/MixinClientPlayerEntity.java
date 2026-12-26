@@ -23,9 +23,11 @@ import baritone.api.IBaritone;
 import baritone.api.event.events.PlayerUpdateEvent;
 import baritone.api.event.events.SprintStateEvent;
 import baritone.api.event.events.type.EventState;
+import baritone.api.utils.Rotation;
 import baritone.behavior.LookBehavior;
 import baritone.utils.InputOverrideHandler;
 import baritone.utils.accessor.ILocalPlayer;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Input;
@@ -88,6 +90,28 @@ public class MixinClientPlayerEntity implements ILocalPlayer {
         if (baritone != null) {
             baritone.getGameEventHandler().onPlayerUpdate(new PlayerUpdateEvent(EventState.PRE));
         }
+    }
+
+    // Use the same angle for vanilla's change detection, outgoing packet and last-sent
+    // fields. Exposing it on the player between tick() and sendChanges() moves the view.
+    @Unique
+    private Rotation baritone$packetRotation() {
+        IBaritone bot = BaritoneAPI.getProvider().getBaritoneForPlayer((LocalPlayer) (Object) this);
+        return bot == null ? null : ((LookBehavior) bot.getLookBehavior()).packetRotation();
+    }
+
+    @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;getYRot()F"))
+    private float baritone$packetYaw(float yaw) {
+        Rotation rotation = baritone$packetRotation();
+        return rotation == null ? yaw : rotation.getYaw();
+    }
+
+    @ModifyExpressionValue(method = "sendPosition", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;getXRot()F"))
+    private float baritone$packetPitch(float pitch) {
+        Rotation rotation = baritone$packetRotation();
+        return rotation == null ? pitch : rotation.getPitch();
     }
 
     // all vanilla asks mayfly for in here is the double tap on jump. a path doesn't fly, and a build that does taps jump

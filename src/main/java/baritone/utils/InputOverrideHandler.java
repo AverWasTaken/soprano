@@ -18,6 +18,7 @@
 package baritone.utils;
 
 import baritone.Baritone;
+import baritone.pathing.movement.movements.AutoClutch;
 import baritone.altoclef.AltoClefSettings;
 import baritone.api.BaritoneAPI;
 import baritone.api.event.events.TickEvent;
@@ -67,7 +68,7 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
     public InputOverrideHandler(Baritone baritone) {
         super(baritone);
         this.blockBreakHelper = new BlockBreakHelper(baritone.getPlayerContext());
-        this.blockPlaceHelper = new BlockPlaceHelper(baritone.getPlayerContext());
+        this.blockPlaceHelper = new BlockPlaceHelper(baritone);
         this.blockPlaceHelper.setWant(pos -> baritone.getBuilderProcess().placeAt(pos.getX(), pos.getY(), pos.getZ(), baritone.bsi.get0(pos)));
         this.blockBreakHelper.setWant(pos -> baritone.getBuilderProcess().placeAt(pos.getX(), pos.getY(), pos.getZ(), baritone.bsi.get0(pos)));
         this.blockBreakHelper.setBreakListener((pos, before, who) -> baritone.getBuilderProcess().broke(pos, before, who));
@@ -130,6 +131,17 @@ public final class InputOverrideHandler extends Behavior implements IInputOverri
         if (event.getType() == TickEvent.Type.OUT) {
             settle.reset();
             lastExec = null;
+            return;
+        }
+        if (AutoClutch.owns(baritone)) {
+            settle.reset();
+            lastExec = null;
+            clearAllKeys();
+            blockBreakHelper.tick(false, null);
+            blockPlaceHelper.tick(false, null);
+            if (!(ctx.player().input instanceof PlayerMovementInput)) {
+                ctx.player().input = new PlayerMovementInput(this);
+            }
             return;
         }
         tickSettle();

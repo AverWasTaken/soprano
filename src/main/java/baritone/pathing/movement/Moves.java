@@ -581,7 +581,21 @@ public enum Moves {
     CADENCE_E2S3(2,3), CADENCE_E2N3(2,-3), CADENCE_W2S3(-2,3), CADENCE_W2N3(-2,-3),
     CADENCE_E3S2(3,2), CADENCE_E3N2(3,-2), CADENCE_W3S2(-3,2), CADENCE_W3N2(-3,-2),
 
-    FORD_EAST(1,0,true), FORD_WEST(-1,0,true), FORD_SOUTH(0,1,true), FORD_NORTH(0,-1,true);
+    FORD_EAST(1,0,true), FORD_WEST(-1,0,true), FORD_SOUTH(0,1,true), FORD_NORTH(0,-1,true),
+
+    STEP_EAST(1,0,Interaction.STEP), STEP_WEST(-1,0,Interaction.STEP),
+    STEP_SOUTH(0,1,Interaction.STEP), STEP_NORTH(0,-1,Interaction.STEP),
+    WALL_EAST(1,0,Interaction.WALL), WALL_WEST(-1,0,Interaction.WALL),
+    WALL_SOUTH(0,1,Interaction.WALL), WALL_NORTH(0,-1,Interaction.WALL),
+    WATERFALL_EAST(1,0,Interaction.WATERFALL), WATERFALL_WEST(-1,0,Interaction.WATERFALL),
+    WATERFALL_SOUTH(0,1,Interaction.WATERFALL), WATERFALL_NORTH(0,-1,Interaction.WATERFALL),
+    CLIFF_EAST(1,0,Interaction.CLIFF), CLIFF_WEST(-1,0,Interaction.CLIFF),
+    CLIFF_SOUTH(0,1,Interaction.CLIFF), CLIFF_NORTH(0,-1,Interaction.CLIFF),
+    RUNOFF_EAST(1,0,Interaction.RUNOFF), RUNOFF_WEST(-1,0,Interaction.RUNOFF),
+    RUNOFF_SOUTH(0,1,Interaction.RUNOFF), RUNOFF_NORTH(0,-1,Interaction.RUNOFF);
+
+    private enum Interaction { STEP, WALL, WATERFALL, RUNOFF, CLIFF }
+    private final Interaction interaction;
 
     public final boolean cadence;
     public final boolean ford;
@@ -605,6 +619,15 @@ public enum Moves {
     }
 
     Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence, boolean ford) {
+        this(x,y,z,dynamicXZ,dynamicY,cadence,ford,null);
+    }
+
+    Moves(int dx, int dz, Interaction interaction) {
+        this(dx,0,dz,true,true,false,false,interaction);
+    }
+
+    Moves(int x, int y, int z, boolean dynamicXZ, boolean dynamicY, boolean cadence, boolean ford, Interaction interaction) {
+        this.interaction = interaction;
         this.cadence = cadence;
         this.ford = ford;
         this.xOffset = x;
@@ -619,14 +642,51 @@ public enum Moves {
     }
 
     public Movement apply0(CalculationContext context, BetterBlockPos src) {
-        if (!cadence && !ford) throw new UnsupportedOperationException(name());
+        if (!cadence && !ford && interaction == null) throw new UnsupportedOperationException(name());
         MutableMoveResult result = new MutableMoveResult();
-        apply(context,src.x,src.y,src.z,result);
+        boolean stack = false;
+        if (interaction == Interaction.WALL) stack = wall(context,src.x,src.y,src.z,result);
+        else apply(context,src.x,src.y,src.z,result);
         BetterBlockPos dest = result.cost>=Movement.COST_INF ? src : new BetterBlockPos(result.x,result.y,result.z);
+        if (interaction == Interaction.STEP) return Math.abs(dest.x-src.x)+Math.abs(dest.z-src.z)>4
+                ? new MovementCadenceStair(context,src,dest) : new MovementCadenceStep(context,src,dest);
+        if (stack) return new MovementCadenceStack(context,src,dest);
+        if (interaction == Interaction.WALL) return new MovementCadenceWater(context,src,dest);
+        if (interaction == Interaction.WATERFALL) return new MovementWaterfall(context,src,dest);
+        if (interaction == Interaction.CLIFF) return new MovementCliffJump(context,src,dest);
+        if (interaction == Interaction.RUNOFF) return new MovementCurrentHop(context,src,dest);
         return ford ? new MovementCadenceWade(context,src,dest) : new MovementCadenceJump(context,src,dest);
     }
 
+    private boolean wall(CalculationContext context,int x,int y,int z,MutableMoveResult result) {
+        MovementCadenceWater.price(context,x,y,z,xOffset,zOffset,result);
+        return MovementCadenceStack.offer(context,x,y,z,xOffset,zOffset,result);
+    }
+
     public void apply(CalculationContext context, int x, int y, int z, MutableMoveResult result) {
+        if (interaction == Interaction.STEP) {
+            MovementCadenceStep.price(context,x,y,z,xOffset,zOffset,result);
+            // The old step needs a wall four cells ahead. Longer runs
+            // might find a full sprint vault or an assisted staircase.
+            if (result.cost >= Movement.COST_INF) MovementCadenceStair.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
+        if (interaction == Interaction.WALL) {
+            wall(context,x,y,z,result);
+            return;
+        }
+        if (interaction == Interaction.CLIFF) {
+            MovementCliffJump.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
+        if (interaction == Interaction.WATERFALL) {
+            MovementWaterfall.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
+        if (interaction == Interaction.RUNOFF) {
+            MovementCurrentHop.price(context,x,y,z,xOffset,zOffset,result);
+            return;
+        }
         if (ford) {
             MovementCadenceWade.price(context,x,y,z,xOffset,zOffset,result);
             return;
@@ -659,6 +719,11 @@ public enum Moves {
         for (Moves m : values()) {
             String n = m.name();
             boolean dead = m.ford && !context.cadenceWading
+                    || m.interaction == Interaction.CLIFF && !context.canJumpWithBucket
+                    || m.interaction == Interaction.WATERFALL && !context.cadenceWaterfall
+                    || m.interaction == Interaction.RUNOFF && !context.cadenceRunoff
+                    || m.interaction == Interaction.STEP && !context.cadenceStep
+                    || m.interaction == Interaction.WALL && !context.cadenceWater && !(context.cadenceStep && context.cadenceSpareBlocks()>=2)
                     || m.cadence && (!context.cadenceParkour || m.xOffset*m.zOffset != 0 && !context.cadenceDiagonal)
                     || n.startsWith("PARKOUR_") && !jumps
                     || n.startsWith("NEO_") && !(sprintJumps && context.allowNeos)

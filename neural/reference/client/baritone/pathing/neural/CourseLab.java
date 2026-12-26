@@ -12,6 +12,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
@@ -20,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Development client only. Observe real path execution at the end of each client tick. */
@@ -38,9 +41,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private static final boolean FAST = Boolean.getBoolean("soprano.lab.fast");
     private static final boolean JUMPS = Boolean.getBoolean("soprano.lab.sprintJumping");
     private static final boolean CHASE = Boolean.getBoolean("soprano.lab.chase");
+    private static final boolean SIDE = Boolean.getBoolean("soprano.lab.side");
     private static final boolean AIR_CLICK = Boolean.getBoolean("soprano.lab.airClick");
     private static final String MODEL = System.getProperty("soprano.lab.choice","BUNDLED");
     private static CourseLab lab;
+    private static CatchLab catches;
+    private static AutoClutchLab clutch;
+    // Consumed only by the optional recorder's SegmentLimit mixin.
+    public static volatile int segmentLimit;
     private static boolean done;
 
     public static void tick(Minecraft mc) {
@@ -48,13 +56,35 @@ public final class CourseLab implements AbstractGameEventListener {
         try {
             LocalPlayer p = mc.player;
             if (p == null || mc.level == null || !p.connection.hasClientLoaded()) {
-                if (lab != null) throw new IllegalStateException("Lost course connection");
+                if (clutch != null) {
+                    clutch.absent();
+                    return;
+                }
+                if (lab != null || catches != null) throw new IllegalStateException("Lost course connection");
                 return;
             }
             if (!(p.connection.getConnection().getRemoteAddress() instanceof InetSocketAddress addr)
                     || !addr.getAddress().isLoopbackAddress() || addr.getPort() != Integer.getInteger("soprano.lab.port", -1)
                     || !"Dev".equals(p.getGameProfile().name()) || !"26.4".equals(SharedConstants.getCurrentVersion().id())) {
                 throw new IllegalStateException("Expected Dev on the disposable 26.4 loopback server");
+            }
+            if ("catches".equals(SELECTION)) {
+                if (catches == null) {
+                    if (!atStart(p, Course.START)) return;
+                    verifyJar();
+                    catches = new CatchLab();
+                }
+                done = catches.tick(mc);
+                return;
+            }
+            if (SELECTION.split(",")[0].equals("autoclutch")) {
+                if (clutch == null) {
+                    if (!atStart(p, Course.START)) return;
+                    verifyJar();
+                    clutch = new AutoClutchLab(SELECTION);
+                }
+                done = clutch.tick(mc);
+                return;
             }
             if (lab == null) {
                 if (!atStart(p, Course.START)) return; // the harness has not teleported Dev to the staging pad yet
@@ -65,6 +95,8 @@ public final class CourseLab implements AbstractGameEventListener {
             }
         } catch (Throwable error) {
             done = true;
+            if (catches != null) catches.release(mc);
+            if (clutch != null) clutch.release(mc);
             if (lab != null) {
                 try { lab.ticks.close(); } catch (IOException e) { error.addSuppressed(e); }
             }
@@ -74,9 +106,13 @@ public final class CourseLab implements AbstractGameEventListener {
     }
 
     private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start) {
+        return atStart(p, start, .5);
+    }
+
+    private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start, double xOffset) {
         return p.onGround() && !p.isSprinting() && !p.isOnFire()
                 && p.getDeltaMovement().horizontalDistance() < 0.001
-                && Math.abs(p.getX() - start.getX() - 0.5) < 0.02
+                && Math.abs(p.getX() - start.getX() - xOffset) < 0.02
                 && Math.abs(p.getZ() - start.getZ() - 0.5) < 0.02
                 && Math.abs(p.getY() - start.getY()) < 0.01;
     }
@@ -84,6 +120,10 @@ public final class CourseLab implements AbstractGameEventListener {
     private final IBaritone bot = BaritoneAPI.getProvider().getPrimaryBaritone();
     private final Path dir = Path.of(System.getProperty("soprano.lab.run"));
     private final List<Course> courses;
+    private final boolean recordInteractions;
+    private final boolean recordDrops;
+    private final boolean recordTight;
+    private Method walkInto;
     private final BufferedWriter ticks;
     private final List<PathEvent> events = new ArrayList<>();
     private final List<BetterBlockPos> travelled = new ArrayList<>();
@@ -91,9 +131,15 @@ public final class CourseLab implements AbstractGameEventListener {
     private List<BetterBlockPos> firstPath = List.of();
     private Course course;
     private Course.Layout layout;
+    private CourseInteraction interaction;
     private GoalBlock goal;
     private boolean enabled, wasGrounded, calcFailed, wasInGoal, gateOpened;
     private boolean releaseAirClick;
+    private boolean swamUp, priorInteractions, priorSwimming;
+    private int priorClickSpeed, pours;
+    private boolean emptyBucket;
+    private boolean spentStone, airStone, landedStone, touchedRunoff, clearedFlow;
+    private int priorHistory, priorCutoff;
     private double previousY;
     private int trial, waiting, ready, tick, settled;
     // FailedMoves and SwimStalls keep penalties for 30s, even after forceCancel.
@@ -103,9 +149,9 @@ public final class CourseLab implements AbstractGameEventListener {
     private long retryUntil;
     private long started;
     private int requested, applied, held, resumed;
-    private int menuStep;
+    private int menuStep, rubbing;
 
-    private CourseLab() throws IOException {
+    private static void verifyJar() throws IOException {
         String expected = System.getProperty("soprano.lab.jar");
         if (expected != null) {
             var source = BaritoneAPI.class.getProtectionDomain().getCodeSource().getLocation();
@@ -118,6 +164,10 @@ public final class CourseLab implements AbstractGameEventListener {
             }
             System.out.println("SOPRANO_COURSE_JAR verified " + source);
         }
+    }
+
+    private CourseLab() throws IOException {
+        verifyJar();
         courses = switch (SELECTION) {
             case "all" -> Arrays.stream(Course.values()).filter(Course::standard).toList();
             case "caves" -> Arrays.stream(Course.values()).filter(c -> c.natural && c.standard()).toList();
@@ -138,6 +188,9 @@ public final class CourseLab implements AbstractGameEventListener {
             case "flanks" -> Arrays.stream(Course.values()).filter(Course::flank).toList();
             case "ascents" -> Arrays.stream(Course.values()).filter(Course::ascent).toList();
             case "downhills" -> Arrays.stream(Course.values()).filter(Course::downhillRun).toList();
+            case "drops" -> Arrays.stream(Course.values()).filter(c -> c.sprintDrop() || c.vines() && !c.tight()).toList();
+            case "tight" -> Arrays.stream(Course.values()).filter(Course::tight).toList();
+            case "carry" -> Arrays.stream(Course.values()).filter(Course::momentumTrial).toList();
             case "beams" -> Arrays.stream(Course.values()).filter(Course::beam).toList();
             case "elbows" -> Arrays.stream(Course.values()).filter(Course::elbow).toList();
             case "corners" -> Arrays.stream(Course.values()).filter(Course::corners).toList();
@@ -148,6 +201,12 @@ public final class CourseLab implements AbstractGameEventListener {
             case "modifiers" -> Arrays.stream(Course.values()).filter(Course::modifier).toList();
             case "changes" -> Arrays.stream(Course.values()).filter(Course::changing).toList();
             case "tasks" -> Arrays.stream(Course.values()).filter(Course::task).toList();
+            case "interactions" -> List.of(Course.STEPPLACE, Course.BUCKET3, Course.BUCKET4, Course.STEPBUCKET);
+            case "staircases" -> List.of(Course.STACK3, Course.STAIRRUN, Course.STAIRMIRROR, Course.STAIRBEND, Course.STAIRREST, Course.STAIRSHORT);
+            case "freerun" -> Arrays.stream(Course.values()).filter(Course::freerun).toList();
+            case "shelves" -> Arrays.stream(Course.values()).filter(Course::shelves).toList();
+            case "links" -> Arrays.stream(Course.values()).filter(Course::links).toList();
+            case "contacts" -> Arrays.stream(Course.values()).filter(Course::contact).toList();
             case "runways" -> Arrays.stream(Course.values()).filter(Course::runway).toList();
             case "landings" -> Arrays.stream(Course.values()).filter(Course::landing).toList();
             case "turns" -> Arrays.stream(Course.values()).filter(Course::iceTurn).toList();
@@ -166,12 +225,18 @@ public final class CourseLab implements AbstractGameEventListener {
                     || courses.stream().anyMatch(c -> !c.expedition() && !c.outside()))) {
             throw new IllegalArgumentException("Long caves and outside routes require the expedition seed");
         }
+        recordInteractions = courses.stream().anyMatch(Course::interaction);
+        recordDrops = courses.stream().anyMatch(c -> c.sprintDrop() || c.vines());
+        recordTight = courses.stream().anyMatch(Course::tight);
         ticks = Files.newBufferedWriter(dir.resolve("course-ticks.tsv"), StandardOpenOption.CREATE_NEW);
         ticks.write("course\tmode\ttick\tplayer_tick\tworld_tick\tx\ty\tz\tgoal_x\tgoal_y\tgoal_z"
                 + "\tground\tsprint\tjump\tin_goal\tgate_opened\tdeviation\tevents\tresult"
                 + "\tapproach_x\tapproach_z\thealth\tpolicy_enabled\tin_water\tmovement_speed\twater_efficiency"
                 + "\tvx\tvy\tvz\tyaw\tpitch\theight\tkeys\tchange_requested\tchange_applied\tresumed\telapsed_ns"
-                + "\thorizontal\tminor\n");
+                + "\thorizontal\tminor\tswim_pose\thotbar_count\tinteraction_setting"
+                + (recordDrops ? "\tdrop_depth\tvines_intact\tin_vine" : "")
+                + (recordTight ? "\twalk_into" : "")
+                + (recordInteractions ? CourseInteraction.HEADER : "") + "\n");
         // Keep setup commands and the lane menu out of the recorded view.
         // This filter belongs only to the disposable client's HUD. The test
         // still sends the same local commands and keeps the full chat log.
@@ -205,11 +270,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private void checkCommands() {
         Settings settings = BaritoneAPI.getSettings();
         boolean before = settings.cadenceMovement.value;
+        boolean interactionsBefore = settings.cadenceInteractions.value;
         Settings.CadenceModelChoice initial = settings.cadenceModel.value;
         try {
             for (boolean on : new boolean[]{true, false}) {
                 localCommand("#cadenceMovement " + on);
                 if (settings.cadenceMovement.value != on) throw new IllegalStateException("Cadence toggle " + on);
+                localCommand("#cadenceInteractions " + on);
+                if (settings.cadenceInteractions.value != on) throw new IllegalStateException("Cadence interactions " + on);
             }
             for (Settings.CadenceModelChoice model : Settings.CadenceModelChoice.values()) {
                 localCommand("#cadenceModel " + model.name().toLowerCase(Locale.ROOT));
@@ -218,8 +286,10 @@ public final class CourseLab implements AbstractGameEventListener {
         } finally {
             localCommand("#cadenceModel " + initial.name().toLowerCase(Locale.ROOT));
             localCommand("#cadenceMovement " + before);
+            localCommand("#cadenceInteractions " + interactionsBefore);
         }
-        if (settings.cadenceModel.value != initial || settings.cadenceMovement.value != before) {
+        if (settings.cadenceModel.value != initial || settings.cadenceMovement.value != before
+                || settings.cadenceInteractions.value != interactionsBefore) {
             throw new IllegalStateException("Could not restore Cadence settings");
         }
         System.out.println("SOPRANO_CADENCE_COMMANDS passed choices=" + Settings.CadenceModelChoice.values().length);
@@ -240,7 +310,7 @@ public final class CourseLab implements AbstractGameEventListener {
         if (CHASE) {
             // A rear camera can be inside a wall on the narrow cave approaches.
             boolean open = (!course.natural || course.outside()) && course != Course.CAVE && course != Course.TUNNEL
-                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF && !course.elbow();
+                    && course != Course.BLUEROOF && course != Course.TURNLOW && course != Course.STEPROOF && !course.elbow() && !course.tight();
             Minecraft.getInstance().options.setCameraType(open ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON);
         }
         enabled = trial % 2 == (FIRST ? 0 : 1);
@@ -254,18 +324,46 @@ public final class CourseLab implements AbstractGameEventListener {
         // behind the runner so the wall jump and the next post stay in view.
         if (CHASE && PRACTICE) player.setXRot(course == Course.ENCORE ? 50 : 36);
         Settings settings = BaritoneAPI.getSettings();
+        if (SIDE) {
+            settings.renderPath.value = false;
+            settings.renderGoal.value = false;
+            settings.renderSelectionBoxes.value = false;
+        }
         settings.fastMode.value = FAST && course!=Course.RAVINEOFF && course!=Course.RUNUPONLY;
         settings.allowMomentumJumps.value = course==Course.RUNUPONLY;
         settings.allowBreak.value = course == Course.MINE;
-        settings.allowPlace.value = course == Course.BRIDGE;
+        settings.allowPlace.value = course == Course.BRIDGE || course.bucketLanding() || course.interaction() || course.stoneTrial();
+        if (course.bucketLanding()) {
+            priorClickSpeed=settings.rightClickSpeed.value;
+            if (course==Course.BUCKETDRIFT) settings.rightClickSpeed.value=7;
+            pours=0;
+            emptyBucket=false;
+        }
         settings.allowSprint.value = course.allowSprint;
         settings.allowWalkOnBottomSlab.value = true;
-        settings.allowParkour.value = course == Course.GAP || course == Course.LONGGAP
+        settings.allowParkour.value = course.interaction() || course == Course.GAP || course == Course.LONGGAP
+                || course == Course.GAPCARRY || course == Course.GAPUP || course == Course.GAPBRAKE
                 || course == Course.SLIMEGAPS || course.gapControl() || course.parkour() || course.oblique()
                 || course.ravine() && course != Course.RAVINEOFF;
         settings.allowNeos.value = course.neo() || course.circuit() || course == Course.OFFSETNEO;
         settings.sprintJumping.value = JUMPS || course == Course.SPRINT || course == Course.SPRINTLOCK;
-        settings.cadenceMovement.value = enabled;
+        if (Boolean.getBoolean("soprano.lab.autoClutch")) {
+            settings.autoClutch.value = true;
+            System.out.println("SOPRANO_AUTO_WATCH " + course.id);
+        }
+        settings.cadenceMovement.value = enabled || course.interaction() || course.fieldTrial();
+        if (course.fieldTrial()) {
+            spentStone = airStone = landedStone = touchedRunoff = clearedFlow = false;
+            swamUp = false;
+            priorSwimming = settings.allowSwimming.value;
+            priorInteractions = settings.cadenceInteractions.value;
+            settings.allowSwimming.value = false;
+            settings.cadenceInteractions.value = enabled;
+        }
+        if (course.interaction()) {
+            interaction = new CourseInteraction(course, settings, enabled, player);
+            interaction.observe(mc, player, settings, 0, false);
+        }
         layout = null;
         tick = settled = 0;
         requested = applied = held = resumed = 0;
@@ -276,9 +374,23 @@ public final class CourseLab implements AbstractGameEventListener {
         path = firstPath = List.of();
         mark("BEGIN", player, " model=" + MODEL + " fastMode=" + settings.fastMode.value + " sprintJumping=" + settings.sprintJumping.value
                 + " parkour=" + settings.allowParkour.value + " momentum=" + settings.allowMomentumJumps.value + " sprintPreset=" + JUMPS
-                + " allowSprint=" + settings.allowSprint.value + " diagonalJumps=" + settings.sprintJumpingDiagonals.value);
+                + " allowSprint=" + settings.allowSprint.value + " diagonalJumps=" + settings.sprintJumpingDiagonals.value
+                + (interaction == null && !course.fieldTrial() ? "" : " cadenceMovement=" + settings.cadenceMovement.value
+                + " cadenceInteractions=" + settings.cadenceInteractions.value + " allowPlace=" + settings.allowPlace.value
+                + " allowBreak=" + settings.allowBreak.value + " parkourAscend=" + settings.allowParkourAscend.value
+                + " parkourPlace=" + settings.allowParkourPlace.value + " swimming=" + settings.allowSwimming.value
+                + " sprintInWater=" + settings.sprintInWater.value + " waterBucketFall=" + settings.allowWaterBucketFall.value));
         sample(mc, player, false, "");
-        if (PRACTICE) {
+        segmentLimit = course == Course.SPLICE ? 14 : 0;
+        if (segmentLimit>0) {
+            priorHistory=settings.maxPathHistoryLength.value;
+            priorCutoff=settings.pathHistoryCutoffAmount.value;
+            settings.maxPathHistoryLength.value=16;
+            settings.pathHistoryCutoffAmount.value=6;
+        }
+        if (course==Course.STREAMY) {
+            localCommand("#goto "+course.goal.getY());
+        } else if (PRACTICE || course.links() || course.fieldTrial() || segmentLimit > 0) {
             localCommand("#goto "+course.goal.getX()+" "+course.goal.getY()+" "+course.goal.getZ());
         } else {
             bot.getCustomGoalProcess().setGoalAndPath(goal);
@@ -418,7 +530,14 @@ public final class CourseLab implements AbstractGameEventListener {
     private void advance(Minecraft mc, LocalPlayer p) throws IOException {
         if (!p.isAlive()) throw new IllegalStateException("Dev died on " + course.id);
         if (layout != null) {
-            boolean staged = atStart(p, course.start) && p.getHealth() >= p.getMaxHealth();
+            if (rubbing > 0) {
+                if (--rubbing > 0) return;
+                if (!p.horizontalCollision || p.getDeltaMovement().z < .05)
+                    throw new IllegalStateException("The wall slide did not start in contact");
+                begin(mc, p);
+                return;
+            }
+            boolean staged = atStart(p, course.start, course.startOffset()) && p.getHealth() >= p.getMaxHealth();
             if (staged && System.currentTimeMillis() < retryUntil) return;
             if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode()
                     + " at " + p.position() + " health=" + p.getHealth());
@@ -439,24 +558,77 @@ public final class CourseLab implements AbstractGameEventListener {
             if (!staged || !layout.ready(mc.level, p)) {
                 ready = 0;
             } else if (++ready >= 8 && (trial > 0 || waiting >= warmup)
-                    && (!course.stream() || waiting>=55)) {
+                    && (!course.stream() || waiting>=55) && (!course.waterfall() || waiting>=100)) {
+                if (course == Course.WALLSLIDE) {
+                    // Hand off a real W+D wall slide to both controllers.
+                    mc.options.keyUp.setDown(true);
+                    mc.options.keyRight.setDown(true);
+                    rubbing = 4;
+                    return;
+                }
                 begin(mc, p);
             }
             return;
         }
 
         tick++;
+        // The first tick submits the path request. Release the physical
+        // keys here so the controller sees contact on its first input.
+        if (course == Course.WALLSLIDE && tick == 1) {
+            mc.options.keyUp.setDown(false);
+            mc.options.keyRight.setDown(false);
+            if (!p.horizontalCollision) throw new IllegalStateException("Lost contact before the handoff");
+        }
+        if (interaction != null) interaction.observe(mc, p, BaritoneAPI.getSettings(), tick, jumping(p));
         var behavior = bot.getPathingBehavior();
         behavior.getPath().ifPresent(current -> path = current.positions());
         if (firstPath.isEmpty() && path.size() >= 2) firstPath = List.copyOf(path);
         calcFailed |= events.contains(PathEvent.CALC_FAILED);
-        boolean inGoal = goal.isInGoal(bot.getPlayerContext().playerFeet()) && p.onGround()
+        if (course.bucketLanding()) {
+            boolean empty=p.getInventory().getItem(0).is(net.minecraft.world.item.Items.BUCKET);
+            if (empty && !emptyBucket) pours++;
+            emptyBucket=empty;
+            // A one-time lateral position correction just before landing.
+            // Keep the velocity, item handling and survival physics intact.
+            if (course==Course.BUCKETDRIFT && requested==0 && !p.onGround() && p.getDeltaMovement().y<0
+                    && p.getY()<course.goal.getY()+.6) {
+                requested=tick;
+                p.setPos(p.getX()+.26,p.getY(),p.getZ());
+                mark("SHIFT",p," dx=0.26");
+            }
+            if (applied==0 && p.onGround() && p.isInWater()
+                    && Math.abs(p.getX()-course.start.getX()-.5)>.2) applied=tick;
+        }
+        if (course.waterfall() && p.isSwimming() && p.isSprinting() && p.getY()>course.start.getY()+2
+                && p.getY()<course.goal.getY()-1 && p.getDeltaMovement().y>0) swamUp=true;
+        if (course==Course.FLOWSKIP) {
+            if (p.isInWater()) touchedRunoff=true;
+            if (!p.onGround() && p.isSprinting() && p.getZ()>=318 && p.getZ()<319 && p.getBlockX()==312)
+                clearedFlow=true;
+        }
+        if (course.stoneTrial()) {
+            if (p.getInventory().getItem(0).getCount()==31) {
+                if (!spentStone) airStone=!p.onGround() && p.getY()>course.start.getY();
+                spentStone=true;
+                if (p.onGround() && p.getY()==course.start.getY()+1
+                        && mc.level.getBlockState(p.blockPosition().below()).is(Blocks.COBBLESTONE)) landedStone=true;
+            }
+            if (p.isInWater() && (course!=Course.FLOWSTEP || p.getZ()<315)) touchedRunoff=true;
+        }
+        boolean inGoal = (course==Course.STREAMY || goal.isInGoal(bot.getPlayerContext().playerFeet())) && p.onGround()
                 && Math.abs(p.getY() - course.standingY()) < 0.01;
         boolean idle = !bot.getCustomGoalProcess().isActive() && behavior.getCurrent() == null
                 && behavior.getInProgress().isEmpty();
         if (course.changing()) applyChange(mc,p,idle);
         boolean interrupt=enabled && (course==Course.LIPSTOP || course==Course.LANDSTOP || course==Course.LIPSWITCH);
         if (interrupt) interruptRunway(p,idle);
+        boolean stopSwim = enabled && course == Course.BUCKETSTOP;
+        if (stopSwim && requested == 0 && p.isSwimming() && p.isSprinting() && p.getY() > course.start.getY() + 1.3) {
+            if (!bot.getCommandManager().execute("stop")) throw new IllegalStateException("stop");
+            requested = tick;
+            mark("REQUEST",p," stop_mid_swim=true");
+        }
+        if (stopSwim && requested > 0 && applied == 0 && idle && p.onGround()) applied = tick;
         if (course == Course.LAVA && !gateOpened) {
             var gate = mc.level.getBlockState(Course.START.offset(0, 0, 6));
             gateOpened = gate.is(Blocks.WARPED_FENCE_GATE) && gate.getValue(FenceGateBlock.OPEN);
@@ -473,14 +645,27 @@ public final class CourseLab implements AbstractGameEventListener {
             else if (interrupt && course==Course.LIPSTOP) result = "success";
             else if (course.changing() && (applied==0 || course==Course.PAUSEGAP && resumed==0)) result = "change_missed";
             else if (course==Course.CANCELGAP) result = "success";
+            else if (stopSwim) result = applied > requested && Math.abs(p.getY()-course.start.getY()) < 0.01
+                    ? interaction.stopped(p) : "missed_stop";
             else if (!inGoal) result = calcFailed ? "no_path" : "miss";
+            else if (course.bucketLanding() && (pours!=1 || !p.getInventory().getItem(0).is(net.minecraft.world.item.Items.WATER_BUCKET))) result="bucket_cycle";
+            else if (course==Course.BUCKETDRIFT && (requested==0 || applied==0)) result="missed_drift";
+            else if (course.vines() && !course.vinesIntact(mc.level)) result = "lost_vine";
+            else if (course.waterfall() && !mc.level.getFluidState(course.streamSource()).isSource()) result="lost_source";
+            else if (course.waterfall() && enabled && !swamUp) result="missed_climb";
+            else if (course==Course.FLOWSKIP && enabled && (!clearedFlow || touchedRunoff)) result="missed_skip";
+            else if (course.stoneTrial() && enabled && (touchedRunoff || !airStone || !landedStone
+                    || p.getInventory().getItem(0).getCount()!=31)) result="missed_stone";
             else if (course == Course.LAVA && !gateOpened) result = "gate_bypass";
             else if (course.task() && !course.taskComplete(mc.level)) result = "work_bypass";
+            else if (course.runningStairs() && enabled && pathSearches>1) result = "stair_replan";
+            else if (course.links() && enabled && pathSearches>1) result = "link_replan";
+            else if (interaction != null && enabled) result = interaction.result();
             else if (!course.soilIntact(mc.level)) result = "trampled";
             else result = "success";
         }
-        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() || course==Course.SLOWGAP ? 1200 : course.outside() || course.circuit() ? 600
-                : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() ? 460 : 260)) result = "timeout";
+        else if (tick >= (course == Course.ENDURANCE ? 1600 : course.expedition() || course==Course.SLOWGAP ? 1200 : course.outside() || course.circuit() || course.interaction() ? 600
+                : course.stream() || course.parkour() || course.detour() || course.natural || course.task() || course.runway() || course.landing() || course.sprintDrop() ? 460 : 260)) result = "timeout";
         if (course == Course.HANDOFF && BaritoneAPI.getSettings().cadenceMovement.value && !p.onGround()) {
             BaritoneAPI.getSettings().cadenceMovement.value = false;
             mark("DISABLE", p, " airborne=true");
@@ -505,6 +690,20 @@ public final class CourseLab implements AbstractGameEventListener {
             if (course==Course.PAUSEGAP && requested>0 && resumed==0) bot.getCommandManager().execute("resume");
             ticks.flush();
             mark("END", p, " result=" + result);
+            if (course.bucketLanding()) BaritoneAPI.getSettings().rightClickSpeed.value=priorClickSpeed;
+            if (segmentLimit>0) {
+                BaritoneAPI.getSettings().maxPathHistoryLength.value=priorHistory;
+                BaritoneAPI.getSettings().pathHistoryCutoffAmount.value=priorCutoff;
+                segmentLimit=0;
+            }
+            if (course.fieldTrial()) {
+                BaritoneAPI.getSettings().allowSwimming.value = priorSwimming;
+                BaritoneAPI.getSettings().cadenceInteractions.value = priorInteractions;
+            }
+            if (interaction != null) {
+                interaction.restore();
+                interaction = null;
+            }
             CourseScene.write(mc.level, firstPath, travelled, dir.resolve("scenes").resolve(course.id + "-" + mode() + ".txt"));
             if (++trial == courses.size() * 2) {
                 done = true;
@@ -530,23 +729,28 @@ public final class CourseLab implements AbstractGameEventListener {
                 + " tick=" + tick + " playerTick=" + p.tickCount + detail + " wallMs=" + System.currentTimeMillis());
     }
 
+    private boolean jumping(LocalPlayer p) {
+        return tick > 0 && wasGrounded && !p.onGround() && p.input.keyPresses.jump() && p.getY() > previousY;
+    }
+
     private void sample(Minecraft mc, LocalPlayer p, boolean inGoal, String result) throws IOException {
         long stamp = System.nanoTime();
         if (tick == 0) started = stamp;
         // Side-by-side recordings already carry course, actor and timing
         // labels. Leave the lower part of the world clear to show footwork.
-        if (!CHASE && (tick % 10 == 0 || !result.isEmpty())) {
+        if (!CHASE && !SIDE && (tick % 10 == 0 || !result.isEmpty())) {
             String control = enabled ? "Cadence-1" : "Soprano";
+            if (interaction != null || course.fieldTrial()) control = enabled ? "Cadence + interactions" : "Cadence-1";
             mc.gui.hud.setOverlayMessage(Component.literal(control + "    /    " + course.id + "    /    "
                     + tick + " ticks  " + result), false);
         }
         // At a low ceiling the feet rise but vertical velocity has already
         // turned downward before this sample is recorded.
-        boolean jump = tick > 0 && wasGrounded && !p.onGround() && p.input.keyPresses.jump() && p.getY() > previousY;
+        boolean jump = jumping(p);
         wasGrounded = p.onGround();
         previousY = p.getY();
-        int dx = 0, dz = 1;
-        if ((course.natural || course == Course.ENDURANCE) && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
+        int dx = 0, dz = course.forward();
+        if ((course.natural || course == Course.ENDURANCE || course.tight()) && path.size() >= 2 && path.get(path.size()-1).equals(course.goal)) {
             BetterBlockPos previous = path.get(path.size()-2);
             dx = Integer.signum(goal.x-previous.x);
             dz = Integer.signum(goal.z-previous.z);
@@ -558,6 +762,7 @@ public final class CourseLab implements AbstractGameEventListener {
         }
         String keys = (input.forward() ? "W " : "") + (input.left() ? "A " : "")
                 + (input.backward() ? "S " : "") + (input.right() ? "D " : "")
+                + (input.sprint() ? "Sprint " : "")
                 + (input.jump() ? "Jump " : "") + (input.shift() ? "Sneak" : "");
         ticks.write(course.id + "\t" + mode() + "\t" + tick + "\t" + p.tickCount + "\t" + mc.level.getGameTime()
                 + "\t" + p.getX() + "\t" + p.getY() + "\t" + p.getZ()
@@ -571,8 +776,38 @@ public final class CourseLab implements AbstractGameEventListener {
                 + "\t" + v.x + "\t" + v.y + "\t" + v.z + "\t" + p.getYRot() + "\t" + p.getXRot()
                 + "\t" + p.getBbHeight() + "\t" + keys.trim()
                 + "\t" + requested + "\t" + applied + "\t" + resumed + "\t" + (stamp - started)
-                + "\t" + p.horizontalCollision + "\t" + p.minorHorizontalCollision + "\n");
+                + "\t" + p.horizontalCollision + "\t" + p.minorHorizontalCollision
+                + "\t" + p.isSwimming()
+                + "\t" + p.getInventory().getItem(0).getCount()
+                + "\t" + BaritoneAPI.getSettings().cadenceInteractions.value
+                + (recordDrops ? dropSample(mc, p) : "")
+                + (recordTight ? "\t" + walkIntoSample() : "")
+                + (interaction != null ? interaction.sample : recordInteractions ? CourseInteraction.BLANK : "") + "\n");
         events.clear();
+    }
+
+    // PathRenderer draws this cached set for the remaining path. Only the
+    // development executor exposes it by name, not the public IPathExecutor.
+    private String walkIntoSample() throws IOException {
+        if (!course.tight()) return "";
+        var current = bot.getPathingBehavior().getCurrent();
+        if (current == null) return "";
+        try {
+            if (walkInto == null) walkInto = current.getClass().getMethod("toWalkInto");
+            Set<?> blocks = (Set<?>) walkInto.invoke(current);
+            return blocks.stream().map(BlockPos.class::cast)
+                    .map(pos -> pos.getX() + "," + pos.getY() + "," + pos.getZ())
+                    .sorted().collect(Collectors.joining(";"));
+        } catch (ReflectiveOperationException e) {
+            throw new IOException("Tight courses need an unobfuscated PathExecutor.toWalkInto()", e);
+        }
+    }
+
+    private String dropSample(Minecraft mc, LocalPlayer p) {
+        if (course.sprintDrop()) return "\t" + course.dropDepth(p.getBlockZ() - course.start.getZ()) + "\t\t";
+        if (course.vines()) return "\t\t" + course.vinesIntact(mc.level) + "\t"
+                + mc.level.getBlockState(p.blockPosition()).is(Blocks.VINE);
+        return "\t\t\t";
     }
 
     // Horizontal distance to the nearest segment of the current path. Keep the last path during coast.

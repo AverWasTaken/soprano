@@ -470,10 +470,10 @@ public class MovementTraverse extends Movement {
             double dist2 = Math.max(Math.abs(ctx.player().position().x - faceX), Math.abs(ctx.player().position().z - faceZ));
             if (dist2 < 0.29) { // see issue #208
                 float yaw = RotationUtils.calcRotationFromVec3d(VecUtils.getBlockPosCenter(dest), ctx.playerHead(), ctx.playerRotations()).getYaw();
-                state.setTarget(new MovementState.MovementTarget(new Rotation(yaw, pitch), true));
+                state.setPlacementTarget(new Rotation(yaw, pitch));
                 state.setInput(Input.MOVE_BACK, true);
             } else {
-                state.setTarget(new MovementState.MovementTarget(backToFace, true));
+                state.setPlacementTarget(backToFace);
             }
             if (ctx.isLookingAt(goalLook)) {
                 // findPlace came back empty handed, so nothing picked the block for this cell. pick it now, same as its
@@ -638,7 +638,7 @@ public class MovementTraverse extends Movement {
             godAbandon(state);
             return false;
         }
-        state.setTarget(new MovementState.MovementTarget(new Rotation(GodBridge.facingYaw(dx, dz), (float) plan.pitch), true));
+        state.setPlacementTarget(new Rotation(GodBridge.facingYaw(dx, dz), (float) plan.pitch));
         state.setInput(Input.MOVE_BACK, true);
         if (plan.sneak) {
             state.setInput(Input.SNEAK, true);
