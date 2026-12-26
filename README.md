@@ -26,12 +26,14 @@
 > [!IMPORTANT]
 > Soprano is a drop-in replacement for Baritone. Don't install both.
 
-### Cadence-1 for Minecraft 26.4
+### Cadence 1.5 for Minecraft 26.4
 
 [Cadence-1](https://soprano.jusjcb.xyz/models/cadence-1) controls sprints,
 jumps, turns and braking. The 26.4 Fabric nightly includes Distilled and
 turns it on by default. Set a goal with `#goto`. The red path shows the
 planned route and the cyan arrow shows where Cadence expects to go next.
+
+Cadence 1.5 simulates sprint jumps ahead of time on dry ground. Use `#set cadenceFlow false` to turn off the new planner. The optional `autoClutch` and `cadenceInteractions` settings are off by default.
 
 Choose **Movement model** on the title screen to switch between installed
 models. [Optional downloads and the model guide](https://huggingface.co/SopranoMC/Cadence-1)
@@ -56,7 +58,8 @@ Use Minecraft **26.4** with Fabric Loader 0.20.1 or newer and Java 25. For older
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.15 | Fabric | [Soprano v1.3.0-nightly.15](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.15) |
+| 26.4 | 1.3.0-nightly.16 | Fabric | [Soprano v1.3.0-nightly.16](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.16) |
+| Any Version (26.4) | 1.3.0-nightly.16 | Fabric | [Soprano v1.3.0-nightly.16 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.16-anyversion) |
 | 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
 
 <details>
