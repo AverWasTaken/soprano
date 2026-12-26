@@ -25,6 +25,7 @@ import baritone.api.event.events.SprintStateEvent;
 import baritone.api.event.events.type.EventState;
 import baritone.behavior.LookBehavior;
 import baritone.utils.InputOverrideHandler;
+import baritone.utils.accessor.ILocalPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Input;
@@ -46,7 +47,19 @@ import java.lang.invoke.MethodType;
  * @since 8/1/2018
  */
 @Mixin(LocalPlayer.class)
-public class MixinClientPlayerEntity {
+public class MixinClientPlayerEntity implements ILocalPlayer {
+    @Shadow protected int sprintTriggerTime;
+
+    @Override
+    public int baritone$getSprintTriggerTime() {
+        return sprintTriggerTime;
+    }
+
+    @Override
+    public void baritone$clearSprintTriggerTime() {
+        sprintTriggerTime = 0;
+    }
+
     @Unique
     private static final MethodHandle MAY_FLY = baritone$resolveMayFly();
 

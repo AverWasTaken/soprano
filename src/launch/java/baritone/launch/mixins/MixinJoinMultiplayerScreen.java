@@ -65,7 +65,7 @@ public abstract class MixinJoinMultiplayerScreen extends Screen {
             // also the hook for coming back from vfp's screen or edit server, widgets survive those
             portalSlider.refresh();
         } catch (LinkageError | RuntimeException e) {
-            portalSlider.visible = false;
+            portalSlider.setVisible(false);
         }
     }
 

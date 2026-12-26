@@ -167,7 +167,7 @@ public final class MenuMusic {
 
         private static WeighedSoundEvents events() {
             // no subtitle: "music plays" in the subtitles box on the title screen would be silly
-            WeighedSoundEvents events = new WeighedSoundEvents(ID, null);
+            WeighedSoundEvents events = new WeighedSoundEvents(null);
             events.addSound(SOUND);
             return events;
         }
@@ -185,10 +185,10 @@ public final class MenuMusic {
         // same swap as MenuSounds.Instance: vanilla would ask the sound registry, which has never heard of us. the
         // sound has to be set here too, getVolume reads it
         @Override
-        public WeighedSoundEvents getOrResolve(SoundManager manager) {
+        public boolean resolveAndSelectSound(SoundManager manager) {
             this.soundEvent = EVENTS;
             this.sound = SOUND;
-            return EVENTS;
+            return true;
         }
 
         @Override

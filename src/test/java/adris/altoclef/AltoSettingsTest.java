@@ -278,6 +278,8 @@ public class AltoSettingsTest {
         assertFalse(s.altoShowTaskChains.value);
         assertFalse(s.altoShowTimer.value);
         assertEquals(0.75f, s.altoHudScale.value, 0f);
+        // The timer now defaults to visible, so importing false is another change.
+        assertFalse(s.altoShowTimer.value);
         assertEquals(6f, s.altoEntityReachRange.value, 0f);
         assertFalse(s.replantCrops.value);
         assertEquals(ForceFieldStrategy.DELAY, s.altoForceFieldStrategy.value);

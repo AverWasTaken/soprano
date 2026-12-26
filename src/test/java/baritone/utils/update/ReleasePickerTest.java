@@ -195,6 +195,40 @@ public class ReleasePickerTest {
         assertNull(ReleasePicker.check(noDigests, ModVersion.parse("1.1.6"), "26.3", API_FABRIC).switchTarget());
     }
 
+    // the fixture again with every 26.3 build moved over to 26.4 and on to the 1.3 line, listed next to the real 26.3
+    // ones. a 26.4 jar doesn't load on a 26.3 game, so the two lines must never see each other's builds
+    private static String with264() throws IOException {
+        String real = fixture().trim();
+        String moved = fixture().replace("(26.3)", "(26.4)").replace("1.1.7-nightly", "1.3.1-nightly").replace("1.1.6", "1.3.0").trim();
+        return real.substring(0, real.length() - 1) + "," + moved.substring(1);
+    }
+
+    @Test
+    public void shipped263BuildsNeverSee264() throws IOException {
+        // 1.1.7 and 1.1.8-nightly.1 can't be changed anymore, this is the same title check they ship with
+        for (String running : new String[]{"1.1.7", "1.1.8-nightly.1", "1.1.6", "1.1.7-nightly.2"}) {
+            ReleasePicker.Result r = ReleasePicker.check(with264(), ModVersion.parse(running), "26.3", API_FABRIC);
+            assertTrue(running, r.pick() == null || !r.pick().tag().startsWith("soprano-v1.3"));
+            assertTrue(running, r.switchTarget() == null || !r.switchTarget().tag().startsWith("soprano-v1.3"));
+        }
+        assertNull(ReleasePicker.check(with264(), ModVersion.parse("1.1.8-nightly.1"), "26.3", API_FABRIC).pick());
+    }
+
+    @Test
+    public void a264BuildOnlySees264() throws IOException {
+        ReleasePicker.Result nightly = ReleasePicker.check(with264(), ModVersion.parse("1.3.1-nightly.1"), "26.4", API_FABRIC);
+        assertEquals("soprano-v1.3.1-nightly.2", tagOf(nightly.pick()));
+        assertEquals("soprano-v1.3.0", tagOf(nightly.switchTarget()));
+        assertEquals("soprano-api-fabric-1.3.0.jar", nightly.switchTarget().asset().name());
+        ReleasePicker.Result stable = ReleasePicker.check(with264(), ModVersion.parse("1.3.0"), "26.4", API_FABRIC);
+        assertNull(stable.pick());
+        assertEquals("soprano-v1.3.1-nightly.2", tagOf(stable.switchTarget()));
+        // the very first 26.4 nightly, before any 26.4 stable is out, sees no 26.3 stable to fall back to
+        ReleasePicker.Result first = ReleasePicker.check(fixture(), ModVersion.parse("1.3.0-nightly.1"), "26.4", API_FABRIC);
+        assertNull(first.pick());
+        assertNull(first.switchTarget());
+    }
+
     @Test
     public void noOtherTrackNoTarget() throws IOException {
         // 1.21.4 only ever had stables

@@ -260,7 +260,7 @@ public class ItemHelper {
         }
 
         void p(DyeColor color, String colorName, Item dye, Item wool, Item bed, Item carpet, Item stainedGlass, Item stainedGlassPane, Item terracotta, Item glazedTerracotta, Item concrete, Item concretePowder, Item banner, Item shulker, Block wallBanner) {
-            put(color.getMapColor(), new ColorfulItems(color, colorName, dye, wool, bed, carpet, stainedGlass, stainedGlassPane, terracotta, glazedTerracotta, concrete, concretePowder, banner, shulker, wallBanner));
+            put(MapColor.DYE_TO_DEFAULT_COLOR.pick(color), new ColorfulItems(color, colorName, dye, wool, bed, carpet, stainedGlass, stainedGlassPane, terracotta, glazedTerracotta, concrete, concretePowder, banner, shulker, wallBanner));
         }
     };
     private static final Map<WoodType, WoodItems> _woodMap = new HashMap<WoodType, WoodItems>() {
@@ -377,7 +377,7 @@ public class ItemHelper {
     }
 
     public static ColorfulItems getColorfulItems(DyeColor color) {
-        return getColorfulItems(color.getMapColor());
+        return getColorfulItems(MapColor.DYE_TO_DEFAULT_COLOR.pick(color));
     }
 
     public static Collection<ColorfulItems> getColorfulItems() {

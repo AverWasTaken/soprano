@@ -171,6 +171,9 @@ public class MovementTraverse extends Movement {
                     // Don't check for soul sand, since we can sprint on that too
                     WC *= SPRINT_MULTIPLIER;
                 }
+                // Vines cap each horizontal velocity component at 0.15.
+                // A clear lane one block over is usually faster.
+                if (context.cadenceMovement && pb1.is(Blocks.VINE)) WC = Math.max(WC, 1 / 0.15);
                 return WC + context.boatHandoff(x, y, z, destX, y, destZ);
             }
             if (MovementHelper.isClimbable(srcDownBlock)) {

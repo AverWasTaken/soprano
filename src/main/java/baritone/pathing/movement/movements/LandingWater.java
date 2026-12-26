@@ -66,7 +66,7 @@ public final class LandingWater {
                 BlockState state = world.getBlockState(pos);
                 FluidState fluid = state.getFluidState();
                 // the fluid itself and not FluidTags.WATER, same as MovementHelper.isWater. tags are empty off a real world
-                return fluid.getType() == Fluids.WATER || fluid.getType() == Fluids.FLOWING_WATER ? fluid.getHeight(world, pos) : Double.NaN;
+                return fluid.getType() == Fluids.WATER ? fluid.getHeight(world, pos) : Double.NaN;
             }
         }, x, y, z, vy, lookDown);
     }

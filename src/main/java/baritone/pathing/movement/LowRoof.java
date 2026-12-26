@@ -97,7 +97,7 @@ public final class LowRoof {
     }
 
     private static boolean isWater(FluidState fluid) {
-        return fluid.getType() == Fluids.WATER || fluid.getType() == Fluids.FLOWING_WATER;
+        return fluid.getType() == Fluids.WATER;
     }
 
     // only from under the roof, and only once we actually are a standing box. the client can sit in the swim pose with swim

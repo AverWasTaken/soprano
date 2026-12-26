@@ -18,8 +18,8 @@
 package baritone.launch.mixins;
 
 import adris.altoclef.ui.gui.mc.BootScreen;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Final;
@@ -56,7 +56,7 @@ public abstract class MixinLoadingOverlay {
     // require 0 on both redirects: a loading screen mod redirecting the same call would otherwise kill the boot. this
     // way ours just skips, and BootScreen stays out of the way when the logo one didn't land
     @Redirect(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
+            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At(
                     value = "INVOKE",
                     target = "Ljava/util/function/IntSupplier;getAsInt()I"
@@ -69,14 +69,14 @@ public abstract class MixinLoadingOverlay {
 
     // both halves of the mojang studios logo
     @Redirect(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
+            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V"
+                    target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIIIIII)V"
             ),
             require = 0
     )
-    private void soprano$logo(GuiGraphicsExtractor g, RenderPipeline pipeline, Identifier texture, int x, int y,
+    private void soprano$logo(GuiGraphicsExtractor g, GuiPipeline pipeline, Identifier texture, int x, int y,
                               float u, float v, int w, int h, int uw, int vh, int tw, int th, int color) {
         if (!BootScreen.drawing()) {
             g.blit(pipeline, texture, x, y, u, v, w, h, uw, vh, tw, th, color);
@@ -99,10 +99,10 @@ public abstract class MixinLoadingOverlay {
 
     // after vanilla's frame, so currentProgress has already moved and its own fill is under ours
     @Inject(
-            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V",
+            method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("TAIL")
     )
-    private void soprano$draw(GuiGraphicsExtractor g, int mouseX, int mouseY, float a, CallbackInfo ci) {
+    private void soprano$draw(GuiGraphicsExtractor g, CallbackInfo ci) {
         BootScreen.draw(g, fadeIn, fadeInStart, fadeOutStart, currentProgress);
     }
 }

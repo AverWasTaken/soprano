@@ -1,0 +1,43 @@
+{
+  "reference": {
+    "idle": "",
+    "death": "",
+    "after_join": [
+      "difficulty peaceful",
+      "gamerule spawn_mobs false",
+      "forceload add 288 288 352 352"
+    ],
+    "stages": [
+      [4, [
+        "fill 307 199 300 317 199 312 minecraft:stone",
+        "tp Dev 312.5 200 306.5 0 20"
+      ]]
+    ],
+    "expect": [["reference saved", "SOPRANO_REFERENCE_DONE"]],
+    "fail_on": [["reference error", "SOPRANO_REFERENCE_ERROR"]]
+  },
+  "courses": {
+    "idle": "",
+    "death": "",
+    "settings": {
+      "altoRunsWhenIdle": "false",
+      "cadenceMovement": "false",
+      "altoAutoReconnect": "false",
+      "disconnectOnArrival": "false",
+      "keepPathOnSameGoal": "false"
+    },
+    "after_join": [
+      "difficulty peaceful",
+      "gamerule spawn_mobs false",
+      "forceload add 288 288 352 384"
+    ],
+    "stages": [
+      [4, [
+        "fill 307 279 300 317 279 312 minecraft:stone",
+        "tp Dev 312.5 280 306.5 0 10"
+      ]]
+    ],
+    "expect": [["paired runs saved", "SOPRANO_COURSES_DONE"]],
+    "fail_on": [["course harness error", "SOPRANO_COURSES_ERROR"]]
+  }
+}

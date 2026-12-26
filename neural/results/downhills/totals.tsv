@@ -1,0 +1,5 @@
+build	mode	attempts	min_health	ticks	travel_ticks	settle_ticks	stalls	falls	replans	overshoots	sprint_ticks	active	direct	flight	recovery	unowned	unknown	contacts	down_steps	step_jumps	held_sprints	actor_n	actor_zero	control_n	actor_p50	actor_p95	actor_p99	actor_over50	actor_max	control_p50	control_p95	control_p99	control_over50	control_max
+snapshot	off	12	20.0	1645	1489	144	0	0	0	0	1335	1488	0	0	0	1488	0	0	27	0	23	0	0	0										
+snapshot	on	12	20.0	1500	1342	144	0	0	0	0	1158	1342	1342	0	0	0	0	0	27	6	23	1344	0	1344	1.8767	3.0266	4.8817	0	7.8779	2.3173	4.0118	6.6116	0	28.7666
+revised	off	12	20.0	1647	1491	144	0	0	0	0	1337	1490	0	0	0	1490	0	0	27	0	23	0	0	0										
+revised	on	12	20.0	1448	1291	145	0	0	0	0	1114	1292	1034	258	0	0	0	0	27	18	24	1053	242	1295	1.9559	4.6301	6.9443	0	13.7915	2.2176	5.5068	8.6048	0	24.1914

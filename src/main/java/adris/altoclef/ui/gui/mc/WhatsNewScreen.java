@@ -91,7 +91,7 @@ public final class WhatsNewScreen extends Screen {
     // ----- drawing
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+    public void extractRenderState(GuiGraphicsExtractor g) {
         if (!ok) {
             return;
         }

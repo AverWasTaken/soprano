@@ -172,6 +172,18 @@ public class BucketPourTest {
         assertTrue(BucketPour.isWaterSource(w, CELL));
     }
 
+    // 26.4 made flowing water the same fluid as still water, a source still has to be told apart from what runs off it
+    @Test
+    public void onlyStillWaterIsASource() {
+        assertTrue(BucketPour.isWaterSource(new OneBlock(Blocks.WATER.defaultBlockState()), CELL));
+        for (int level = 1; level <= 8; level++) {
+            OneBlock flowing = new OneBlock(Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, level));
+            assertFalse("level " + level, BucketPour.isWaterSource(flowing, CELL));
+        }
+        assertFalse(BucketPour.isWaterSource(new OneBlock(Blocks.LAVA.defaultBlockState()), CELL));
+        assertFalse(BucketPour.isWaterSource(new OneBlock(Blocks.AIR.defaultBlockState()), CELL));
+    }
+
     @Test
     public void waterInOceanPlantsCannotFillABucketButTheNextCellCan() {
         for (Block plant : new Block[]{Blocks.KELP, Blocks.SEAGRASS}) {

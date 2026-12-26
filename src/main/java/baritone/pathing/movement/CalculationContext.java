@@ -22,6 +22,7 @@ import baritone.altoclef.AltoClefSettings;
 import baritone.api.IBaritone;
 import baritone.api.pathing.movement.ActionCosts;
 import baritone.cache.WorldData;
+import baritone.pathing.neural.RunUp;
 import baritone.pathing.path.PathExecutor;
 import baritone.pathing.precompute.PrecomputedData;
 import baritone.utils.BridgeBudget;
@@ -36,6 +37,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
@@ -48,6 +50,7 @@ import net.minecraft.world.item.enchantment.*;
 import net.minecraft.world.item.enchantment.effects.EnchantmentAttributeEffect;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
@@ -96,6 +99,12 @@ public class CalculationContext {
     public final boolean allowBreak;
     public final List<Block> allowBreakAnyway;
     public final boolean allowParkour;
+    public final boolean cadenceMovement;
+    public final boolean cadenceParkour;
+    public final boolean cadenceDiagonal;
+    // Hand-built contexts assume an ordinary unmodified player.
+    public boolean cadenceRunUp = true;
+    public final boolean cadenceWading;
     public final boolean allowParkourPlace;
     // back place bridging at walk speed instead of the sneak crawl, see GodBridge
     public final boolean allowGodBridge;
@@ -247,7 +256,13 @@ public class CalculationContext {
                 hasBoat(baritone, baritone.getPlayerContext().player())
         );
         // not with the other arguments because a context built by hand has no fire to be on
-        this.burning = baritone.getPlayerContext().player().isOnFire();
+        LocalPlayer player = baritone.getPlayerContext().player();
+        this.burning = player.isOnFire();
+        if (cadenceDiagonal && allowMomentumJumps) {
+            double speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED) / (player.isSprinting() ? 1 + (double) 0.3f : 1);
+            this.cadenceRunUp = RunUp.regularHop(speed, player.hasEffect(MobEffects.JUMP_BOOST),
+                    player.hasEffect(MobEffects.SLOW_FALLING));
+        }
         this.lavaWakes = baritone.getPlayerContext().world().dimension() == Level.NETHER;
     }
 
@@ -285,7 +300,7 @@ public class CalculationContext {
         Item clutchItem = baritone != null && ((Baritone) baritone).getInventoryBehavior().clutchAllowed() ? ((Baritone) baritone).getInventoryBehavior().pickClutchItem(false) : null;
         this.hasClutchItem = clutchItem != null;
         this.clutchPicksUp = clutchItem == Items.LADDER && Baritone.settings().pickupLadders.value;
-        // no baritone is a test, and tests are on 26.3
+        // no baritone is a test, use the native client's rules
         this.fallDamageRoundsUp = baritone != null && Portal.roundsFallDamageUp();
         this.health = health;
         this.fastMode = ExperimentalMovement.on();
@@ -310,6 +325,10 @@ public class CalculationContext {
         long jumpsOffUntil = alto.jumpsOffUntilTick();
         long now = world == null ? 0 : world.getGameTime();
         this.allowParkour = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkour.value, jumpsOffUntil, now);
+        this.cadenceMovement = health>6 && Baritone.settings().cadenceMovement.value
+                && !Baritone.settings().pathThroughCachedOnly.value;
+        this.cadenceParkour = this.allowParkour && canSprint && cadenceMovement;
+        this.cadenceDiagonal = cadenceParkour && Baritone.settings().sprintJumpingDiagonals.value;
         this.allowParkourPlace = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkourPlace.value, jumpsOffUntil, now);
         this.allowGodBridge = ExperimentalMovement.allowGodBridge();
         this.allowJumpAtBuildLimit = Baritone.settings().allowJumpAtBuildLimit.value;
@@ -320,6 +339,8 @@ public class CalculationContext {
         this.assumeWalkOnWater = Baritone.settings().assumeWalkOnWater.value;
         this.allowFallIntoLava = false; // Super secret internal setting for ElytraBehavior
         this.frostWalker = frostWalker;
+        this.cadenceWading = !nether && cadenceMovement && frostWalker==0 && !assumeWalkOnWater
+                && !Baritone.settings().blocksToAvoid.value.contains(Blocks.WATER);
         // soul speed boots can make sprinting over the stuff cheaper than costHeuristic, and a move priced under the
         // heuristic stops A* being A* (same reason boats are clamped below), so it bottoms out at plain walking
         this.soulSandWalkCost = Math.max(soulSandWalkCost(soulSpeed), Baritone.settings().costHeuristic.value / ActionCosts.SPRINT_MULTIPLIER);
@@ -477,12 +498,12 @@ public class CalculationContext {
         return false;
     }
 
-    private static int frostWalkerLevel(LocalPlayer player) {
+    public static int frostWalkerLevel(LocalPlayer player) {
         // todo: technically there can now be datapack enchants that replace blocks with any other at any range
         return enchantLevel(player, Enchantments.FROST_WALKER);
     }
 
-    private static int soulSpeedLevel(LocalPlayer player) {
+    public static int soulSpeedLevel(LocalPlayer player) {
         // boots only, it does nothing from a hand
         return enchantLevel(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET);
     }

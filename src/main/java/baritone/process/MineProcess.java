@@ -562,6 +562,11 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
             public boolean loaded(int x, int z) {
                 return ctx.isLoaded(x, z);
             }
+
+            @Override
+            public Object worldKey() {
+                return ctx.world;
+            }
         } : null;
         List<BlockPos> locs = locs2
                 .stream()

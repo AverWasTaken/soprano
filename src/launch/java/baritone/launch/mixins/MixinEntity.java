@@ -21,9 +21,12 @@ import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.api.event.events.RotationMoveEvent;
+import baritone.pathing.path.PathExecutor;
 import baritone.utils.ExperimentalMovement;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.tags.TagKey;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -92,21 +95,22 @@ public class MixinEntity {
         }
     }
 
-    // neoforge swaps isUnderWater here for its own canStartSwimming, so there's nothing to grab and the whole game
-    // refused to start. allowSwimStartNeo below grabs neo's call instead, the group only needs one of them to land
+    // neoforge swaps the eye check here for its own canStartSwimming, so there's nothing to grab and the whole game
+    // refused to start. allowSwimStartNeo below grabs neo's call instead, the group only needs one of them to land.
+    // 26.4 asks isEyeInFluid(SWIMMABLE) instead of isUnderWater(), the swimmable tag is just water so it's the same check
     @Redirect(
             method = "updateSwimming",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/world/entity/Entity;isUnderWater()Z"
+                    target = "Lnet/minecraft/world/entity/Entity;isEyeInFluid(Lnet/minecraft/tags/TagKey;)Z"
             ),
             require = 0
     )
     // With LexForge both redirectors will fire. The results of both calls are or-ed and
     // we do the same in both redirects, so this is correct, albeit a bit silly.
     @Group(name="allowSwimStart", min=1, max=2)
-    private boolean allowSwimStart(Entity self) {
-        return overrideAllowSimming(self) || self.isUnderWater();
+    private boolean allowSwimStart(Entity self, TagKey<Fluid> fluid) {
+        return overrideAllowSimming(self) || self.isEyeInFluid(fluid);
     }
 
     @Redirect(
@@ -132,7 +136,11 @@ public class MixinEntity {
             if (baritone != null && ExperimentalMovement.allowSwimming()
                     && baritone.getPathingBehavior().isPathing()
                     && self.isInWater() && self.isSprinting()) {
-                return true;
+                // Cadence predicts vanilla wading from measured fluid depth.
+                // Latching the low swimming pose here can strand it on the
+                // first wet tick of a planned, ankle-deep crossing.
+                return !(baritone.getPathingBehavior().getCurrent() instanceof PathExecutor current
+                        && current.usingCadence());
             }
         }
         return false;

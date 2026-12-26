@@ -88,7 +88,7 @@ public final class ViaPortal {
     }
 
     // the version vfp is actually talking right now, same call its own gameplay mixins gate on. auto, bedrock and april
-    // fools are SPECIAL and don't count as older, so off a server (auto) we get plain 26.3 rules
+    // fools are SPECIAL and don't count as older, so off a server (auto) we get the native rules
     static boolean serverOlderThan(ProtocolVersion version) {
         ProtocolVersion target = ViaFabricPlus.api().targetVersion();
         return target.getVersionType() != VersionType.SPECIAL && target.olderThan(version);

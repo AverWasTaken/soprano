@@ -89,7 +89,7 @@ public final class TitleTile extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+    protected void extractContents(GuiGraphicsExtractor g) {
         // TitleMenu already drew us
     }
 

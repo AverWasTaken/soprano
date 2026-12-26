@@ -101,7 +101,7 @@ public final class UpdateCardWidget extends AbstractWidget {
     // ----- drawing
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partial) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor g) {
         if (!ok) {
             return;
         }

@@ -31,8 +31,7 @@ public final class LegacyCombat {
     private LegacyCombat() {
     }
 
-    // whatever viafabricplus is talking to right now is pre 1.9 (false without vfp, see Portal). on 26.3 this is just
-    // false, keep it to the one line so the merges stay boring
+    // only pre 1.9 servers need this, see Portal
     public static boolean active() {
         return Portal.legacyCombat();
     }

@@ -23,7 +23,7 @@ package baritone.utils.portal;
 public final class Portal {
 
     private static Boolean available;
-    // flipped the first time a rule question blows up (vfp moved something, api not up yet), after that it's 26.3 forever
+    // if vfp can't answer, stick to the native client's rules
     private static volatile boolean broken;
 
     private Portal() {}
@@ -65,7 +65,7 @@ public final class Portal {
         ViaPortal.select(step);
     }
 
-    // does the server round fall damage up and skip the landing move, see LadderClutch. false means 26.3 rules
+    // does the server round fall damage up and skip the landing move, see LadderClutch
     public static boolean roundsFallDamageUp() {
         if (!available() || broken) {
             return false;
@@ -78,7 +78,7 @@ public final class Portal {
         }
     }
 
-    // is the client breaking with the old fatigue table, see ToolSet.fatigueFactor. false means 26.3 rules
+    // is the client breaking with the old fatigue table, see ToolSet.fatigueFactor
     public static boolean oldMiningFatigue() {
         if (!available() || broken) {
             return false;
@@ -91,7 +91,7 @@ public final class Portal {
         }
     }
 
-    // does the client skip normalizing diagonal input like <= 1.21.4 did, see PlayerMovementInput. false means 26.3 rules
+    // does the client skip normalizing diagonal input like <= 1.21.4 did, see PlayerMovementInput
     public static boolean rawDiagonalInput() {
         if (!available() || broken) {
             return false;
@@ -104,7 +104,7 @@ public final class Portal {
         }
     }
 
-    // is the server pre 1.9: no attack cooldown, click spam and swing before hit, see LegacyCombat. false means 26.3 rules
+    // pre 1.9 has no attack cooldown and swings before hitting, see LegacyCombat
     public static boolean legacyCombat() {
         if (!available() || broken) {
             return false;

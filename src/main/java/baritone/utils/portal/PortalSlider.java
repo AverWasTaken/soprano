@@ -146,7 +146,7 @@ public class PortalSlider extends AbstractSliderButton {
 
     // vfp went weird on us, the server list is worth more than the knob
     private void broke() {
-        visible = false;
+        setVisible(false);
         active = false;
     }
 }

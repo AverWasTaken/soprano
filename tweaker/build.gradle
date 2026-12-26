@@ -41,6 +41,7 @@ configurations {
 
 dependencies {
     implementation "org.spongepowered:mixin:${project.mixin_version}"
+    implementation "io.github.llamalad7:mixinextras-common:${project.mixinextras_version}"
 
     // for some reason mixin isn't including these...
     implementation "org.ow2.asm:asm:${project.asm_version}"

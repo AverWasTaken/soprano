@@ -1,0 +1,13 @@
+run	model	preset	group	course	mode	result	ticks	motion_tick	arrival_tick	travel_ticks	settle_ticks	travel_blocks	final_error	overshoots	overshoot_blocks	goal_exits	gate_open_tick	disable_tick	min_health	stalls	falls	timeouts	replans	calc_failures	jumps	sprint_ticks	water_ticks	mean_deviation	max_deviation	cadence_starts	cadence_actions	cadence_resumes	cadence_yields	request_tick	applied_tick	resumed_tick	request_distance	applied_distance	horizontal_blocks	plan_blocks	shortcut_blocks
+20261212-112634-5e4b7d384	BUNDLED	normal	tracks	audit7023	off	success	110	6	98	93	12	31.776	0.309	0	0	0			20.0	0	0	0	0	0	0	89	0	0.164	0.685	0	0	0	0						26.951	26.142	-1.118
+20261212-112634-5e4b7d384	BUNDLED	normal	tracks	audit7023	on	success	103	2	91	90	12	31.007	0.2	0	0	0			20.0	0	0	0	0	0	0	80	0	0.141	0.679	2	36	1	0						26.208	26.142	-0.266
+20261212-112757-5e4b7d384	BUNDLED	normal	tracks	audit18771	off	success	67	3	54	52	13	14.878	0.075	0	0	0			20.0	0	0	0	0	0	0	18	0	0.107	0.471	0	0	0	0						11.908	11.243	-0.741
+20261212-112757-5e4b7d384	BUNDLED	normal	tracks	audit18771	on	success	64	2	53	52	11	14.494	0.151	0	0	0			20.0	0	0	0	0	0	0	13	0	0.091	0.469	2	15	0	0						11.524	11.243	-0.432
+20261212-112904-5e4b7d384	BUNDLED	normal	tracks	audit4238	off	success	89	4	77	74	12	18.25	0.177	0	0	0			20.0	0	0	0	0	0	6	21	0	0.095	0.274	0	0	0	0						11.882	13.0	0.941
+20261212-112904-5e4b7d384	BUNDLED	normal	tracks	audit4238	on	success	98	2	86	85	12	21.587	0.178	0	0	0			20.0	0	0	0	0	0	7	27	0	0.175	0.757	1	37	1	0						13.379	13.0	-0.557
+20261212-113008-5e4b7d384	BUNDLED	normal	tracks	stairturn	off	success	74	4	62	59	12	14.628	0.115	0	0	0			20.0	0	0	0	0	0	2	39	0	0.093	0.45	0	0	0	0						12.03	12.243	0.097
+20261212-113008-5e4b7d384	BUNDLED	normal	tracks	stairturn	on	success	68	2	56	55	12	14.012	0.149	0	0	0			20.0	0	0	0	0	0	2	47	0	0.099	0.451	1	44	0	0						11.769	12.243	0.325
+20261212-113008-5e4b7d384	BUNDLED	normal	tracks	stairsummit	off	success	85	2	74	73	11	17.622	0.192	0	0	0			20.0	0	0	0	0	0	3	43	0	0.079	0.457	0	0	0	0						13.955	14.243	0.096
+20261212-113008-5e4b7d384	BUNDLED	normal	tracks	stairsummit	on	success	78	2	66	65	12	17.026	0.139	0	0	0			20.0	0	0	0	0	0	3	54	0	0.105	0.455	1	55	0	0						14.053	14.243	0.05
+20261212-113129-5e4b7d384	BUNDLED	normal	tracks	validation6759	off	success	88	2	76	75	12	24.169	0.232	0	0	0			20.0	0	0	0	0	0	0	61	0	0.09	0.769	0	0	0	0						19.083	18.414	-0.901
+20261212-113129-5e4b7d384	BUNDLED	normal	tracks	validation6759	on	success	86	2	74	73	12	23.74	0.23	0	0	0			20.0	0	0	0	0	0	0	50	0	0.07	0.542	1	39	0	0						18.888	18.414	-0.705
