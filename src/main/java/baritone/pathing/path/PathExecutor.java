@@ -28,6 +28,7 @@ import baritone.api.utils.*;
 import baritone.api.utils.input.Input;
 import baritone.behavior.PathingBehavior;
 import baritone.pathing.calc.AbstractNodeCostSearch;
+import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.LavaWake;
 import baritone.pathing.movement.Movement;
 import baritone.pathing.movement.FailedMoves;
@@ -2097,6 +2098,14 @@ public class PathExecutor implements IPathExecutor, Helper {
             return this;
         }
         logDebug("The " + ahead.getClass().getSimpleName() + " " + (scout - getPosition()) + " steps ahead won't work anymore, planning on from there");
+        if (TRACE) {
+            CalculationContext c = behavior.secretInternalGetCalculationContext();
+            StringBuilder s = new StringBuilder("SCOUT ").append(ahead.getSrc()).append(" -> ").append(ahead.getDest()).append(" was ").append(ahead.getCost());
+            for (BlockPos p : BlockPos.betweenClosed(ahead.getSrc().offset(-1, -2, -1), ahead.getSrc().offset(1, 1, 1))) {
+                s.append(' ').append(p.getX()).append(',').append(p.getY()).append(',').append(p.getZ()).append('=').append(c.get(p).getBlock().getDescriptionId().replace("block.minecraft.", ""));
+            }
+            System.out.println(s);
+        }
         CutoffPath shorter = new CutoffPath(path, scout);
         PathExecutor ret = new PathExecutor(behavior, shorter);
         ret.pathPosition = pathPosition;
