@@ -101,7 +101,7 @@ public class ParkourLandingTest {
     }
 
     private Settings settings;
-    private boolean parkour, parkourAscend, potions, cadence;
+    private boolean parkour, parkourAscend, potions;
 
     @Before
     public void setUp() {
@@ -117,9 +117,6 @@ public class ParkourLandingTest {
         settings.allowParkour.value = true;
         settings.allowParkourAscend.value = true;
         settings.considerPotionEffects.value = false;
-        // a runner's clock is a different one, see CalculationContext.pace
-        cadence = settings.cadenceMovement.value;
-        settings.cadenceMovement.value = false;
     }
 
     @After
@@ -128,7 +125,6 @@ public class ParkourLandingTest {
             settings.allowParkour.value = parkour;
             settings.allowParkourAscend.value = parkourAscend;
             settings.considerPotionEffects.value = potions;
-            settings.cadenceMovement.value = cadence;
         }
     }
 

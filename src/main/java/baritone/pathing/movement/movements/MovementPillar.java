@@ -139,7 +139,7 @@ public class MovementPillar extends Movement {
         if (ladder) {
             return LADDER_UP_ONE_COST + hardness * 5;
         } else {
-            return context.stack(JUMP_ONE_BLOCK_COST + placeCost + context.jumpPenalty) + hardness - waitCredit;
+            return JUMP_ONE_BLOCK_COST + placeCost + context.jumpPenalty + hardness - waitCredit;
         }
     }
 

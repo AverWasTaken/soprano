@@ -116,7 +116,6 @@ public class MoveCostTest {
 
     private Settings settings;
     private boolean potions;
-    private boolean cadence;
     private boolean diagonalAscend;
 
     @Before
@@ -130,9 +129,6 @@ public class MoveCostTest {
         potions = settings.considerPotionEffects.value;
         // the fake tool set would go ask a player for haste, and there is no player
         settings.considerPotionEffects.value = false;
-        // most of this is about somebody who walks
-        cadence = settings.cadenceMovement.value;
-        settings.cadenceMovement.value = false;
         diagonalAscend = settings.allowDiagonalAscend.value;
         settings.allowDiagonalAscend.value = true;
     }
@@ -141,7 +137,6 @@ public class MoveCostTest {
     public void tearDown() {
         if (settings != null) {
             settings.considerPotionEffects.value = potions;
-            settings.cadenceMovement.value = cadence;
             settings.allowDiagonalAscend.value = diagonalAscend;
         }
     }
@@ -480,27 +475,6 @@ public class MoveCostTest {
         MapWorld w = floor();
         w.set(1, 64, 0, onto);
         return MovementAscend.cost(new Ctx(w), 0, 64, 0, 1, 0);
-    }
-
-    // up costs the run, down costs next to nothing, and it still has to be worse than staying level both ways
-    @Test
-    public void aRunnerPaysForHills() {
-        settings.cadenceMovement.value = true;
-        MapWorld hill = floor();
-        hill.set(1, 64, 0, Blocks.STONE.defaultBlockState());
-        double up = MovementAscend.cost(new Ctx(hill), 0, 64, 0, 1, 0);
-        MutableMoveResult down = new MutableMoveResult();
-        MovementDescend.cost(new Ctx(ledge(1)), 0, 64, 0, 1, 0, down);
-        assertTrue("up " + up, up > 3 * SPRINT_ONE_BLOCK_COST);
-        assertTrue("down " + down.cost, down.cost < 2 * SPRINT_ONE_BLOCK_COST && down.cost > SPRINT_ONE_BLOCK_COST);
-        MapWorld corner = floor();
-        corner.set(1, 64, 1, Blocks.STONE.defaultBlockState());
-        MutableMoveResult res = new MutableMoveResult();
-        MovementDiagonal.cost(new Ctx(corner), 0, 64, 0, 1, 1, res);
-        assertEquals(65, res.y);
-        assertTrue("corner " + res.cost, res.cost > up && res.cost < up + SPRINT_ONE_BLOCK_COST);
-        // a stair is walked up, not hopped up
-        assertEquals(WALK_ONE_BLOCK_COST, ascendOnto(stair(Direction.EAST, Half.BOTTOM, StairsShape.STRAIGHT)), 1e-9);
     }
 
     private static final double JUMP_UP = Math.max(JUMP_ONE_BLOCK_COST, WALK_ONE_BLOCK_COST) + 2;

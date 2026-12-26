@@ -103,7 +103,6 @@ public class CalculationContext {
     // Hand-built contexts assume an ordinary unmodified player.
     public boolean cadenceRunUp = true;
     public final boolean cadenceWading;
-    public final boolean running; // hopping along with Cadence, see climb
     public final boolean cadenceStep, cadenceWaterAllowed, cadenceWater, cadenceWaterfall, cadenceRunoff;
     private final int cadenceSpareBlocks;
 
@@ -330,7 +329,6 @@ public class CalculationContext {
         this.allowParkour = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkour.value, jumpsOffUntil, now);
         this.cadenceMovement = health>6 && Baritone.settings().cadenceMovement.value
                 && !Baritone.settings().pathThroughCachedOnly.value;
-        this.running = cadenceMovement && canSprint;
         this.cadenceParkour = this.allowParkour && canSprint && cadenceMovement;
         this.cadenceDiagonal = cadenceParkour && Baritone.settings().sprintJumpingDiagonals.value;
         this.allowParkourPlace = ExperimentalMovement.jumpMoveAllowed(nether, fastMode, Baritone.settings().allowParkourPlace.value, jumpsOffUntil, now);
@@ -683,32 +681,6 @@ public class CalculationContext {
     }
 
     // parkour, neo and climb all run their cost through this where it's produced, so the planner and calculateCost agree
-    // timed over a few thousand steps on real hills. somebody who hops along at 7 b/s pays for a hill in lost speed, not in
-    // jump height, and going down is nearly free. the old prices had it the other way round, so every plan went over the top.
-    // times 1.28 because the flat is priced at a plain sprint and has to stay there, the heuristic lives on it
-    private static final double CLIMB = 11.5, CLIMB_CORNER = 14, DROP = 6.8, DROP_CORNER = 8.6, STACK = 13, LEAP_UP = 16, PACE = 1.28;
-
-    // for everything that takes the ticks it says it takes. digging through the hill has to be on the same clock as going over
-    public double pace(double cost) {
-        return running ? cost * PACE : cost;
-    }
-
-    public double leapUp(double cost, int far) {
-        return running ? Math.max(cost, LEAP_UP + far - 2) : cost;
-    }
-
-    public double climb(double cost, boolean corner) {
-        return running ? Math.max(cost, corner ? CLIMB_CORNER : CLIMB) : cost;
-    }
-
-    public double drop(double cost, boolean corner) {
-        return running ? Math.min(cost, corner ? DROP_CORNER : DROP) : cost;
-    }
-
-    public double stack(double cost) {
-        return running ? Math.max(cost, STACK) : cost;
-    }
-
     public double biasJump(double cost) {
         return cost * jumpBias;
     }

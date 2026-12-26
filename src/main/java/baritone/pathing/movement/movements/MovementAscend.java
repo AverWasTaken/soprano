@@ -173,7 +173,7 @@ public class MovementAscend extends Movement {
             } else {
                 walk = Math.max(JUMP_ONE_BLOCK_COST, WALK_ONE_BLOCK_COST);
             }
-            walk = context.climb(walk + context.jumpPenalty, false);
+            walk += context.jumpPenalty;
         }
 
         double totalCost = walk + additionalPlacementCost;

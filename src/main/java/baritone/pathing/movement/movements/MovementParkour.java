@@ -138,7 +138,7 @@ public class MovementParkour extends Movement {
                     res.x = destX;
                     res.y = y + 1;
                     res.z = destZ;
-                    res.cost = context.biasJump(context.leapUp(i * SPRINT_ONE_BLOCK_COST + context.jumpPenalty, i));
+                    res.cost = context.biasJump(i * SPRINT_ONE_BLOCK_COST + context.jumpPenalty);
                     return;
                 }
                 break;
@@ -157,7 +157,7 @@ public class MovementParkour extends Movement {
                     res.y = y;
                     res.z = destZ;
                     double hop = hopPrice(context, x, y, z, xDiff, zDiff, i, standingOn, landingOn);
-                    res.cost = context.biasJump(context.pace((hop >= 0 ? hop : costFromJumpDistance(i)) + context.jumpPenalty));
+                    res.cost = context.biasJump((hop >= 0 ? hop : costFromJumpDistance(i)) + context.jumpPenalty);
                     return;
                 }
                 break;
@@ -200,7 +200,7 @@ public class MovementParkour extends Movement {
                     res.x = destX;
                     res.y = y;
                     res.z = destZ;
-                    res.cost = context.biasJump(context.pace(costFromJumpDistance(i) + context.jumpPenalty) + placeCost);
+                    res.cost = context.biasJump(costFromJumpDistance(i) + placeCost + context.jumpPenalty);
                     return;
                 }
             }
