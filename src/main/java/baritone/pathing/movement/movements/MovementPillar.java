@@ -219,7 +219,7 @@ public class MovementPillar extends Movement {
                 VecUtils.getBlockPosCenter(positionToPlace),
                 ctx.playerRotations());
         if (!ladder) {
-            state.setTarget(new MovementState.MovementTarget(ctx.playerRotations().withPitch(rotation.getPitch()), true));
+            state.setPlacementTarget(ctx.playerRotations().withPitch(rotation.getPitch()));
         }
 
         boolean blockIsThere = MovementHelper.canWalkOn(ctx, src) || ladder;
@@ -257,7 +257,7 @@ public class MovementPillar extends Movement {
                 state.setInput(Input.MOVE_FORWARD, true);
 
                 // revise our target to both yaw and pitch if we're going to be moving forward
-                state.setTarget(new MovementState.MovementTarget(rotation, true));
+                state.setPlacementTarget(rotation);
             } else if (flatMotion < 0.05) {
                 // If our Y coordinate is above our goal, stop jumping
                 state.setInput(Input.JUMP, ctx.player().position().y < dest.getY());

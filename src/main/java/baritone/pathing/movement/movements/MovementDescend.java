@@ -39,6 +39,7 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -246,7 +247,8 @@ public class MovementDescend extends Movement {
                 res.cost = tentativeCost;
                 return false;
             }
-            boolean bucketOk = reachedMinimum && context.hasWaterBucket && unprotectedFallHeight <= context.maxFallHeightBucket + 1;
+            boolean bucketOk = reachedMinimum && context.hasWaterBucket && unprotectedFallHeight <= context.maxFallHeightBucket + 1
+                    && bucketFloor(ontoBlock);
             if (bucketOk && bucketHealthGate) {
                 bucketOk = bucketAtHealth(context.health, unprotectedFallHeight - 1);
             }
@@ -313,6 +315,11 @@ public class MovementDescend extends Movement {
     // once, see ExperimentalMovement.canAffordBucketMiss). a 20 block bucket at 17 hp or less is a coin flip with a funeral
     static boolean bucketAtHealth(double health, int blocksFallen) {
         return ExperimentalMovement.canAffordBucketMiss(health, blocksFallen);
+    }
+
+    // An unsneaked click on leaves fills the leaves. Workstations can open a menu instead.
+    static boolean bucketFloor(BlockState state) {
+        return !(state.getBlock() instanceof LiquidBlockContainer) && !MovementHelper.opensWhenClicked(state);
     }
 
     // the clutch misses more than the bucket does, so it can't be the way round a drop the bucket was refused. planning only,

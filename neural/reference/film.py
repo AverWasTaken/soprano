@@ -8,11 +8,12 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import zipfile
 
 if __package__:
-    from .courses import takeoff
+    from .courses import CRUISE, takeoff
 else:
-    from courses import takeoff
+    from courses import CRUISE, takeoff
 
 
 @dataclass(frozen=True)
@@ -23,10 +24,17 @@ class Attempt:
     result: str
     title: str
     sprint_jumps: tuple[float, ...] | None = None
+    sprint_changes: tuple[tuple[float, bool], ...] = ()
 
 
 def pairs(run):
     """Both timestamps use the wall clock. Check against the monotonic tick samples."""
+    jar = run / "soprano-under-test.jar"
+    interaction_title = "Cadence-2 experimental"
+    if jar.is_file():
+        with zipfile.ZipFile(jar) as archive:
+            if "assets/soprano/cadence/Cadence-3-Stair.bin" in archive.namelist():
+                interaction_title = "Cadence-3 experimental"
     log = (run / "ffmpeg.log").read_text(errors="replace")
     video = re.search(r"Input #0, x11grab,.*?start: (\d+\.\d+)", log, re.S)
     if not video:
@@ -42,8 +50,10 @@ def pairs(run):
             title = "Soprano Fast" if fast == "true" else "Soprano"
             if " sprintPreset=true " in line:
                 title = "Soprano + sprint jumps"
-            if mode == "on":
+            if mode == "on" or " cadenceInteractions=" in line:
                 title = "Cadence-1" if model == "BUNDLED" else "Cadence-1 " + model.title()
+                if " cadenceInteractions=true " in line:
+                    title = interaction_title
             marks[course, mode] = int(stamp)/1000 - start, title
     result = {}
     with (run / "course-ticks.tsv").open() as file:
@@ -52,10 +62,13 @@ def pairs(run):
             name, mode = row["course"], row["mode"]
             if last != (name, mode):
                 previous = None
+                sprint_changes = []
                 jumps = [] if row["tick"] == "0" and "sprint" in row and "jump" in row else None
                 last = name, mode
             if jumps is not None and previous and row["sprint"] == "true" and takeoff(previous, row):
                 jumps.append(int(row["elapsed_ns"])/1e9)
+            if name in CRUISE and (previous is None or previous["sprint"] != row["sprint"]):
+                sprint_changes.append((int(row["elapsed_ns"])/1e9, row["sprint"] == "true"))
             previous = row
             if not row["result"]:
                 continue
@@ -65,7 +78,8 @@ def pairs(run):
             if offset < .3 or abs(length-ticks/20) > max(.5, length*.1):
                 raise ValueError(f"Check recording alignment for {name}")
             result.setdefault(name, {})[mode] = Attempt(
-                offset, length, ticks, row["result"], title, None if jumps is None else tuple(jumps))
+                offset, length, ticks, row["result"], title, None if jumps is None else tuple(jumps),
+                tuple(sprint_changes))
     if not result or any(set(pair) != {"on","off"} for pair in result.values()):
         raise ValueError("Missing paired recordings")
     return result
@@ -104,6 +118,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         color = "BDFFD6" if solo or i else "DBCEB7"
         y = 810 if solo else 450
         text += title(x+22,y,player.title,color)
+        if solo and player.sprint_changes:
+            states = [(round(.3*fps)+round(t*fps), sprint) for t, sprint in player.sprint_changes]
+            states.append((round(.3*fps)+round(player.seconds*fps), False))
+            for (start, sprint), (end, _) in zip(states, states[1:]):
+                if end > start:
+                    text += title(510,y,"Sprint on" if sprint else "Sprint off",
+                                  "BDFFD6" if sprint else "DBCEB7",24,5,start,end)
         if player.sprint_jumps is not None and not solo:
             # Match the same pre-roll and capture clock as the real video.
             # A held key in midair never counts as another takeoff.

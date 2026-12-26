@@ -223,11 +223,14 @@ public abstract class Movement implements IMovement, MovementHelper {
             currentState.setInput(Input.CLICK_LEFT, true);
         }
 
-        // If the movement target has to force the new rotations, or we aren't using silent move, then force the rotations
-        currentState.getTarget().getRotation().ifPresent(rotation ->
-                baritone.getLookBehavior().updateTarget(
-                        rotation,
-                        currentState.getTarget().hasToForceRotations()));
+        var target = currentState.getTarget();
+        target.getRotation().ifPresent(rotation -> {
+            if (target.isPlacement()) {
+                ((Baritone) baritone).getLookBehavior().updatePlacementTarget(rotation);
+            } else {
+                baritone.getLookBehavior().updateTarget(rotation, target.hasToForceRotations());
+            }
+        });
         baritone.getInputOverrideHandler().clearAllKeys();
         currentState.getInputStates().forEach((input, forced) -> {
             baritone.getInputOverrideHandler().setInputForceState(input, forced);
@@ -951,6 +954,7 @@ public abstract class Movement implements IMovement, MovementHelper {
             return toPlaceCached;
         }
         List<BlockPos> result = new ArrayList<>();
+        BetterBlockPos positionToPlace = getPositionToPlace();
         if (positionToPlace != null && !MovementHelper.canWalkOn(bsi, positionToPlace.x, positionToPlace.y, positionToPlace.z)) {
             result.add(positionToPlace);
         }

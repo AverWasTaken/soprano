@@ -44,6 +44,7 @@ The stone floor stays raised all the way to the goal. Each attempt has
 | `stepnear`, `stepodd`, `stepfar` | One full rise at row 1, 5 or 19 from the start. Row 5 puts the face 4.2 blocks ahead of the player's leading edge. |
 | `fourup`, `eightup` | Four or eight consecutive full rises, beginning at row 3 or 8. |
 | `doubledeep`, `tripledeep` | Five rises starting at row 7, spaced two or three blocks apart. |
+| `treadrun` | Fourteen rises spaced two blocks apart. Check for forward releases and wall hits as landing errors accumulate. |
 | `stephook` | Two rises, a right-angle turn, a third rise, a turn back and the last rise. |
 | `stepdiag` | Four rises on a three-cell-wide diagonal. Adjacent rows overlap by two cells, leaving a normal approach to each riser. |
 | `stepspeed`, `stepwalk` | The same geometry as `doubledeep`, with Speed II or sprinting disabled, respectively. |

@@ -19,22 +19,19 @@ package baritone.launch.mixins;
 
 import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
-import baritone.api.Settings;
 import baritone.api.event.events.RotationMoveEvent;
 import baritone.pathing.path.PathExecutor;
 import baritone.utils.ExperimentalMovement;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.tags.TagKey;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Group;
 import org.spongepowered.asm.mixin.injection.Redirect;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -59,40 +56,17 @@ public class MixinEntity {
         }
     }
 
-    @Shadow
-    private float yRot;
-
-    @Shadow
-    private float xRot;
-
-    @Unique
-    private RotationMoveEvent motionUpdateRotationEvent;
-
-    @Inject(
-            method = "moveRelative",
-            at = @At("HEAD")
-    )
-    private void moveRelativeHead(CallbackInfo info) {
-        // noinspection ConstantConditions
-        if (!LocalPlayer.class.isInstance(this) || BaritoneAPI.getProvider().getBaritoneForPlayer((LocalPlayer) (Object) this) == null) {
-            return;
-        }
-        this.motionUpdateRotationEvent = new RotationMoveEvent(RotationMoveEvent.Type.MOTION_UPDATE, this.yRot, this.xRot);
-        BaritoneAPI.getProvider().getBaritoneForPlayer((LocalPlayer) (Object) this).getGameEventHandler().onPlayerRotationMove(motionUpdateRotationEvent);
-        this.yRot = this.motionUpdateRotationEvent.getYaw();
-        this.xRot = this.motionUpdateRotationEvent.getPitch();
-    }
-
-    @Inject(
-            method = "moveRelative",
-            at = @At("RETURN")
-    )
-    private void moveRelativeReturn(CallbackInfo info) {
-        if (this.motionUpdateRotationEvent != null) {
-            this.yRot = this.motionUpdateRotationEvent.getOriginal().getYaw();
-            this.xRot = this.motionUpdateRotationEvent.getOriginal().getPitch();
-            this.motionUpdateRotationEvent = null;
-        }
+    // Like the sprint impulse in jumpFromGround, vanilla only needs the steering yaw
+    // to rotate the input vector. Leave the player's view alone throughout travel.
+    @ModifyExpressionValue(method = "moveRelative", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/Entity;getYRot()F"))
+    private float baritone$moveYaw(float yaw) {
+        if (!((Object) this instanceof LocalPlayer player)) return yaw;
+        IBaritone baritone = BaritoneAPI.getProvider().getBaritoneForPlayer(player);
+        if (baritone == null) return yaw;
+        RotationMoveEvent event = new RotationMoveEvent(RotationMoveEvent.Type.MOTION_UPDATE, yaw, player.getXRot());
+        baritone.getGameEventHandler().onPlayerRotationMove(event);
+        return event.getYaw();
     }
 
     // neoforge swaps the eye check here for its own canStartSwimming, so there's nothing to grab and the whole game

@@ -18,6 +18,7 @@
 package baritone.event;
 
 import baritone.Baritone;
+import baritone.pathing.movement.movements.AutoClutch;
 import baritone.api.event.events.*;
 import baritone.api.event.events.type.EventState;
 import baritone.api.event.listener.IEventBus;
@@ -62,6 +63,8 @@ public final class GameEventHandler implements IEventBus, Helper {
         } else {
             baritone.bsi = null;
         }
+        // Claim the fall before either the idle task runner or a path can start a second rescue.
+        AutoClutch.tick(baritone, event.getType() == TickEvent.Type.IN);
         listeners.forEach(l -> l.onTick(event));
     }
 

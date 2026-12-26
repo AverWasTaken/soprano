@@ -17,6 +17,8 @@
 
 package baritone.behavior;
 
+import baritone.pathing.movement.movements.AutoClutch;
+
 import baritone.Baritone;
 import baritone.api.Settings;
 import baritone.api.behavior.ILookBehavior;
@@ -45,6 +47,9 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
      * The rotation known to the server. Returned by {@link #getEffectiveRotation()} for use in {@link IPlayerContext}.
      */
     private Rotation serverRotation;
+
+    // The angle for the upcoming sendPosition, distinct from the last angle the server received.
+    private Rotation packetRotation;
 
     /**
      * The last player rotation. Used to restore the player's angle when using free look.
@@ -77,8 +82,47 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
 
     @Override
     public void updateTarget(Rotation rotation, boolean blockInteract) {
-        this.target = new Target(rotation, Target.Mode.resolve(ctx, blockInteract), blockInteract, false);
+        this.target = new Target(rotation, Target.Mode.resolve(ctx, blockInteract, false), blockInteract, false);
         this.targetBy = caller();
+    }
+
+    /** Reserve the placement ray through the approach and jump, even in free look. */
+    public void updatePlacementTarget(Rotation rotation) {
+        this.target = new Target(rotation, Target.Mode.resolve(ctx, true, true), true, false);
+        this.targetBy = caller();
+    }
+
+    public Rotation packetRotation() {
+        return packetRotation;
+    }
+
+    // The hit just checked by BlockPlaceHelper came from the last sent angle. The
+    // new target can already be aiming at the next face. Use the checked angle
+    // for vanilla's item handling, then hand the view straight back to the player.
+    public void withPlacementRotation(Runnable click) {
+        if (target == null || target.mode != Target.Mode.PACKET || !target.blockInteract || serverRotation == null) {
+            click.run();
+            return;
+        }
+        withClickRotation(serverRotation, click);
+    }
+
+    /** Also used by bucket pickup, which clicks directly before Movement submits its next target. */
+    public void withClickRotation(Rotation checked, Runnable click) {
+        var player = ctx.player();
+        float yaw = player.getYRot(), pitch = player.getXRot();
+        if (yaw == checked.getYaw() && pitch == checked.getPitch()) {
+            click.run();
+            return;
+        }
+        try {
+            player.setYRot(checked.getYaw());
+            player.setXRot(checked.getPitch());
+            click.run();
+        } finally {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+        }
     }
 
     // the three frames above updateTarget. one frame says Movement.update for every movement, three say which one
@@ -122,6 +166,13 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
 
     @Override
     public void onPlayerUpdate(PlayerUpdateEvent event) {
+        if (AutoClutch.owns(baritone)) {
+            target = null;
+            packetRotation = null;
+            prevRotation = null;
+            smoothView.reset();
+            return;
+        }
         if (event.getState() == EventState.PRE) {
             resolveCombat();
         }
@@ -138,12 +189,17 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
                     return;
                 }
 
-                this.prevRotation = new Rotation(ctx.player().getYRot(), ctx.player().getXRot());
                 final Rotation actual = peek(this.target);
-                ctx.player().setYRot(actual.getYaw());
-                ctx.player().setXRot(actual.getPitch());
                 this.applied = actual;
                 this.appliedBy = this.targetBy;
+                if (this.target.mode == Target.Mode.PACKET) {
+                    this.packetRotation = actual;
+                    smoothView.reset();
+                    break;
+                }
+                this.prevRotation = new Rotation(ctx.player().getYRot(), ctx.player().getXRot());
+                ctx.player().setYRot(actual.getYaw());
+                ctx.player().setXRot(actual.getPitch());
                 break;
             }
             case POST: {
@@ -166,6 +222,7 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
                     this.prevRotation = null;
                 }
                 // The target is done being used for this game tick, so it can be invalidated
+                this.packetRotation = null;
                 this.target = null;
                 this.targetBy = null;
                 break;
@@ -190,6 +247,7 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
     @Override
     public void onWorldEvent(WorldEvent event) {
         this.serverRotation = null;
+        this.packetRotation = null;
         this.target = null;
         this.prevRotation = null;
         this.smoothView.reset();
@@ -407,7 +465,7 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
         }
     }
 
-    private static class Target {
+    static class Target {
 
         public final Rotation rotation;
         public final Mode mode;
@@ -433,12 +491,15 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
              */
             SERVER,
 
+            /** Only movement physics and sendPosition consume this rotation. */
+            PACKET,
+
             /**
              * Rotation will remain unaffected on both the client and server
              */
             NONE;
 
-            static Mode resolve(IPlayerContext ctx, boolean blockInteract) {
+            static Mode resolve(IPlayerContext ctx, boolean blockInteract, boolean placement) {
                 final Settings settings = Baritone.settings();
                 final boolean antiCheat = settings.antiCheatCompatibility.value;
                 final boolean blockFreeLook = settings.blockFreeLook.value;
@@ -446,29 +507,21 @@ public final class LookBehavior extends Behavior implements ILookBehavior {
                 if (ctx.player().isFallFlying()) {
                     // always need to set angles while flying
                     return settings.elytraFreeLook.value ? SERVER : CLIENT;
-                } else if (ExperimentalMovement.allowSwimming() && ctx.player().isSwimming()) {
-                    // same idea as fall flying: pitch is what actually steers you up and down while
-                    // swimming, so the angles always need to be set. SERVER restores the free look camera
-                    // afterwards, so the user's view stays put either way.
-                    // unless we're mining: the crosshair has to actually be on the block or objectMouseOver
-                    // never sees it and we swim in place clicking at the user's view forever. same rule as
-                    // the freeLook branch below
-                    if (blockInteract && !blockFreeLook) {
-                        return CLIENT;
-                    }
-                    return settings.freeLook.value ? SERVER : CLIENT;
-                } else if (settings.freeLook.value) {
-                    // Regardless of if antiCheatCompatibility is enabled, if a blockInteract is requested then the player
-                    // rotation needs to be set somehow, otherwise Baritone will halt since objectMouseOver() will just be
-                    // whatever the player is mousing over visually. Let's just settle for setting it silently.
-                    if (blockInteract) {
-                        return blockFreeLook ? SERVER : CLIENT;
-                    }
-                    return antiCheat ? SERVER : NONE;
                 }
+                // Swimming always sends pitch. Player.travel consumes that same aim for vertical steering.
+                boolean swimming = ExperimentalMovement.allowSwimming() && ctx.player().isSwimming();
+                Mode mode = movement(settings.freeLook.value, blockFreeLook, antiCheat || swimming, blockInteract, placement);
+                // A passenger sends rotation separately and can steer the vehicle itself.
+                return mode == PACKET && ctx.player().isPassenger() ? SERVER : mode;
+            }
 
-                // all freeLook settings are disabled so set the angles
-                return CLIENT;
+            static Mode movement(boolean freeLook, boolean blockFreeLook, boolean sendRotation,
+                                 boolean blockInteract, boolean placement) {
+                if (!freeLook) return CLIENT;
+                if (!blockInteract) return sendRotation ? PACKET : NONE;
+                if (blockFreeLook) return SERVER;
+                // A place needs the server ray even if movement alone wouldn't send yaw.
+                return placement ? PACKET : CLIENT;
             }
         }
     }

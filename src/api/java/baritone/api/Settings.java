@@ -117,6 +117,14 @@ public final class Settings {
     public final Setting<Boolean> assumeExternalAutoTool = new Setting<>(false);
 
     /**
+     * Watch for dangerous falls in Survival even when idle. During a rescue, take over movement,
+     * aim and actions. Can use hotbar blocks, water, ladders, vines, boats and ender pearls.
+     * Leaves planned falls and schematic builds to their own controllers.
+     * Open the pause menu to cancel. Experimental.
+     */
+    public final Setting<Boolean> autoClutch = new Setting<>(false);
+
+    /**
      * Automatically select the best available tool
      */
     public final Setting<Boolean> autoTool = new Setting<>(true);
@@ -165,8 +173,8 @@ public final class Settings {
     public final Setting<Boolean> strictLiquidCheck = new Setting<>(false);
 
     /**
-     * Allow Baritone to fall up to {@link #maxFallHeightBucket} blocks and place a water bucket beneath it.
-     * Reliability: questionable, and a miss is the whole fall, so the planner only offers a drop while you would survive that.
+     * Allow water bucket landings up to {@link #maxFallHeightBucket} blocks. With allowSprint and allowPlace,
+     * Soprano can take a running jump from a clear ledge. The planner checks that you could survive a missed pour.
      */
     public final Setting<Boolean> allowWaterBucketFall = new Setting<>(true);
 
@@ -544,6 +552,23 @@ public final class Settings {
      * stops. Parkour needs allowParkour or fastMode.
      */
     public final Setting<Boolean> cadenceMovement = new Setting<>(true);
+
+    /**
+     * On ordinary dry ground, plan the next second and a half of sprint jumps by trying them out in a physics
+     * simulation, instead of asking the Cadence-1 network for one step at a time. Keeps sprint through hills
+     * and corners. Needs {@link #cadenceMovement}, {@link #sprintJumpingDiagonals} and a
+     * {@link #maxFallHeightNoWater} of at least 3. Experimental.
+     */
+    public final Setting<Boolean> cadenceFlow = new Setting<>(true);
+
+    /**
+     * Let Cadence-3 use stepping stones, running climbs and existing waterfalls for
+     * custom goals such as #goto. May leave one block in a current or up to three
+     * per wall. Block moves need allowPlace and allowParkourAscend. Pouring a new
+     * waterfall also needs allowSwimming and allowWaterBucketFall. Disabled during
+     * tasks such as #gamer and in the Nether. Experimental.
+     */
+    public final Setting<Boolean> cadenceInteractions = new Setting<>(false);
 
     public enum CadenceModelChoice {
         BUNDLED, FULL, DISTILLED, BASELINE, MEDIUM, TAKEOFF, TAKEOFF_FULL

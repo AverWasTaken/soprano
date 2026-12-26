@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.VineBlock;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -72,7 +73,7 @@ enum Course {
     SPRINTLOCK(0,0,31), PAUSEGAP(0,0,30), CANCELGAP(0,0,30),
     // Full stone faces. Every finish stays at the height of the final step.
     STEPNEAR(0,1,9), STEPODD(0,1,13), STEPFAR(0,1,27),
-    FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27),
+    FOURUP(0,4,14), EIGHTUP(0,8,23), DOUBLEDEEP(0,5,23), TRIPLEDEEP(0,5,27), TREADRUN(0,14,43),
     STEPHOOK(8,4,19), STEPDIAG(11,4,21), STEPSPEED(0,5,23), STEPWALK(0,5,23), STEPROOF(0,4,24),
     // Turn into a raised tunnel, or cross a low shelf alongside its wall.
     BENDLEFT(-10,1,8), BENDRIGHT(10,1,10), BENDROOF(-10,1,9), BENDWALK(10,1,11),
@@ -137,7 +138,48 @@ enum Course {
     RAVINEGAP(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
     LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4), MIRROR43(-3,0,4),
     LIPSTOP(1,0,5), LANDSTOP(1,0,5), LIPSWITCH(1,0,5), BRUSHGAP(1,0,11), SHORTRUN(1,0,5),
-    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5);
+    RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
+    // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
+    STEPPLACE(0,2,22), STEPSHORT(0,2,16), BUCKET3(0,3,22), BUCKET4(0,4,22), BUCKETSTOP(0,4,28,0,6),
+    STACK3(0,3,22), STAIRRUN(0,3,30), STAIRMIRROR(0,3,10,0,40), STAIRBEND(6,3,10), STAIRREST(0,3,20), STAIRSHORT(0,3,15),
+    STACK4(0,4,22), STACKTURN(0,4,22), CHOICE4(0,4,22), SCARCE4(0,4,22), BUCKETLIP(0,4,12),
+    STEPBUCKET(0,5,38), MIRRORCHAIN(0,5,2,0,40),
+    SHORT8(0,3,18), SHORT9(0,3,19), VAULT6(0,2,16), VAULT7(0,2,17),
+    VAULT5(0,2,15), SHORTROCK(0,3,18), ROCK9(0,3,19), SHORTBEND(6,3,9), VAULTBEND(6,2,6),
+    STONEHOP(0,3,22), CAPSTONE(0,3,22), ROCKSKIP(0,3,22),
+    LINKRUN(0,7,39), LINKROCK(0,7,39), LINKHILL(0,8,42), LINKWATER(0,8,48),
+    WALLRUB(-2,0,32), BANKRUN(0,0,32), LEDGERUN(0,0,32), GRAZE(4,0,32,-4),
+    BANKTURN(4,0,32,-4), EDGETURN(4,0,32,-4), WALLSLIDE(0,0,32),
+    SPLICE(0,0,56), RISEFLOW(0,3,56),
+    STREAMRISE(0,8,16), STREAMY(0,8,12), STREAMLIP(0,8,22),
+    FLOWSTEP(0,8,16), FLOWHOP(0,0,26), FLOWSKIP(0,0,26),
+    WILDVAULT(282,68,315,270,70,315,66),
+    DROP1(0,-1,48), DROP2(0,-2,48), DROP3(0,-3,48), DROPCHAIN(0,-4,52),
+    VINEGRAZE(4,0,32,-4), VINEBRUSH(0,0,32),
+    TIGHTL(12,0,16), TIGHTVINE(12,0,16), TIGHTHEAD(12,0,16), TIGHTFOOT(12,0,16),
+    TIGHTSTEP(-12,1,16), TIGHTDIAG(7,0,29,-7), TIGHTPILLARS(0,0,36),
+    PURPLELOW(10,0,6), PURPLEHIGH(10,0,6), PURPLERISE(10,1,6),
+    STUMP(0,3,20), STUMP4(0,3,20), SHELFRUN(0,3,20), TERRACE(0,3,20), HILLSIDE(0,3,20),
+    GAPCARRY(0,0,50), GAPUP(0,1,29), GAPBRAKE(0,0,13), BRUSHARC(0,0,32), BRUSHBACK(0,0,32),
+    BUCKETDROP(0,-5,23), BUCKETDRIFT(0,-5,23);
+
+    boolean bucketLanding() {
+        return this == BUCKETDROP || this == BUCKETDRIFT;
+    }
+
+    boolean momentumTrial() {
+        return this == GAPCARRY || this == GAPUP || this == GAPBRAKE || this == BRUSHARC || this == BRUSHBACK
+                || bucketLanding();
+    }
+
+    double startOffset() {
+        return switch (this) {
+            case WALLRUB, WALLSLIDE, GRAZE, BANKTURN, EDGETURN, VINEGRAZE, VINEBRUSH -> .301;
+            case BANKRUN -> .24;
+            case LEDGERUN -> .06;
+            default -> .5;
+        };
+    }
 
     static final BlockPos START = origin(0, 0, 0);
     final BlockPos start, goal;
@@ -169,8 +211,12 @@ enum Course {
     }
 
     Course(int x, int y, int z, int shift) {
+        this(x,y,z,shift,0);
+    }
+
+    Course(int x, int y, int z, int shift, int startZ) {
         natural = false;
-        start = origin(shift, 0, 0);
+        start = origin(shift, 0, startZ);
         goal = origin(shift+x, y, z);
         bottom = start.getY();
         id = name().toLowerCase(Locale.ROOT);
@@ -202,9 +248,69 @@ enum Course {
     }
 
     boolean standard() {
-        return !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
-                && !task() && !expedition() && !runway() && !landing() && !iceTurn()
+        return !momentumTrial() && !fieldTrial() && this != SPLICE && this != RISEFLOW && !contact() && !interaction() && !ravine() && !corners() && !unseen() && !riser() && this != REVISIT && !changing() && this != ENDURANCE
+                && !task() && !expedition() && !runway() && !landing() && !iceTurn() && !sprintDrop() && !vines() && !tight()
                 && !ascent() && !elbow() && !beam() && !downhillRun() && !outside() && !parkour() && !detour() && !grade() && !village() && !stream();
+    }
+
+    boolean fieldTrial() {
+        return this==FLOWSKIP || waterfall() || stoneTrial();
+    }
+
+    boolean waterfall() {
+        return this==STREAMRISE || this==STREAMY || this==STREAMLIP || this==FLOWSTEP;
+    }
+
+    boolean stoneTrial() {
+        return this==FLOWSTEP || this==FLOWHOP || this==WILDVAULT;
+    }
+
+    BlockPos streamSource() {
+        return START.offset(0,this==STREAMRISE ? 7 : 8,this==STREAMLIP ? 12 : 11);
+    }
+
+    boolean contact() {
+        return ordinal()>=WALLRUB.ordinal() && ordinal()<=WALLSLIDE.ordinal();
+    }
+
+    boolean sprintDrop() {
+        return this == DROP1 || this == DROP2 || this == DROP3 || this == DROPCHAIN;
+    }
+
+    // Depth under the player's centre, independent of when their feet leave the lip.
+    int dropDepth(int z) {
+        if (this == DROPCHAIN) return z < 12 ? 0 : z < 25 ? 1 : z < 38 ? 3 : 4;
+        return z < 22 ? 0 : start.getY() - goal.getY();
+    }
+
+    boolean vines() {
+        return this == VINEGRAZE || this == VINEBRUSH || this == TIGHTVINE;
+    }
+
+    boolean tight() {
+        return ordinal() >= TIGHTL.ordinal() && ordinal() <= PURPLERISE.ordinal();
+    }
+
+    private int vineStart() {
+        return this == TIGHTVINE ? 16 : 7;
+    }
+
+    private int vineEnd() {
+        return this == TIGHTVINE ? 16 : this == VINEGRAZE ? 10 : 18;
+    }
+
+    boolean vinesIntact(ClientLevel level) {
+        for (int y = 0; y <= 2; y++) {
+            if (this == VINEGRAZE) {
+                var front = level.getBlockState(START.offset(-1,y,6));
+                if (!front.is(Blocks.VINE) || !front.getValue(VineBlock.SOUTH)) return false;
+            }
+            for (int z = vineStart(); z <= vineEnd(); z++) {
+                var side = level.getBlockState(START.offset(0,y,z));
+                if (!side.is(Blocks.VINE) || !side.getValue(VineBlock.WEST)) return false;
+            }
+        }
+        return true;
     }
 
     boolean landing() {
@@ -221,6 +327,80 @@ enum Course {
 
     boolean task() {
         return this == MINE || this == BRIDGE || this == LADDER;
+    }
+
+    boolean interaction() {
+        return ordinal() >= STEPPLACE.ordinal() && ordinal() <= MIRRORCHAIN.ordinal() || freerun() || shelves() || links();
+    }
+
+    boolean links() {
+        return ordinal() >= LINKRUN.ordinal() && ordinal() <= LINKWATER.ordinal();
+    }
+
+    boolean freerun() {
+        return ordinal() >= SHORT8.ordinal() && ordinal() <= ROCKSKIP.ordinal();
+    }
+
+    boolean shelves() {
+        return ordinal() >= STUMP.ordinal() && ordinal() <= HILLSIDE.ordinal();
+    }
+
+    int shelfHeight(int gap) {
+        return switch (this) {
+            case STUMP -> gap == 3 ? 2 : 0;
+            case STUMP4 -> gap == 4 ? 2 : 0;
+            case SHELFRUN -> gap <= 4 ? 1 : 0;
+            case TERRACE, HILLSIDE -> gap > 6 ? 0 : this == HILLSIDE && gap <= 3 ? 2 : 1;
+            default -> 0;
+        };
+    }
+
+    boolean stoneStep() {
+        return this == STONEHOP || this == ROCKSKIP || this == SHORTROCK || this == ROCK9;
+    }
+
+    boolean stoneBase() {
+        return this == CAPSTONE || this == ROCKSKIP || this == SHORTROCK || this == ROCK9;
+    }
+
+    boolean needsStep() {
+        return stepOnly() || this == STEPBUCKET || this == MIRRORCHAIN;
+    }
+
+    boolean stepOnly() {
+        return this == STEPPLACE || this == STEPSHORT;
+    }
+
+    boolean runningStairs() {
+        return freerun() || shelves() || this == STACK3 || this == STAIRRUN || this == STAIRMIRROR || this == STAIRBEND || this == STAIRREST;
+    }
+
+    int stackSize() {
+        return this == STAIRSHORT ? 2 : this == STACK4 || this == STACKTURN || this == CHOICE4 || this == SCARCE4 ? 3 : 0;
+    }
+
+    int startingBlocks() {
+        if (links()) return this == LINKWATER ? 6 : 32;
+        if (this == SCARCE4 || this == STEPBUCKET || this == MIRRORCHAIN) return 6;
+        return needsStep() || runningStairs() || stackSize()>0 ? 32 : 0;
+    }
+
+    boolean hasBucket() {
+        if (links()) return this == LINKWATER;
+        return !stepOnly() && !runningStairs() && this != STAIRSHORT && this != STACK4 && this != STACKTURN;
+    }
+
+    int firstWall() {
+        if (this == SHORTBEND || this == VAULTBEND) return goal.getZ()-start.getZ()-1;
+        if (freerun() || shelves()) return goal.getZ()-start.getZ()-10;
+        if (this == STAIRRUN || this == STAIRMIRROR) return 20;
+        if (this == STAIRBEND || this == STAIRREST) return 10;
+        if (this == STAIRSHORT) return 5;
+        return this == STEPSHORT ? 6 : 12;
+    }
+
+    int forward() {
+        return this == MIRRORCHAIN || this == STAIRMIRROR ? -1 : 1;
     }
 
     boolean taskComplete(ClientLevel level) {
@@ -339,7 +519,7 @@ enum Course {
     }
 
     int lowestFloor() {
-        if (stream() || downhillRun() || corners() && !oblique()) return goal.getY();
+        if (stream() || downhillRun() || sprintDrop() || bucketLanding() || corners() && !oblique()) return goal.getY();
         if (grade()) return this==LOWPASS ? bottom-2 : Math.min(bottom,goal.getY());
         // The dry stream beds have walkable surfaces below the start.
         return this==WASH || this==GULLY ? bottom-2 : bottom;
@@ -416,6 +596,7 @@ enum Course {
             int yaw = (int)Math.round(Math.toDegrees(Math.atan2(start.getX()-goal.getX(), goal.getZ()-start.getZ())));
             l.commands.append("clear Dev\neffect give Dev minecraft:instant_health 1 5 true\n")
                     .append("effect give Dev minecraft:night_vision 120 0 true\n");
+            if (stoneTrial()) l.commands.append("gamemode survival Dev\nitem replace entity Dev hotbar.0 with minecraft:cobblestone 32\n");
             switch (kit) {
                 case "SPEED_II" -> l.commands.append("effect give Dev minecraft:speed 120 1 true\n");
                 case "JUMP_II" -> l.commands.append("effect give Dev minecraft:jump_boost 120 1 true\n");
@@ -426,7 +607,7 @@ enum Course {
             l.commands.append("tp Dev ").append(start.getX()+0.5).append(' ').append(start.getY()).append(' ')
                     .append(start.getZ()+0.5).append(' ').append(yaw).append(" 10\n");
             Block marker = enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK;
-            boolean waitForChunk = riser() || this==REVISIT || expedition();
+            boolean waitForChunk = riser() || this==REVISIT || expedition() || this==WILDVAULT;
             if (!waitForChunk) {
                 int z = outside() ? 0 : -3;
                 l.fill(-4,-1,z,-4,-1,z,marker);
@@ -448,11 +629,16 @@ enum Course {
         // well below the walking surface.
         l.commands.append("fill 294 274 302 312 289 369 minecraft:air\n")
                 .append("fill 313 274 302 330 289 369 minecraft:air\n")
+                .append("fill 310 290 313 314 297 352 minecraft:air\n")
                 .append("fill 294 274 302 330 274 369 minecraft:stone\n");
-        if (ravine()) {
+        if (interaction()) {
+            // Build the walls after clearing Dev's inventory, alongside the kit.
+        } else if (ravine()) {
             l.ravineMap();
         } else if (corners()) {
             l.cornerMap();
+        } else if (tight()) {
+            l.tightMap();
         } else if (circuit()) {
             l.circuitMap(console.getParent().getParent().resolve("circuits.txt"));
         } else if (parkour()) {
@@ -544,6 +730,15 @@ enum Course {
                 }
                 default -> throw new IllegalStateException(id);
             }
+        } else if (sprintDrop()) {
+            // Solid, nine-wide landings. Keep each edge well away from goal braking.
+            int from = -3;
+            for (int z = from; z <= 58; z++) {
+                if (z == 58 || dropDepth(z) != dropDepth(z + 1)) {
+                    l.fill(-4,-1-dropDepth(z),from,4,-1-dropDepth(z),z,Blocks.STONE);
+                    from = z + 1;
+                }
+            }
         } else if (downhillRun()) {
             l.downhillMap();
         } else if (beam()) {
@@ -567,7 +762,7 @@ enum Course {
                 case STEPFAR -> l.rises(19, 1);
                 case FOURUP -> l.rises(3, 1);
                 case EIGHTUP -> l.rises(8, 1);
-                case DOUBLEDEEP, STEPSPEED, STEPWALK -> l.rises(7, 2);
+                case DOUBLEDEEP, TREADRUN, STEPSPEED, STEPWALK -> l.rises(7, 2);
                 case TRIPLEDEEP, STEPROOF -> l.rises(7, 3);
                 case STEPHOOK -> {
                     // Climb south, turn east just past the second rise, then south again.
@@ -611,6 +806,43 @@ enum Course {
             l.fill(west,-1,14,east,-1,15+half,ice);
             l.fill(-half,-1,16+half,half,-1,finish,ice);
             if (this == TURNLOW) l.fill(-half,2,18,half,2,finish,Blocks.STONE);
+        } else if (this==FLOWHOP || this==FLOWSKIP) {
+            l.commands.append("gamemode survival Dev\n");
+            l.fill(-12,-1,-3,12,-1,35,Blocks.STONE);
+            int distance=this==FLOWHOP ? 5 : 7;
+            l.fill(distance,0,12,distance,0,12,Blocks.WATER);
+        } else if (waterfall()) {
+            l.commands.append("gamemode survival Dev\n");
+            l.fill(-15,-1,-3,15,-1,43,Blocks.STONE);
+            l.fill(-15,0,12,15,7,43,Blocks.STONE);
+            for (int i=0;i<7;i++) l.fill(11,0,5+i,13,i,5+i,Blocks.STONE);
+            var source=streamSource();
+            l.commands.append("setblock 312 ").append(source.getY()).append(' ').append(source.getZ())
+                    .append(" minecraft:water\n");
+        } else if (bucketLanding()) {
+            // The arena's stone catch floor is five blocks below takeoff.
+            l.fill(-3,-1,-3,3,-1,10,Blocks.STONE);
+        } else if (this == GAPCARRY) {
+            l.fill(-2,-1,-3,2,-1,55,Blocks.STONE);
+            l.fill(-2,-1,9,2,-1,10,Blocks.AIR);
+            l.fill(-2,-1,21,2,-1,23,Blocks.AIR);
+            l.fill(-2,-1,38,2,-1,38,Blocks.AIR);
+        } else if (this == GAPUP || this == GAPBRAKE) {
+            l.fill(-2,-1,-3,2,-1,10,Blocks.STONE);
+            if (this==GAPUP) l.fill(-2,-1,13,2,0,34,Blocks.STONE);
+            else l.fill(0,-1,13,0,-1,13,Blocks.STONE);
+        } else if (this == BRUSHARC || this == BRUSHBACK) {
+            l.fill(-5,-1,-3,5,-1,35,Blocks.STONE);
+            int sign=this==BRUSHARC ? 1:-1;
+            for (int z : new int[]{8,16,24}) {
+                l.fill(Math.min(0,sign*5),0,z,Math.max(0,sign*5),3,z+1,Blocks.STONE);
+                sign=-sign;
+            }
+        } else if (this == SPLICE || this == RISEFLOW) {
+            l.fill(-3,-1,-3,3,-1,61,Blocks.STONE);
+            if (this == RISEFLOW) {
+                for (int h=0; h<3; h++) l.fill(-3,h,12+16*h,3,h,61,Blocks.STONE);
+            }
         } else if (this == ENDURANCE) {
             // Four 3-wide lanes, linked at alternating ends. One goal requires
             // repeated route-window changes and three tight turns. Parkour is off.
@@ -651,7 +883,13 @@ enum Course {
         }
         l.commands.append("clear Dev\n").append("effect give Dev minecraft:instant_health 1 5 true\n")
                 .append("effect give Dev minecraft:night_vision 120 0 true\n");
+        if (stoneTrial()) l.commands.append("gamemode survival Dev\nitem replace entity Dev hotbar.0 with minecraft:cobblestone 32\n");
         switch (this) {
+            case STEPPLACE, STEPSHORT, BUCKET3, BUCKET4, BUCKETSTOP, BUCKETLIP, STACK3, STACK4, STACKTURN, CHOICE4, SCARCE4,
+                    STAIRRUN, STAIRMIRROR, STAIRBEND, STAIRREST, STAIRSHORT, STEPBUCKET, MIRRORCHAIN,
+                    SHORT8, SHORT9, VAULT5, VAULT6, VAULT7, SHORTROCK, ROCK9, SHORTBEND, VAULTBEND,
+                    STONEHOP, CAPSTONE, ROCKSKIP, LINKRUN, LINKROCK, LINKHILL, LINKWATER,
+                    STUMP, STUMP4, SHELFRUN, TERRACE, HILLSIDE -> l.interactionMap();
             case RILL, STONYRUN, MILLRACE, WETBOOTS, LEFTFLOW, RIGHTFLOW, REEDBED -> l.current();
             case MINE -> {
                 l.fill(-3,0,14,3,4,14,Blocks.BEDROCK);
@@ -662,6 +900,7 @@ enum Course {
                 l.fill(-3,-1,12,3,-1,16,Blocks.AIR);
                 l.commands.append("item replace entity Dev hotbar.0 with minecraft:dirt 16\n");
             }
+            case BUCKETDROP, BUCKETDRIFT -> l.commands.append("gamemode survival Dev\nitem replace entity Dev hotbar.0 with minecraft:water_bucket\n");
             case LADDER -> {
                 l.fill(-3,0,14,3,3,35,Blocks.STONE);
                 l.fill(0,0,13,0,3,13,Blocks.LADDER);
@@ -750,6 +989,26 @@ enum Course {
             case SURGE -> l.fill(-3,-1,15,3,-1,23,Blocks.BLUE_ICE);
             case LONGGAP -> l.fill(-3, -1, 10, 3, -1, 12, Blocks.AIR);
             case ICESTOP -> l.fill(-3, -1, 0, 3, -1, 26, Blocks.BLUE_ICE);
+            case WALLRUB, WALLSLIDE, VINEBRUSH -> l.fill(-1,0,-2,-1,2,27,Blocks.STONE);
+            case GRAZE, VINEGRAZE, BANKTURN, EDGETURN -> {
+                l.fill(-6,-1,-3,3,-1,35,Blocks.STONE);
+                if (this == GRAZE || this == VINEGRAZE) {
+                    l.fill(-6,0,7,-1,2,30,Blocks.STONE);
+                } else if (this == EDGETURN) {
+                    l.fill(-6,-1,7,-1,-1,30,Blocks.AIR);
+                } else {
+                    l.fill(-6,-2,7,-1,-2,30,Blocks.STONE);
+                    l.fill(-5,-1,7,-1,-1,30,Blocks.WATER);
+                }
+            }
+            case BANKRUN -> {
+                l.fill(-3,-2,-3,-1,-2,35,Blocks.STONE);
+                l.fill(-2,-1,-2,-1,-1,34,Blocks.WATER);
+            }
+            case LEDGERUN -> {
+                l.fill(-3,-1,-3,-1,-1,35,Blocks.AIR);
+                l.fill(1,-1,-3,3,-1,35,Blocks.AIR);
+            }
             case TUNNEL, SLOWZONE -> {
                 l.fill(-1, 0, 1, -1, 2, 29, Blocks.STONE);
                 l.fill(1, 0, 1, 1, 2, 29, Blocks.STONE);
@@ -757,10 +1016,14 @@ enum Course {
             }
             default -> {}
         }
+        // Place the vines only after the supporting stone has been built.
+        if (this == VINEGRAZE) l.fill(-1,0,6,-1,2,6,Blocks.VINE);
+        if (vines()) l.fill(0,0,vineStart(),0,2,vineEnd(),Blocks.VINE);
         // A higher chase view separates the cyan forecast from the
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
-        l.commands.append("tp Dev 312.5 280 306.5 0 ").append(pitch).append('\n');
+        l.commands.append("tp Dev ").append(start.getX()+startOffset()).append(" 280 ").append(start.getZ()+0.5).append(' ')
+                .append(momentumTrial() ? 67 : forward() == 1 ? 0 : 180).append(' ').append(pitch).append('\n');
         // Alternating acknowledgments distinguish two otherwise identical setups.
         l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
         Files.writeString(console, l.commands, StandardOpenOption.APPEND);
@@ -772,6 +1035,70 @@ enum Course {
         private final Map<BlockPos, Block> expected = new HashMap<>();
         private Path afterLoad;
         private int setupWait;
+
+        private void interactionMap() {
+            commands.append("gamemode survival Dev\n");
+            fill(-16,-1,-4,16,-1,interactionEnd(),Blocks.STONE);
+            if (needsStep()) wall(firstWall(),0,2);
+            int rock = Course.this == SHORTROCK || Course.this == ROCK9 ? 3 : 5;
+            if (stoneStep()) fill(0,0,rock,0,0,rock,Blocks.STONE);
+            if (stoneBase()) fill(0,0,rock+3,0,0,rock+3,Blocks.STONE);
+            if (shelves()) {
+                for (int gap = 1; gap <= 6; gap++) {
+                    int z = firstWall()-gap, height = shelfHeight(gap);
+                    if (height > 0) fill(0,0,z,0,height-1,z,Course.this == STUMP || Course.this == STUMP4 ? Blocks.OAK_LOG : Blocks.STONE);
+                }
+            }
+            if (Course.this == STAIRBEND) {
+                commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone 1\n");
+                commands.append("item replace entity Dev hotbar.1 with minecraft:cobblestone 31\n");
+            } else if (startingBlocks() > 0) {
+                commands.append("item replace entity Dev hotbar.0 with minecraft:cobblestone ").append(startingBlocks()).append('\n');
+            }
+            if (links()) {
+                wall(12,0,2);
+                if (Course.this == LINKHILL) wall(15,2,3);
+                if (Course.this == LINKROCK) {
+                    fill(0,2,15,0,2,15,Blocks.STONE);
+                    fill(0,2,18,0,2,18,Blocks.STONE);
+                }
+                int top = goal.getY()-start.getY();
+                int last = goal.getZ()-start.getZ()-10;
+                wall(last-(hasBucket()?10:7), Course.this == LINKHILL ? 3 : 2, top-2);
+                wall(last,top-2,top);
+            } else if (!stepOnly()) {
+                wall(needsStep() ? 28 : firstWall(), needsStep() ? 2 : 0, goal.getY()-start.getY());
+            }
+            if (Course.this == SHORTBEND || Course.this == VAULTBEND) {
+                // A straight start is blocked. The player must approach the
+                // short runway from the side without crossing the wall.
+                fill(-16,0,1,3,5,1,Blocks.STONE);
+            }
+            if (Course.this == STACKTURN) {
+                // Enter the last three floor cells from the side. The near
+                // partitions are too tall for a shortcut onto the partition.
+                fill(-16,0,6,2,5,8,Blocks.STONE);
+                fill(-16,0,9,-1,5,11,Blocks.STONE);
+                fill(1,0,10,16,5,11,Blocks.STONE);
+            }
+            if (hasBucket()) commands.append("item replace entity Dev hotbar.1 with minecraft:water_bucket\n");
+        }
+
+        private int interactionEnd() {
+            return links() ? goal.getZ()-START.getZ()+5 : 44;
+        }
+
+        // Solid right up to the face. The side stairs give either planner a dry
+        // way up without entering the nine-block clear area around the pour.
+        private void wall(int distance, int floor, int top) {
+            int face = start.getZ()-START.getZ() + forward()*distance;
+            int end = forward() == 1 ? interactionEnd() : -4;
+            fill(-16,floor,Math.min(face,end),16,top-1,Math.max(face,end),Blocks.STONE);
+            for (int i=1; i<top-floor; i++) {
+                int z = face - forward()*i;
+                fill(12,floor,z,15,top-1-i,z,Blocks.STONE);
+            }
+        }
 
         // Only the goal is supplied to A*. The approach runs along Z and
         // the landing strip along X. Missing a landing falls onto the catch
@@ -808,6 +1135,57 @@ enum Course {
             if (Course.this==BRUSHGAP) {
                 fill(0,0,z-7,0,0,z-7,Blocks.SHORT_GRASS);
                 fill(x,0,z,x,0,z,Blocks.SHORT_GRASS);
+            }
+        }
+
+        private void tightMap() {
+            if (Course.this == PURPLELOW || Course.this == PURPLEHIGH || Course.this == PURPLERISE) {
+                // Open sky. The inside corner is the only change between low and high.
+                fill(-6,-1,-3,16,-1,21,Blocks.STONE);
+                fill(1,0,-3,Course.this == PURPLERISE ? 2 : 16,1,5,Blocks.STONE);
+                if (Course.this != PURPLEHIGH) fill(1,1,5,1,1,5,Blocks.AIR);
+                if (Course.this == PURPLERISE) {
+                    // Keep the real rise separate from the low inside block.
+                    fill(5,0,-3,16,0,21,Blocks.STONE);
+                }
+                return;
+            }
+            // Carve enclosed lanes so the planner cannot go around the outside.
+            if (Course.this == TIGHTDIAG) {
+                fill(-9,-1,-3,1,3,32,Blocks.STONE);
+                fill(-8,0,-2,-1,3,13,Blocks.AIR);
+                fill(0,0,14,0,3,31,Blocks.AIR);
+                // Stagger the two supports across the end of the wall at (0,13).
+                // The clear side is recessed one block, so there is no level L route.
+                fill(-1,-2,14,-1,-2,14,Blocks.STONE);
+                fill(-1,-1,14,-1,3,14,Blocks.AIR);
+            } else if (Course.this == TIGHTPILLARS) {
+                fill(-1,-1,-3,3,3,39,Blocks.STONE);
+                fill(0,0,-2,0,3,38,Blocks.AIR);
+                for (int z : new int[]{10,18,26}) {
+                    fill(0,0,z+1,0,3,z+1,Blocks.STONE);
+                    fill(1,0,z,2,3,z,Blocks.AIR);
+                    fill(2,0,z+1,2,3,z+1,Blocks.AIR);
+                    fill(1,0,z+2,2,3,z+2,Blocks.AIR);
+                }
+            } else if (Course.this == TIGHTSTEP) {
+                fill(-15,-1,-3,1,4,17,Blocks.STONE);
+                fill(0,0,-2,0,4,13,Blocks.AIR);
+                fill(0,1,14,0,4,16,Blocks.AIR);
+                fill(-14,1,16,-1,4,16,Blocks.AIR);
+            } else {
+                // (0,15) -> (1,16) edges around (1,15). The opposite cell
+                // (0,16) is the only way through, including on the vine trial.
+                fill(-1,-1,-3,15,3,17,Blocks.STONE);
+                boolean low = Course.this == TIGHTHEAD || Course.this == TIGHTFOOT;
+                int top = low ? 1 : 3;
+                fill(0,0,-2,0,top,16,Blocks.AIR);
+                fill(1,0,16,14,top,16,Blocks.AIR);
+                if (low) {
+                    int clear = Course.this == TIGHTHEAD ? 0 : 1;
+                    fill(1,clear,15,1,clear,15,Blocks.AIR);
+                }
+                if (Course.this == TIGHTVINE) fill(0,3,16,0,3,16,Blocks.STONE);
             }
         }
 
@@ -1249,6 +1627,7 @@ enum Course {
                     .append(' ').append(BuiltInRegistries.BLOCK.getKey(block));
             if (block == Blocks.STONE_STAIRS) commands.append("[facing=south]");
             if (block == Blocks.LADDER) commands.append("[facing=north]");
+            if (block == Blocks.VINE) commands.append(x == 0 ? "[west=true]" : "[south=true]");
             if (block == Blocks.OAK_LEAVES) commands.append("[persistent=true]");
             if (block == Blocks.STONE_SLAB) commands.append("[type=bottom]");
             if (block == Blocks.FARMLAND) commands.append("[moisture=7]");
@@ -1270,6 +1649,18 @@ enum Course {
             }
             if (Course.this == MINE && !p.getInventory().getItem(0).is(Items.DIAMOND_PICKAXE)) return false;
             if (Course.this == BRIDGE && !p.getInventory().getItem(0).is(Items.DIRT)) return false;
+            if (bucketLanding() && !p.getInventory().getItem(0).is(Items.WATER_BUCKET)) return false;
+            if (Course.this == STAIRBEND) {
+                ItemStack first = p.getInventory().getItem(0);
+                ItemStack second = p.getInventory().getItem(1);
+                if (!first.is(Items.COBBLESTONE) || first.getCount()!=1
+                        || !second.is(Items.COBBLESTONE) || second.getCount()!=31) return false;
+            } else if (interaction()) {
+                ItemStack blocks = p.getInventory().getItem(0);
+                if (startingBlocks() > 0 ? !blocks.is(Items.COBBLESTONE) || blocks.getCount()!=startingBlocks() : !blocks.isEmpty()) return false;
+                ItemStack bucket = p.getInventory().getItem(1);
+                if (hasBucket() ? !bucket.is(Items.WATER_BUCKET) : !bucket.isEmpty()) return false;
+            }
             ItemStack boots = p.getItemBySlot(EquipmentSlot.FEET);
             if (Course.this == BOOTS || waterBoots()
                     ? !boots.is(Items.DIAMOND_BOOTS) || !boots.isEnchanted() : !boots.isEmpty()) {
@@ -1294,6 +1685,11 @@ enum Course {
                 return false;
             }
             if (stream() && !currentReady(level)) return false;
+            if (stoneTrial() && p.getInventory().getItem(0).getCount()!=32) return false;
+            if (Course.this==FLOWHOP && !level.getBlockState(START.offset(0,0,10)).is(Blocks.WATER)) return false;
+            if (Course.this==FLOWSKIP && !level.getBlockState(START.offset(0,0,12)).is(Blocks.WATER)) return false;
+            if (waterfall() && (!level.getFluidState(streamSource()).isSource()
+                    || !level.getBlockState(START.offset(0,0,6)).is(Blocks.WATER))) return false;
             for (var e : expected.entrySet()) {
                 if (!level.hasChunkAt(e.getKey()) || !level.getBlockState(e.getKey()).is(e.getValue())) {
                     if (++setupWait==300) System.out.println("SOPRANO_COURSE_WAIT " + e.getKey() + " need="
@@ -1301,7 +1697,7 @@ enum Course {
                     return false;
                 }
             }
-            return true;
+            return !vines() || vinesIntact(level);
         }
     }
 }

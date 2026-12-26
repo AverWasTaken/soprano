@@ -152,7 +152,7 @@ The built-in AltoClef is [AltoClef](https://github.com/gaucho-matrero/altoclef) 
 
 ## License
 
-All original Soprano code that AverWasTaken owns and can license independently is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE-MITNC). This includes the [GUI prototype and its tools](gui-mock/). MITNC excludes Anthropic and the other parties defined in section 2.
+All original Soprano code that AverWasTaken owns and can license independently is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE-MITNC). This includes the [GUI prototype and its tools](gui-mock/) and the standalone Python and shell scripts in [the Cadence lab](neural/). MITNC excludes Anthropic and the other parties defined in section 2.
 
 Baritone, modifications to Baritone and the combined mod remain under the [LGPL-3.0](LICENSE). MITNC places no additional restrictions on that code or on rights already granted under the LGPL. File-specific license notices take precedence. Third-party code and assets retain their own licenses, including [AltoClef](LICENSE-AltoClef) and [Inter](LICENSE-Inter).
 

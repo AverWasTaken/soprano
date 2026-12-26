@@ -90,6 +90,11 @@ public class MovementState {
         return this;
     }
 
+    /** Keep other steering off a placement ray while the player looks around. */
+    public void setPlacementTarget(Rotation rotation) {
+        setTarget(new MovementTarget(rotation, MovementTarget.Aim.PLACEMENT));
+    }
+
     public MovementState setInput(Input input, boolean forced) {
         this.inputState.put(input, forced);
         return this;
@@ -106,20 +111,21 @@ public class MovementState {
          */
         public Rotation rotation;
 
-        /**
-         * Whether or not this target must force rotations.
-         * <p>
-         * {@code true} if we're trying to place or break blocks, {@code false} if we're trying to look at the movement location
-         */
-        private boolean forceRotations;
+        private enum Aim { MOVEMENT, BLOCK, PLACEMENT }
+
+        private final Aim aim;
 
         public MovementTarget() {
             this(null, false);
         }
 
         public MovementTarget(Rotation rotation, boolean forceRotations) {
+            this(rotation, forceRotations ? Aim.BLOCK : Aim.MOVEMENT);
+        }
+
+        private MovementTarget(Rotation rotation, Aim aim) {
             this.rotation = rotation;
-            this.forceRotations = forceRotations;
+            this.aim = aim;
         }
 
         public final Optional<Rotation> getRotation() {
@@ -127,7 +133,11 @@ public class MovementState {
         }
 
         public boolean hasToForceRotations() {
-            return this.forceRotations;
+            return aim != Aim.MOVEMENT;
+        }
+
+        boolean isPlacement() {
+            return aim == Aim.PLACEMENT;
         }
     }
 }

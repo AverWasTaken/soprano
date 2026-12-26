@@ -104,9 +104,13 @@ public final class BucketPour {
         return nextTakesIt ? hitPos.relative(hitFace) : null;
     }
 
-    // the world half of that. sneaking is ignored, nobody sneaks a clutch
     public static BlockPos waterGoesTo(BlockGetter world, BlockPos hitPos, Direction hitFace) {
-        boolean inside = world.getBlockState(hitPos).getBlock() instanceof LiquidBlockContainer && takesWater(world, hitPos);
+        return waterGoesTo(world, hitPos, hitFace, false);
+    }
+
+    // In 26.4 a secondary-use click on a waterloggable block tries the adjacent cell.
+    public static BlockPos waterGoesTo(BlockGetter world, BlockPos hitPos, Direction hitFace, boolean sneaking) {
+        boolean inside = !sneaking && world.getBlockState(hitPos).getBlock() instanceof LiquidBlockContainer && takesWater(world, hitPos);
         return waterGoesTo(hitPos, hitFace, inside, takesWater(world, hitPos.relative(hitFace)));
     }
 

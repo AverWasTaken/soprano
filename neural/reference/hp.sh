@@ -12,11 +12,16 @@ case "$mode:$#" in
         minutes=16
         export SOPRANO_COURSES="${2:-all}"
         if test "$SOPRANO_COURSES" = unseen; then seed=(--seed 2641202612); fi
+        if [[ ,$SOPRANO_COURSES, == *,wildvault,* ]]; then seed=(--seed 26040601); fi
         if [[ $SOPRANO_COURSES =~ ^(expedition|outside|outcrop|fault|squeeze|horseshoe|traverse|crosscut|undulation|narrows|hilltop|downhill|contour|meadow|ridgeline|woodline|grove|hollow|riverbank|crosshill)(,|$) ]]; then
             seed=(--seed 26040601)
             minutes=20
         fi
         if test "$SOPRANO_COURSES" = risers; then seed=(--seed 26040302); fi
+        if [[ $SOPRANO_COURSES =~ ^autoclutch(,|$) ]] && test -z "${CADENCE_JAR:-}"; then
+            echo "autoclutch needs CADENCE_JAR, the unoptimized 26.4 jar" >&2
+            exit 2
+        fi
         if test -n "${CADENCE_MODEL:-}"; then
             CADENCE_MODEL=$(realpath -e -- "$CADENCE_MODEL")
             export CADENCE_MODEL
@@ -29,13 +34,23 @@ case "$mode:$#" in
     *) echo "Usage: $0 [reference | courses [flat,slab,...] | terrain [train|validation|test|audit|reserve|all|development|unseen|expedition]]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
-test "$(git branch --show-current)" = experiment/neural-movement-26.4 || exit 2
+case "$(git branch --show-current)" in
+    experiment/neural-movement-26.4|experiment/cadence-2-26.4) ;;
+    *) exit 2 ;;
+esac
 test ! -e "$HOME/bt/NO_BUILDS" && test ! -e "$HOME/bt/RELEASE_PRIORITY" || exit 3
 lock="$HOME/bt/LAB_LOCK"
 mkdir "$lock" || { echo "Lab in use"; exit 4; }
 owner="neural-26.4-$$"
 printf '%s\n' "$owner" > "$lock/owner"
+settings=fabric/run/client/baritone/settings.txt
+kept=
 release_lab() {
+    # Every # command saves all settings, so an autoclutch run would leave its own behind for the next course
+    if test -n "$kept"; then
+        if test -f "$kept/settings.txt"; then cp -p "$kept/settings.txt" "$settings"; else rm -f "$settings"; fi
+        rm -rf "$kept"
+    fi
     if test "$(cat "$lock/owner")" = "$owner"; then
         rm "$lock/owner"
         rmdir "$lock"
@@ -49,6 +64,11 @@ if test "$mode" = terrain; then
     exit
 fi
 mkdir -p neural/build/game
+if [[ $mode = courses && $SOPRANO_COURSES =~ ^autoclutch(,|$) ]]; then
+    copy=$(mktemp -d)
+    if test -f "$settings"; then cp -p "$settings" "$copy/"; fi
+    kept=$copy
+fi
 free -h
 systemd-run --user --scope --quiet --unit="pt-run-neural-$$" --slice=pt.slice \
     -p MemoryMax=6G -p CPUWeight=50 python3 -I neural/reference/hp.py \
@@ -80,5 +100,11 @@ if test "$mode" = courses; then
     if test "${CADENCE_COMMANDS:-0}" = 1; then
         grep -q 'SOPRANO_CADENCE_COMMANDS passed choices=7' "$run/gradle.log"
     fi
-    python3 -I neural/reference/courses.py "$run"
+    if test "$SOPRANO_COURSES" = catches; then
+        python3 -I neural/clutch/check.py "$run"
+    elif [[ $SOPRANO_COURSES =~ ^autoclutch(,|$) ]]; then
+        python3 -I neural/clutch/check_auto.py "$run"
+    else
+        python3 -I neural/reference/courses.py "$run"
+    fi
 fi

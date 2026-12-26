@@ -571,7 +571,8 @@ public class PathPerfTest {
                 }
             }
         }
-        assertEquals(24 + 32 + 4, dropped); // All 32 landing directions and four currents are also inactive.
+        // No parkour, landing probes, wades, steps, walls, waterfalls, runoff hops or cliff jumps.
+        assertEquals(24 + 32 + 4 + 5 * 4, dropped);
     }
 
     // a rule that doesn't change gets the same path with or without the memo, and the memo is what makes it cheap
