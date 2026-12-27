@@ -1,5 +1,7 @@
 package adris.altoclef.tasks.construction.schematic;
 
+import java.util.Map;
+
 // what SchematicBuildTask does once a count is in. pure, so the order of the checks has tests: which one wins when
 // two are true at once is the whole point
 public final class CountStep {
@@ -23,6 +25,14 @@ public final class CountStep {
     }
 
     private CountStep() {
+    }
+
+    public static Next next(boolean ended, Map<String, Integer> rest, boolean stuck, GatherPlan.Plan plan,
+                            boolean fromPause, Map<String, Integer> have) {
+        // Start by placing what we carry to make space. If that already left the builder stuck, don't restart it.
+        boolean canFreeSpace = plan.bagFull() && !ended && !fromPause
+            && rest.keySet().stream().anyMatch(id -> have.getOrDefault(id, 0) > 0);
+        return next(ended, rest.isEmpty(), stuck, plan.bagFull() && !canFreeSpace, plan.nothingToGet(), fromPause);
     }
 
     // ended = the builder let go without pausing, restEmpty = nothing left but skipped items, stuck = the guard's

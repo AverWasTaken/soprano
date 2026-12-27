@@ -14,6 +14,7 @@ import adris.altoclef.util.time.TimerGame;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.EmptyMapItem;
@@ -123,6 +124,26 @@ public class SlotHandler {
         Task owner = Task.currentOwner();
         Debug.logInternal("dropping a bed (" + gone.getCount() + "x " + ItemHelper.stripItemName(gone.getItem()) + ") from window slot "
                 + windowSlot + ", clicked by " + (owner == null ? "a chain" : owner.toString()));
+    }
+
+    // Keep a split and its return in one action. A task switch between clicks mustn't strand the rest on the cursor.
+    public boolean takeFromChest(ChestMenu menu, int from, int to, int count) {
+        LocalPlayer player = _mod.getPlayer();
+        if (player.containerMenu != menu || !menu.getCarried().isEmpty() || !canDoSlotAction()) return false;
+        registerSlotAction();
+        int id = menu.containerId;
+        int before = menu.getSlot(from).getItem().getCount();
+        if (count == before) {
+            sendClick(player, id, from, 0, ContainerInput.QUICK_MOVE);
+        } else {
+            if (!sendClick(player, id, from, 0, ContainerInput.PICKUP)) return false;
+            // Bound the number of packets per action, even when splitting a nearly full stack.
+            for (int i = 0; i < Math.min(count, 8) && !menu.getCarried().isEmpty(); i++) {
+                if (!sendClick(player, id, to, 1, ContainerInput.PICKUP)) break;
+            }
+            if (!menu.getCarried().isEmpty()) sendClick(player, id, from, 0, ContainerInput.PICKUP);
+        }
+        return menu.getSlot(from).getItem().getCount() < before;
     }
 
     // the same click a few times in one slot action (one cooldown). right clicking a held stack into a slot puts one

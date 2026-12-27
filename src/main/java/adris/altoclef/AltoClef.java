@@ -230,6 +230,9 @@ public class AltoClef {
             return;
         }
 
+        // A player will usually show us the supply chests before starting a task.
+        // Keep the open menu current without enabling any of the idle chains.
+        _containerSubTracker.onServerTick(_taskRunner.isActive());
         if (_taskRunner.isActive()) {
             // a #set of the throwaway items has to reach what we handed baritone too
             _baritoneScope.refreshThrowaway();
@@ -244,7 +247,6 @@ public class AltoClef {
 
             // TODO: should this go here?
             _storageTracker.setDirty();
-            _containerSubTracker.onServerTick();
             _miscBlockTracker.tick();
             tickBans();
             PhantomScoops.tick(this);

@@ -20,6 +20,7 @@ import adris.altoclef.tasks.movement.DefaultGoToDimensionTask;
 import adris.altoclef.tasks.movement.GetToXZTask;
 import adris.altoclef.tasks.squashed.GatherBillTask;
 import adris.altoclef.tasksystem.Task;
+import adris.altoclef.trackers.storage.ContainerCache;
 import adris.altoclef.ui.HudText;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.helpers.ItemHelper;
@@ -109,7 +110,7 @@ public class SchematicBuildTask extends Task {
     private final GoBack goBack = new GoBack();
     // altoSleepAtNight, the gamer's night for a build. it cuts in ahead of every phase
     private final BuildNightSleep night = new BuildNightSleep();
-    // items nothing in the catalogue makes and the bag has none of. the builder gets the file with them cut out
+    // items neither the catalogue nor a supply chest can provide and the bag has none of. the builder gets them cut out
     // (SkipItems). one we hold some of stays in, the builder places what there is and the pause says what's short
     private final Set<String> skipped = new LinkedHashSet<>();
 
@@ -144,6 +145,7 @@ public class SchematicBuildTask extends Task {
     private Map<String, Integer> haveAtBuild = Map.of();
     private boolean toldUngettable;
     private int batches;
+    private SchematicChestTask chests;
     private GatherBillTask gather;
     // item -> how many the bag should hold once the batch is in
     private Map<String, Integer> batchTargets = Map.of();
@@ -458,14 +460,18 @@ public class SchematicBuildTask extends Task {
         diff = null;
         // ahead of everything that eats the count's flags (ended, missing, the guard's round): the count after the
         // answer is the one that gets to use them
-        if (askNether(GatherPlan.need(left, missing), have(mod))) {
+        Map<String, Integer> need = GatherPlan.need(left, missing);
+        Map<String, Integer> have = have(mod);
+        List<ContainerCache> nearby = SchematicChestTask.nearby(mod);
+        Map<String, Integer> stock = SchematicChestTask.stock(nearby, need, have);
+        if (askNether(need, have, stock)) {
             return null;
         }
         boolean ended = builderEnded;
         builderEnded = false;
-        Map<String, Integer> have = have(mod);
-        GatherPlan.Plan plan = GatherPlan.plan(GatherPlan.need(left, missing), have, SchematicBuildTask::gettable,
+        GatherPlan.Plan plan = GatherPlan.plan(need, have, id -> stock.containsKey(id) || gettable(id),
             slots(mod), SchematicBuildTask::stackSize);
+        skipped.removeIf(id -> stock.containsKey(id) || have.getOrDefault(id, 0) > 0);
         plan.ungettable().keySet().forEach(id -> {
             if (have.getOrDefault(id, 0) == 0) {
                 skipped.add(id);
@@ -490,7 +496,7 @@ public class SchematicBuildTask extends Task {
         } else {
             stuck = guard.round(correct);
         }
-        switch (CountStep.next(ended, rest.isEmpty(), stuck, plan.bagFull(), plan.nothingToGet(), missing != null)) {
+        switch (CountStep.next(ended, rest, stuck, plan, missing != null, have)) {
             case DONE -> {
                 memory.finished();
                 if (TaskActivity.tracked(this) && Baritone.settings().notificationOnBuildFinished.value) {
@@ -513,7 +519,7 @@ public class SchematicBuildTask extends Task {
             case CANT_PLACE -> finish(mod, "The builder can't place " + list(missing) + " even with them in the inventory, stopped " + name);
             case BUILD -> startBuilder(mod);
             case GATHER -> {
-                return startGather(plan, have);
+                return startGather(plan, have, nearby, stock);
             }
         }
         return null;
@@ -523,11 +529,12 @@ public class SchematicBuildTask extends Task {
     // about the shortfall, everything the rest of the build still has to fetch, not plan.batch(): that one is capped
     // and in order, and the blaze rods could sit two batches down. an item the bag already has enough of is nobody's
     // trip, and one we can't get at all is skipped anyway
-    private boolean askNether(Map<String, Integer> left, Map<String, Integer> have) {
+    private boolean askNether(Map<String, Integer> left, Map<String, Integer> have, Map<String, Integer> stock) {
         if (Boolean.TRUE.equals(nether)) {
             return false;
         }
         Set<String> found = NetherPrompt.shortfall(left, have, id -> !skipped.contains(id) && !excluded.contains(id)
+            && stock.getOrDefault(id, 0) < left.get(id) - have.getOrDefault(id, 0)
             && gettable(id) && TaskCatalogue.needsNether(item(id)));
         if (found.isEmpty()) {
             return false;
@@ -594,29 +601,59 @@ public class SchematicBuildTask extends Task {
         return true;
     }
 
-    private Task startGather(GatherPlan.Plan plan, Map<String, Integer> have) {
+    private Task startGather(GatherPlan.Plan plan, Map<String, Integer> have, List<ContainerCache> nearby, Map<String, Integer> stock) {
         batches++;
-        List<ItemTarget> targets = new ArrayList<>();
         Map<String, Integer> totals = new LinkedHashMap<>();
-        plan.batch().forEach((id, more) -> {
-            int total = have.getOrDefault(id, 0) + more;
-            totals.put(id, total);
-            targets.add(new ItemTarget(item(id), total));
-        });
+        plan.batch().forEach((id, more) -> totals.put(id, have.getOrDefault(id, 0) + more));
         batchTargets = totals;
         guard.newBatch();
         near = false;
         toldTrip = false;
-        // the batch is what GatherPlan says, the bill only decides how to fetch it: all the raw stuff in one trip, then
-        // the crafting, instead of every recipe level wandering off for its own iron
-        gather = new GatherBillTask(targets.toArray(new ItemTarget[0]));
         say("Gathering " + list(plan.batch()) + " for " + name + " (batch " + batches + ")");
         phase = Phase.GATHER;
+        // Take finished blocks first. Expanding them into a recipe bill first sends us for sand even with glass in storage.
+        if (totals.keySet().stream().anyMatch(stock::containsKey)) {
+            chests = new SchematicChestTask(nearby, totals);
+            return chests;
+        }
+        gather = bill(totals, have);
         return gather;
     }
 
+    static GatherBillTask bill(Map<String, Integer> targets, Map<String, Integer> have) {
+        List<ItemTarget> remaining = new ArrayList<>();
+        targets.forEach((id, total) -> {
+            if (have.getOrDefault(id, 0) < total && gettable(id)) {
+                remaining.add(new ItemTarget(item(id), total));
+            }
+        });
+        return remaining.isEmpty() ? null : new GatherBillTask(remaining.toArray(new ItemTarget[0]));
+    }
+
     private Task gather(AltoClef mod) {
-        if (!gather.isFinished(mod)) {
+        if (chests != null) {
+            if (!atHome()) {
+                return goHome();
+            }
+            if (!chests.isFinished(mod)) {
+                return chests;
+            }
+            dropChild(mod);
+            chests = null;
+            Map<String, Integer> have = have(mod);
+            // A chest can have changed or been broken. Only the actual bag can satisfy the batch or spare a Nether trip.
+            if (askNether(batchTargets, have, Map.of())) {
+                phase = Phase.COUNT;
+                return null;
+            }
+            for (String id : batchTargets.keySet()) {
+                if (have.getOrDefault(id, 0) == 0 && !gettable(id)) {
+                    skipped.add(id);
+                }
+            }
+            gather = bill(batchTargets, have);
+        }
+        if (gather != null && !gather.isFinished(mod)) {
             setDebugState("Gathering batch " + batches, "Gathering for " + name);
             return gather;
         }
@@ -790,7 +827,8 @@ public class SchematicBuildTask extends Task {
             finish(mod, "The builder stopped on " + name + " and it isn't for materials, it can't reach or place what's left");
             return;
         }
-        if (lacking.keySet().stream().noneMatch(SchematicBuildTask::gettable)) {
+        if (lacking.keySet().stream().noneMatch(SchematicBuildTask::gettable)
+            && SchematicChestTask.stock(SchematicChestTask.nearby(mod), lacking, have(mod)).isEmpty()) {
             // SkipItems cuts these out of what the builder gets, so this is one we hold a few of and ran out
             finish(mod, "Built what I can get for " + name + ", still missing " + list(lacking));
             return;
@@ -957,7 +995,7 @@ public class SchematicBuildTask extends Task {
         return out;
     }
 
-    private static Item item(String id) {
+    static Item item(String id) {
         Identifier key = Identifier.tryParse(id);
         return key == null ? Items.AIR : BuiltInRegistries.ITEM.getValue(key);
     }
