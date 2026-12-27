@@ -5,7 +5,7 @@ members = ["core", "app"]
 default-members = ["core"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 license = "LGPL-3.0-only"
 repository = "https://github.com/AverWasTaken/soprano"

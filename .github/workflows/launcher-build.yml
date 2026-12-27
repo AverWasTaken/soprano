@@ -56,7 +56,7 @@ jobs:
     # the ones for windows need a real desktop, see windows.rs
     - name: Test the Linux parts
       if: runner.os == 'Linux'
-      run: cargo test --locked -p soprano-launcher -- --include-ignored
+      run: cargo test --locked -p soprano-launcher -- --include-ignored --test-threads=1
 
     - name: Build
       run: |
