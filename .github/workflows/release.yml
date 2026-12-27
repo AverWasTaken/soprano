@@ -115,12 +115,11 @@ jobs:
           TITLE="Soprano v${BASE_VERSION} Any Version (base ${MC_VERSION})"
         fi
 
-        # the version numbers don't sort by minecraft version
-        # anything with a hyphen (anyversion, nightly, both) is a pre-release and never latest
+        # latest belongs to the launcher (the launcher branch), its download link is releases/latest and a jar up there
+        # would break that for everyone. anything with a hyphen (anyversion, nightly, both) is a pre-release too
         FLAGS="--latest=false"
         case "$VERSION" in
           *-*) FLAGS="--latest=false --prerelease" ;;
-          *) if [ "$MC_VERSION" = "26.4" ]; then FLAGS="--latest"; fi ;;
         esac
 
         echo "title: $TITLE"

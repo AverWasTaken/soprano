@@ -68,7 +68,7 @@ For maintainers.
 2. Tag the commit as `soprano-v<version>`. Standard Soprano on Minecraft 26.4 and Any Version on Minecraft 26.4.1 both use the 1.3.x line. Use `soprano-v1.3.0` for the standard build and `soprano-v1.3.0-anyversion` for Any Version. The 1.1.x line is retired.
 3. Push the tag with `git push origin <tag>`.
 
-The [release workflow](.github/workflows/release.yml) reads the Minecraft version and JDK from `gradle.properties` and the Soprano version from the tag. Only stable standard 26.4 builds get marked Latest. Any Version ships as a Fabric pre-release. Include the release notes in `release-notes/<version>.md`.
+The [release workflow](.github/workflows/release.yml) reads the Minecraft version and JDK from `gradle.properties` and the Soprano version from the tag. Jars are never marked Latest. That spot belongs to [Soprano Launcher](https://github.com/AverWasTaken/soprano/tree/launcher), whose download link points to `releases/latest`. Any Version ships as a Fabric pre-release. Include the release notes in `release-notes/<version>.md`.
 
 Keep the release title and jar names unchanged. The updater matches standard releases by `(26.4)` and Any Version releases by `(base 26.4.1)` and the `-anyversion` tag suffix. It selects the jar by its `soprano-<api|unoptimized>-<loader>-<version>.jar` name. Players on Any Version for 26.4 must install the 26.4.1 build manually. A release made by hand needs the same title, and its jars have to come from a build with `-Prelease_version`, because the updater refuses a jar that doesn't carry its own version and Minecraft version.
 

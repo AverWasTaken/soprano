@@ -6,11 +6,12 @@
 
 **The Minecraft pathfinding bot [Baritone](https://github.com/cabaletta/baritone), with extra movement tech and [AltoClef](https://github.com/gaucho-matrero/altoclef) built in.**
 
-[![Release](https://img.shields.io/github/v/release/AverWasTaken/soprano?style=flat-square)](https://github.com/AverWasTaken/soprano/releases)
+[![Launcher release](https://img.shields.io/github/v/release/AverWasTaken/soprano?filter=launcher-v*&style=flat-square&label=launcher)](https://github.com/AverWasTaken/soprano/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/AverWasTaken/soprano/gradle_build.yml?branch=26.4&style=flat-square&label=build)](https://github.com/AverWasTaken/soprano/actions/workflows/gradle_build.yml)
 [![Mod license](https://img.shields.io/badge/mod-LGPL--3.0-blue?style=flat-square)](LICENSE)
 [![Standalone Soprano code license](https://img.shields.io/badge/standalone%20code-MITNC--1.0-blue?style=flat-square)](#license)
 
+<a href="https://github.com/AverWasTaken/soprano/releases/latest/download/SopranoLauncher.exe"><img alt="Download Soprano Launcher for Windows" src="https://img.shields.io/badge/Download-Windows%20launcher-0071e3?style=for-the-badge"></a>
 <a href="https://github.com/AverWasTaken/soprano/#install"><img alt="Choose a build" src="https://img.shields.io/badge/Download-Soprano-2ea44f?style=for-the-badge&logo=github&logoColor=white"></a>
 <a href="https://discord.gg/ccjQaGSSkT"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-join%20the%20server-5865F2?style=for-the-badge&logo=discord&logoColor=white"></a>
 
@@ -44,6 +45,16 @@ The [movement lab](neural/README.md) includes the offline simulator,
 [real-game measurements](neural/results/README.md), replays and training code.
 
 ## Install
+
+### Easiest way on Windows
+
+On Windows 10 or 11 with Minecraft Java Edition and the official Minecraft Launcher, [download SopranoLauncher.exe](https://github.com/AverWasTaken/soprano/releases/latest/download/SopranoLauncher.exe). There's nothing to unzip. Open it and follow the tutorial to set up Fabric, install Soprano and keep it up to date.
+
+The launcher isn't digitally signed, so Windows SmartScreen may show a warning. [Read about the warning and check your download](https://github.com/AverWasTaken/soprano/releases/latest) before running it.
+
+### Install the jars manually
+
+Use the jars below on Mac or Linux, with other launchers such as Prism or Modrinth, or if you prefer to install Soprano yourself.
 
 **Minecraft 26.3 is deprecated.** Both the standard and Any Version builds for 26.3 have stopped receiving updates. Existing downloads are [archived below](#minecraft-263-archive).
 
