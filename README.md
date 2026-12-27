@@ -47,7 +47,9 @@ The [movement lab](neural/README.md) includes the offline simulator,
 
 **Minecraft 26.3 is deprecated.** Both the standard and Any Version builds for 26.3 have stopped receiving updates. Existing downloads are [archived below](#minecraft-263-archive).
 
-Use Minecraft **26.4** with Fabric Loader 0.20.1 or newer and Java 25. For older servers, the [Any Version branch](https://github.com/AverWasTaken/soprano/tree/version-agnostic) includes ViaFabricPlus. Choose the server version on the Multiplayer screen. The updater stays on your current Minecraft version, so moving from 26.3 requires a new installation.
+Use Minecraft **26.4** for standard Soprano or **26.4.1** for [Any Version](https://github.com/AverWasTaken/soprano/tree/version-agnostic). Both require Fabric Loader 0.20.1 or newer and Java 25. Any Version includes ViaFabricPlus 5.2.2 so you can choose an older server version on the Multiplayer screen.
+
+**Moving Any Version from 26.4 to 26.4.1?** Set up a 26.4.1 Fabric profile, remove the old Any Version jar and install the new one. The updater can't switch Minecraft versions. [Any Version downloads for 26.4](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.17-anyversion) remain available in the archive and will no longer receive updates.
 
 | Minecraft | Latest Soprano | Loaders | Download |
 |:--|:--|:--|:--|
@@ -59,7 +61,7 @@ Use Minecraft **26.4** with Fabric Loader 0.20.1 or newer and Java 25. For older
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
 | 26.4 | 1.3.0-nightly.17 | Fabric | [Soprano v1.3.0-nightly.17](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.17) |
-| Any Version (26.4) | 1.3.0-nightly.17 | Fabric | [Soprano v1.3.0-nightly.17 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.17-anyversion) |
+| Any Version (26.4.1) | 1.3.0-nightly.18 | Fabric | [Soprano v1.3.0-nightly.18 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.18-anyversion) |
 | 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
 
 <details>
@@ -100,7 +102,7 @@ Don't want it? `#set checkForUpdates false`.
 </details>
 
 > [!NOTE]
-> Build instructions for [26.4](https://github.com/AverWasTaken/soprano/tree/26.4) and [Any Version](https://github.com/AverWasTaken/soprano/tree/version-agnostic) are in [SETUP.md](SETUP.md).
+> Build instructions for [standard Soprano (26.4)](https://github.com/AverWasTaken/soprano/tree/26.4) and [Any Version (26.4.1)](https://github.com/AverWasTaken/soprano/tree/version-agnostic) are in [SETUP.md](SETUP.md).
 
 ### Minecraft 26.3 archive
 

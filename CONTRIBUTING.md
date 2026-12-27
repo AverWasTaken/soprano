@@ -4,11 +4,11 @@ Bug reports, ideas and pull requests are all welcome.
 
 ## Branches
 
-Target `26.4` for standard builds and `version-agnostic` for changes specific to Any Version. Both use the Minecraft 26.4 client. The `26.3` branch and the 26.3-based Any Version builds are deprecated and receive no updates.
+Target `26.4` for standard Soprano on Minecraft 26.4 and `version-agnostic` for Any Version on Minecraft 26.4.1. Any Version for 26.4 and both builds for 26.3 are archived and receive no updates.
 
 ## Building and testing
 
-You need the JDK in `java_version` in `gradle.properties` (21 on `1.21.4`, 25 on `26.3` and `26.4`), same as [the CI workflow](.github/workflows/gradle_build.yml).
+Use the JDK specified by `java_version` in `gradle.properties`, as the [CI workflow](.github/workflows/gradle_build.yml) does. Use Java 25 for `26.4`, `version-agnostic` and `26.3`, or Java 21 for `1.21.4`.
 
 ```
 ./gradlew build            # everything, jars end up in dist/
@@ -65,12 +65,12 @@ Say what it does, why it's safe, and what you actually ran. Numbers help for per
 For maintainers.
 
 1. Bump `mod_version` in `gradle.properties` and commit it on the version branch.
-2. Tag the commit as `soprano-v<version>`. Minecraft 26.4 uses the 1.3.x line. Use `soprano-v1.3.0` for the standard build and `soprano-v1.3.0-anyversion` for Any Version. The 1.1.x line is retired.
+2. Tag the commit as `soprano-v<version>`. Standard Soprano on Minecraft 26.4 and Any Version on Minecraft 26.4.1 both use the 1.3.x line. Use `soprano-v1.3.0` for the standard build and `soprano-v1.3.0-anyversion` for Any Version. The 1.1.x line is retired.
 3. Push the tag with `git push origin <tag>`.
 
 The [release workflow](.github/workflows/release.yml) reads the Minecraft version and JDK from `gradle.properties` and the Soprano version from the tag. Only stable standard 26.4 builds get marked Latest. Any Version ships as a Fabric pre-release. Include the release notes in `release-notes/<version>.md`.
 
-Don't change the release title format or the jar names. The in-game updater finds a player's release by the `(26.4)` or `(base 26.4)` at the end of the title plus the `-anyversion` tag suffix, and picks the jar by its `soprano-<api|unoptimized>-<loader>-<version>.jar` name. Change either and every installed copy stops seeing updates. A release made by hand needs the same title, and its jars have to come from a build with `-Prelease_version`, because the updater refuses a jar that doesn't carry its own version and Minecraft version.
+Keep the release title and jar names unchanged. The updater matches standard releases by `(26.4)` and Any Version releases by `(base 26.4.1)` and the `-anyversion` tag suffix. It selects the jar by its `soprano-<api|unoptimized>-<loader>-<version>.jar` name. Players on Any Version for 26.4 must install the 26.4.1 build manually. A release made by hand needs the same title, and its jars have to come from a build with `-Prelease_version`, because the updater refuses a jar that doesn't carry its own version and Minecraft version.
 
 If a release goes wrong, delete the release and the tag on GitHub, fix it, and push the tag again.
 
@@ -79,9 +79,9 @@ If a release goes wrong, delete the release and the tag on GitHub, fix it, and p
 A nightly is a build that's out early and allowed to be buggy. Players on a stable build only ever get stable updates, players on a nightly only get newer nightlies, and the title screen card offers a small "Switch to nightly" / "Switch to stable" button when they're up to date. Which track a player is on comes from the version of the jar they run, there is no setting.
 
 - Use `soprano-v<next stable>-nightly.<N>`, for example `soprano-v1.3.0-nightly.1`, and `soprano-v1.3.0-nightly.1-anyversion` for the version-agnostic build. `-anyversion` always goes last, the workflow strips it off the end. N starts at 1 and counts up per stable version.
-- Build nightlies from `26.4` and `version-agnostic`. Merge `26.4` into `version-agnostic` before tagging Any Version. Keep the last 26.3 releases and tags for both builds in the archive.
+- Build nightlies from `26.4` and `version-agnostic`. Merge shared changes from `26.4` into `version-agnostic` before tagging Any Version. Keep the archived releases, tags and downloads for Any Version on 26.4 and both builds on 26.3.
 - No `mod_version` bump needed, the jars get their version from the tag.
 - Keep one nightly per Minecraft client version and build type. When replacing a nightly, keep its tag.
 - The workflow makes them pre-releases, never Latest, puts a "Nightly build. Expect bugs." line at the top of the notes. Discord announcements are posted separately by the Soprano-Helper bot, the workflow doesn't post anything.
 - Players stay on their track until they press the switch button. Once the stable `1.1.7` is out, the `1.1.7` nightlies count as older than it: nightly players see "Switch to stable" (and no newer nightly), and stable players aren't offered a nightly again until `1.1.8-nightly.1`.
-- "Switch to stable" only goes to stables that carry their own version (1.1.7 and up on 26.3, 1.3.0 and up on 26.4, see `OLDEST_SWITCHABLE_STABLE` in `ReleasePicker`). Older ones can't be installed by the updater.
+- “Switch to stable” requires a stable release that carries its own version and matches the installed Minecraft version. The minimum Soprano version is 1.1.7 for Minecraft 26.3 and 1.3.0 for Minecraft 26.4 and 26.4.1. See `OLDEST_SWITCHABLE_STABLE` in `ReleasePicker`.

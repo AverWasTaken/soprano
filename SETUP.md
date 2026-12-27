@@ -1,8 +1,12 @@
 # Installation
 
-Soprano installs as a Fabric, Forge or NeoForge mod (on Minecraft 26.4 it is Fabric only for now). Download the jar for your Minecraft version and loader from the [releases page](https://github.com/AverWasTaken/soprano/releases) and put it in your `mods` folder. If you had Baritone installed, take it out first. Soprano replaces it, and the two will fight over the same classes.
+Download the jar for your Minecraft version and loader from the [releases page](https://github.com/AverWasTaken/soprano/releases) and put it in your `mods` folder. Remove Baritone first because it shares classes with Soprano. Install only one Soprano jar.
 
-Standard and Any Version builds now use Minecraft 26.4, Fabric Loader 0.20.1 or newer and Java 25. Use the `26.4` branch for the standard build or `version-agnostic` for Any Version. The Any Version distribution bundles ViaFabricPlus 5.2.0. Install just one Soprano jar. Both 26.3 builds are deprecated and receive no updates.
+Standard Soprano requires Minecraft **26.4**. Any Version requires Minecraft **26.4.1**. Both use Fabric Loader 0.20.1 or newer and Java 25. Any Version includes ViaFabricPlus 5.2.2. Choose the server version on the Multiplayer screen.
+
+If you're moving Any Version from 26.4, set up a 26.4.1 Fabric profile, remove the old jar and install the new one. The in-game updater can't switch Minecraft versions. Any Version for 26.4 and both builds for 26.3 are archived and receive no updates.
+
+To build from source, use `26.4` for standard Soprano or `version-agnostic` for Any Version.
 
 Once it's installed, see [the usage page](USAGE.md).
 
@@ -27,7 +31,7 @@ Clone the repo, and check out the branch for the Minecraft version you want (one
 
 ## Java
 
-You need the right Java version for the Minecraft version you're building. [Download Java here](https://adoptium.net/) and check what you're using with `java -version`. 26.4 and 26.3 need Java 25 and 1.21.4 needs Java 21. `java_version` in `gradle.properties` on a branch says which Java that branch wants.
+You need the right Java version for the Minecraft version you're building. [Download Java here](https://adoptium.net/) and check what you're using with `java -version`. Minecraft 26.4.1, 26.4 and 26.3 require Java 25. Minecraft 1.21.4 requires Java 21. `java_version` in `gradle.properties` on a branch says which Java that branch wants.
 
 ## Command line
 

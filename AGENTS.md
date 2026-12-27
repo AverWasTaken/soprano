@@ -2,7 +2,7 @@ To any agents working here, please read. Soprano is a fork of a popular mod, Bar
 
 ## Supported builds
 
-Develop and release the standard build on `26.4` and Any Version on `version-agnostic`. Both use Minecraft 26.4 and Soprano 1.3.x. Merge `26.4` into `version-agnostic` for shared changes. The two Minecraft 26.3 builds are retired. Do not update, tag or publish either 1.1.x line. Keep their existing release pages, tags and downloads when rotating nightlies.
+Develop and release the standard build on `26.4` for Minecraft 26.4 and Any Version on `version-agnostic` for Minecraft 26.4.1 with ViaFabricPlus 5.2.2. Both use Soprano 1.3.x. Merge shared changes from `26.4` into `version-agnostic` without changing its Minecraft version. Any Version for 26.4 and both Minecraft 26.3 builds are retired. Do not update, tag or publish those builds. Keep their existing release pages, tags and downloads when rotating nightlies.
 
 ## From Baritone upstream
 
