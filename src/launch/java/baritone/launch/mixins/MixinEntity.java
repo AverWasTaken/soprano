@@ -25,8 +25,6 @@ import baritone.utils.ExperimentalMovement;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.material.Fluid;
-import net.minecraft.tags.TagKey;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -74,8 +72,9 @@ public class MixinEntity {
 
     // neoforge swaps the eye check here for its own canStartSwimming, so there's nothing to grab and the whole game
     // refused to start. allowSwimStartNeo below grabs neo's call instead, the group only needs one of them to land.
-    // 26.4 asks isEyeInFluid(SWIMMABLE) instead of isUnderWater(), the swimmable tag is just water so it's the same check
-    @Redirect(
+    // ViaFabricPlus substitutes isUnderWater() on 26.3 and older servers. Apply the swim override
+    // to the result so it works even when ViaFabricPlus skips the original eye check.
+    @ModifyExpressionValue(
             method = "updateSwimming",
             at = @At(
                     value = "INVOKE",
@@ -83,11 +82,10 @@ public class MixinEntity {
             ),
             require = 0
     )
-    // With LexForge both redirectors will fire. The results of both calls are or-ed and
-    // we do the same in both redirects, so this is correct, albeit a bit silly.
     @Group(name="allowSwimStart", min=1, max=2)
-    private boolean allowSwimStart(Entity self, TagKey<Fluid> fluid) {
-        return overrideAllowSimming(self) || self.isEyeInFluid(fluid);
+    private boolean allowSwimStart(boolean original) {
+        Entity self = (Entity) (Object) this;
+        return original || overrideAllowSimming(self);
     }
 
     @Redirect(

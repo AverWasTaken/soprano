@@ -226,6 +226,22 @@ public class ReleasePickerTest {
     }
 
     @Test
+    public void anyVersionRequiresAnExactClientPatchMatch() throws IOException {
+        String releases = with264().replace("(base 26.4)", "(base 26.4.1)");
+        ModVersion running = ModVersion.parse("1.3.1-nightly.1-anyversion");
+        ReleasePicker.Result archived = ReleasePicker.check(releases, running, "26.4", API_FABRIC);
+        assertNull(archived.pick());
+        assertNull(archived.switchTarget());
+
+        ReleasePicker.Result current = ReleasePicker.check(releases, running, "26.4.1", API_FABRIC);
+        assertEquals("soprano-v1.3.1-nightly.2-anyversion", tagOf(current.pick()));
+        assertEquals("soprano-api-fabric-1.3.0-anyversion.jar", current.switchTarget().asset().name());
+        ReleasePicker.Result oldOnly = ReleasePicker.check(with264(), running, "26.4.1", API_FABRIC);
+        assertNull(oldOnly.pick());
+        assertNull(oldOnly.switchTarget());
+    }
+
+    @Test
     public void a264BuildOnlySees264() throws IOException {
         ReleasePicker.Result nightly = ReleasePicker.check(with264(), ModVersion.parse("1.3.1-nightly.1"), "26.4", API_FABRIC);
         assertEquals("soprano-v1.3.1-nightly.2", tagOf(nightly.pick()));

@@ -94,11 +94,11 @@ public final class ReleasePicker {
 
     // the first stable on each line that wrote its own version into build-id.properties. anything older (v1.1.6 on
     // 26.3, every 1.0.x and 1.2.x so far) gets turned down by JarCheck after the whole download, and has no updater to
-    // come back with anyway. a line that isn't here has no stable worth switching to. both 26.4 channels
-    // wrote build-id.properties from the start
+    // come back with anyway. a line that isn't here has no stable worth switching to.
     private static final Map<String, ModVersion> OLDEST_SWITCHABLE_STABLE = Map.of(
             "26.3", ModVersion.parse("1.1.7"),
-            "26.4", ModVersion.parse("1.3.0"));
+            "26.4", ModVersion.parse("1.3.0"),
+            "26.4.1", ModVersion.parse("1.3.0"));
 
     // going to nightly has to be a step forward: once 1.1.7 is out, 1.1.7-nightly.3 is the older buggier one and
     // nobody should be offered that. going back to stable is the escape hatch, so any stable will do, older included,
