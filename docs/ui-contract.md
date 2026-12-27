@@ -81,7 +81,7 @@ type Installed = { version: string, kind: 'release' | 'dev' | 'baritone', file: 
 | `check` | | look for updates now |
 | `install` | | install, update or switch to `target`. Replaces the old jar, keeps a backup |
 | `play` | `{ closeLauncher?: true }` | updates first if auto-update is on, sets up Fabric and the launcher profile, opens Minecraft Launcher |
-| `open_mods` | | open the mods folder in Explorer |
+| `open_mods` | | open the mods folder in Explorer or the Linux file manager |
 | `choose_folder` | | folder picker for this line's game folder. Cancelling changes nothing |
 | `reset_folder` | | back to the default folder |
 | `set_setting` | `{ key: 'nightly' \| 'autoUpdate' \| 'tutorial', value: boolean }` | |

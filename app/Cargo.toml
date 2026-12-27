@@ -11,13 +11,21 @@ path = "src/main.rs"
 
 [dependencies]
 soprano-launcher-core = { path = "../core" }
-# without the feature it goes through powershell
-open = { version = "5", features = ["shellexecute-on-windows"] }
-rfd = { version = "0.15", default-features = false }
 serde_json = "1"
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-single-instance = "2"
+
+[target.'cfg(windows)'.dependencies]
+# without the feature it goes through powershell
+open = { version = "5", features = ["shellexecute-on-windows"] }
+rfd = { version = "0.15", default-features = false }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+open = "5"
+# the window already brings gtk along. has to be the rfd that wants the same gtk as tauri, there can only be one
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
 [build-dependencies]
 tauri-build = "2"

@@ -94,6 +94,16 @@ fn env(key: &str) -> PathBuf {
     std::env::var_os(key).unwrap_or_default().into()
 }
 
+impl Windows {
+    pub fn find() -> Self {
+        Self
+    }
+
+    pub fn minecraft_dir(&self) -> PathBuf {
+        env("APPDATA").join(".minecraft")
+    }
+}
+
 impl Host for Windows {
     fn launcher_running(&self) -> bool {
         !pids(&LAUNCHERS).is_empty()

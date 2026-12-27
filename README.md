@@ -1,17 +1,34 @@
 # Soprano Launcher
 
-Soprano Launcher installs and updates [Soprano](https://soprano.jusjcb.xyz) for Minecraft Java Edition on Windows 10 and 11. It supports Fabric only.
+Soprano Launcher installs and updates [Soprano](https://soprano.jusjcb.xyz) for Minecraft Java Edition on Windows 10 and 11 and on Linux. It supports Fabric only.
 
 **[Download SopranoLauncher.exe](https://github.com/AverWasTaken/soprano/releases/latest/download/SopranoLauncher.exe)** from the [latest release](https://github.com/AverWasTaken/soprano/releases/latest). There's nothing to install or unzip.
 
 Version 1.0.0 isn't digitally signed, so Windows SmartScreen may say **Windows protected your PC**. Only download the file from this project's GitHub releases. [Read about the warnings and how to check the file](https://github.com/AverWasTaken/soprano/releases/latest) before running it.
+
+### Linux
+
+Linux builds come with every release after 1.0.0. Download `SopranoLauncher-linux-x86_64` from the [latest release](https://github.com/AverWasTaken/soprano/releases/latest), put it in a folder you can write to so it can update itself, and run it.
+
+```sh
+chmod +x SopranoLauncher-linux-x86_64
+./SopranoLauncher-linux-x86_64
+```
+
+You need a 64-bit Intel or AMD PC, glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later) and WebKitGTK 4.1. If the launcher doesn't start, install WebKitGTK first.
+
+- Ubuntu and Debian: `sudo apt install libwebkit2gtk-4.1-0`
+- Fedora: `sudo dnf install webkit2gtk4.1`
+- Arch: `sudo pacman -S webkit2gtk-4.1`
+
+Soprano Launcher works with the official Minecraft Launcher, installed as a package or as the [Flatpak](https://flathub.org/apps/com.mojang.Minecraft). If you have opened both, it uses the package. For Prism Launcher or the Modrinth App, [download the jars instead](https://github.com/AverWasTaken/soprano#install).
 
 ## Play with Soprano
 
 The first time you open Soprano Launcher, a four-step tutorial walks you through setup. Click **Skip tutorial** to go straight to the main window. If you close the app partway through, the tutorial starts again next time. To see it later, open **Settings** and click **Show tutorial again**.
 
 1. Open the official Minecraft Launcher and sign in there. Soprano Launcher never asks for your Minecraft login.
-2. Close the Minecraft Launcher and open `SopranoLauncher.exe`.
+2. Close the Minecraft Launcher and open Soprano Launcher.
 3. Pick how you want to play. In the tutorial, click **Next**. Click **Install** if Soprano isn't installed yet.
    - Leave **Play solo or with friends** selected for singleplayer or a server that uses the Minecraft version shown there.
    - If your server runs a different version, choose **Join a server on another version**. This installs **Any Version**. In the game, open **Multiplayer** and pick the version your server uses. You can play singleplayer with Any Version too.
@@ -46,7 +63,9 @@ Soprano Launcher downloads Soprano from [GitHub Releases](https://github.com/Ave
 - The first Minecraft version you set up uses `.minecraft\mods` unless that folder already contains mods for a different Minecraft version. In that case, Soprano uses `.minecraft\soprano\<version>\mods` instead. Other versions use `.minecraft\soprano\<version>\mods`. Worlds and settings stay in `.minecraft`.
 - Select a version and click **Open mods folder** to see its mods. If you choose a different game folder in **Settings**, that version's profile uses everything in it, including mods, worlds and settings. Click **Reset folder** to go back to the default.
 - Soprano and Baritone can't run together. Installing Soprano replaces Baritone if it's in that mods folder.
-- The launcher keeps the last two jars it replaced for each version in `%LOCALAPPDATA%\xyz.jusjcb.soprano-launcher\backups`.
+- The launcher keeps the last two jars it replaced for each version in `%LOCALAPPDATA%\xyz.jusjcb.soprano-launcher\backups`, or `~/.local/share/xyz.jusjcb.soprano-launcher/backups` on Linux.
+
+On Linux, `.minecraft` is `~/.minecraft`, or `~/.var/app/com.mojang.Minecraft/.minecraft` for the Flatpak. The Flatpak can't see most other folders, so if you choose a different game folder, pick one inside that `.minecraft`.
 
 ## Build on Windows
 
@@ -58,6 +77,18 @@ cargo build --release -p soprano-launcher
 ```
 
 The executable is `target\release\SopranoLauncher.exe`. The window uses Microsoft Edge WebView2 Runtime.
+
+## Build on Linux
+
+Install Rust, a C compiler and the WebKitGTK 4.1 development files (`libwebkit2gtk-4.1-dev` on Ubuntu and Debian, `webkit2gtk4.1-devel` on Fedora, `webkit2gtk-4.1` on Arch).
+
+```sh
+cargo test
+cargo test -p soprano-launcher
+cargo build --release -p soprano-launcher
+```
+
+The program is `target/release/SopranoLauncher`. To try it without touching your real `.minecraft`, set `SOPRANO_MINECRAFT_DIR` and `SOPRANO_LAUNCHER_DATA` to other folders.
 
 ## License
 

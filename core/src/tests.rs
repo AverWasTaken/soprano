@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use super::*;
 use crate::mods::tests::{jar_bytes, soprano};
 use crate::net::Fetched;
-use crate::releases::{Asset, tests::release};
+use crate::releases::{Asset, launcher_file, tests::release};
 
 #[derive(Default)]
 struct Fake {
@@ -75,6 +75,10 @@ impl Host for World {
     }
 }
 
+fn program(text: &str) -> Vec<u8> {
+    [selfupdate::MAGIC, text.as_bytes()].concat()
+}
+
 struct Setup {
     dir: tempfile::TempDir,
     world: World,
@@ -105,7 +109,7 @@ impl Setup {
         let w = &self.world;
         let exe = self.dir.path().join("SopranoLauncher.exe");
         if !exe.exists() {
-            fs::write(&exe, "MZ old").unwrap();
+            fs::write(&exe, program("old")).unwrap();
         }
         Launcher::new(self.dir.path().join("data"), self.mc(""), exe, Box::new(w.clone()), Box::new(w.clone()), Box::new(|_| {}))
     }
@@ -311,20 +315,20 @@ fn updates_itself() {
     let sha = "a".repeat(64);
     let v = "launcher-v999.0.0";
     s.world.0.list.lock().unwrap().push(json!({ "tag_name": v, "name": "Soprano Launcher", "html_url": "", "assets": [
-        { "name": "SopranoLauncher.exe", "size": 6, "digest": format!("sha256:{sha}"), "browser_download_url": "" }] }));
-    s.world.0.jars.lock().unwrap().insert("SopranoLauncher.exe".into(), b"MZ new".to_vec());
+        { "name": launcher_file(), "size": program("new").len(), "digest": format!("sha256:{sha}"), "browser_download_url": "" }] }));
+    s.world.0.jars.lock().unwrap().insert(launcher_file(), program("new"));
     let exe = s.dir.path().join("SopranoLauncher.exe");
     let l = s.launcher();
     l.set_setting("autoUpdate", false).unwrap();
     l.check(true).unwrap();
     l.tick();
     assert!(!l.state().launcher_update.unwrap().ready);
-    assert_eq!(fs::read(&exe).unwrap(), b"MZ old");
+    assert_eq!(fs::read(&exe).unwrap(), program("old"));
     l.set_setting("autoUpdate", true).unwrap();
     l.tick();
     l.tick();
     assert!(l.state().launcher_update.unwrap().ready);
-    assert_eq!(fs::read(&exe).unwrap(), b"MZ new");
+    assert_eq!(fs::read(&exe).unwrap(), program("new"));
     assert_eq!(l.update_self().unwrap(), exe);
     assert_eq!(s.world.0.downloads.load(Ordering::SeqCst), 1);
     // the next start takes the old one out
@@ -394,14 +398,18 @@ fn says_so_when_something_is_in_the_way() {
     assert_eq!(l.state().phase, Phase::Idle);
 }
 
-// java opens jars without FILE_SHARE_DELETE, which is the whole reason an update can't go in while the game runs
-#[cfg(windows)]
+// java opens jars without FILE_SHARE_DELETE, which is the whole reason an update can't go in while the game runs.
+// linux would let us, that's why it looks for whoever has the jar open
+#[cfg(any(windows, target_os = "linux"))]
 #[test]
 fn waits_for_the_game_to_close() {
-    use std::os::windows::fs::OpenOptionsExt;
     let s = Setup::new();
     s.mod_file("soprano-old.jar", soprano("1.3.0-nightly.15", "~26.4"));
-    let game = fs::OpenOptions::new().read(true).share_mode(1 | 2).open(s.mc("mods/soprano-old.jar")).unwrap();
+    let mut open = fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut open, 1 | 2);
+    let game = open.open(s.mc("mods/soprano-old.jar")).unwrap();
     let l = s.launcher();
     l.check(true).unwrap();
     let st = l.state();

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["core", "app"]
-# plain `cargo test` works anywhere, the app itself wants windows
+# plain `cargo test` works anywhere, the app itself wants windows, or linux with webkitgtk
 default-members = ["core"]
 
 [workspace.package]

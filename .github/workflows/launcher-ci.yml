@@ -1,0 +1,22 @@
+# the finished programs are under artifacts on the run's page, for trying a pull request without building it
+
+name: Launcher CI
+
+on:
+  push:
+    branches:
+      - launcher
+  pull_request:
+    branches:
+      - launcher
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launcher-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/launcher-build.yml

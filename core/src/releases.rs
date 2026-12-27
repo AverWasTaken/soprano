@@ -42,7 +42,16 @@ pub struct Asset {
 
 // the launcher's own releases sit in the same list
 const LAUNCHER_PREFIX: &str = "launcher-v";
-const LAUNCHER_EXE: &str = "SopranoLauncher.exe";
+
+// what this launcher's own download is called. the linux one says which cpu, so a build someone made for their arm
+// laptop never swaps itself for one that can't start
+pub fn launcher_file() -> String {
+    if cfg!(target_os = "linux") {
+        format!("SopranoLauncher-linux-{}", std::env::consts::ARCH)
+    } else {
+        "SopranoLauncher.exe".to_owned()
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct LauncherBuild {
@@ -70,7 +79,7 @@ pub fn launcher_update(json: &str, running: &str) -> Option<LauncherBuild> {
         if !version.newer_than(best.as_ref().map_or(&running, |b| &b.0)) {
             continue;
         }
-        if let Some(asset) = installable(&raw.assets, LAUNCHER_EXE) {
+        if let Some(asset) = installable(&raw.assets, &launcher_file()) {
             best = Some((version, LauncherBuild { version: name.to_owned(), asset }));
         }
     }
@@ -282,7 +291,7 @@ pub mod tests {
     fn finds_newer_launchers() {
         let r = |tag: &str, pre: bool| {
             serde_json::json!({ "tag_name": tag, "name": "Soprano Launcher", "prerelease": pre, "html_url": "", "assets": [
-                { "name": "SopranoLauncher.exe", "size": 5, "digest": format!("sha256:{}", "a".repeat(64)), "browser_download_url": tag }] })
+                { "name": launcher_file(), "size": 5, "digest": format!("sha256:{}", "a".repeat(64)), "browser_download_url": tag }] })
         };
         let sha = "a".repeat(64);
         let json = serde_json::json!([
@@ -293,6 +302,9 @@ pub mod tests {
         let newest = |running: &str| launcher_update(&json, running).map(|b| b.version);
         assert_eq!(newest("1.0.0").as_deref(), Some("1.10.0"));
         assert_eq!(newest("1.10.0"), None);
+        // a release without a file for this system isn't an update
+        let other = json.replace(&launcher_file(), "SopranoLauncher-for-something-else");
+        assert!(launcher_update(&other, "1.0.0").is_none());
         // and they don't show up as a minecraft version
         assert_eq!(parse(&json).unwrap().len(), 1);
     }

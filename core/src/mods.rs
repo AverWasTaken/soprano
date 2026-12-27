@@ -126,6 +126,34 @@ fn held_open(e: &io::Error) -> bool {
     cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33))
 }
 
+// linux does let go of it, and then the game goes looking for a class in a jar that isn't there anymore. so ask who has
+// it open. by inode and not by name, the flatpak sees the same file under another path
+#[cfg(target_os = "linux")]
+fn in_use(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(jar) = fs::metadata(path) else { return false };
+    let Ok(processes) = fs::read_dir("/proc") else { return false };
+    processes
+        .flatten()
+        .filter(|p| p.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()))
+        // other people's processes don't let us look, and they aren't playing on our .minecraft
+        .filter_map(|p| fs::read_dir(p.path().join("fd")).ok())
+        .flat_map(|open| open.flatten())
+        .filter_map(|fd| fs::metadata(fd.path()).ok())
+        .any(|m| (m.dev(), m.ino()) == (jar.dev(), jar.ino()))
+}
+
+// renaming a file to its own name does nothing, except fail on windows while java has it open
+#[cfg(not(target_os = "linux"))]
+fn in_use(path: &Path) -> bool {
+    fs::rename(path, path).is_err_and(|e| held_open(&e))
+}
+
+// can the jar be replaced yet. a lot cheaper than hashing 77 MB every five seconds to find out the same thing
+pub fn let_go(path: &Path) -> bool {
+    !in_use(path) && fs::rename(path, path).is_ok()
+}
+
 fn swap_error(path: &Path, e: io::Error) -> Error {
     if held_open(&e) { Error::new(Code::GameOpen, format!("{}: {e}", path.display())) } else { Error::file(path, e) }
 }
@@ -159,6 +187,9 @@ pub fn swap_in(new: &Path, mods: &Path, backups: &Path) -> Result<PathBuf> {
     let result = copied.and_then(|_| {
         let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
         for old in Scanner::default().scan(mods).into_iter().filter(Jar::is_ours) {
+            if in_use(&old.path) {
+                return Err(Error::new(Code::GameOpen, format!("{} is open", old.path.display())));
+            }
             let to = backups.join(format!("{stamp}-{}", old.file()));
             move_file(&old.path, &to).map_err(|e| swap_error(&old.path, e))?;
             moved.push((old.path, to));

@@ -1,0 +1,72 @@
+# tests and builds the launcher for both systems, launcher-ci.yml runs it. it never publishes anything
+
+name: Launcher build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        # the oldest ubuntu there is. a program built on it starts on anything newer, the other way around it doesn't
+        - os: ubuntu-22.04
+          built: SopranoLauncher
+          file: SopranoLauncher-linux-x86_64
+        - os: windows-latest
+          built: SopranoLauncher.exe
+          file: SopranoLauncher.exe
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Install WebKitGTK
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev
+
+    - name: Get the current Rust
+      run: |
+        rustup toolchain install stable --profile minimal --no-self-update
+        rustup default stable
+        echo "RUST_VERSION=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_ENV"
+
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ~/.cargo/registry
+          target
+        key: launcher-${{ matrix.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock') }}
+
+    - name: Test the core
+      run: cargo test --locked
+
+    # the ones for windows need a real desktop, see windows.rs
+    - name: Test the Linux parts
+      if: runner.os == 'Linux'
+      run: cargo test --locked -p soprano-launcher -- --include-ignored
+
+    - name: Build
+      run: |
+        cargo build --release --locked -p soprano-launcher
+        mkdir -p dist
+        cp "target/release/${{ matrix.built }}" "dist/${{ matrix.file }}"
+        sha256sum "dist/${{ matrix.file }}"
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ${{ matrix.file }}
+        path: dist/${{ matrix.file }}
+        if-no-files-found: error

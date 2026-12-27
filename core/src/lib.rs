@@ -770,9 +770,7 @@ impl Launcher {
             return;
         }
         let jar = s.installed.map(|j| Path::new(&s.mods.path).join(j.file));
-        // renaming a file to its own name does nothing, except fail while java has it open. a lot cheaper than
-        // hashing 77 MB every five seconds to find out the same thing
-        if jar.is_none_or(|p| fs::rename(&p, &p).is_ok()) {
+        if jar.is_none_or(|p| mods::let_go(&p)) {
             let _ = self.install();
         }
     }

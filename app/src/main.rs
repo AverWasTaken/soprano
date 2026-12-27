@@ -1,9 +1,11 @@
 // no console window behind the launcher
 #![windows_subsystem = "windows"]
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
 mod windows;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -11,10 +13,16 @@ use std::time::Duration;
 use soprano_launcher_core::{Code, Error, Launcher, Result, State as Snapshot, Web};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
 
+#[cfg(target_os = "linux")]
+use linux::Linux as Desktop;
+#[cfg(windows)]
+use windows::Windows as Desktop;
+
 const DISCORD: &str = "https://discord.gg/ccjQaGSSkT";
 const WEBSITE: &str = "https://soprano.jusjcb.xyz";
 // always the launcher, the jars never get marked as latest
 const LAUNCHER: &str = "https://github.com/AverWasTaken/soprano/releases/latest";
+#[cfg(windows)]
 const WEBVIEW2: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
 const TICK: Duration = Duration::from_secs(5);
 // github allows 60 of these an hour without an account
@@ -145,33 +153,31 @@ fn background(l: Arc<Launcher>) {
     });
 }
 
-fn minecraft_dir() -> PathBuf {
-    // for trying things without going near a real .minecraft
-    if let Some(dir) = std::env::var_os("SOPRANO_MINECRAFT_DIR") {
-        return dir.into();
-    }
-    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(".minecraft")
-}
-
 fn setup(app: &AppHandle) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let data = match std::env::var_os("SOPRANO_LAUNCHER_DATA") {
         Some(dir) => dir.into(),
         None => app.path().app_local_data_dir()?,
     };
+    let desktop = Desktop::find();
+    // for trying things without going near a real .minecraft
+    let minecraft = std::env::var_os("SOPRANO_MINECRAFT_DIR").map_or_else(|| desktop.minecraft_dir(), Into::into);
     let handle = app.clone();
     let emit = move |s: Snapshot| {
         let _ = handle.emit("state", s);
     };
-    let launcher = Launcher::new(data, minecraft_dir(), std::env::current_exe()?, Box::new(Web::new()), Box::new(windows::Windows), Box::new(emit));
+    let launcher = Launcher::new(data, minecraft, std::env::current_exe()?, Box::new(Web::new()), Box::new(desktop), Box::new(emit));
     let launcher = Arc::new(launcher);
     app.manage(launcher.clone());
     background(launcher);
     Ok(())
 }
 
-fn main() {
+// linux doesn't need this, without webkitgtk the program doesn't even start
+#[cfg(windows)]
+fn webview_missing() -> bool {
     // windows 11 ships it and windows 10 got it through updates, but someone out there runs a debloated build
-    if tauri::webview_version().is_err() {
+    let missing = tauri::webview_version().is_err();
+    if missing {
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
             .set_title("Soprano Launcher")
@@ -179,6 +185,13 @@ fn main() {
                  Microsoft's download page, install the runtime, then open Soprano Launcher again.")
             .show();
         let _ = open::that_detached(WEBVIEW2);
+    }
+    missing
+}
+
+fn main() {
+    #[cfg(windows)]
+    if webview_missing() {
         return;
     }
     tauri::Builder::default()
