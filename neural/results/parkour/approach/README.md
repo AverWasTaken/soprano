@@ -133,20 +133,22 @@ mouse control, live changes and speed relative to Soprano.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [Step](climb.tsv.gz) | 43570217 | 2,304 | 2,298 | 2,286 | 6 | 66,747 |
 | [Tunnel](climb-tunnels.tsv.gz) | 43570217 | 4,608 | 4,607 | 4,368 | 1 | 135,743 |
-| [Covered](climb-covered.tsv.gz) | 43570217 | 2,304 | 2,181 | 1,637 | 123 | 56,772 |
+| [Covered](climb-covered.tsv.gz) | 43570217 | 2,304 | 2,181 | 860 | 123 | 56,885 |
 | [Step](fresh.tsv.gz) | 78330427 | 2,304 | 2,302 | 2,293 | 2 | 66,856 |
 | [Tunnel](fresh-tunnels.tsv.gz) | 78330427 | 4,608 | 4,606 | 4,350 | 2 | 135,751 |
-| [Covered](fresh-covered.tsv.gz) | 78330427 | 2,304 | 2,168 | 1,620 | 136 | 56,376 |
+| [Covered](fresh-covered.tsv.gz) | 78330427 | 2,304 | 2,168 | 882 | 136 | 56,473 |
 | [Step](blind.tsv.gz) | 21994339 | 2,304 | 2,293 | 2,284 | 11 | 66,611 |
 | [Tunnel](blind-tunnels.tsv.gz) | 21994339 | 4,608 | 4,606 | 4,368 | 2 | 135,869 |
-| [Covered](blind-covered.tsv.gz) | 21994339 | 2,304 | 2,189 | 1,633 | 115 | 57,095 |
+| [Covered](blind-covered.tsv.gz) | 21994339 | 2,304 | 2,189 | 867 | 115 | 57,212 |
 | [Step](hold.tsv.gz) | 99726129 | 2,304 | 2,294 | 2,276 | 10 | 66,635 |
 | [Tunnel](hold-tunnels.tsv.gz) | 99726129 | 4,608 | 4,608 | 4,357 | 0 | 135,874 |
-| [Covered](hold-covered.tsv.gz) | 99726129 | 2,304 | 2,189 | 1,631 | 115 | 57,095 |
+| [Covered](hold-covered.tsv.gz) | 99726129 | 2,304 | 2,189 | 885 | 115 | 57,174 |
+
+The covered stair captures were refreshed after changes to how the controller prioritizes jumps and where it first aims on long covered steps. “First choice” now means the jump at rank zero in the controller’s priority order. Every start was accepted or declined exactly as before.
 
 All 36,341 accepted jumps cleared the face, landed and stayed on
 the checked surface for 18 ticks after input stopped. There were 523 starts
-where no safe jump was found. The headless replay matched all 1,037,424
+where no safe jump was found. The headless replay matched all 1,037,830
 recorded ticks through the end of release. Each accepted jump has a digest
 of inputs, contact and sprint flags, position and velocity. A refused
 jump has no movement trace.
