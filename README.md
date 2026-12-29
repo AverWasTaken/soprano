@@ -71,8 +71,8 @@ Use Minecraft **26.4** for standard Soprano or **26.4.1** for [Any Version](http
 
 | Minecraft | Latest nightly | Loaders | Download |
 |:--|:--|:--|:--|
-| 26.4 | 1.3.0-nightly.17 | Fabric | [Soprano v1.3.0-nightly.17](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.17) |
-| Any Version (26.4.1) | 1.3.0-nightly.18 | Fabric | [Soprano v1.3.0-nightly.18 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.18-anyversion) |
+| 26.4 | 1.3.0-nightly.18 | Fabric | [Soprano v1.3.0-nightly.18](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.18) |
+| Any Version (26.4.1) | 1.3.0-nightly.19 | Fabric | [Soprano v1.3.0-nightly.19 Any Version](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.3.0-nightly.19-anyversion) |
 | 26.2 | 1.4.0-nightly.2 | Fabric | [Soprano v1.4.0-nightly.2](https://github.com/AverWasTaken/soprano/releases/tag/soprano-v1.4.0-nightly.2) |
 
 <details>
