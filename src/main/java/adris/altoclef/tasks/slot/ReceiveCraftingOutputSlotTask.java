@@ -1,8 +1,12 @@
 package adris.altoclef.tasks.slot;
 
 import adris.altoclef.AltoClef;
+import adris.altoclef.Debug;
+import adris.altoclef.chains.UserTaskChain;
+import adris.altoclef.tasks.squashed.GatherBillTask;
 import adris.altoclef.tasksystem.ITaskUsesCraftingGrid;
 import adris.altoclef.tasksystem.Task;
+import adris.altoclef.ui.HudText;
 import adris.altoclef.util.helpers.CraftMath;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.slots.CraftingTableSlot;
@@ -125,8 +129,8 @@ public class ReceiveCraftingOutputSlotTask extends Task implements ITaskUsesCraf
         int craftCount = inOutput.getCount() * multiples;
         int weWantToAddToInventory = _toTake - mod.getItemStorage().getItemCountInventoryOnly(inOutput.getItem());
         boolean takeAll = CraftMath.quickMoveCraftsNoExtra(weWantToAddToInventory, craftCount, multiples);
-        // no room for the whole multiple means the quick move would stop halfway, so go through the cursor instead
-        if (takeAll && inventoryRoomFor(mod, inOutput) >= craftCount) {
+        int room = inventoryRoomFor(mod, inOutput);
+        if (takeAll && room >= craftCount) {
             setDebugState("Quick moving output");
             click(mod, inOutput, cursor, ContainerInput.QUICK_MOVE);
             return null;
@@ -137,12 +141,22 @@ public class ReceiveCraftingOutputSlotTask extends Task implements ITaskUsesCraf
         // leaves the garbage up there for a tick, and the craft task above us puts it straight back in the slot it just left.
         // empty cursor only (a THROW with something held does nothing, and a same kind stack just grows), and only with garbage.
         // some room is not enough room: 3 free spots on a partial stack take 3 of the 4 sticks and the 4th sits on the cursor.
-        // one throw frees a whole slot and an output is never more than a stack, so this goes at most once per output
-        if (cursor.isEmpty() && inventoryRoomFor(mod, inOutput) < inOutput.getCount()) {
-            Optional<Slot> garbage = StorageHelper.getGarbageSlot(mod);
+        // leave the shields in the grid until the batch fits. taking just a few can use the slots
+        // the planks and iron need to come back to when the table closes
+        Task root = chain() instanceof UserTaskChain user ? user.getCurrentTask() : null;
+        int missing = root instanceof GatherBillTask order
+                ? order.missingShieldSlots(inOutput, weWantToAddToInventory, craftCount, room) : 0;
+        if (cursor.isEmpty() && (room < inOutput.getCount() || missing > 0)) {
+            Optional<Slot> garbage = missing > 1 ? StorageHelper.garbageView(mod).firstOfBatch(missing)
+                    : StorageHelper.getGarbageSlot(mod);
             if (garbage.isPresent()) {
                 setDebugState("Making room for the output");
                 mod.getSlotHandler().clickSlot(garbage.get(), 1, ContainerInput.THROW);
+                return null;
+            }
+            if (missing > 0) {
+                Debug.logMessage("No room for " + HudText.item(inOutput) + ", and nothing in the inventory can go.");
+                root.stop(mod);
                 return null;
             }
         }

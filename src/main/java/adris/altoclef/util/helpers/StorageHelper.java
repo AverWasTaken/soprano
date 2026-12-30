@@ -358,6 +358,13 @@ public class StorageHelper {
             return _ranks.containsKey(item);
         }
 
+        // only the first slot. the next click will get a fresh view of the bag
+        public Optional<Slot> firstOfBatch(int slots) {
+            if (_pick < 0 || !GarbageRules.canFree(_entries, slots, _reserve, _throwUnused, _foodUnits, _floor,
+                    getBuildingMaterialCount(_mod))) return Optional.empty();
+            return at(_bag, _pick);
+        }
+
         // the throwaway blocks junkPick weighs against the building reserve
         public int throwawayBlocksHeld() {
             int total = 0;

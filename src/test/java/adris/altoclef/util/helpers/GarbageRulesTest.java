@@ -361,6 +361,23 @@ public class GarbageRulesTest {
         return GarbageRules.nextPick(bag, 64, true, 0, 0);
     }
 
+    @Test
+    public void leaveTheFirstStackAloneIfTheSecondIsReserved() {
+        var cobble = junk(Items.COBBLESTONE, 64);
+        var dirt = junk(Items.DIRT, 7);
+        assertFalse(GarbageRules.canFree(List.of(cobble, dirt), 2, 64, true, 0, 0, 71));
+        assertTrue(GarbageRules.canFree(List.of(junk(Items.GRAVEL, 64), cobble, dirt), 2, 64, true, 0, 0, 71));
+    }
+
+    @Test
+    public void clearingSeveralSlotsStillRespectsFoodAndDisposalSettings() {
+        var bread = e(Items.BREAD, 8);
+        assertFalse(GarbageRules.canFree(List.of(bread, bread), 2, 64, true, 80, 40, 0));
+        var items = List.of(e(Items.STRING, 1), e(Items.FLINT, 1));
+        assertFalse(GarbageRules.canFree(items, 2, 64, false, 0, 0, 0));
+        assertTrue(GarbageRules.canFree(items, 2, 64, true, 0, 0, 0));
+    }
+
     private static boolean comesBack(List<GarbageRules.Entry> bag, GarbageRules.Entry drop) {
         return GarbageRules.dropIsNextPick(bag, next(bag), drop, 64, true, 0, 0);
     }
