@@ -94,6 +94,11 @@ public final class ViaPortal {
         return target.getVersionType() != VersionType.SPECIAL && target.olderThan(version);
     }
 
+    public static boolean newerThan264() {
+        ProtocolVersion target = ViaFabricPlus.api().targetVersion();
+        return target.getVersionType() == VersionType.RELEASE && target.newerThan(ProtocolVersion.v26_4);
+    }
+
     // 1.21.5 is where fall damage went from ceil to floor and the landing move started counting
     public static boolean roundsFallDamageUp() {
         return serverOlderThan(ProtocolVersion.v1_21_5);
