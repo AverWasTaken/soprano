@@ -304,7 +304,6 @@ public class CollectBlazeRodsTask extends ResourceTask {
         if (!mod.getChunkTracker().isChunkLoaded(pos)) {
             // If unloaded, go to it. Unless it's super far away.
             return false;
-            //return pos.isWithinDistance(mod.getPlayer().getPos(),3000);
         }
         // the pack is still standing on it. the zone runs out by itself and the spawner is good again
         if (underPack(mod, pos)) return false;

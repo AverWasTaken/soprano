@@ -3,8 +3,6 @@ package adris.altoclef.chains;
 import adris.altoclef.AltoClef;
 import adris.altoclef.Debug;
 import adris.altoclef.util.helpers.LavaShore;
-import adris.altoclef.util.helpers.WorldHelper;
-import baritone.api.utils.Dimension;
 import baritone.api.utils.input.Input;
 import baritone.behavior.PathingBehavior;
 import baritone.pathing.movement.CliffAvoidance;

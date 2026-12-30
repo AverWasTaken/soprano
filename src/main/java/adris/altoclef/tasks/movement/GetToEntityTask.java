@@ -14,14 +14,7 @@ import adris.altoclef.util.progresscheck.MovementProgressChecker;
 import adris.altoclef.ui.HudText;
 import net.minecraft.world.entity.player.Player;
 import baritone.api.utils.input.Input;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FlowerBlock;
 
 public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
     private final MovementProgressChecker stuckCheck = new MovementProgressChecker();
@@ -50,47 +43,6 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
 
     public GetToEntityTask(Entity entity) {
         this(entity, 1);
-    }
-
-    private static BlockPos[] generateSides(BlockPos pos) {
-        return new BlockPos[]{
-                pos.offset(1, 0, 0),
-                pos.offset(-1, 0, 0),
-                pos.offset(0, 0, 1),
-                pos.offset(0, 0, -1),
-                pos.offset(1, 0, -1),
-                pos.offset(1, 0, 1),
-                pos.offset(-1, 0, -1),
-                pos.offset(-1, 0, 1)
-        };
-    }
-
-    private boolean isAnnoying(AltoClef mod, BlockPos pos) {
-        return AnnoyingBlocks.isAnnoying(mod.getWorld().getBlockState(pos).getBlock());
-    }
-
-    // This happens all the time in mineshafts and swamps/jungles
-    private BlockPos stuckInBlock(AltoClef mod) {
-        BlockPos p = mod.getPlayer().blockPosition();
-        if (isAnnoying(mod, p)) return p;
-        if (isAnnoying(mod, p.above())) return p.above();
-        BlockPos[] toCheck = generateSides(p);
-        for (BlockPos check : toCheck) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        BlockPos[] toCheckHigh = generateSides(p.above());
-        for (BlockPos check : toCheckHigh) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        return null;
-    }
-
-    private Task getFenceUnstuckTask() {
-        return new SafeRandomShimmyTask();
     }
 
     @Override
@@ -143,7 +95,7 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
             setDebugState("No way to get to the target");
             return null;
         }
-        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && stuckInBlock(mod) != null) {
+        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && AnnoyingBlocks.nearPlayer(mod)) {
             setDebugState("Getting unstuck from block.");
             stuckCheck.reset();
             // Stop other tasks, we are JUST shimmying
@@ -153,9 +105,8 @@ public class GetToEntityTask extends Task implements ITaskRequiresGrounded {
             return _unstuckTask;
         }
         if (!_progress.check(mod) || !stuckCheck.check(mod)) {
-            BlockPos blockStuck = stuckInBlock(mod);
-            if (blockStuck != null) {
-                _unstuckTask = getFenceUnstuckTask();
+            if (AnnoyingBlocks.nearPlayer(mod)) {
+                _unstuckTask = new SafeRandomShimmyTask();
                 return _unstuckTask;
             }
             stuckCheck.reset();

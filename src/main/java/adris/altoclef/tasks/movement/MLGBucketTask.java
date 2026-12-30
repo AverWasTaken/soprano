@@ -204,7 +204,6 @@ public class MLGBucketTask extends Task {
                     recordPour(mod);
                 }
                 mod.getInputControls().tryPress(Input.CLICK_RIGHT);
-                //mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, true);
             } else {
                 setDebugState("NOT LOOKING CORRECTLY!");
             }

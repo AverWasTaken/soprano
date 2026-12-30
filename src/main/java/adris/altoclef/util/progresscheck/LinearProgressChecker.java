@@ -47,7 +47,6 @@ public class LinearProgressChecker implements IProgressChecker<Double> {
     }
 
     public void reset() {
-        //_first = true;
         _failed = false;
         _timer.reset();
         _first = true;

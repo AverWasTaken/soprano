@@ -437,7 +437,6 @@ public interface WorldHelper {
 
     static boolean isAir(AltoClef mod, BlockPos pos) {
         return mod.getBlockTracker().blockIsValid(pos, Blocks.AIR, Blocks.CAVE_AIR, Blocks.VOID_AIR);
-        //return state.isAir() || isAir(state.getBlock());
     }
 
     static boolean isAir(Block block) {

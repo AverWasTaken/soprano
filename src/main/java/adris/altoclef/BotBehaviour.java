@@ -94,8 +94,6 @@ public class BotBehaviour {
 
     public void addForceFieldExclusion(Predicate<Entity> pred) {
         current().excludeFromForceField.add(pred);
-        // Not needed, as excludeFromForceField isn't applied anywhere else.
-        // current.applyState();
     }
 
     // stronger than the forcefield one: mob defense will not run away from it or send a kill task after it either.
@@ -194,7 +192,6 @@ public class BotBehaviour {
             return;
         }
         current().rayFluidHandling = fluidHandling;
-        //Debug.logMessage("OOF: " + fluidHandling);
         current().applyState();
     }
 
@@ -370,8 +367,6 @@ public class BotBehaviour {
 
     public void setForceFieldPlayers(boolean forceFieldPlayers) {
         current().forceFieldPlayers = forceFieldPlayers;
-        // Not needed, nothing changes.
-        // current.applyState()
     }
 
     public void allowSwimThroughLava(boolean allow) {
@@ -380,7 +375,6 @@ public class BotBehaviour {
     }
 
     public void setPreferredStairs(boolean allow) {
-        //current().preferredStairs = allow;
         current().applyState();
     }
 
@@ -415,8 +409,6 @@ public class BotBehaviour {
 
     public void avoidDodgingProjectile(Predicate<Entity> whenToDodge) {
         current().avoidDodgingProjectile.add(whenToDodge);
-        // Not needed, nothing changes.
-        // current().applyState();
     }
 
     public void addGlobalHeuristic(BiFunction<Double, BlockPos, Double> heuristic) {
@@ -667,7 +659,6 @@ public class BotBehaviour {
             blockPlacePenalty = s.blockPlacementPenalty.value;
             experimentalBlockPlacePenalty = s.experimentalBlockPlacementPenalty.value;
             blockBreakAdditionalPenalty = s.blockBreakAdditionalPenalty.value;
-            //preferredStairs = s.allowDownward.value;
         }
 
         private void readExtraState(AltoClefSettings settings) {
@@ -715,9 +706,6 @@ public class BotBehaviour {
                 SettingsOverrides.put(s.experimentalBlockPlacementPenalty, experimentalBlockPlacePenalty);
                 SettingsOverrides.put(s.blockBreakAdditionalPenalty, blockBreakAdditionalPenalty);
             }
-
-            // We need an alternrative method to handle this, this method makes navigation much less reliable.
-            //s.allowDownward.value = preferredStairs;
 
             // Kinda jank but it works.
             synchronized (sa.getBreakMutex()) {

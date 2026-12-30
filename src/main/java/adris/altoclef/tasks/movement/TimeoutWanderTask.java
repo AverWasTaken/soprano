@@ -26,12 +26,6 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FlowerBlock;
 import net.minecraft.world.phys.Vec3;
 import java.util.List;
 import java.util.Optional;
@@ -49,7 +43,6 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
     private MovementProgressChecker _progressChecker;
     private final boolean _increaseRange;
     private Vec3 _origin;
-    //private DistanceProgressChecker _distanceProgressChecker = new DistanceProgressChecker(10, 0.1f);
     private boolean _forceExplore;
     private Task _unstuckTask = null;
     private final CalcFailureWatch _exploreSearch = new CalcFailureWatch();
@@ -89,49 +82,8 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
         _forceExplore = forceExplore;
     }
 
-    private static BlockPos[] generateSides(BlockPos pos) {
-        return new BlockPos[]{
-                pos.offset(1, 0, 0),
-                pos.offset(-1, 0, 0),
-                pos.offset(0, 0, 1),
-                pos.offset(0, 0, -1),
-                pos.offset(1, 0, -1),
-                pos.offset(1, 0, 1),
-                pos.offset(-1, 0, -1),
-                pos.offset(-1, 0, 1)
-        };
-    }
-
-    private boolean isAnnoying(AltoClef mod, BlockPos pos) {
-        return AnnoyingBlocks.isAnnoying(mod.getWorld().getBlockState(pos).getBlock());
-    }
-
     public void resetWander() {
         _wanderDistanceExtension = 0;
-    }
-
-    // This happens all the time in mineshafts and swamps/jungles
-    private BlockPos stuckInBlock(AltoClef mod) {
-        BlockPos p = mod.getPlayer().blockPosition();
-        if (isAnnoying(mod, p)) return p;
-        if (isAnnoying(mod, p.above())) return p.above();
-        BlockPos[] toCheck = generateSides(p);
-        for (BlockPos check : toCheck) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        BlockPos[] toCheckHigh = generateSides(p.above());
-        for (BlockPos check : toCheckHigh) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        return null;
-    }
-
-    private Task getFenceUnstuckTask() {
-        return new SafeRandomShimmyTask();
     }
 
     // true once the wander has run a good while without ever getting out of its spot. it keeps wandering, this is
@@ -329,7 +281,7 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
         }
         // shimmy holds sneak+forward+click, in a meadow of tall grass it never runs out of grass to be stuck in. a
         // failing wander drops it and goes back to exploring
-        if (!failing && _unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && stuckInBlock(mod) != null) {
+        if (!failing && _unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && AnnoyingBlocks.nearPlayer(mod)) {
             setDebugState("Getting unstuck from block.");
             stuckCheck.reset();
             // Stop other tasks, we are JUST shimmying
@@ -344,10 +296,9 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
                 Predicate<Entity> valid = entity -> entity == mob.get();
                 return new KillEntitiesTask(valid, mob.get().getClass());
             }
-            BlockPos blockStuck = stuckInBlock(mod);
-            if (blockStuck != null && !failing) {
+            if (!failing && AnnoyingBlocks.nearPlayer(mod)) {
                 _failCounter++;
-                _unstuckTask = getFenceUnstuckTask();
+                _unstuckTask = new SafeRandomShimmyTask();
                 return _unstuckTask;
             }
             stuckCheck.reset();
@@ -379,9 +330,6 @@ public class TimeoutWanderTask extends Task implements ITaskRequiresGrounded {
 
     @Override
     public boolean isFinished(AltoClef mod) {
-        // Why the heck did I add this in?
-        //if (_origin == null) return true;
-
         if (Float.isInfinite(_distanceToWander)) return false;
 
         // If we fail 10 times or more, we may as well try the previous task again.

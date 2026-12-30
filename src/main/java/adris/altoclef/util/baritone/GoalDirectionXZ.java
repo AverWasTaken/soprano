@@ -15,7 +15,6 @@ public class GoalDirectionXZ implements Goal {
 
     public GoalDirectionXZ(Vec3 origin, Vec3 offset, double sidePenalty) {
         this.originx = origin.x();
-        //this.y = origin.getY();
         this.originz = origin.z();
         offset = offset.multiply(1, 0, 1);
         offset = offset.normalize();

@@ -60,7 +60,6 @@ public class CollectBucketLiquidTask extends ResourceTask {
     private int _nextWaterLook;
     private final int _count;
 
-    //private IProgressChecker<Double> _checker = new LinearProgressChecker(5, 0.1);
     private final Item _target;
     private final Block _toCollect;
     private final String _liquidName;
@@ -317,7 +316,6 @@ public class CollectBucketLiquidTask extends ResourceTask {
                 Block nearestSourceBlock = mod.getWorld().getBlockState(nearestSource.get()).getBlock();
                 // We want to MINIMIZE this distance to liquid.
                 setDebugState("Trying to collect...");
-                //Debug.logMessage("TEST: " + RayTraceUtils.fluidHandling);
                 return new DoToClosestBlockTask(blockPos -> {
                     // Clear above if lava because we can't enter.
                     // but NOT if we're standing right above.

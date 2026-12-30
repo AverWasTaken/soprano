@@ -9,6 +9,7 @@ import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.DispenserMenu;
+import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.BarrelBlock;
@@ -68,7 +69,7 @@ public enum ContainerType {
                 return handler instanceof BrewingStandMenu;
             }
             case MISC -> {
-                return handler instanceof DispenserMenu || handler instanceof ChestMenu;
+                return handler instanceof DispenserMenu || handler instanceof ChestMenu || handler instanceof HopperMenu;
             }
             case EMPTY -> {
                 return false;

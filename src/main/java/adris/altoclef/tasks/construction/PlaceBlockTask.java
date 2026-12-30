@@ -74,8 +74,6 @@ public class PlaceBlockTask extends Task implements ITaskRequiresGrounded {
         _progressChecker.reset();
         mod.getBehaviour().push();
         mod.getBehaviour().addProtectedItems(ItemHelper.blocksToItems(_toPlace));
-        // If we get interrupted by another task, this might cause problems...
-        //_wanderTask.resetWander();
     }
 
     // nothing in the bag to place with (or the builder said so). PlaceBlockNearbyTask reads this to give the spot a strike and
@@ -151,7 +149,6 @@ public class PlaceBlockTask extends Task implements ITaskRequiresGrounded {
                 }
             }
 
-            //Item[] items = Util.toArray(Item.class, mod.getClientBaritoneSettings().acceptableThrowawayItems.value);
             if (getMaterialCount(mod) < MIN_MATERIALS) {
                 // TODO: Mine items, extract their resource key somehow.
                 _materialTask = getMaterialTask(PREFERRED_MATERIALS);

@@ -10,7 +10,6 @@ import adris.altoclef.ui.gui.kit.Theme;
 import adris.altoclef.ui.gui.kit.Widget;
 import baritone.utils.update.ModVersion;
 import baritone.utils.update.Snapshot;
-import baritone.utils.update.UpdateState;
 
 import java.nio.file.Path;
 import java.util.ArrayList;

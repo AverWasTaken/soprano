@@ -857,10 +857,6 @@ public class NetherPhase implements PhaseHandler {
         return mod.getWorld().getBlockState(p).isFaceSturdy(mod.getWorld(), p, Direction.UP);
     }
 
-    private boolean blocksTrip() {
-        return tripReason == FoodTripRules.Reason.BLOCKS;
-    }
-
     // a respawn is a new body: whatever trip we were on went with the old one, wherever the death happened (the overworld half
     // included, it used to latch and walk the new body into a hunt it had no business in)
     private void noteRespawn(GamerContext ctx) {

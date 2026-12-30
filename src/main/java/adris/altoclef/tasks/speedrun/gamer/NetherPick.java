@@ -1,6 +1,7 @@
 package adris.altoclef.tasks.speedrun.gamer;
 
 import adris.altoclef.util.helpers.ItemHelper;
+import java.util.Locale;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
@@ -212,7 +213,7 @@ public final class NetherPick {
     }
 
     public static String catalogueName(Tier t, Kind k) {
-        return t.name().toLowerCase() + (k == Kind.SWORD ? "_sword" : "_pickaxe");
+        return t.name().toLowerCase(Locale.ROOT) + (k == Kind.SWORD ? "_sword" : "_pickaxe");
     }
 
     public static Item item(Tier t) {
@@ -231,10 +232,10 @@ public final class NetherPick {
     }
 
     public static String swordLine(Tier t) {
-        return "nether: sword is nearly gone, crafting " + t.name().toLowerCase() + " from the bag";
+        return "nether: sword is nearly gone, crafting " + t.name().toLowerCase(Locale.ROOT) + " from the bag";
     }
 
     public static String craftLine(Tier t) {
-        return "nether: no pickaxe left, crafting " + t.name().toLowerCase() + " from the bag";
+        return "nether: no pickaxe left, crafting " + t.name().toLowerCase(Locale.ROOT) + " from the bag";
     }
 }

@@ -8,7 +8,6 @@ import adris.altoclef.util.CraftingRecipe;
 import adris.altoclef.util.ItemTarget;
 import adris.altoclef.util.RecipeTarget;
 import adris.altoclef.util.helpers.StorageHelper;
-import adris.altoclef.ui.HudText;
 import org.apache.commons.lang3.ArrayUtils;
 
 import java.util.Arrays;
@@ -41,9 +40,6 @@ public class CollectRecipeCataloguedResourcesTask extends Task {
         HashMap<Item, Integer> itemCount = new HashMap<>();
 
         for (RecipeTarget target : _targets) {
-            // Ignore this recipe if we have its item.
-            //if (mod.getItemStorage().targetMet(target.getItem())) continue;
-
             // null = empty which is always met.
             if (target == null) continue;
 

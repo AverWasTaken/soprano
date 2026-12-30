@@ -524,7 +524,6 @@ public class WorldSurvivalChain extends SingleTaskChain {
                 if (mod.getPlayer().isInWater() && mod.getPlayer().getAirSupply() < mod.getPlayer().getMaxAirSupply()) {
                     // Swim up!
                     mod.getInputControls().hold(Input.JUMP);
-                    //mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.JUMP, true);
                     avoidedDrowning = true;
                     _wasAvoidingDrowning = true;
                 }
@@ -534,7 +533,6 @@ public class WorldSurvivalChain extends SingleTaskChain {
         if (_wasAvoidingDrowning && !avoidedDrowning) {
             _wasAvoidingDrowning = false;
             mod.getInputControls().release(Input.JUMP);
-            //mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.JUMP, false);
         }
     }
 

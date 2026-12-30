@@ -100,7 +100,11 @@ public final class ItemArgs {
                     throw new ParseException("the count for " + name + " has to be at least 1, got " + count);
                 }
             }
-            counts.merge(normalize(name), count, Integer::sum);
+            try {
+                counts.merge(normalize(name), count, Math::addExact);
+            } catch (ArithmeticException e) {
+                throw new ParseException("the counts for " + name + " add up to more than i can work with");
+            }
         }
         if (counts.isEmpty()) {
             throw new ParseException("no items given");

@@ -209,7 +209,6 @@ public abstract class AbstractDoToEntityTask extends Task implements ITaskRequir
                     dropBackOff(mod);
                 }
             } else if (tooClose && !mod.getClientBaritone().getCustomGoalProcess().isActive()) {
-                //setDebugState("Maintaining distance");
                 _backOffGoal = new GoalRunAway(maintainDistance, entity.blockPosition());
                 mod.getClientBaritone().getCustomGoalProcess().setGoalAndPath(_backOffGoal);
             }

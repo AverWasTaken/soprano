@@ -166,12 +166,10 @@ public class LocateStrongholdCoordinatesTask extends Task {
                 if (_throwTimer.elapsed()) {
                     if (LookHelper.tryAvoidingInteractable(mod)) {
                         Minecraft.getInstance().gameMode.useItem(mod.getPlayer(), InteractionHand.MAIN_HAND);
-                        //MinecraftClient.getInstance().options.keyUse.setPressed(true);
                         _throwTimer.reset();
                     }
                 } else {
                     Minecraft.getInstance().gameMode.releaseUsingItem(mod.getPlayer());
-                    //MinecraftClient.getInstance().options.keyUse.setPressed(false);
                 }
             } else {
                 Debug.logWarning("Failed to equip eye of ender to throw.");

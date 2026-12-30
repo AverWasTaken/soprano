@@ -152,7 +152,6 @@ public class CataloguedResourceTask extends ResourceTask {
             if (_squashMap.containsKey(type)) {
                 _squashMap.get(type).add(t);
             } else {
-                //Debug.logMessage("Unsquashable: " + type + ": " + t);
                 _unSquashableTasks.add(t);
             }
         }

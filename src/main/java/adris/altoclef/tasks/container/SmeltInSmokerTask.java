@@ -9,9 +9,7 @@ import adris.altoclef.tasks.resources.CollectFuelTask;
 import adris.altoclef.tasks.slot.MoveInaccessibleItemToInventoryTask;
 import adris.altoclef.tasks.slot.MoveItemToSlotFromInventoryTask;
 import adris.altoclef.tasksystem.Task;
-import adris.altoclef.trackers.storage.ContainerCache;
 import adris.altoclef.util.ItemTarget;
-import adris.altoclef.util.MiningRequirement;
 import adris.altoclef.util.SmeltTarget;
 import adris.altoclef.util.helpers.ItemHelper;
 import adris.altoclef.util.helpers.StorageHelper;
@@ -418,7 +416,6 @@ public class SmeltInSmokerTask extends ResourceTask implements AsyncSmelting.Han
                 // Pick up
                 mod.getSlotHandler().clickSlot(SmokerSlot.OUTPUT_SLOT, 0, ContainerInput.PICKUP);
                 return null;
-                // return new MoveItemToSlotTask(new ItemTarget(output.getItem(), output.getCount()), toMoveTo.get(), mod -> FurnaceSlot.OUTPUT_SLOT);
             }
 
             // Fill in input if needed

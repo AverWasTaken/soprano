@@ -67,7 +67,6 @@ public abstract class SearchChunksExploreTask extends Task {
                 _searchExhausted = true;
                 _searcher = null;
             }
-            //Debug.logMessage("wtf: " + (_searcher == null? "(null)" :_searcher.finished()));
             setDebugState("Searching within chunks...");
             return _searcher;
         }
@@ -128,7 +127,6 @@ public abstract class SearchChunksExploreTask extends Task {
     }
 
     public void resetSearch(AltoClef mod) {
-        //Debug.logMessage("Search reset");
         _searcher = null;
         _searchExhausted = false;
         _alreadyExplored.clear();

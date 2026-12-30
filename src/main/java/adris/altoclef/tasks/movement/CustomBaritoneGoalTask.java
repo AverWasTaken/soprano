@@ -15,12 +15,6 @@ import baritone.api.pathing.goals.Goal;
 import baritone.api.utils.Dimension;
 import baritone.api.utils.input.Input;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FlowerBlock;
 
 /**
  * Turns a baritone goal into a task.
@@ -46,46 +40,6 @@ public abstract class CustomBaritoneGoalTask extends Task implements ITaskRequir
 
     public CustomBaritoneGoalTask() {
         this(true);
-    }
-
-    private static BlockPos[] generateSides(BlockPos pos) {
-        return new BlockPos[]{
-                pos.offset(1, 0, 0),
-                pos.offset(-1, 0, 0),
-                pos.offset(0, 0, 1),
-                pos.offset(0, 0, -1),
-                pos.offset(1, 0, -1),
-                pos.offset(1, 0, 1),
-                pos.offset(-1, 0, -1),
-                pos.offset(-1, 0, 1)
-        };
-    }
-
-    private boolean isAnnoying(AltoClef mod, BlockPos pos) {
-        return AnnoyingBlocks.isAnnoying(mod.getWorld().getBlockState(pos).getBlock());
-    }
-
-    private BlockPos stuckInBlock(AltoClef mod) {
-        BlockPos p = mod.getPlayer().blockPosition();
-        if (isAnnoying(mod, p)) return p;
-        if (isAnnoying(mod, p.above())) return p.above();
-        BlockPos[] toCheck = generateSides(p);
-        for (BlockPos check : toCheck) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        BlockPos[] toCheckHigh = generateSides(p.above());
-        for (BlockPos check : toCheckHigh) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        return null;
-    }
-
-    private Task getFenceUnstuckTask() {
-        return new SafeRandomShimmyTask();
     }
 
     @Override
@@ -159,7 +113,7 @@ public abstract class CustomBaritoneGoalTask extends Task implements ITaskRequir
             mod.getInputControls().release(Input.MOVE_BACK);
             mod.getInputControls().release(Input.MOVE_FORWARD);
         }
-        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && stuckInBlock(mod) != null) {
+        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && AnnoyingBlocks.nearPlayer(mod)) {
             setDebugState("Getting unstuck from block.");
             stuckCheck.reset();
             // Stop other tasks, we are JUST shimmying
@@ -168,9 +122,8 @@ public abstract class CustomBaritoneGoalTask extends Task implements ITaskRequir
             return _unstuckTask;
         }
         if (!_checker.check(mod) || !stuckCheck.check(mod)) {
-            BlockPos blockStuck = stuckInBlock(mod);
-            if (blockStuck != null) {
-                _unstuckTask = getFenceUnstuckTask();
+            if (AnnoyingBlocks.nearPlayer(mod)) {
+                _unstuckTask = new SafeRandomShimmyTask();
                 return _unstuckTask;
             }
             stuckCheck.reset();

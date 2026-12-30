@@ -119,7 +119,6 @@ public class MLGBucketFallChain extends SingleTaskChain implements ITaskOverride
 
     @Override
     protected void onTaskFinish(AltoClef mod) {
-        //_lastMLG = null;
     }
 
     @Override

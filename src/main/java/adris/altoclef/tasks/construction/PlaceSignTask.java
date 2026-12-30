@@ -105,12 +105,8 @@ public class PlaceSignTask extends Task {
 
                 // Add newline
                 screen.keyPressed(new KeyEvent(InputConstants.KEY_RETURN, InputConstants.KEYCODE_RETURN, 0, false));
-                //Debug.logMessage("NEW LINE ADDED BEFORE: " + c);
             }
-            // keycode don't matter
-            //int keyCode = java.awt.event.KeyEvent.getExtendedKeyCodeForChar(c);
             screen.charTyped(new CharacterEvent(c));
-            //screen.keyPressed(keyCode, -1, )
         }
         screen.onClose();
         _finished = true;

@@ -439,10 +439,6 @@ final class BlazeFight {
         outOfReachSince = Long.MIN_VALUE;
     }
 
-    private List<Entity> threatEntities() {
-        return new ArrayList<>(threats);
-    }
-
     // what is under a blaze: how high it hovers over the block we would stand on, and whether it is lava instead
     private record Floor(double height, boolean lava) {
     }

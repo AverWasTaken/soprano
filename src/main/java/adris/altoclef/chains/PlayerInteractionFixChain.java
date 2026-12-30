@@ -33,7 +33,6 @@ public class PlayerInteractionFixChain extends TaskChain {
     private final TimerGame _stackHeldTimeout = new TimerGame(STACK_HELD_SECONDS);
     private final TimerGame _generalDuctTapeSwapTimeout = new TimerGame(30);
     private final TimerGame _shiftDepressTimeout = new TimerGame(10);
-    private final TimerGame _betterToolTimer = new TimerGame(0);
     private final TimerGame _mouseMovingButScreenOpenTimeout = new TimerGame(1);
     private final KeptStackWatch _keptStackWatch = new KeptStackWatch();
     private ItemStack _lastHandStack = null;
@@ -63,32 +62,6 @@ public class PlayerInteractionFixChain extends TaskChain {
     public float getPriority(AltoClef mod) {
 
         if (!AltoClef.inGame()) return Float.NEGATIVE_INFINITY;
-
-//        if (mod.getUserTaskChain().isActive() && _betterToolTimer.elapsed()) {
-//            // Equip the right tool for the job if we're not using one.
-//            _betterToolTimer.reset();
-//            if (mod.getControllerExtras().isBreakingBlock()) {
-//                BlockState state = mod.getWorld().getBlockState(mod.getControllerExtras().getBreakingBlockPos());
-//                Optional<Slot> bestToolSlot = StorageHelper.getBestToolSlot(mod, state);
-//                Slot currentEquipped = PlayerSlot.getEquipSlot();
-//
-//                // if baritone is running, only accept tools OUTSIDE OF HOTBAR!
-//                // Baritone will take care of tools inside the hotbar.
-//                if (bestToolSlot.isPresent() && !bestToolSlot.get().equals(currentEquipped)) {
-//                    // ONLY equip if the item class is STRICTLY different (otherwise we swap around a lot)
-//                    if (StorageHelper.getItemStackInSlot(currentEquipped).getItem() != StorageHelper.getItemStackInSlot(bestToolSlot.get()).getItem()) {
-//                        boolean isAllowedToManage = (!mod.getClientBaritone().getPathingBehavior().isPathing() ||
-//                                bestToolSlot.get().getInventorySlot() >= 9) && !mod.getFoodChain().isTryingToEat();
-//                        if (isAllowedToManage) {
-//                            Debug.logMessage("Found better tool in inventory, equipping.");
-//                            ItemStack bestToolItemStack = StorageHelper.getItemStackInSlot(bestToolSlot.get());
-//                            Item bestToolItem = bestToolItemStack.getItem();
-//                            mod.getSlotHandler().forceEquipItem(bestToolItem);
-//                        }
-//                    }
-//                }
-//            }
-//        }
 
         // Unpress shift (it gets stuck for some reason???)
         if (mod.getInputControls().isHeldDown(Input.SNEAK)) {
@@ -183,7 +156,6 @@ public class PlayerInteractionFixChain extends TaskChain {
         }
 
         if (shouldCloseOpenScreen(mod)) {
-            //Debug.logMessage("Closed screen since we changed our look.");
             ItemStack cursorStack = StorageHelper.getItemStackInCursorSlot();
             if (!cursorStack.isEmpty()) {
                 Optional<Slot> moveTo = mod.getItemStorage().getSlotThatCanFitInPlayerInventory(cursorStack, false);

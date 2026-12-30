@@ -8,7 +8,6 @@ import adris.altoclef.tasks.movement.TimeoutWanderTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.ui.HudText;
 import adris.altoclef.util.ItemTarget;
-import adris.altoclef.util.time.TimerGame;
 import java.util.Optional;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Enderman;
@@ -18,7 +17,6 @@ public class KillEndermanTask extends ResourceTask {
 
     private final int _count;
 
-    private final TimerGame _lookDelay = new TimerGame(0.2);
 
     public KillEndermanTask(int count) {
         super(new ItemTarget(Items.ENDER_PEARL, count));

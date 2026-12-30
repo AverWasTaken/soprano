@@ -4,6 +4,7 @@ import adris.altoclef.tasks.speedrun.gamer.NetherPick.Bag;
 import adris.altoclef.tasks.speedrun.gamer.NetherPick.Tier;
 import adris.altoclef.util.helpers.ItemFixture;
 import baritone.api.utils.Dimension;
+import java.util.Locale;
 import net.minecraft.world.item.Items;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -255,5 +256,18 @@ public class NetherPickTest {
         assertTrue(NetherPick.hasUsableSword(f));
         f.wornSwords = 1;
         assertFalse(NetherPick.hasUsableSword(f));
+    }
+
+    @Test
+    public void theCatalogueNameIsTheSameInEveryLanguage() {
+        // a turkish lowercase I has no dot, and "\u0131ron_pickaxe" is in no catalogue
+        Locale saved = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            assertEquals("iron_pickaxe", NetherPick.catalogueName(Tier.IRON));
+            assertEquals("iron_sword", NetherPick.catalogueName(Tier.IRON, NetherPick.Kind.SWORD));
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 }

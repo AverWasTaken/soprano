@@ -130,45 +130,4 @@ public class ProjectileHelper {
         // Minecraft Magic Number
         return entity.getEyePosition().subtract(0, 0.1, 0);
     }
-
-    // Unable to figure out how to extract multiple roots, this is too complicated for engineering major like me.
-    @SuppressWarnings("UnnecessaryLocalVariable")
-    @Deprecated
-    private static double getNearestTimeOfShotProjectile(Vec3 shootOrigin, Vec3 shootVelocity, double yGravity, Vec3 playerOrigin) {
-        // Formatted for equations and ease of writing. This is why I'm not minoring in math.
-        Vec3 D = playerOrigin.subtract(shootOrigin);
-        Vec3 V = shootVelocity;
-        double g = yGravity;
-
-        // Cubic terms
-        double a = (g * g) / 2.0;
-        double b = -(3.0 * g * V.y) / 2.0;
-        double c = V.lengthSqr() + (g * V.y);
-        double d = -1 * V.dot(D);
-
-
-        // Now that we have our cubic equation for SQUARED distance, find the "zero" points.
-        // This will only happen when we reach either a local minimum or a local maximum.
-
-        // Solution stuff, thanks https://math.vanderbilt.edu/schectex/courses/cubic/
-        double p = -b / (3.0 * a);
-        double q = (p * p * p) + (((b * c) - (3.0 * a * d)) / (6.0 * a * a));
-        double r = c / (3.0 * a);
-
-        double rootInner = (q * q) + Math.pow(r - p * p, 3);
-
-        // Theoretically there could exist imaginary roots that will cancel themselves out, but that ought to be rare.
-        // We will get an imaginary root somewhere so ignore it.
-        if (rootInner < 0) return -1;
-
-        rootInner = Math.sqrt(rootInner);
-
-
-        double outerPreCubeLeft = q + rootInner;
-        double outerPreCubeRight = q - rootInner;
-
-        // THERE SHOULD BE UP TO 3!!! This will only find one and that can be completely wrong.
-        return Math.pow(outerPreCubeLeft, 1.0 / 3.0) + Math.pow(outerPreCubeRight, 1.0 / 3.0) + p;
-    }
-
 }

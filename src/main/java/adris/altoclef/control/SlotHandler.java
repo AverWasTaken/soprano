@@ -72,8 +72,6 @@ public class SlotHandler {
         if (slot.getWindowSlot() == -1) {
             return clickSlot(PlayerSlot.UNDEFINED, 0, ContainerInput.PICKUP);
         }
-        // NOT THE CASE! We may have something in the cursor slot to place.
-        //if (getItemStackInSlot(slot).isEmpty()) return getItemStackInSlot(slot);
 
         return clickWindowSlot(slot.getWindowSlot(), mouseButton, type);
     }

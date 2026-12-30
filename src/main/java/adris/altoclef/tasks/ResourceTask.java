@@ -138,7 +138,6 @@ public abstract class ResourceTask extends Task implements ITaskCanForce {
         mod.getBehaviour().releasePaused(this);
         _level = mod.getBehaviour().push();
         _containerLookupCooldown = 0;
-        //removeThrowawayItems(_itemTargets);
         if (_mineIfPresent != null) {
             mod.getBlockTracker().trackBlock(_mineIfPresent);
         }

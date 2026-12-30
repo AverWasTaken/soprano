@@ -58,7 +58,6 @@ public class ReplaceBlocksTask extends Task {
 
         mod.getBlockTracker().trackBlock(_toFind);
 
-        //_forceReplace.clear();
         _blockBrokenSubscription = EventBus.subscribe(BlockBrokenEvent.class, evt -> {
             if (evt.player.equals(Minecraft.getInstance().player)) {
                 if (isWithinRange(evt.blockPos)) {
@@ -108,7 +107,6 @@ public class ReplaceBlocksTask extends Task {
             }
             _collectMaterialsTask = TaskCatalogue.getItemTask(new ItemTarget(_toReplace, need));
             return _collectMaterialsTask;
-            //return TaskCatalogue.getItemTask(_toReplace);
         }
 
         Block[] blocksToPlace = ItemHelper.itemsToBlocks(_toReplace.getMatches());

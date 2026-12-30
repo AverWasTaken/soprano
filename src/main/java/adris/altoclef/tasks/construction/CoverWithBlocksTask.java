@@ -17,7 +17,6 @@ import adris.altoclef.util.time.TimerGame;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -50,9 +49,7 @@ public class CoverWithBlocksTask extends Task {
         // from getting blocks or crossing dimensions
         boolean wasSearching = _searching;
         _searching = false;
-        Item[] throwAways = AltoSettings.getThrowawayItems(mod, true);
-        Item[] throwAwaysToUse = Arrays.stream(throwAways).filter(item -> !(Block.byItem(item) instanceof LeavesBlock) &&
-                !(Block.byItem(item) instanceof FallingBlock) && item instanceof BlockItem).toArray(Item[]::new);
+        Item[] throwAwaysToUse = coverItems(mod);
         int throwAwayCount = mod.getItemStorage().getItemCount(throwAwaysToUse);
         if (getBlocks != null && throwAwayCount < 128) {
             setDebugState("Getting blocks to cover nether lava.");
@@ -84,7 +81,7 @@ public class CoverWithBlocksTask extends Task {
             timer.reset();
             return goToNether;
         }
-        if (coverLavaWithSand(mod) == null) {
+        if (coverLava(mod) == null) {
             setDebugState("Searching valid lava.");
             timer.reset();
             _searching = true;
@@ -94,22 +91,34 @@ public class CoverWithBlocksTask extends Task {
             return new TimeoutWanderTask();
         }
         setDebugState("Covering lava with blocks");
-        return coverLavaWithSand(mod);
+        return coverLava(mod);
     }
 
-    private Task coverLavaWithSand(AltoClef mod) {
-        Predicate<BlockPos> validLava = blockPos ->
-                mod.getWorld().getBlockState(blockPos).getFluidState().isSource() &&
-                        WorldHelper.isAir(mod, blockPos.above()) &&
-                        (!WorldHelper.isBlock(mod, blockPos.north(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.south(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.east(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.west(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.north().above(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.south().above(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.east().above(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.west().above(), Blocks.LAVA));
-        Optional<BlockPos> lava = mod.getBlockTracker().getNearestTracking(validLava, Blocks.LAVA);
+    // leaves burn and sand falls, neither stays on lava
+    private static Item[] coverItems(AltoClef mod) {
+        return Arrays.stream(AltoSettings.getThrowawayItems(mod, true))
+                .filter(item -> item instanceof BlockItem
+                        && !(Block.byItem(item) instanceof LeavesBlock)
+                        && !(Block.byItem(item) instanceof FallingBlock))
+                .toArray(Item[]::new);
+    }
+
+    // open to the air, and not in the middle of the lake
+    static boolean isCoverableLava(AltoClef mod, BlockPos pos) {
+        return mod.getWorld().getBlockState(pos).getFluidState().isSource() &&
+                WorldHelper.isAir(mod, pos.above()) &&
+                (!WorldHelper.isBlock(mod, pos.north(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.south(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.east(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.west(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.north().above(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.south().above(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.east().above(), Blocks.LAVA) ||
+                        !WorldHelper.isBlock(mod, pos.west().above(), Blocks.LAVA));
+    }
+
+    private Task coverLava(AltoClef mod) {
+        Optional<BlockPos> lava = mod.getBlockTracker().getNearestTracking(blockPos -> isCoverableLava(mod, blockPos), Blocks.LAVA);
         if (lava.isPresent()) {
             if (lavaPos == null) {
                 lavaPos = lava.get();
@@ -124,9 +133,7 @@ public class CoverWithBlocksTask extends Task {
                 lavaPos = lava.get();
                 timer.reset();
             }
-            Item[] throwAways = AltoSettings.getThrowawayItems(mod, true);
-            Item[] throwAwaysToUse = Arrays.stream(throwAways).filter(item -> !(Block.byItem(item) instanceof LeavesBlock) &&
-                    !(Block.byItem(item) instanceof FallingBlock) && item instanceof BlockItem).toArray(Item[]::new);
+            Item[] throwAwaysToUse = coverItems(mod);
             List<Slot> presentThrowAways = mod.getItemStorage().getSlotsWithItemPlayerInventory(true, throwAwaysToUse);
             if (!presentThrowAways.isEmpty()) {
                 for (Slot presentThrowAway : presentThrowAways) {

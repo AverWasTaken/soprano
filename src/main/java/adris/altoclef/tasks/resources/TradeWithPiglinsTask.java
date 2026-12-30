@@ -26,8 +26,6 @@ public class TradeWithPiglinsTask extends ResourceTask {
     // TODO: Settings? Custom parameter?
     private static final boolean AVOID_HOGLINS = true;
     private static final double HOGLIN_AVOID_TRADE_RADIUS = 64;
-    // If we're too far away from a trading piglin, we risk deloading them and losing the trade.
-    private static final double TRADING_PIGLIN_TOO_FAR_AWAY = 64 + 8;
     private final int _goldBuffer;
     private final Task _tradeTask = new PerformTradeWithPiglin();
     private Task _goldTask = null;
@@ -130,7 +128,6 @@ public class TradeWithPiglinsTask extends ResourceTask {
                 }
                 return false;
             });
-            //_blacklisted.clear();
         }
 
         @Override

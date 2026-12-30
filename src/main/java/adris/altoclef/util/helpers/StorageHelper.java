@@ -18,7 +18,6 @@ import adris.altoclef.util.slots.CraftingTableSlot;
 import adris.altoclef.util.slots.CursorSlot;
 import adris.altoclef.util.slots.PlayerSlot;
 import adris.altoclef.util.slots.Slot;
-import baritone.utils.ToolSet;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
@@ -708,7 +707,6 @@ public class StorageHelper {
 
                             if (usedFromSlot < stack.getCount()) {
                                 slotUsedCounts.put(windowSlot, slotUsedCounts.get(windowSlot) + 1);
-                                //Debug.logMessage("Satisfied " + slot + " with " + checkInvSlot);
                                 satisfied = true;
                                 break;
                             }
@@ -716,7 +714,6 @@ public class StorageHelper {
                     }
 
                     if (!satisfied) {
-                        //Debug.logMessage("FAILED TO SATISFY " + slot + " : needs " + needs);
                         // We couldn't satisfy this slot in either the inventory or crafting output.
                         return false;
                     }

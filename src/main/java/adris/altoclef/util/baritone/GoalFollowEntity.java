@@ -28,12 +28,10 @@ public class GoalFollowEntity implements Goal {
 
     @Override
     public double heuristic(int x, int y, int z) {
-        //synchronized (BaritoneHelper.MINECRAFT_LOCK) {
         double xDiff = x - _entity.position().x();
         int yDiff = y - _entity.blockPosition().getY();
         double zDiff = z - _entity.position().z();
         return GoalBlock.calculate(xDiff, yDiff, zDiff);
-        //}
     }
 
     // GetToEntityTask makes a new one every time it asks, so the path a handover parked (PathingBehavior.handoverCancel)

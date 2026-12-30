@@ -353,7 +353,6 @@ public class PlaceBedAndSetSpawnTask extends Task {
             _progressChecker.reset();
             setDebugState("Sleeping...", "Sleeping");
             _wasSleeping = true;
-            //Debug.logMessage("Closing sleeping thing");
             _spawnSet = true;
             return null;
         }

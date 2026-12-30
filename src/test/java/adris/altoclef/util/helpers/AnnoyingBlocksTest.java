@@ -17,11 +17,13 @@
 
 package adris.altoclef.util.helpers;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.block.Blocks;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -68,5 +70,19 @@ public class AnnoyingBlocksTest {
         assertFalse(AnnoyingBlocks.isAnnoying(Blocks.STONE));
         assertFalse(AnnoyingBlocks.isAnnoying(Blocks.AIR));
         assertFalse(AnnoyingBlocks.isAnnoying(Blocks.DIRT));
+    }
+
+    @Test
+    public void onlyTheCellsTouchingThePlayerCount() {
+        BlockPos feet = new BlockPos(10, 64, -3);
+        for (int x = -3; x <= 3; x++) {
+            for (int y = -3; y <= 3; y++) {
+                for (int z = -3; z <= 3; z++) {
+                    BlockPos vine = feet.offset(x, y, z);
+                    boolean touching = Math.abs(x) <= 1 && Math.abs(z) <= 1 && (y == 0 || y == 1);
+                    assertEquals(vine.toString(), touching, AnnoyingBlocks.near(feet, vine::equals));
+                }
+            }
+        }
     }
 }

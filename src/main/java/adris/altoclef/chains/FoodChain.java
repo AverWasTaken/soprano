@@ -670,7 +670,6 @@ public class FoodChain extends SingleTaskChain {
         if (heal && CombatRules.healingMeal(health, foodLevel) && healsWithoutHarm()) {
             return true;
         }
-        //Debug.logMessage("FOOD: " + foodLevel + " -- HEALTH: " + health);
         if (foodLevel >= 20) {
             // We can't eat.
             return false;

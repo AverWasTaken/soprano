@@ -1,5 +1,7 @@
 package adris.altoclef.tasks.speedrun.gamer.end;
 
+import java.util.Locale;
+
 // one line per landing: the whole fight happens in a few seconds of these, so a lost one has to say why. pure, the task feeds it
 public final class LandingLog {
     // the survival chain or a fight took the wheel if we missed more ticks than this
@@ -67,7 +69,7 @@ public final class LandingLog {
     private String line(boolean sat) {
         _on = false;
         String why = _clicks > 0 ? "" : ", lost to " + lostTo(_cloud, _reached, sat, _gap);
-        return String.format("landing: started at the stand %b, beds placed %d, clicks %d, dragon hp %.0f -> %.0f, self damage %.1f%s",
+        return String.format(Locale.ROOT, "landing: started at the stand %b, beds placed %d, clicks %d, dragon hp %.0f -> %.0f, self damage %.1f%s",
                 _startedAtStand, _placed, _clicks, _hpBefore, _hpNow, _self, why);
     }
 

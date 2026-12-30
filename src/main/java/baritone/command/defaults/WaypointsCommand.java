@@ -184,9 +184,7 @@ public class WaypointsCommand extends Command {
                 }
             } else {
                 args.requireExactly(1);
-                int size = deletedWaypoints.size();
-                int amount = Math.min(size, args.getAs(Integer.class));
-                waypoints = new ArrayList<>(deletedWaypoints.subList(size - amount, size));
+                waypoints = newest(deletedWaypoints, args.getAs(Integer.class));
             }
             waypoints.forEach(ForWaypoints.waypoints(this.baritone)::addWaypoint);
             deletedWaypoints.removeIf(waypoints::contains);
@@ -307,6 +305,13 @@ public class WaypointsCommand extends Command {
                 }
             }
         }
+    }
+
+    // the last few of the deleted ones, or all of them if that's fewer
+    static <T> List<T> newest(List<T> deleted, int asked) {
+        int size = deleted.size();
+        int amount = Math.clamp(asked, 0, size);
+        return new ArrayList<>(deleted.subList(size - amount, size));
     }
 
     @Override

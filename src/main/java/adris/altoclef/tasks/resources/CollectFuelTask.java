@@ -57,7 +57,6 @@ public class CollectFuelTask extends Task {
                 setDebugState("Going to overworld, since we COULD use wood but wood confuses the bot. A bug at the moment.");
                 return new DefaultGoToDimensionTask(Dimension.OVERWORLD);
             }
-            //return TaskCatalogue.getItemTask("planks", (int) Math.ceil(_targetFuel));
         }
         setDebugState("INVALID DIMENSION: " + WorldHelper.getCurrentDimension());
         return null;

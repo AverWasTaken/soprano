@@ -59,10 +59,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FlowerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -484,102 +480,6 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
     }
 
     /**
-     * Generates the surrounding BlockPos based on the given position.
-     *
-     * @param pos The center BlockPos
-     * @return An array of surrounding BlockPos
-     */
-    private static BlockPos[] generateSides(BlockPos pos) {
-        int x = pos.getX();
-        int y = pos.getY();
-        int z = pos.getZ();
-
-        return new BlockPos[]{
-                new BlockPos(x + 1, y, z),
-                new BlockPos(x - 1, y, z),
-                new BlockPos(x, y, z + 1),
-                new BlockPos(x, y, z - 1),
-                new BlockPos(x + 1, y, z - 1),
-                new BlockPos(x + 1, y, z + 1),
-                new BlockPos(x - 1, y, z - 1),
-                new BlockPos(x - 1, y, z + 1)
-        };
-    }
-
-    /**
-     * Checks if the block at the specified position is annoying.
-     *
-     * @param mod the AltoClef instance
-     * @param pos the position to check
-     * @return true if the block is annoying, false otherwise
-     */
-    private boolean isAnnoying(AltoClef mod, BlockPos pos) {
-        return AnnoyingBlocks.isAnnoying(mod.getWorld().getBlockState(pos).getBlock());
-    }
-
-    /**
-     * Finds the position where the player is stuck in a block.
-     *
-     * @param mod the mod instance
-     * @return the position where the player is stuck, or null if not stuck
-     */
-    private BlockPos stuckInBlock(AltoClef mod) {
-        // Check if player is stuck in their current position
-        if (isAnnoying(mod, mod.getPlayer().blockPosition())) {
-            return mod.getPlayer().blockPosition();
-        }
-
-        // Check if player is stuck when moving up
-        if (isAnnoying(mod, mod.getPlayer().blockPosition().above())) {
-            return mod.getPlayer().blockPosition().above();
-        }
-
-        // Check for stuck positions in the sides of the player's current position
-        for (BlockPos check : generateSides(mod.getPlayer().blockPosition())) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-
-        // Check for stuck positions in the sides of the player's position when moving up
-        for (BlockPos check : generateSides(mod.getPlayer().blockPosition().above())) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-
-        return null; // Player is not stuck
-    }
-
-    /**
-     * Gets a task to unstick a fence.
-     *
-     * @return the task to unstick the fence, or null if an exception is caught
-     */
-    private Task getFenceUnstuckTask() {
-        try {
-            // Create a safe random shimmy task
-            Task task = createSafeRandomShimmyTask();
-
-            // Return the task
-            return task;
-        } catch (Exception e) {
-            e.printStackTrace();
-            // Handle the exception or rethrow it as needed
-            return null;
-        }
-    }
-
-    /**
-     * Creates and returns a new instance of SafeRandomShimmyTask.
-     *
-     * @return a new SafeRandomShimmyTask instance
-     */
-    private Task createSafeRandomShimmyTask() {
-        return new SafeRandomShimmyTask();
-    }
-
-    /**
      * This method is called when the AltoClef mod starts.
      * It cancels any ongoing pathing behavior, resets move checker and stuck check,
      * and handles the item stack in the cursor slot.
@@ -782,7 +682,7 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
         }
 
         // Check if there is an active unstuck task and the player is stuck in a block
-        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && stuckInBlock(mod) != null) {
+        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && AnnoyingBlocks.nearPlayer(mod)) {
             setDebugState("Getting unstuck from block.", "Stuck, wiggling free");
             stuckCheck.reset();
             // Release control of Baritone's custom goal process and explore process
@@ -808,9 +708,8 @@ public class DestroyBlockTask extends Task implements ITaskRequiresGrounded {
         // asked once a tick: the aim allowance counts calls
         boolean moveOk = _moveChecker.check(mod, _pos);
         if (!moveOk || !stuckCheck.check(mod, _pos)) {
-            BlockPos blockStuck = stuckInBlock(mod);
-            if (blockStuck != null) {
-                _unstuckTask = getFenceUnstuckTask();
+            if (AnnoyingBlocks.nearPlayer(mod)) {
+                _unstuckTask = new SafeRandomShimmyTask();
                 return _unstuckTask;
             }
             stuckCheck.reset();

@@ -1,7 +1,6 @@
 package adris.altoclef.tasks.movement;
 
 import adris.altoclef.AltoClef;
-import adris.altoclef.Playground;
 import adris.altoclef.tasksystem.Task;
 
 /**
@@ -15,8 +14,6 @@ public class IdleTask extends Task {
 
     @Override
     protected Task onTick(AltoClef mod) {
-        // Do nothing except maybe test code
-        Playground.IDLE_TEST_TICK_FUNCTION(mod);
         return null;
     }
 

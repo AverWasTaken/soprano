@@ -23,8 +23,6 @@ import adris.altoclef.ui.HudText;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.*;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;

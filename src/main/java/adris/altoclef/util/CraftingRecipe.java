@@ -2,6 +2,7 @@ package adris.altoclef.util;
 
 import adris.altoclef.Debug;
 import java.util.Arrays;
+import java.util.Objects;
 import net.minecraft.world.item.Item;
 
 public class CraftingRecipe {
@@ -15,11 +16,6 @@ public class CraftingRecipe {
     private String _shortName;
 
     private int _outputCount;
-
-    // Every item in this list MUST match.
-    // Used for beds where the wood can be anything
-    // but the wool MUST be the same color.
-    //private final Set<Integer> _mustMatch = new HashSet<>();
 
     private CraftingRecipe() {
     }
@@ -56,12 +52,6 @@ public class CraftingRecipe {
         }
         result._shapeless = false;
 
-        return result;
-    }
-
-    private static ItemTarget[] createSlots(ItemTarget[] slots) {
-        ItemTarget[] result = new ItemTarget[slots.length];
-        System.arraycopy(slots, 0, result, 0, slots.length);
         return result;
     }
 
@@ -117,7 +107,6 @@ public class CraftingRecipe {
             if (other._outputCount != _outputCount) return false;
             if (other._height != _height) return false;
             if (other._width != _width) return false;
-            //if (other._mustMatch.size() != _mustMatch.size()) return false;
             if (other._slots.length != _slots.length) return false;
             for (int i = 0; i < _slots.length; ++i) {
                 if ((other._slots[i] == null) != (_slots[i] == null)) return false;
@@ -126,6 +115,11 @@ public class CraftingRecipe {
             return true;
         }
         return false;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(_shapeless, _outputCount, _height, _width, Arrays.hashCode(_slots));
     }
 
     @Override

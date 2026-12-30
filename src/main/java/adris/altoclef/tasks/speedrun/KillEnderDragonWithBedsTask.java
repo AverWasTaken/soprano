@@ -70,7 +70,7 @@ public class KillEnderDragonWithBedsTask extends Task {
     private static final double CLOUD_HOLD_RANGE = 40;
 
     private final Task _whenNotPerchingTask;
-    // instance state: this used to be two statics shared by every instance (and Playground), reset only in onStart
+    // instance state: this used to be two statics shared by every instance, reset only in onStart
     private final DragonDeadLatch _deadLatch = new DragonDeadLatch(DRAGON_GONE_SECONDS);
     private final LandingLog _landing = new LandingLog();
     // the level we pushed, for the hand over on a pause

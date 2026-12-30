@@ -14,7 +14,6 @@ import adris.altoclef.tasks.speedrun.gamer.config.GamerConfig;
 import adris.altoclef.tasks.speedrun.gamer.end.EndGear;
 import adris.altoclef.tasks.speedrun.gamer.tasks.StrongholdRoomSearchTask;
 import adris.altoclef.tasksystem.Task;
-import adris.altoclef.util.helpers.ItemHelper;
 import adris.altoclef.world.FrameGeometry;
 import baritone.api.utils.Dimension;
 import net.minecraft.core.BlockPos;

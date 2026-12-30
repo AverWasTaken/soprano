@@ -251,7 +251,6 @@ public class PlaceBlockNearbyTask extends Task {
         HitResult hit = Minecraft.getInstance().hitResult;
         if (hit instanceof BlockHitResult bhit) {
             BlockPos bpos = bhit.getBlockPos();//.subtract(bhit.getSide().getVector());
-            //Debug.logMessage("TEMP: A: " + bpos);
             IPlayerContext ctx = mod.getClientBaritone().getPlayerContext();
             if (MovementHelper.canPlaceAgainst(ctx, bpos)) {
                 BlockPos placePos = bhit.getBlockPos().offset(bhit.getDirection().getUnitVec3i());
@@ -259,7 +258,6 @@ public class PlaceBlockNearbyTask extends Task {
                 if (WorldHelper.isInsidePlayer(mod, placePos)) {
                     return null;
                 }
-                //Debug.logMessage("TEMP: B (actual): " + placePos);
                 if (WorldHelper.canPlaceBlock(mod, placePos, placingState())) {
                     return placePos;
                 }
@@ -277,7 +275,6 @@ public class PlaceBlockNearbyTask extends Task {
             // Shift click just for 100% container security.
             mod.getInputControls().hold(Input.SNEAK);
 
-            //mod.getInputControls().tryPress(Input.CLICK_RIGHT);
             // This appears to work on servers...
             // TODO: Helper lol
             HitResult mouseOver = Minecraft.getInstance().hitResult;
@@ -297,8 +294,6 @@ public class PlaceBlockNearbyTask extends Task {
                 return true;
             }
 
-            //mod.getControllerExtras().mouseClickOverride(1, true);
-            //mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, true);
             return true;
         }
         return false;
@@ -306,7 +301,6 @@ public class PlaceBlockNearbyTask extends Task {
 
     private void stopPlacing(AltoClef mod) {
         mod.getInputControls().release(Input.SNEAK);
-        //mod.getControllerExtras().mouseClickOverride(1, false);
         // Oof, these sometimes cause issues so this is a bit of a duct tape fix.
         mod.getClientBaritone().getBuilderProcess().onLostControl();
     }

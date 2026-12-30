@@ -9,7 +9,6 @@ import baritone.api.utils.Dimension;
 import adris.altoclef.util.helpers.WorldHelper;
 import adris.altoclef.util.time.TimerGame;
 import java.util.Optional;
-import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -74,18 +73,7 @@ public class CoverWithSandTask extends Task {
     }
 
     private Task coverLavaWithSand(AltoClef mod) {
-        Predicate<BlockPos> validLava = blockPos ->
-                mod.getWorld().getBlockState(blockPos).getFluidState().isSource() &&
-                        WorldHelper.isAir(mod, blockPos.above()) &&
-                        (!WorldHelper.isBlock(mod, blockPos.north(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.south(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.east(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.west(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.north().above(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.south().above(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.east().above(), Blocks.LAVA) ||
-                                !WorldHelper.isBlock(mod, blockPos.west().above(), Blocks.LAVA));
-        Optional<BlockPos> lava = mod.getBlockTracker().getNearestTracking(validLava, Blocks.LAVA);
+        Optional<BlockPos> lava = mod.getBlockTracker().getNearestTracking(blockPos -> CoverWithBlocksTask.isCoverableLava(mod, blockPos), Blocks.LAVA);
         if (lava.isPresent()) {
             if (lavaPos == null) {
                 lavaPos = lava.get();

@@ -25,12 +25,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FlowerBlock;
 import net.minecraft.world.phys.Vec3;
 import java.util.Arrays;
 import java.util.Optional;
@@ -80,48 +74,8 @@ public class PickupDroppedItemTask extends AbstractDoToClosestObjectTask<ItemEnt
         return this;
     }
 
-    private static BlockPos[] generateSides(BlockPos pos) {
-        return new BlockPos[]{
-                pos.offset(1, 0, 0),
-                pos.offset(-1, 0, 0),
-                pos.offset(0, 0, 1),
-                pos.offset(0, 0, -1),
-                pos.offset(1, 0, -1),
-                pos.offset(1, 0, 1),
-                pos.offset(-1, 0, -1),
-                pos.offset(-1, 0, 1)
-        };
-    }
-
     public static boolean isIsGettingPickaxeFirst(AltoClef mod) {
         return isGettingPickaxeFirstFlag && Baritone.settings().altoCollectPickaxeFirst.value;
-    }
-
-    private boolean isAnnoying(AltoClef mod, BlockPos pos) {
-        return AnnoyingBlocks.isAnnoying(mod.getWorld().getBlockState(pos).getBlock());
-    }
-
-    private BlockPos stuckInBlock(AltoClef mod) {
-        BlockPos p = mod.getPlayer().blockPosition();
-        if (isAnnoying(mod, p)) return p;
-        if (isAnnoying(mod, p.above())) return p.above();
-        BlockPos[] toCheck = generateSides(p);
-        for (BlockPos check : toCheck) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        BlockPos[] toCheckHigh = generateSides(p.above());
-        for (BlockPos check : toCheckHigh) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        return null;
-    }
-
-    private Task getFenceUnstuckTask() {
-        return new SafeRandomShimmyTask();
     }
 
     // null until a drop got banned or skipped ("water" / "unreachable")
@@ -180,7 +134,7 @@ public class PickupDroppedItemTask extends AbstractDoToClosestObjectTask<ItemEnt
         if (mod.getClientBaritone().getPathingBehavior().isPathing()) {
             _progressChecker.reset();
         }
-        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && stuckInBlock(mod) != null) {
+        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && AnnoyingBlocks.nearPlayer(mod)) {
             setDebugState("Getting unstuck from block.");
             stuckCheck.reset();
             // Stop other tasks, we are JUST shimmying
@@ -189,9 +143,8 @@ public class PickupDroppedItemTask extends AbstractDoToClosestObjectTask<ItemEnt
             return _unstuckTask;
         }
         if (!_progressChecker.check(mod) || !stuckCheck.check(mod)) {
-            BlockPos blockStuck = stuckInBlock(mod);
-            if (blockStuck != null) {
-                _unstuckTask = getFenceUnstuckTask();
+            if (AnnoyingBlocks.nearPlayer(mod)) {
+                _unstuckTask = new SafeRandomShimmyTask();
                 return _unstuckTask;
             }
             stuckCheck.reset();

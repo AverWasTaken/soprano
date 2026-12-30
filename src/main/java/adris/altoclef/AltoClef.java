@@ -2,7 +2,6 @@ package adris.altoclef;
 
 import adris.altoclef.butler.Butler;
 import adris.altoclef.chains.*;
-import adris.altoclef.commands.AltoClefCommands;
 import adris.altoclef.control.CraftScreenShow;
 import adris.altoclef.control.EdgeBrake;
 import adris.altoclef.control.InputControls;
@@ -45,15 +44,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.ArrayDeque;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Queue;
 import java.util.function.Consumer;
 
@@ -188,9 +182,6 @@ public class AltoClef {
 
         // Debug jank/hookup
         Debug.jankModInstance = this;
-
-        // Playground
-        Playground.IDLE_TEST_INIT_FUNCTION(this);
 
         // External mod initialization
         runEnqueuedPostInits();

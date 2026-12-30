@@ -166,4 +166,16 @@ public class ItemArgsTest {
             }
         }
     }
+
+    @Test
+    public void countsThatAddUpPastAnIntAreRefused() throws Exception {
+        // used to wrap around and ask for -2 iron
+        try {
+            ItemArgs.parse("iron_ingot 2147483647 iron_ingot 2147483647");
+            fail("should have refused");
+        } catch (ItemArgs.ParseException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("iron_ingot"));
+        }
+        assertEquals(List.of("iron_ingotx2147483647"), entries("iron_ingot 2147483646 iron_ingot"));
+    }
 }

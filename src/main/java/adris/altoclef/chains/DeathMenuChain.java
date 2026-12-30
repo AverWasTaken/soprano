@@ -100,8 +100,6 @@ public class DeathMenuChain extends TaskChain {
 
     @Override
     public float getPriority(AltoClef mod) {
-        //MinecraftClient.getInstance().getCurrentServerEntry().address;
-//        MinecraftClient.getInstance().
         Screen screen = Minecraft.getInstance().gui.screen();
         tickDeathCommands(mod);
         // This might fix Weird fail to respawn that happened only once
@@ -170,8 +168,6 @@ public class DeathMenuChain extends TaskChain {
                 } else {
                     Minecraft client = Minecraft.getInstance();
                     ConnectScreen.startConnecting(screen, client, ServerAddress.parseString(_prevServerEntry.ip), _prevServerEntry, false, null);
-                    //ConnectScreen.connect(screen, client, ServerAddress.parse(_prevServerEntry.address), _prevServerEntry);
-                    //client.setScreen(new ConnectScreen(screen, client, _prevServerEntry));
                 }
             }
         }

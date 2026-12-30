@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -30,7 +30,7 @@ public class ContainerCache {
         int start = 0;
         int end = screenHandler.slots.size() - (4 * 9); // subtract by player inventory
         // do NOT count the furnace output slot as an empty slot, it cannot be used.
-        boolean isFurnace = (screenHandler instanceof FurnaceMenu);
+        boolean isFurnace = (screenHandler instanceof AbstractFurnaceMenu);
 
         // Iterate through all STORAGE slots
         for (int i = start; i < end; ++i) {

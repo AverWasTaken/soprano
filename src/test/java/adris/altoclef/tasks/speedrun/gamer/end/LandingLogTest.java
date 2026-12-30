@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Locale;
 import org.junit.Test;
 
 public class LandingLogTest {
@@ -97,5 +98,16 @@ public class LandingLogTest {
         assertTrue(line, line.contains("clicks 0"));
         assertTrue(line, line.contains("120 -> 120"));
         assertFalse(line, line.contains("breath"));
+    }
+
+    @Test
+    public void theNumbersReadTheSameInEveryLanguage() {
+        Locale saved = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("pt-BR"));
+            aBlastLandingOnTheLastTickStillCounts();
+        } finally {
+            Locale.setDefault(saved);
+        }
     }
 }

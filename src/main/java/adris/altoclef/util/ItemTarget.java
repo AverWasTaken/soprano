@@ -109,12 +109,9 @@ public class ItemTarget {
     @Override
     public boolean equals(Object obj) {
         if (obj instanceof ItemTarget other) {
-            if (_infinite) {
-                if (!other._infinite) return false;
-            } else {
-                // Neither are infinite
-                if (_targetCount != other._targetCount) return false;
-            }
+            if (_infinite != other._infinite) return false;
+            // two infinite ones are the same no matter what count is underneath
+            if (!_infinite && _targetCount != other._targetCount) return false;
             if ((other._itemMatches == null) != (_itemMatches == null)) return false;
             if (_itemMatches != null) {
                 if (_itemMatches.length != other._itemMatches.length) return false;
@@ -129,6 +126,12 @@ public class ItemTarget {
             return true;
         }
         return false;
+    }
+
+    // RecipeTarget and SmeltTarget hash the target inside them, so it has to go along with equals
+    @Override
+    public int hashCode() {
+        return 31 * Arrays.hashCode(_itemMatches) + getTargetCount();
     }
 
     public boolean isEmpty() {

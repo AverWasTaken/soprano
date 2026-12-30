@@ -37,12 +37,10 @@ public class SimpleChunkTracker {
     }
 
     private void onLoad(ChunkPos pos) {
-        //Debug.logInternal("LOADED: " + pos);
         _loaded.add(pos);
     }
 
     private void onUnload(ChunkPos pos) {
-        //Debug.logInternal("unloaded: " + pos);
         _loaded.remove(pos);
     }
 
@@ -116,7 +114,6 @@ public class SimpleChunkTracker {
      */
     public boolean scanChunk(ChunkPos chunk, Predicate<BlockPos> onBlockStop) {
         if (!isChunkLoaded(chunk)) return false;
-        //Debug.logInternal("SCANNED CHUNK " + chunk.toString());
         // one mutable pos for the whole chunk instead of 90k new ones
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int xx = chunk.getMinBlockX(); xx <= chunk.getMaxBlockX(); ++xx) {

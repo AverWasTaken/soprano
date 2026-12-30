@@ -6,7 +6,6 @@ import adris.altoclef.TaskCatalogue;
 import adris.altoclef.tasks.InteractWithBlockTask;
 import adris.altoclef.tasks.construction.ClearLiquidTask;
 import adris.altoclef.tasks.construction.DestroyBlockTask;
-import adris.altoclef.tasks.construction.CastLava;
 import adris.altoclef.tasks.construction.PlaceObsidianBucketTask;
 import adris.altoclef.tasks.resources.CollectBucketLiquidTask;
 import adris.altoclef.tasks.movement.PickupDroppedItemTask;
@@ -113,7 +112,6 @@ public class ConstructNetherPortalBucketTask extends Task {
     private PlaceObsidianBucketTask _cast;
     private BlockPos _castOrigin;
 
-    //private BlockPos _currentLavaTarget = null;
     private BlockPos _currentDestroyTarget = null;
     // ticks the interior cell we're on has gone without a ray, see InteriorPick
     private int _noReachTicks;

@@ -46,11 +46,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.FlowerBlock;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
@@ -228,19 +223,6 @@ public class InteractWithBlockTask extends Task {
         return !stayPut;
     }
 
-    private static BlockPos[] generateSides(BlockPos pos) {
-        return new BlockPos[]{
-                pos.offset(1, 0, 0),
-                pos.offset(-1, 0, 0),
-                pos.offset(0, 0, 1),
-                pos.offset(0, 0, -1),
-                pos.offset(1, 0, -1),
-                pos.offset(1, 0, 1),
-                pos.offset(-1, 0, -1),
-                pos.offset(-1, 0, 1)
-        };
-    }
-
     private static Goal createGoalForInteract(BlockPos target, int reachDistance, Direction interactSide, Vec3i interactOffset, boolean walkInto) {
 
         boolean sideMatters = interactSide != null;
@@ -263,37 +245,8 @@ public class InteractWithBlockTask extends Task {
             } else {
                 // TODO: Cleaner method of picking which side to approach from. This is only here for the lava stuff.
                 return new GoalTwoBlocks(target.above());
-                //return new GoalNear(target.add(interactOffset), reachDistance);
             }
         }
-    }
-
-    private boolean isAnnoying(AltoClef mod, BlockPos pos) {
-        return AnnoyingBlocks.isAnnoying(mod.getWorld().getBlockState(pos).getBlock());
-    }
-
-    // This happens all the time in mineshafts and swamps/jungles
-    private BlockPos stuckInBlock(AltoClef mod) {
-        BlockPos p = mod.getPlayer().blockPosition();
-        if (isAnnoying(mod, p)) return p;
-        if (isAnnoying(mod, p.above())) return p.above();
-        BlockPos[] toCheck = generateSides(p);
-        for (BlockPos check : toCheck) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        BlockPos[] toCheckHigh = generateSides(p.above());
-        for (BlockPos check : toCheckHigh) {
-            if (isAnnoying(mod, check)) {
-                return check;
-            }
-        }
-        return null;
-    }
-
-    private Task getFenceUnstuckTask() {
-        return new SafeRandomShimmyTask();
     }
 
     @Override
@@ -329,7 +282,7 @@ public class InteractWithBlockTask extends Task {
                 mod.getInputControls().release(Input.MOVE_FORWARD);
             }
         }
-        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && stuckInBlock(mod) != null) {
+        if (_unstuckTask != null && _unstuckTask.isActive() && !_unstuckTask.isFinished(mod) && AnnoyingBlocks.nearPlayer(mod)) {
             setDebugState("Getting unstuck from block.");
             stuckCheck.reset();
             // Stop other tasks, we are JUST shimmying
@@ -342,9 +295,8 @@ public class InteractWithBlockTask extends Task {
             // the shimmy out of grass is a walk too, and standing still beside some is the plan here
             stuckCheck.reset();
         } else if (!_moveChecker.check(mod) || !stuckCheck.check(mod)) {
-            BlockPos blockStuck = stuckInBlock(mod);
-            if (blockStuck != null) {
-                _unstuckTask = getFenceUnstuckTask();
+            if (AnnoyingBlocks.nearPlayer(mod)) {
+                _unstuckTask = new SafeRandomShimmyTask();
                 return _unstuckTask;
             }
             stuckCheck.reset();
@@ -446,7 +398,6 @@ public class InteractWithBlockTask extends Task {
     @Override
     public boolean isFinished(AltoClef mod) {
         return false;
-        //return _trying && !proc(mod).isActive();
     }
 
     @Override
@@ -565,7 +516,6 @@ public class InteractWithBlockTask extends Task {
                     }
                     return ClickResponse.CLICK_ATTEMPTED;
                 }
-                //mod.getClientBaritone().getInputOverrideHandler().setInputForceState(_interactInput, true);
             } else {
                 _aiming = true;
                 LookHelper.lookAt(mod, reachable.get());

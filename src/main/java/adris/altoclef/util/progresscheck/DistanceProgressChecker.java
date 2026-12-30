@@ -7,7 +7,6 @@ public class DistanceProgressChecker implements IProgressChecker<Vec3> {
     private final IProgressChecker<Double> _distanceChecker;
     private final boolean _reduceDistance;
     private Vec3 _start;
-    private Vec3 _prevPos;
 
     public DistanceProgressChecker(IProgressChecker<Double> distanceChecker, boolean reduceDistance) {
         _distanceChecker = distanceChecker;
@@ -35,7 +34,6 @@ public class DistanceProgressChecker implements IProgressChecker<Vec3> {
         double delta = position.distanceTo(_start);
         // If we want to reduce distance, penalize distance.
         if (_reduceDistance) delta *= -1;
-        _prevPos = position;
         _distanceChecker.setProgress(delta);
     }
 
@@ -46,7 +44,7 @@ public class DistanceProgressChecker implements IProgressChecker<Vec3> {
 
     @Override
     public void reset() {
-        _start = null;//_prevPos;
+        _start = null;
         _distanceChecker.setProgress(0.0);
         _distanceChecker.reset();
     }

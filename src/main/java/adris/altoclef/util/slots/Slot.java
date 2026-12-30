@@ -37,9 +37,7 @@ public abstract class Slot {
         if (inventory) {
             _inventorySlot = slot;
             _windowSlot = UNDEFINED_SLOT_INDEX;
-            //_windowSlot = inventorySlotToWindowSlot(slot);
         } else {
-            //_inventorySlot = windowSlotToInventorySlot(slot);
             _inventorySlot = UNDEFINED_SLOT_INDEX;
             _windowSlot = slot;
         }

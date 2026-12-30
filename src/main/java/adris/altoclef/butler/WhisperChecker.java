@@ -1,6 +1,7 @@
 package adris.altoclef.butler;
 
 import adris.altoclef.Debug;
+import adris.altoclef.util.time.BaseTimer;
 import adris.altoclef.util.time.TimerGame;
 
 import java.util.*;
@@ -9,12 +10,20 @@ import java.util.regex.Pattern;
 
 public class WhisperChecker {
 
-    private static final TimerGame _repeatTimer = new TimerGame(0.1);
-
     // what the butler uses when the user did not write their own, see parseWhisper
     public static final String DEFAULT_FORMAT = "{from} {to} {message}";
 
-    private static String _lastMessage = null;
+    private final BaseTimer _repeatTimer;
+    private String _lastMessage = null;
+
+    public WhisperChecker() {
+        this(new TimerGame(0.1));
+    }
+
+    // the game timer only ticks in a world, the test brings its own
+    WhisperChecker(BaseTimer repeatTimer) {
+        _repeatTimer = repeatTimer;
+    }
 
     public static MessageResult tryParse(String ourUsername, String whisperFormat, String message) {
         // walk the format placeholder by placeholder: every literal chunk in between gets quoted on its own, so a "[" or a
@@ -49,7 +58,6 @@ public class WhisperChecker {
                     Debug.logError("Invalid whisper format parsing: " + whisperFormat + " for message: " + message);
                     break;
                 }
-                //Debug.logInternal("     GOT: " + parts.get(i) + " -> " + m.group(i + 1));
                 values.put(parts.get(i), m.group(i + 1));
             }
         }
@@ -82,6 +90,8 @@ public class WhisperChecker {
         }
 
         _lastMessage = key;
+        // the window starts at the message we let through, or the second copy always finds it long gone
+        _repeatTimer.reset();
         return parseWhisper(sender, receiver, message, ButlerConfig.getInstance().whisperFormats);
     }
 

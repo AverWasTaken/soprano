@@ -139,8 +139,7 @@ public class BeeMovieTask extends Task {
             }
 
             // Fortify below
-            //BlockState below = MinecraftClient.getInstance().world.getBlockState(currentSignPos.down());
-            boolean canPlace = WorldHelper.isSolid(mod, currentSignPos.below());//isSideSolidFullSquare(MinecraftClient.getInstance().world, currentSignPos.down(), Direction.UP);
+            boolean canPlace = WorldHelper.isSolid(mod, currentSignPos.below());
             if (loaded && !canPlace) {
                 setDebugState("Placing block below for sign placement...");
                 return new PlaceStructureBlockTask(currentSignPos.below());
@@ -248,7 +247,6 @@ public class BeeMovieTask extends Task {
                     break;
                 }
                 char c = (char) in;
-                //Debug.logMessage("Read " + c);
 
                 line.append(c);
 

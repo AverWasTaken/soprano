@@ -12,10 +12,7 @@ public class GoalAnd implements Goal {
     }
 
     public boolean isInGoal(int x, int y, int z) {
-        Goal[] var4 = this.goals;
-        int var5 = var4.length;
-
-        for (Goal goal : var4) {
+        for (Goal goal : this.goals) {
             if (!goal.isInGoal(x, y, z)) {
                 return false;
             }
@@ -32,17 +29,6 @@ public class GoalAnd implements Goal {
             }
         }
         return sum;
-        /*double min = 1.7976931348623157E308D;
-        Goal[] var6 = this.goals;
-        int var7 = var6.length;
-
-        for(int var8 = 0; var8 < var7; ++var8) {
-            Goal g = var6[var8];
-            min = Math.min(min, g.heuristic(x, y, z));
-        }
-
-        return min;
-         */
     }
 
     public String toString() {

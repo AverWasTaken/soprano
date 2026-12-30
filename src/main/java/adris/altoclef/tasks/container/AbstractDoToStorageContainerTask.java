@@ -40,13 +40,10 @@ public abstract class AbstractDoToStorageContainerTask extends Task {
         // We're open
         if (_currentContainerType != null && ContainerType.screenHandlerMatches(_currentContainerType)) {
 
-            // Optional<BlockPos> lastInteracted = mod.getItemStorage().getLastBlockPosInteraction();
-            //if (lastInteracted.isPresent() && lastInteracted.get().equals(targetPos)) {
             Optional<ContainerCache> cache = mod.getItemStorage().getContainerAtPosition(targetPos);
             if (cache.isPresent()) {
                 return onContainerOpenSubtask(mod, cache.get());
             }
-            //}
         }
 
         // Get to the container

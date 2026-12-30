@@ -124,10 +124,6 @@ public final class WhatsNewPanel extends Control {
         return visible && px >= panelX && py >= panelY && px < panelX + panelW && py < panelY + panelH;
     }
 
-    private boolean inBody(float px, float py) {
-        return px >= panelX && px < panelX + panelW && py >= bodyTop && py < bodyTop + bodyH;
-    }
-
     @Override
     public void draw(Canvas c, Frame f) {
         stamp(f);

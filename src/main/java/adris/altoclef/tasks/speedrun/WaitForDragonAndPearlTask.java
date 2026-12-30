@@ -35,7 +35,6 @@ public class WaitForDragonAndPearlTask extends Task implements IDragonWaiter {
 
     // How far to travel away from the portal, in XZ
     private static final double XZ_RADIUS = 30;
-    private static final double XZ_RADIUS_TOO_FAR = 38;
     // How high to pillar
     private static final int HEIGHT = 42; //Increase height because this too low
 

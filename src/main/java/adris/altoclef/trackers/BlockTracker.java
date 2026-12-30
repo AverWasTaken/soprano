@@ -41,10 +41,6 @@ import net.minecraft.world.phys.Vec3;
  */
 public class BlockTracker extends Tracker {
 
-    // This should be moved to an instance variable
-    // but if set to true, block scanning will happen
-    // asynchronously to spread out the expensive cost of scanning.
-    private static final boolean ASYNC_SCANNING = true;
     // seconds. the first scan after a task tracks something new is the one it will wander off without, so it can't wait 7
     private static final double FIRST_LOOK_GAP = 0.5;
     // same reach as MineProcess.searchWorld's scan
@@ -56,8 +52,6 @@ public class BlockTracker extends Tracker {
     }
 
     private final HashMap<Dimension, PosCache> _caches = new HashMap<>();
-
-    //private final PosCache _cache = new PosCache(100, 64*1.5);
 
     private final TimerGame _timer = new TimerGame(_config.scanInterval);
 
@@ -73,7 +67,6 @@ public class BlockTracker extends Tracker {
     private final Object _scanMutex = new Object();
     // Only perform scans at the END of our frame
     private final Semaphore _endOfFrameMutex = new Semaphore(1);
-    //private Block _currentlyTracking = null;
     private final AltoClef _mod;
     // the scan thread flips it and the main thread reads it
     private volatile boolean _scanning = false;
@@ -486,7 +479,6 @@ public class BlockTracker extends Tracker {
         if (!knownBlocks.isEmpty()) {
             for (BlockPos check : knownBlocks) {
                 if (!blockIsValid(check, blocksToScan)) {
-                    //Debug.logInternal("Removed at " + check);
                     synchronized (_scanMutex) {
                         currentCache().removeBlock(check, blocksToScan);
                     }
@@ -577,8 +569,6 @@ public class BlockTracker extends Tracker {
         }
         // It might be OK to remove this. Will have to test.
         if (!_mod.getChunkTracker().isChunkLoaded(pos)) {
-            //Debug.logInternal("(failed chunkcheck: " + new ChunkPos(pos) + ")");
-            //Debug.logStack();
             return true;
         }
         // I'm bored
@@ -766,7 +756,6 @@ public class BlockTracker extends Tracker {
         // and reads the world, so it only gets asked about entries that are actually in the running
         Optional<BlockPos> getNearest(Vec3 position, Predicate<BlockPos> isValid, Predicate<BlockPos> blockIsValid, Scorer scorer, Block... blocks) {
             if (!anyFound(blocks)) {
-                //Debug.logInternal("(failed cataloguecheck for " + block.getTranslationKey() + ")");
                 return Optional.empty();
             }
 

@@ -11,7 +11,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Stream;
 
 // copies schematic files into the library folder for the file picker and for drag and drop. never throws: whatever goes
 // wrong with one file lands in the report and the rest still get their turn

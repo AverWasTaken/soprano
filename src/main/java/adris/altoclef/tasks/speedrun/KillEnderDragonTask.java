@@ -207,7 +207,6 @@ public class KillEnderDragonTask extends Task {
         }
         setDebugState("Couldn't find ender dragon... This can be very good or bad news.");
         return null;
-        //return new KillEntitiesTask(EnderDragonEntity.class);
     }
 
     @Override
@@ -274,7 +273,6 @@ public class KillEnderDragonTask extends Task {
 
     private class PunkEnderDragonTask extends Task {
 
-        private final HashMap<BlockPos, Double> _breathCostMap = new HashMap<>();
         private final TimerGame _hitHoldTimer = new TimerGame(0.1);
         private final TimerGame _hitResetTimer = new TimerGame(0.4);
         private final TimerGame _randomWanderChangeTimeout = new TimerGame(20);
@@ -306,19 +304,15 @@ public class KillEnderDragonTask extends Task {
                 _hitResetTimer.reset();
                 Debug.logInternal("HIT");
                 mod.getInputControls().tryPress(Input.CLICK_LEFT);
-                //mod.getPlayer().swingHand(Hand.MAIN_HAND);
             }
             if (_hitHoldTimer.elapsed()) {
                 if (!_wasReleased) {
                     Debug.logInternal("    up");
-                    //mod.getControllerExtras().mouseClickOverride(0, false);
                     _wasReleased = true;
                 }
             }
             if (_wasHitting && _hitResetTimer.elapsed() && mod.getPlayer().getAttackStrengthScale(0) > 0.99) {
                 _wasHitting = false;
-                // Code duplication maybe?
-                //mod.getControllerExtras().mouseClickOverride(0, false);
                 mod.getExtraBaritoneSettings().setInteractionPaused(false);
                 _hitResetTimer.reset();
             }
@@ -326,9 +320,7 @@ public class KillEnderDragonTask extends Task {
 
         private void stopHitting(AltoClef mod) {
             if (_wasHitting) {
-                //MinecraftClient.getInstance().options.keyAttack.setPressed(false);
                 if (!_wasReleased) {
-                    //mod.getControllerExtras().mouseClickOverride(0, false);
                     mod.getExtraBaritoneSettings().setInteractionPaused(false);
                     _wasReleased = true;
                 }
@@ -352,7 +344,6 @@ public class KillEnderDragonTask extends Task {
             if (dragon.isPresent()) {
                 EnderDragon dragonEntity = (EnderDragon) dragon.get();
                 DragonPhaseInstance dragonPhase = dragonEntity.getPhaseManager().getCurrentPhase();
-                //Debug.logInternal("PHASE: " + dragonPhase);
                 boolean perchingOrGettingReady = dragonPhase.getPhase() == EnderDragonPhase.LANDING || dragonPhase.isSitting();
                 switch (_mode) {
                     case RAILING -> {
@@ -469,7 +460,6 @@ public class KillEnderDragonTask extends Task {
             releaseAutoJump();
             mod.getClientBaritone().getCustomGoalProcess().onLostControl();
             mod.getClientBaritone().getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, false);
-            //mod.getControllerExtras().mouseClickOverride(0, false);
             mod.getExtraBaritoneSettings().setInteractionPaused(false);
         }
 
