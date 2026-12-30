@@ -106,14 +106,14 @@ public final class CourseLab implements AbstractGameEventListener {
     }
 
     private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start) {
-        return atStart(p, start, .5);
+        return atStart(p, start, .5, .5);
     }
 
-    private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start, double xOffset) {
+    private static boolean atStart(LocalPlayer p, net.minecraft.core.BlockPos start, double xOffset, double zOffset) {
         return p.onGround() && !p.isSprinting() && !p.isOnFire()
                 && p.getDeltaMovement().horizontalDistance() < 0.001
                 && Math.abs(p.getX() - start.getX() - xOffset) < 0.02
-                && Math.abs(p.getZ() - start.getZ() - 0.5) < 0.02
+                && Math.abs(p.getZ() - start.getZ() - zOffset) < 0.02
                 && Math.abs(p.getY() - start.getY()) < 0.01;
     }
 
@@ -537,7 +537,7 @@ public final class CourseLab implements AbstractGameEventListener {
                 begin(mc, p);
                 return;
             }
-            boolean staged = atStart(p, course.start, course.startOffset()) && p.getHealth() >= p.getMaxHealth();
+            boolean staged = atStart(p, course.start, course.startOffset(), course.startOffsetZ()) && p.getHealth() >= p.getMaxHealth();
             if (staged && System.currentTimeMillis() < retryUntil) return;
             if (++waiting > 400) throw new IllegalStateException("Setup timed out for " + course.id + " " + mode()
                     + " at " + p.position() + " health=" + p.getHealth());

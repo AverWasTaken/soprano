@@ -309,6 +309,14 @@ public final class Flight {
             return Math.max(Math.abs(dx),Math.abs(dz))==5;
         }
 
+        static boolean fourByThree(double dx,double dz) {
+            return Math.max(Math.abs(dx),Math.abs(dz))==4 && Math.min(Math.abs(dx),Math.abs(dz))==3;
+        }
+
+        boolean fourByThree() {
+            return fourByThree(dx,dz);
+        }
+
         boolean overLip(Body b,Target t) {
             return Math.max(Math.abs(b.x-(t.x-dx)),Math.abs(b.z-(t.z-dz)))<=.74;
         }
@@ -714,7 +722,7 @@ public final class Flight {
             }
             if (launch==Launch.SHORTEN) return new Keys(1,0,true,id%8==1 && sprint,false,yaw,0);
             int start=(id/8)%4;
-            if (t.gap!=null && Math.abs(t.gap.dx)+Math.abs(t.gap.dz)==7) {
+            if (t.gap!=null && t.gap.fourByThree()) {
                 // Aim into the near corner of a 4-by-3 landing. Spending
                 // all the impulse on the center line barely clears one face.
                 yaw+=Math.copySign(3f,(float)(ux*uz*(Math.abs(uz)-Math.abs(ux))));
@@ -1143,17 +1151,43 @@ public final class Flight {
     }
 
     /**
-     * A turn or low ceiling can leave only part of a block for takeoff. When the
-     * jump network finds no valid sequence, try adding one or two ground
-     * strides from the walking network. Keep the jump ranking, but simulate
-     * each proposal from its new position and speed, including mouse turns.
+     * If the direct approach fails, try a single adjustment on a 4-by-3
+     * takeoff or up to two walking strides before a rise. Preserve the jump
+     * ranking and check each new position and speed, including mouse turns.
      */
     public boolean setup(Body b,Target goal,Frame frame,float[] actions,float[] jumps,
                          boolean diagonalSprint,Plan out,Supplier<Aim> mouse) {
         out.length=0;
         out.setupChecks=0;
-        if (!b.ground || b.water || b.climbing || !solidRise(b,goal)
+        boolean gap=goal.gap!=null && goal.gap.fourByThree() && !goal.runout && diagonalSprint
+                && b.canSprint() && goal.gap.overLip(b,goal);
+        if (!b.ground || b.water || b.climbing || !(gap || solidRise(b,goal))
                 || floorAt(world,b.x,b.y,b.z)!=STONE) return false;
+        int[] order=new int[ACTIONS];
+        int n=0;
+        for (int id=0;id<ACTIONS;id++) {
+            if (!Float.isFinite(jumps[id]) || gap && id%32>=8) continue;
+            int at=n++;
+            while (at>0 && jumps[id]>jumps[order[at-1]]) {
+                order[at]=order[at-1];
+                at--;
+            }
+            order[at]=id;
+        }
+        if (gap) {
+            // Too close to the edge for a straight run-up. Take one step back
+            // along the long axis and across toward the takeoff corner.
+            int dx=goal.gap.dx,dz=goal.gap.dz;
+            boolean alongX=Math.abs(dx)==4;
+            int side=Integer.signum(dx*dz)*(alongX ? -1:1);
+            for (double across:new double[]{0,.5}) {
+                float yaw=Frame.angle(Math.signum(dx)*(alongX ? 1:across),Math.signum(dz)*(alongX ? across:1),dx,dz);
+                Keys shift=new Keys(-1,side,false,false,false,yaw,0);
+                if (stride(b,goal,shift,null,order,n,true,out,mouse)) return true;
+            }
+            out.length=0;
+            return false;
+        }
         float[] votes=actions.clone();
         Keys[] requests=new Keys[6];
         int count=0;
@@ -1166,17 +1200,6 @@ public final class Flight {
                         && Math.abs(Math.IEEEremainder(k.yaw()-request.yaw(),360))<1.5) continue next;
             }
             requests[count++]=request;
-        }
-        int[] order=new int[ACTIONS];
-        int n=0;
-        for (int id=0;id<ACTIONS;id++) {
-            if (!Float.isFinite(jumps[id])) continue;
-            int at=n++;
-            while (at>0 && jumps[id]>jumps[order[at-1]]) {
-                order[at]=order[at-1];
-                at--;
-            }
-            order[at]=id;
         }
         // Bound the search on the client tick. Use the shorter list for stride pairs.
         int one=Math.min(n,128),two=Math.min(n,32);
@@ -1214,6 +1237,7 @@ public final class Flight {
                 if (!Double.isFinite(evaluate(start,goal,id,out,sequence))) continue;
             }
             if ((!diagonalSprint && out.diagonalLaunch()) || out.length+(second==null ? 1:2)>HORIZON) continue;
+            if (goal.gap!=null && !margin(start,out)) continue;
             out.rank=rank;
             if (second!=null) out.prepend(mid,second,c);
             out.prepend(b,first,a);

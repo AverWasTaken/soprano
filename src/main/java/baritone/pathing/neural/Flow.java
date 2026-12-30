@@ -204,6 +204,9 @@ public final class Flow {
     private boolean leap(Guide route,int i) {
         double ax=route.x(i),az=route.z(i),bx=route.x(i+1),bz=route.z(i+1),far=Math.hypot(bx-ax,bz-az);
         if (!parkour || far>5.1 || ax==skipX && az==skipZ) return false;
+        // Flight needs the whole takeoff block to line up this corner jump.
+        // Even the three initial sprint ticks can use up its run-up.
+        if (route.y(i)==route.y(i+1) && Flight.Gap.fourByThree(bx-ax,bz-az)) return false;
         double feet=Math.max(route.y(i),route.y(i+1));
         for (double t=.5;t<far;t+=.5) {
             int x=(int)Math.floor(ax+(bx-ax)*t/far),z=(int)Math.floor(az+(bz-az)*t/far);
