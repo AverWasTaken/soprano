@@ -29,7 +29,7 @@ public class GetCommand extends AltoClefCommand {
             throw new CommandInvalidStateException("No task for that. " + AltoClefCommands.prefix() + "list shows what Soprano can get");
         }
         // the whole shopping list first, tools, fetch it all, then craft
-        startTask(mod, new GatherBillTask(items));
+        startTask(mod, GatherBillTask.forGet(items));
     }
 
     @Override

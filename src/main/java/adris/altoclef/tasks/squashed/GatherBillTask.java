@@ -97,8 +97,24 @@ public class GatherBillTask extends Task {
     // altoMinePlanksWithoutTrees was on when we started, so the logs get a look too (see leafName)
     private boolean _logsTracked;
     private boolean _looked;
+    private final boolean _directShieldOrder;
+
+    // other tasks use the same planner and own their own decisions about a full bag
+    public static GatherBillTask forGet(ItemTarget... targets) {
+        return new GatherBillTask(targets, targets.length == 1 && targets[0].matches(Items.SHIELD));
+    }
+
+    public int missingShieldSlots(ItemStack output, int wanted, int batch, int room) {
+        if (!_directShieldOrder || !output.is(Items.SHIELD)) return 0;
+        return Math.max(0, Math.min(wanted, batch) - room);
+    }
 
     public GatherBillTask(ItemTarget... targets) {
+        this(targets, false);
+    }
+
+    private GatherBillTask(ItemTarget[] targets, boolean directShieldOrder) {
+        _directShieldOrder = directShieldOrder;
         _targets = targets;
         boolean billable = targets.length > 0;
         for (ItemTarget target : targets) {

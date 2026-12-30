@@ -1,5 +1,6 @@
 package adris.altoclef.util.helpers;
 
+import adris.altoclef.AltoSettings;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.Container;
@@ -165,6 +166,25 @@ public final class GarbageRules {
             return tool;
         }
         return restPick(bag, foodUnits, foodFloor);
+    }
+
+    // two stacks may each be expendable on their own, but losing both would dip into the reserve
+    static boolean canFree(List<Entry> bag, int slots, int reserve, boolean throwUnused, int foodUnits, int floor, int blocks) {
+        List<Entry> left = new ArrayList<>(bag);
+        for (int i = 0; i < slots; i++) {
+            int pick = nextPick(left, reserve, throwUnused, foodUnits, floor);
+            if (pick < 0) return false;
+            Entry gone = left.remove(pick);
+            foodUnits -= keepUnits(gone.stack());
+            if (gone.throwaway() && AltoSettings.isBuildBlock(gone.stack().getItem())) {
+                blocks -= gone.stack().getCount();
+            }
+            int foodLeft = foodUnits;
+            int blocksLeft = blocks;
+            left.removeIf(e -> protectsCore(ItemHelper.isCoreBuildBlock(e.stack().getItem()), blocksLeft, reserve)
+                    || keepsFood(foodLeft, keepUnits(e.stack()), floor));
+        }
+        return true;
     }
 
     // by throwaway list order, bag order only breaks a tie. the old getJunkSlot walked the list item by item, and going by bag
