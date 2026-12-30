@@ -36,6 +36,7 @@ import adris.altoclef.util.helpers.ItemHelper;
 import adris.altoclef.util.helpers.StorageHelper;
 import adris.altoclef.util.helpers.WorldHelper;
 import baritone.api.utils.Dimension;
+import baritone.utils.portal.Portal;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -97,7 +98,9 @@ public class DragonPhase implements PhaseHandler {
     private double _pickupSeconds;
     private double _blockSeconds;
     private double _lastTick;
+    private double _startHealth;
     private double _lastHealth;
+    private boolean _clearCrystals;
     private String _hudState;
 
     @Override
@@ -139,12 +142,16 @@ public class DragonPhase implements PhaseHandler {
     // only the End deaths can end this. a slow fight is still the fight, the dragon has all day and so do we
     @Override
     public Timeout onTimeout(GamerContext ctx, int attempt, String reason) {
+        if (_strat != null && _strat.stalledBeds(_startHealth, _lastHealth, Portal.newerThan264())) {
+            _clearCrystals = true;
+        }
         return EndRules.attemptsLeft(ctx.state(), ctx.cfg().end) ? Timeout.RETRY : Timeout.STUCK_NO_RESTART;
     }
 
     @Override
     public void onEnter(AltoClef mod, GamerContext ctx) {
         init(ctx);
+        if (ctx.attempt() == 1) _clearCrystals = false;
         _hudState = null;
         _wasInEnd = false;
         _walkWanted = false;
@@ -227,7 +234,7 @@ public class DragonPhase implements PhaseHandler {
         _onIsland = false;
         _pickupSeconds = 0;
         _blockSeconds = 0;
-        _lastHealth = -1;
+        _startHealth = _lastHealth = -1;
         _lastTick = seconds(ctx);
     }
 
@@ -276,6 +283,7 @@ public class DragonPhase implements PhaseHandler {
         }
         EnderDragon ed = (EnderDragon) dragon.get();
         double health = ed.getHealth();
+        if (_startHealth < 0) _startHealth = health;
         if (_lastHealth >= 0 && health < _lastHealth - 0.5) {
             ctx.progress("hurt the dragon");
         }
@@ -479,9 +487,14 @@ public class DragonPhase implements PhaseHandler {
     // beds or sword. the tasks are built once
     private Task stratStep(AltoClef mod, GamerContext ctx) {
         boolean perched = dragonPerched(mod);
-        DragonStrat next = DragonStrat.choose(_bedTask.bedsLeft(mod));
+        DragonStrat next = DragonStrat.choose(_bedTask.bedsLeft(mod), _clearCrystals,
+                _clearCrystals && mod.getEntityTracker().entityFound(EndCrystal.class));
         if (next != _strat) {
-            ctx.log(next == DragonStrat.BEDS ? "fighting the dragon with beds" : "fighting the dragon with the sword, out of beds");
+            ctx.log(switch (next) {
+                case BEDS -> "fighting the dragon with beds";
+                case SWORD -> "fighting the dragon with the sword, out of beds";
+                case CRYSTALS -> "clearing crystals after beds made no lasting progress";
+            });
             ctx.progress("strat " + next);
             _strat = next;
         }
@@ -489,7 +502,7 @@ public class DragonPhase implements PhaseHandler {
             _hudState = perched ? "Blowing up the dragon with beds" : "Waiting for the dragon to perch";
             return _bedTask;
         }
-        _hudState = perched ? "Fighting the dragon" : "Waiting for the dragon to perch";
+        _hudState = perched || next == DragonStrat.CRYSTALS ? "Fighting the dragon" : "Waiting for the dragon to perch";
         return _swordTask;
     }
 

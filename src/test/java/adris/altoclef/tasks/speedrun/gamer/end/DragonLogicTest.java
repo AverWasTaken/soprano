@@ -11,9 +11,21 @@ public class DragonLogicTest {
     // a bed on the pillar counts in bedsLeft, so the last one placed is not the sword yet
     @Test
     public void bedsWhileAnyIsLeftThenTheSword() {
-        assertEquals(DragonStrat.BEDS, DragonStrat.choose(9));
-        assertEquals(DragonStrat.BEDS, DragonStrat.choose(1));
-        assertEquals(DragonStrat.SWORD, DragonStrat.choose(0));
+        assertEquals(DragonStrat.BEDS, DragonStrat.choose(9, false, true));
+        assertEquals(DragonStrat.BEDS, DragonStrat.choose(1, false, false));
+        assertEquals(DragonStrat.SWORD, DragonStrat.choose(0, false, true));
+    }
+
+    @Test
+    public void healedHitsTriggerCrystalClearingOnlyOnNewerServers() {
+        assertFalse(DragonStrat.BEDS.stalledBeds(200, 200, false));
+        assertFalse(DragonStrat.BEDS.stalledBeds(200, 161, true));
+        assertFalse(DragonStrat.BEDS.stalledBeds(-1, -1, true));
+        assertFalse(DragonStrat.SWORD.stalledBeds(200, 200, true));
+        boolean retry = DragonStrat.BEDS.stalledBeds(200, 200, true);
+        assertEquals(DragonStrat.CRYSTALS, DragonStrat.choose(4, retry, true));
+        assertEquals(DragonStrat.BEDS, DragonStrat.choose(4, retry, false));
+        assertEquals(DragonStrat.SWORD, DragonStrat.choose(0, retry, false));
     }
 
     @Test

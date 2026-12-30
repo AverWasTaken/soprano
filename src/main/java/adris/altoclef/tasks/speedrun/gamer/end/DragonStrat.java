@@ -1,12 +1,18 @@
 package adris.altoclef.tasks.speedrun.gamer.end;
 
-// beds or sword. bedsLeft counts the one on the pillar too, or a placed last bed reads as none and we walk away from it. the
-// pillar takes the blast, so armor and health have no say here, and no beds left is the only way to the sword
+// bedsLeft includes the bed on the pillar. The sword task already handles clearing crystals safely.
 public enum DragonStrat {
     BEDS,
+    CRYSTALS,
     SWORD;
 
-    public static DragonStrat choose(int bedsLeft) {
+    public static DragonStrat choose(int bedsLeft, boolean clearCrystals, boolean crystalsSeen) {
+        if (clearCrystals && crystalsSeen) return CRYSTALS;
         return bedsLeft > 0 ? BEDS : SWORD;
+    }
+
+    // Compare health across the whole attempt. A bed hit can be completely healed by the timeout.
+    public boolean stalledBeds(double startHealth, double lastHealth, boolean newerServer) {
+        return this == BEDS && newerServer && startHealth > 0 && lastHealth >= startHealth;
     }
 }

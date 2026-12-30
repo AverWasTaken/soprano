@@ -65,6 +65,21 @@ public final class Portal {
         ViaPortal.select(step);
     }
 
+    // The End fight runs on the server. A newer client can be playing on an older server.
+    public static boolean newerThan264() {
+        if (net.minecraft.client.Minecraft.getInstance().hasSingleplayerServer() || !available()) {
+            return net.minecraft.SharedConstants.getProtocolVersion() > 778;
+        }
+        if (!broken) {
+            try {
+                return ViaPortal.newerThan264();
+            } catch (LinkageError | RuntimeException e) {
+                broken = true;
+            }
+        }
+        return false;
+    }
+
     // does the server round fall damage up and skip the landing move, see LadderClutch
     public static boolean roundsFallDamageUp() {
         if (!available() || broken) {
