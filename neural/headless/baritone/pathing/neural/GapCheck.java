@@ -45,6 +45,10 @@ final class GapCheck {
     }
 
     private void trial(int dx,int dz,int runway,double speed) {
+        trial(dx,dz,runway,speed,0,0);
+    }
+
+    private void trial(int dx,int dz,int runway,double speed,double offsetX,double offsetZ) {
         grid.clear();
         int ux=dx/5,uz=dz/5;
         for (int j=0;j<=Math.max(3,runway);j++) grid.put(-j*ux,-1,-j*uz,STONE);
@@ -57,10 +61,13 @@ final class GapCheck {
         b.safeFallDistance=3;
         b.walkSpeed=speed;
         line.start(b.x,0,b.z);
+        // A* starts at the block center. The player can be much closer to the lip.
+        b.x+=offsetX;
+        b.z+=offsetZ;
         for (int j=runway-1;j>=0;j--) line.add(.5-j*ux,0,.5-j*uz);
         line.add(.5+dx,0,.5+dz);
         Flight.Target t=Flight.Target.of(line,line.last(),true,grid);
-        String name=t.gap()+" runway="+runway+" speed="+speed;
+        String name=t.gap()+" runway="+runway+" speed="+speed+" start="+b.x+","+b.z;
         if (t.gap()==null || jump.targets(b,line,false,candidate->true)) throw new AssertionError(name);
         if (t.gap().momentum()) {
             if (!t.equals(RunUp.ahead(b,line,grid))) throw new AssertionError("Missing runway "+name);
@@ -80,8 +87,12 @@ final class GapCheck {
                     || plan.approach()-plan.firstJump()!=12) throw new AssertionError("Setup hop "+name);
         } else {
             float[] ranks=actor.logits(jump.observe(b,t));
-            if (jump.choose(b,t,ranks,false,plan) || !jump.targets(b,line,true,candidate->
-                    jump.choose(b,candidate,ranks,true,plan,GapCheck::mouse)) || plan.setupHop()) {
+            Frame frame=new Frame();
+            line.update(b,grid,frame,true);
+            float[] walks=new float[Action.ALL.length];
+            if (jump.choose(b,t,ranks,false,plan) || jump.setup(b,t,frame,walks,ranks,false,plan,GapCheck::mouse)
+                    || !jump.targets(b,line,true,candidate->jump.choose(b,candidate,ranks,true,plan,GapCheck::mouse)
+                    || jump.setup(b,candidate,frame,walks,ranks,true,plan,GapCheck::mouse)) || plan.setupHop()) {
                 throw new AssertionError("Single jump "+name);
             }
         }
@@ -115,6 +126,12 @@ final class GapCheck {
                 int dx=((side&1)==0 ? 1:-1)*pair[side>>2];
                 int dz=((side&2)==0 ? 1:-1)*pair[1-(side>>2)];
                 trial(dx,dz,0,.1f);
+                if (pair[0]==4 && pair[1]==3) {
+                    // Both reported ravine starts, reflected and rotated with the gap.
+                    for (double[] offset:new double[][]{{.21654,.11553},{.39904,.27603}}) {
+                        trial(dx,dz,0,.1f,Math.copySign(offset[side>>2],dx),Math.copySign(offset[1-(side>>2)],dz));
+                    }
+                }
                 if (pair[0]==5) {
                     for (int runway=1;runway<=5;runway++) trial(dx,dz,runway,.1f);
                     trial(dx,dz,0,.12);

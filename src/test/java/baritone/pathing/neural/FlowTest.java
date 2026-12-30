@@ -279,6 +279,17 @@ public class FlowTest {
     }
 
     @Test
+    public void leaveTheWholeTakeoffBlockForFourByThreeJumps() {
+        MotionWorld w=world((x,y,z) -> y==-1 && (x==0 && z==0 || x==3 && z==4) ? STONE : AIR);
+        Guide g=new Guide(2);
+        g.start(.5,0,.5);
+        g.add(3.5,0,4.5);
+        Flow flow=new Flow(w,Runnable::run,.15f);
+        flow.parkour(true);
+        assertNull(flow.next(standing(),0,Float.NaN,g,true,new MotionGuard(w,true,g),() -> k -> k.yaw()));
+    }
+
+    @Test
     public void gapsAreJustLongerHops() {
         parkour=true;
         try {

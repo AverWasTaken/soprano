@@ -3,8 +3,8 @@
   "id": "baritone",
   "version": "${version}",
 
-  "name": "Soprano",
-  "description": "A Baritone fork with extra movement tech. Drop-in replacement, same API.",
+  "name": "Soprano Any Version (requires Minecraft ${minecraft} client)",
+  "description": "A drop-in replacement for Baritone with extra movement tech and the same API. Requires Minecraft ${minecraft} on your client. Any Version refers to the server versions supported by the bundled ViaFabricPlus.",
   "authors": [
     "leijurv", "Brady", "AverWasTaken"
   ],

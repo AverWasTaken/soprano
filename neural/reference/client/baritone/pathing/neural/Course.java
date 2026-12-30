@@ -136,7 +136,8 @@ enum Course {
 
     // A walkable way around the gap, and isolated landings at nearby offsets.
     RAVINEGAP(1,0,11), RAVINELEFT(-1,0,10), RAVINELIP(1,0,5), RAVINEROCK(1,0,11), RAVINEOFF(1,0,11),
-    LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4), MIRROR43(-3,0,4),
+    LEDGE32(2,0,3), LEDGE41(1,0,4), LEDGE33(3,0,3), LEDGE42(2,0,4), LEDGE43(3,0,4),
+    NEAR43(-3,0,-4), EDGE43(-3,0,-4), MIRROR43(-3,0,4),
     LIPSTOP(1,0,5), LANDSTOP(1,0,5), LIPSWITCH(1,0,5), BRUSHGAP(1,0,11), SHORTRUN(1,0,5),
     RUNUPONLY(1,0,11), SPEEDGAP(1,0,5), SLOWGAP(1,0,5),
     // Offset the interrupted edge so its temporary failure penalty can't reroute BUCKET4.
@@ -174,9 +175,19 @@ enum Course {
 
     double startOffset() {
         return switch (this) {
+            case NEAR43 -> .38447;
+            case EDGE43 -> .22397;
             case WALLRUB, WALLSLIDE, GRAZE, BANKTURN, EDGETURN, VINEGRAZE, VINEBRUSH -> .301;
             case BANKRUN -> .24;
             case LEDGERUN -> .06;
+            default -> .5;
+        };
+    }
+
+    double startOffsetZ() {
+        return switch (this) {
+            case NEAR43 -> .28346;
+            case EDGE43 -> .10096;
             default -> .5;
         };
     }
@@ -1022,7 +1033,7 @@ enum Course {
         // A higher chase view separates the cyan forecast from the
         // player on straight runs. Timed non-recording starts are unchanged.
         int pitch=Boolean.getBoolean("soprano.lab.chase") ? 36 : 10;
-        l.commands.append("tp Dev ").append(start.getX()+startOffset()).append(" 280 ").append(start.getZ()+0.5).append(' ')
+        l.commands.append("tp Dev ").append(start.getX()+startOffset()).append(" 280 ").append(start.getZ()+startOffsetZ()).append(' ')
                 .append(momentumTrial() ? 67 : forward() == 1 ? 0 : 180).append(' ').append(pitch).append('\n');
         // Alternating acknowledgments distinguish two otherwise identical setups.
         l.fill(-4, -1, -3, -4, -1, -3, enabled ? Blocks.EMERALD_BLOCK : Blocks.GOLD_BLOCK);
