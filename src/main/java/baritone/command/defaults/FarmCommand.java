@@ -17,6 +17,8 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.resume.SavedTask;
 import baritone.api.IBaritone;
 import baritone.api.cache.IWaypoint;
 import baritone.api.command.Command;
@@ -61,6 +63,10 @@ public class FarmCommand extends Command {
             origin = waypoint.getLocation();
         }
 
+        if (origin == null) {
+            origin = ctx.playerFeet();
+        }
+        TaskActivity.resumeAs(new SavedTask.Job(SavedTask.Kind.FARM, range + " " + origin.x + " " + origin.y + " " + origin.z));
         baritone.getFarmProcess().farm(range, origin);
         logDirect("Farming");
     }

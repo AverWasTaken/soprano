@@ -195,6 +195,20 @@ public class InputControls {
         }
     }
 
+    // #pause: every key somebody of ours has a hand on comes up, pinned or not. a key nobody claimed is the player's own
+    public void releaseAll() {
+        Set<Input> ours = EnumSet.noneOf(Input.class);
+        ours.addAll(_owners.keySet());
+        ours.addAll(_unowned);
+        ours.addAll(_pins.keySet());
+        _owners.clear();
+        _unowned.clear();
+        _pins.clear();
+        for (Input input : ours) {
+            _keys.setDown(input, false);
+        }
+    }
+
     private void claim(Input input, Object owner) {
         if (owner == null) {
             _unowned.add(input);

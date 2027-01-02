@@ -27,6 +27,7 @@ import baritone.api.event.events.TickEvent;
 import baritone.api.pathing.goals.Goal;
 import baritone.api.utils.BetterBlockPos;
 import baritone.behavior.Behavior;
+import baritone.command.defaults.ExecutionControlCommands;
 import baritone.pathing.movement.CalculationContext;
 import net.minecraft.world.item.Item;
 
@@ -517,7 +518,9 @@ public final class TripBehavior extends Behavior {
             }
             case FAILED, NONE -> failGather(trip, "Collecting got stopped or didn't work out.");
             case RUNNING -> {
-                if (ticks > gatherDeadline) {
+                if (ExecutionControlCommands.isPaused()) {
+                    gatherDeadline++; // time spent paused isn't time spent collecting
+                } else if (ticks > gatherDeadline) {
                     gatherer.cancel(trip.id);
                     failGather(trip, "Collecting is taking too long, giving up on it.");
                 }

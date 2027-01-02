@@ -37,6 +37,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import baritone.command.defaults.ExecutionControlCommands;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -88,6 +89,10 @@ public final class InventoryBehavior extends Behavior implements Helper {
             return; // paused means the hotbar is somebody else's problem right now
         }
         if (event.getType() == TickEvent.Type.OUT) {
+            return;
+        }
+        if (ExecutionControlCommands.isPaused()) {
+            lastTickRequestedMove = null; // or the swap we still owed lands in the middle of the player's own sorting
             return;
         }
         if (ctx.player().containerMenu != ctx.player().inventoryMenu) {

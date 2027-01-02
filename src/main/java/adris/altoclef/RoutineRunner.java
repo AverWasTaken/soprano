@@ -156,6 +156,11 @@ public final class RoutineRunner {
             return Start.failed("this can't run that");
         }
 
+        // #pause. a step that is over doesn't start the next one until the resume
+        default boolean paused() {
+            return false;
+        }
+
         // the user chain's task right now. the watchdog compares it to the step's
         Object currentTask();
 
@@ -311,7 +316,7 @@ public final class RoutineRunner {
         // than calling the run off
         if (r.task != null && host.currentTask() != r.task) {
             end(r, State.CANCELLED, "the step's task went away");
-        } else if (r.parked) {
+        } else if (r.parked && !host.paused()) {
             resume(r);
         }
     }

@@ -38,6 +38,7 @@ import baritone.altoclef.AltoClefSettings;
 import baritone.api.BaritoneAPI;
 import baritone.api.Settings;
 import baritone.api.utils.RayTraceUtils;
+import baritone.command.defaults.ExecutionControlCommands;
 import baritone.altoclef.SettingsOverrides;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.Minecraft;
@@ -64,6 +65,7 @@ public class AltoClef {
     private final BaritoneSettingsScope _baritoneScope = new BaritoneSettingsScope(this);
     // Central Managers
     private TaskRunner _taskRunner;
+    private boolean _wasPaused;
     private TrackerManager _trackerManager;
     private BotBehaviour _botBehaviour;
     private PlayerExtraController _extraController;
@@ -224,6 +226,13 @@ public class AltoClef {
         // A player will usually show us the supply chests before starting a task.
         // Keep the open menu current without enabling any of the idle chains.
         _containerSubTracker.onServerTick(_taskRunner.isActive());
+        // #pause only used to park baritone's path. the task kept ticking, and it digs, places and eats with its own keys
+        boolean paused = ExecutionControlCommands.isPaused();
+        if (paused && !_wasPaused) {
+            _taskRunner.hold();
+            _inputControls.releaseAll();
+        }
+        _wasPaused = paused;
         if (_taskRunner.isActive()) {
             // a #set of the throwaway items has to reach what we handed baritone too
             _baritoneScope.refreshThrowaway();
@@ -236,6 +245,9 @@ public class AltoClef {
                 }
             }
 
+        }
+        // asked again, the cancel shortcut above may have switched it off
+        if (_taskRunner.isActive() && !paused) {
             // TODO: should this go here?
             _storageTracker.setDirty();
             _miscBlockTracker.tick();
@@ -264,7 +276,7 @@ public class AltoClef {
         // outside the runner block above: a gate going false (task over, runner idle) has to let go of the sneak too
         // (an idle command counts: that can be a whole #gamer game and its ledges are just as tall. a human on the keys still
         // wins, realMoveKey reads the real key)
-        _edgeBrake.tick(this, _userTaskChain.isActive());
+        _edgeBrake.tick(this, _userTaskChain.isActive() && !paused);
         // after the runner: the grid clicks it made this tick decide whether the inventory screen goes up
         _craftScreenShow.tick(this);
 

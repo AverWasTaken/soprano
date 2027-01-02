@@ -36,6 +36,21 @@ public class InputControlsTest {
     }
 
     @Test
+    public void aPauseLiftsEveryKeyOfOursAndNoneOfThePlayers() {
+        Object owner = new Object();
+        controls.hold(Input.CLICK_LEFT);
+        controls.hold(Input.MOVE_FORWARD, owner);
+        controls.pin(Input.SNEAK, owner);
+        keys.setDown(Input.JUMP, true);
+        controls.releaseAll();
+        assertFalse(controls.isHeldDown(Input.CLICK_LEFT));
+        assertFalse(controls.isHeldDown(Input.MOVE_FORWARD));
+        assertFalse(controls.isHeldDown(Input.SNEAK));
+        assertTrue(controls.isHeldDown(Input.JUMP));
+        assertFalse(controls.isPinnedBy(Input.SNEAK, owner));
+    }
+
+    @Test
     public void aTryPressLastsOneTick() {
         controls.tryPress(Input.JUMP);
         assertTrue(controls.isHeldDown(Input.JUMP));

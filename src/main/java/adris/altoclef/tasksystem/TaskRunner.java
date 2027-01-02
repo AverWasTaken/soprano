@@ -12,6 +12,7 @@ public class TaskRunner {
     private final ArrayList<TaskChain> _chains = new ArrayList<>();
     private final AltoClef _mod;
     private boolean _active;
+    private boolean _held;
 
     private TaskChain _cachedCurrentTaskChain = null;
     // what each chain said this tick, same order as _chains, NaN for one that was not active
@@ -24,8 +25,19 @@ public class TaskRunner {
         _active = false;
     }
 
+    // #pause. the chain with the wheel gets the same cut a fight would give it, which is what lets go of its keys and its
+    // goal, and then nobody gets asked anything until the next tick(). it stays the current one so the hud keeps its title
+    public void hold() {
+        if (!_active || _held) return;
+        _held = true;
+        if (_cachedCurrentTaskChain != null) {
+            _cachedCurrentTaskChain.onInterrupt(_mod, null);
+        }
+    }
+
     public void tick() {
         if (!_active || !AltoClef.inGame()) return;
+        _held = false;
         // Get highest priority chain and run
         // second place rides along for the switch line, found in the same pass: several chains do real work inside
         // getPriority, so it gets asked once per chain per tick and no more
@@ -130,6 +142,7 @@ public class TaskRunner {
             }
         } finally {
             _active = false;
+            _held = false;
             // last, so nothing a chain does while stopping can leak settings back out after we put baritone's own back.
             // finally, so nothing that threw above can keep the user's settings from coming back
             if (wasActive) {

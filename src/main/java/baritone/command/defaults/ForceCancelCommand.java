@@ -17,6 +17,7 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.resume.TaskResume;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.IBaritone;
@@ -39,6 +40,7 @@ public class ForceCancelCommand extends Command {
     public void execute(String label, IArgConsumer args) throws CommandException {
         args.requireMax(0);
         IPathingBehavior pathingBehavior = baritone.getPathingBehavior();
+        TaskResume.forget();
         AltoClefBridge.cancelUserTask();
         ((Baritone) baritone).getTripBehavior().endTrip();
         pathingBehavior.cancelEverything();

@@ -62,6 +62,10 @@ public final class McAiMode implements AiAccess {
         AiCommands.registered(manager);
     }
 
+    public static boolean active() {
+        return INSTANCE.game != null;
+    }
+
     public static void tick() {
         AiGame active = INSTANCE.game;
         if (active == null) return;

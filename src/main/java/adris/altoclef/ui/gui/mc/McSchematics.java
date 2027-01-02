@@ -1,5 +1,6 @@
 package adris.altoclef.ui.gui.mc;
 
+import adris.altoclef.resume.SavedTask;
 import adris.altoclef.AltoClef;
 import adris.altoclef.TaskCatalogue;
 import adris.altoclef.tasks.construction.SchematicBuildTask;
@@ -848,7 +849,8 @@ public final class McSchematics implements SchematicsAccess {
             game.say(why);
             return;
         }
-        try {
+        try (TaskActivity.Request ignored = TaskActivity.command(null)) {
+            TaskActivity.resumeAs(new SavedTask.Job(SavedTask.Kind.GUI_BUILD, info.relativePath()));
             ourBuild = game.build(info.file().getName(), schematic, p.origin(), p.rotation(), p.mirror(), memory);
             building = new Building(BuildState.STARTED, info.relativePath(), "Building " + info.name());
         } catch (Refused r) {

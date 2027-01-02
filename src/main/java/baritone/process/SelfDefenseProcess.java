@@ -18,6 +18,7 @@
 package baritone.process;
 
 import adris.altoclef.util.helpers.ItemHelper;
+import baritone.command.defaults.ExecutionControlCommands;
 import baritone.Baritone;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.event.events.TickEvent;
@@ -106,7 +107,7 @@ public final class SelfDefenseProcess extends BaritoneProcessHelper {
             return;
         }
         long now = ctx.world().getGameTime();
-        if (target == null && restoreSlot >= 0) {
+        if (target == null && restoreSlot >= 0 && !ExecutionControlCommands.isPaused()) {
             retryRestore();
         }
         DamageSource source = player.getLastDamageSource();

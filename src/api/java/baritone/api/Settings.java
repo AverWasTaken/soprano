@@ -2286,6 +2286,12 @@ public final class Settings {
     /** Show task results on the HUD. Turn off to keep status messages in chat. */
     public final Setting<Boolean> taskNotifications = new Setting<>(true);
 
+    /**
+     * Save the running task with the world and carry on with it after a crash, a power cut or closing the game. Only in the
+     * same world or on the same server, and never after the task ended or was stopped.
+     */
+    public final Setting<Boolean> resumeTasks = new Setting<>(true);
+
     /** Task and question chimes, from 0 (silent) to 1, relative to the game's interface volume. */
     public final Setting<Float> taskSoundVolume = new Setting<>(0.7f);
 

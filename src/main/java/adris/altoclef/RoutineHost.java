@@ -19,6 +19,7 @@ import adris.altoclef.util.helpers.WorldHelper;
 import baritone.altoclef.AltoClefBridge;
 import baritone.api.command.exception.CommandException;
 import baritone.api.utils.BlockOptionalMeta;
+import baritone.command.defaults.ExecutionControlCommands;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,6 +32,11 @@ import net.minecraft.world.level.block.Block;
 
 // RoutineRunner's game side: how each kind of step starts, and what "done" means for it
 final class RoutineHost implements RoutineRunner.Host {
+
+    @Override
+    public boolean paused() {
+        return ExecutionControlCommands.isPaused();
+    }
 
     @Override
     public String check(RoutineStep step) {

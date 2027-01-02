@@ -17,6 +17,8 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.resume.SavedTask;
 import baritone.api.IBaritone;
 import baritone.api.command.Command;
 import baritone.api.command.argument.IArgConsumer;
@@ -44,6 +46,7 @@ public class ExploreCommand extends Command {
         GoalXZ goal = args.hasAny()
                 ? args.getDatatypePost(RelativeGoalXZ.INSTANCE, ctx.playerFeet())
                 : new GoalXZ(ctx.playerFeet());
+        TaskActivity.resumeAs(SavedTask.command("explore " + goal.getX() + " " + goal.getZ()));
         baritone.getExploreProcess().explore(goal.getX(), goal.getZ());
         logDirect(String.format("Exploring from %s", goal.toString()));
     }

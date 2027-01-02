@@ -1,7 +1,10 @@
 package adris.altoclef.ui.gui.mc;
 
 import adris.altoclef.RoutineRunner;
+import adris.altoclef.resume.SavedTask;
+import adris.altoclef.resume.TaskResume;
 import adris.altoclef.tasks.construction.SchematicBuildTask;
+import adris.altoclef.tasks.resources.BranchMiningTask;
 import adris.altoclef.tasks.speedrun.gamer.GamerTask;
 import adris.altoclef.tasksystem.Task;
 import adris.altoclef.ui.gui.facade.HistoryAccess;
@@ -71,11 +74,17 @@ public final class TaskActivity {
         private final boolean userTask;
         private final boolean travel;
         private boolean started;
+        // the line as typed, and what starts the same job again after a restart when that isn't the line
+        private final String raw;
+        private SavedTask.Job again;
 
         private Request(String line) {
             command = TaskJournal.repeatable(line);
             userTask = TaskJournal.userTask(line);
             travel = TaskJournal.travel(line);
+            raw = line;
+            // the gui's creative build opens a second scope inside its own
+            again = line == null && previous != null ? previous.again : null;
             request = this;
         }
 
@@ -87,6 +96,18 @@ public final class TaskActivity {
 
     public static Request command(String line) {
         return new Request(line);
+    }
+
+    // for the jobs that depend on where the player stood when they asked, the typed line isn't enough to find them again
+    public static void resumeAs(SavedTask.Job job) {
+        if (request != null && !request.started) {
+            request.again = job;
+        }
+    }
+
+    // a saved task's line, run the way the player's own typing is so it lands in the history again
+    public static Result again(String line) {
+        return new McCommands().run(line);
     }
 
     public static void requested(Object owner, String label) {
@@ -108,6 +129,7 @@ public final class TaskActivity {
                 var p = block.getGoalPos();
                 command = "goto " + p.getX() + " " + p.getY() + " " + p.getZ();
             }
+            request.again = SavedTask.trip(goal);
             start(goal, destination.isBlank() ? "Travel" : destination, command);
         });
     }
@@ -140,6 +162,10 @@ public final class TaskActivity {
             String title = label == null || label.isBlank() ? "Task" : Wording.soprano(label);
             journal.start(owner, title, command, dimension(), System.nanoTime(), inventory());
             McAiMode.started(owner, command);
+            SavedTask.Job job = request == null ? null : request.again != null ? request.again : SavedTask.typed(request.raw);
+            // baritone's own jobs are about the blocks around here. altoclef's know their way through a portal
+            boolean here = !(owner instanceof Task) || owner instanceof SchematicBuildTask || owner instanceof BranchMiningTask;
+            TaskResume.started(job, title, here);
         });
     }
 
@@ -224,6 +250,7 @@ public final class TaskActivity {
             }
             Entry e = journal.finish(owner, outcome, Wording.soprano(reason), System.nanoTime(), inventory());
             if (e != null) McAiMode.ended(outcome, e.reason());
+            TaskResume.ended();
             if (e == null || outcome == Outcome.REPLACED || outcome == Outcome.STOPPED) {
                 return;
             }
@@ -289,6 +316,8 @@ public final class TaskActivity {
 
     public static void clear() {
         journal.clear();
+        // the file stays. leaving the world is exactly what it's for
+        TaskResume.left();
         connection = null;
         notice = null;
         TaskSounds.clear();

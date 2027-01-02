@@ -24,6 +24,8 @@ import adris.altoclef.commands.AltoClefCommands;
 import adris.altoclef.eventbus.EventBus;
 import adris.altoclef.eventbus.events.ChunkLoadEvent;
 import adris.altoclef.eventbus.events.ChunkUnloadEvent;
+import adris.altoclef.resume.TaskResume;
+import adris.altoclef.ui.gui.kit.Safe;
 import adris.altoclef.ui.gui.mc.McAiMode;
 import adris.altoclef.ui.gui.mc.ghost.SchematicGhostRenderer;
 import adris.altoclef.ui.gui.mc.move.MoveGizmo;
@@ -269,6 +271,9 @@ public final class AltoClefBridge implements AbstractGameEventListener {
     public void onTick(TickEvent event) {
         if (!initTried) {
             init();
+        }
+        if (event.getType() == TickEvent.Type.IN) {
+            Safe.run("task resume", TaskResume::tick);
         }
         if (altoClef == null) {
             return;

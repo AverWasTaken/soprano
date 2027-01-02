@@ -17,6 +17,8 @@
 
 package baritone.command.defaults;
 
+import adris.altoclef.ui.gui.mc.TaskActivity;
+import adris.altoclef.resume.SavedTask;
 import adris.altoclef.ui.gui.mc.McSchematics;
 import baritone.Baritone;
 import baritone.api.IBaritone;
@@ -94,6 +96,7 @@ public class BuildCommand extends Command {
             ));
         }
         if (placed != null) {
+            TaskActivity.resumeAs(new SavedTask.Job(SavedTask.Kind.PLACED_BUILD, placedKey));
             buildPlaced(file, format.get(), placed);
             return;
         }
@@ -107,6 +110,7 @@ public class BuildCommand extends Command {
             args.requireMax(0);
             buildOrigin = origin;
         }
+        TaskActivity.resumeAs(SavedTask.command("build " + typed + " " + buildOrigin.x + " " + buildOrigin.y + " " + buildOrigin.z));
         boolean success = baritone.getBuilderProcess().build(file.getName(), file, buildOrigin);
         if (!success) {
             throw new CommandInvalidStateException("Couldn't load the schematic. Either your schematic is corrupt or this is a bug.");

@@ -61,7 +61,7 @@ public final class SettingCategories {
             "schematicOrientationY", "schematicOrientationZ", "buildSchematicRotation", "buildSchematicMirror",
             "buildIgnoreExisting", "buildIgnoreDirection",
             "renderPath", "renderPathAsLine", "renderPathRibbon", "renderGoal", "renderSelection", "renderCachedChunks",
-            "cadencePreview", "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "taskSoundVolume",
+            "cadencePreview", "pathCues", "cinematicCamera", "smoothLookTicks", "smoothLookCorrection", "showWelcome", "taskNotifications", "resumeTasks", "taskSoundVolume",
             "cachedChunksOpacity", "pathRenderLineWidthPixels", "goalRenderLineWidthPixels", "selectionOpacity",
             "selectionLineWidth", "renderSelectionCorners", "renderGoalXZBeacon", "renderSelectionBoxes",
             "renderPathIgnoreDepth", "renderGoalIgnoreDepth", "renderSelectionBoxesIgnoreDepth",
@@ -101,7 +101,7 @@ public final class SettingCategories {
         switch (name) {
             case "fastMode", "fastModeMinHealth", "cadenceMovement", "cadenceFlow", "cadenceModel" -> { return MOVEMENT; }
             case "cadencePreview", "pathCues", "cinematicCamera", "smoothLook", "smoothLookTicks", "smoothLookCorrection" -> { return RENDERING; }
-            case "showWelcome", "taskNotifications", "taskSoundVolume" -> { return INTERFACE; }
+            case "showWelcome", "taskNotifications", "resumeTasks", "taskSoundVolume" -> { return INTERFACE; }
         }
         List<String> words = words(name);
         // the first word is the subject (elytraRenderSimulation is an elytra thing that happens to render), so a
